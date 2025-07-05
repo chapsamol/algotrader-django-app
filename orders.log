@@ -1,0 +1,21 @@
+2025-07-04 11:42:04,537 - SUCCESS [CASH ENTRY] - Account: amolcharpe-master, Symbol: ZENSARTECH, Order ID: 1941017153394204672
+2025-07-04 11:42:05,832 - SUCCESS [CASH ENTRY] - Account: Ritwik, Symbol: ZENSARTECH, Order ID: 250704000710458
+2025-07-04 11:42:55,129 - SUCCESS [SQUARE OFF] - Account: amolcharpe-master, Symbol: ZENSARTECH, Exit Order ID: 1941017365592432640
+2025-07-04 11:42:56,304 - SUCCESS [SQUARE OFF] - Account: Ritwik, Symbol: ZENSARTECH, Exit Order ID: 250704000715708
+2025-07-04 12:00:50,949 - FAILED [OPTION ENTRY] - Account: amolcharpe-master, Symbol: JSL25JUL660PE, Reason: Order not executed
+2025-07-04 12:00:51,538 - FAILED [OPTION ENTRY] - Account: Ritwik, Symbol: JSL25JUL660PE, Reason: NFO is disabled for your account. You can activate the segment on [Console.](https://console.zerodha.com/account/segment-activation)
+2025-07-04 12:15:26,630 - SUCCESS [OPTION ENTRY] - Account: amolcharpe-master, Symbol: BSOFT25JUL420PE, Order ID: 1941025550806048768
+2025-07-04 12:15:27,210 - FAILED [OPTION ENTRY] - Account: Ritwik, Symbol: BSOFT25JUL420PE, Reason: NFO is disabled for your account. You can activate the segment on [Console.](https://console.zerodha.com/account/segment-activation)
+2025-07-04 12:16:02,833 - SUCCESS [SQUARE OFF] - Account: amolcharpe-master, Symbol: BSOFT25JUL420PE, Exit Order ID: 1941025702765682688
+2025-07-04 12:47:55,716 - SUCCESS [CASH ENTRY] - Account: amolcharpe-master, Symbol: MANKIND, Order ID: 1941033726079164416
+2025-07-04 12:47:56,968 - SUCCESS [CASH ENTRY] - Account: Ritwik, Symbol: MANKIND, Order ID: 250704000921388
+2025-07-04 12:49:00,862 - SUCCESS [SQUARE OFF] - Account: amolcharpe-master, Symbol: MANKIND, Exit Order ID: 1941033999371624448
+2025-07-04 12:49:02,064 - SUCCESS [SQUARE OFF] - Account: Ritwik, Symbol: MANKIND, Exit Order ID: 250704000923522
+2025-07-04 12:50:01,989 - FAILED [OPTION LOOKUP] - Symbol: ZENSARTECH, Reason: No options found for ZENSARTECH at strike 820
+2025-07-04 12:50:23,602 - FAILED [OPTION LOOKUP] - Symbol: ZENSARTECH, Reason: No options found for ZENSARTECH at strike 820
+2025-07-04 12:50:30,582 - FAILED [OPTION LOOKUP] - Symbol: ZENSARTECH, Reason: No options found for ZENSARTECH at strike 820
+2025-07-04 12:50:42,770 - FAILED [OPTION LOOKUP] - Symbol: BHARTIHEXA, Reason: No options found for BHARTIHEXA at strike 1850
+2025-07-04 12:51:12,190 - SUCCESS [OPTION ENTRY] - Account: amolcharpe-master, Symbol: JSL25JUL660PE, Order ID: 1941034550138265600
+2025-07-04 12:51:12,809 - FAILED [OPTION ENTRY] - Account: Ritwik, Symbol: JSL25JUL660PE, Reason: NFO is disabled for your account. You can activate the segment on [Console.](https://console.zerodha.com/account/segment-activation)
+2025-07-04 12:51:30,407 - SUCCESS [SQUARE OFF] - Account: amolcharpe-master, Symbol: JSL25JUL660PE, Exit Order ID: 1941034626600427520
+2025-07-04 14:45:44,253 - FAILED [OPTION LOOKUP] - Symbol: BHARTIHEXA, Reason: No options found for BHARTIHEXA at strike 1850

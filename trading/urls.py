@@ -1,0 +1,30 @@
+from django.urls import path
+from . import views
+
+urlpatterns = [
+    path('', views.home, name='home'),
+    path('signup/', views.signup_view, name='signup'),
+    path('login/', views.login_view, name='login'),
+    path('logout/', views.logout_view, name='logout'),
+    path('dashboard/', views.dashboard, name='dashboard'),
+    path('subscription/', views.subscription_view, name='subscription'),
+    path('accounts/add/', views.add_account, name='add_account'),
+    path('accounts/edit/<int:account_id>/', views.edit_account, name='edit_account'),
+    path('accounts/delete/<int:account_id>/', views.delete_account, name='delete_account'),
+    path('kite/login/<int:account_id>/', views.kite_login, name='kite_login'),
+    path('callback/', views.callback, name='callback'),
+    path('update_settings/<int:account_id>/', views.update_trading_settings, name='update_trading_settings'),
+    path('place_order/cash/', views.place_order_cash, name='place_order_cash'),
+    path('place_order/option/', views.place_order_option, name='place_order_option'),
+    path('square_off/<str:trade_group_id>/', views.square_off_trade, name='square_off_trade'),
+    path('send_telegram/', views.send_telegram_view, name='send_telegram'),
+    path('start_ws/', views.start_websocket_view, name='start_ws'),
+    path('stop_ws/', views.stop_websocket_view, name='stop_ws'),
+    path('check_ws_status/', views.check_ws_status, name='check_ws_status'),
+    path('simulation/start/', views.start_simulation_view, name='start_simulation'),
+    path('simulation/stop/', views.stop_simulation_view, name='stop_simulation'),
+    path('simulation/export_csv/', views.export_simulation_csv, name='export_simulation_csv'),
+    path('upload_qr/', views.upload_qr_code, name='upload_qr_code'),
+    path('reconcile/entry/', views.reconcile_entry_orders, name='reconcile_entry'),
+    path('reconcile/exit/', views.reconcile_exit_orders, name='reconcile_exit'),
+]

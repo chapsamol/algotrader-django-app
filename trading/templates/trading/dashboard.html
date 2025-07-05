@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Dashboard - AlgoTrader</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/feather-icons"></script>
+    <style>
+        :root {
+            --bg-color: #111827;
+            --card-color: #1F2937;
+            --border-color: #374151;
+            --text-color: #F9FAFB;
+            --text-secondary: #9CA3AF;
+            --primary-color: #3B82F6;
+            --primary-hover: #2563EB;
+            --green-color: #10B981;
+            --red-color: #EF4444;
+            --orange-color: #F97316;
+            --blue-color: #0EA5E9;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+        }
+        .header {
+            background-color: var(--card-color);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .header h1 {
+            font-size: 1.5rem;
+            margin: 0;
+        }
+        .header .user-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .header .user-info span {
+            font-weight: 500;
+        }
+        .main-content {
+            padding: 2rem;
+        }
+        .status-bar {
+            background-color: var(--card-color);
+            padding: 1.5rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .status-item .icon {
+            width: 20px;
+            height: 20px;
+        }
+        .gainer { color: var(--green-color); }
+        .loser { color: var(--red-color); }
+
+        .main-grid-container {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2rem;
+        }
+        @media (min-width: 1280px) {
+            .main-grid-container {
+                grid-template-columns: 2fr 1fr;
+            }
+        }
+        .opportunities-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2rem;
+        }
+        @media (min-width: 768px) {
+            .opportunities-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+
+        .card {
+            background-color: var(--card-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
+        }
+        .card-header {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+        }
+        .stock-card {
+            margin-top: 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid var(--border-color);
+        }
+        .stock-card:first-of-type {
+            margin-top: 0;
+            padding-top: 0;
+            border-top: none;
+        }
+        .stock-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 1.1rem;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+        }
+        .stock-info {
+            color: var(--text-secondary);
+            margin-bottom: 1rem;
+        }
+        .stock-info strong {
+            color: var(--text-color);
+        }
+        .actions {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+            transition: all 0.2s;
+            color: white;
+            text-decoration: none;
+        }
+        .btn:disabled {
+            background-color: #4B5563;
+            cursor: not-allowed;
+        }
+        .btn .icon {
+            width: 16px;
+            height: 16px;
+        }
+        .btn-buy { background-color: var(--green-color); }
+        .btn-buy:hover:not(:disabled) { background-color: #059669; }
+        .btn-sell { background-color: var(--red-color); }
+        .btn-sell:hover:not(:disabled) { background-color: #DC2626; }
+        .btn-square-off { background-color: var(--orange-color); }
+        .btn-square-off:hover { background-color: #EA580C; }
+        .btn-telegram { background-color: var(--blue-color); }
+        .btn-telegram:hover { background-color: #0284C7; }
+        .btn-primary { background-color: var(--primary-color); }
+        .btn-primary:hover { background-color: var(--primary-hover); }
+        .btn-secondary { background-color: var(--border-color); }
+        .btn-secondary:hover { background-color: #4B5563; }
+
+        .table-container {
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+        }
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+        th {
+            background-color: #374151;
+            font-weight: 600;
+        }
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 2rem;
+            color: var(--text-secondary);
+        }
+        .account-settings-form .actions {
+            align-items: flex-end;
+        }
+        .account-settings-form .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+        .account-settings-form label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.25rem;
+        }
+        .account-settings-form input {
+            background-color: var(--border-color);
+            border: none;
+            color: white;
+            padding: 5px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>AlgoTrader</h1>
+        <div class="user-info">
+            <span>{{ user.username }}</span>
+            <form action="{% url 'logout' %}" method="post">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary">
+                    <i data-feather="log-out" class="icon"></i> Logout
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <main class="main-content">
+        {% if is_on_trial %}
+        <div class="card" style="background-color: var(--primary-color); text-align: center; margin-bottom: 2rem;">
+            <h3 style="margin: 0 0 0.5rem 0;">Your 1-Day Trial is Active!</h3>
+            <p style="color: var(--text-color); margin: 0 0 1rem 0;">Unlock unlimited access and all features by upgrading.</p>
+            <a href="{% url 'subscription' %}" class="btn btn-secondary">Join Now Premium Subscription Plans</a>
+        </div>
+        {% endif %}
+
+        <div class="status-bar">
+            <div class="status-item {% if master_account.access_token %}gainer{% else %}loser{% endif %}">
+                <i data-feather="shield" class="icon"></i>
+                <span>Master Account: {% if master_account.access_token %}Connected{% else %}Not Connected{% endif %}</span>
+            </div>
+            <div class="status-item {% if ws_running %}gainer{% else %}loser{% endif %}">
+                <i data-feather="zap" class="icon"></i>
+                <span id="ws-status-text">Real-time Data: {% if ws_running %}Running{% else %}Stopped{% endif %}</span>
+            </div>
+            <div>
+                {% if master_account.api_key %}
+                    {% if not ws_running %}
+                        <a href="{% url 'start_ws' %}" class="btn btn-primary" id="start-stream-btn">
+                            <i data-feather="play" class="icon"></i> Start Stream
+                        </a>
+                    {% else %}
+                        <a href="{% url 'stop_ws' %}" class="btn btn-secondary">
+                            <i data-feather="stop-circle" class="icon"></i> Stop Stream
+                        </a>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="main-grid-container">
+            <div class="opportunities-grid">
+                <div class="card">
+                    <h3 class="card-header gainer">Daily Gainer Opportunities</h3>
+                    {% for stock in top_gainers %}
+                        <div class="stock-card">
+                            <div class="stock-title">
+                                <span>{{ stock.symbol }} <small>({{ stock.sector }})</small></span>
+                                <span class="gainer">+{{ stock.change|floatformat:2 }}%</span>
+                            </div>
+                            <p class="stock-info">LTP: ₹{{ stock.ltp }}</p>
+                            <div class="actions">
+                                <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="transaction_type" value="BUY">
+                                    <button type="submit" class="btn btn-buy" {% if not market_open %}disabled{% endif %}><i data-feather="trending-up" class="icon"></i>Cash</button>
+                                </form>
+                                 <form action="{% url 'place_order_option' %}" method="post" style="display: inline;">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="option_type" value="CE">
+                                    <button type="submit" class="btn btn-buy" {% if not market_open %}disabled{% endif %}><i data-feather="arrow-up-circle" class="icon"></i>Call</button>
+                                </form>
+                                 <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="option_type" value="CE">
+                                    <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Alert</button>
+                                </form>
+                                <a href="https://www.tradingview.com/chart/?symbol=NSE:{{ stock.symbol }}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>View Chart</a>
+                            </div>
+                        </div>
+                    {% empty %}
+                        <p class="empty-state">No gaining opportunities identified yet.</p>
+                    {% endfor %}
+                </div>
+
+                <div class="card">
+                    <h3 class="card-header loser">Daily Loser Opportunities</h3>
+                     {% for stock in top_losers %}
+                        <div class="stock-card">
+                            <div class="stock-title">
+                                <span>{{ stock.symbol }} <small>({{ stock.sector }})</small></span>
+                                <span class="loser">{{ stock.change|floatformat:2 }}%</span>
+                            </div>
+                            <p class="stock-info">LTP: ₹{{ stock.ltp }}</p>
+                             <div class="actions">
+                                <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="transaction_type" value="SELL">
+                                    <button type="submit" class="btn btn-sell" {% if not market_open %}disabled{% endif %}><i data-feather="trending-down" class="icon"></i>Cash</button>
+                                </form>
+                                 <form action="{% url 'place_order_option' %}" method="post" style="display: inline;">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="option_type" value="PE">
+                                    <button type="submit" class="btn btn-buy" {% if not market_open %}disabled{% endif %}><i data-feather="arrow-down-circle" class="icon"></i>Put</button>
+                                </form>
+                                 <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="option_type" value="PE">
+                                    <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Alert</button>
+                                </form>
+                                <a href="https://www.tradingview.com/chart/?symbol=NSE:{{ stock.symbol }}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>View Chart</a>
+                            </div>
+                        </div>
+                    {% empty %}
+                        <p class="empty-state">No losing opportunities identified yet.</p>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <h3 class="card-header">Trading Accounts</h3>
+                    <a href="{% url 'add_account' %}" class="btn btn-primary"><i data-feather="plus" class="icon"></i> Add Child</a>
+                </div>
+
+                {% for account in accounts %}
+                <div class="stock-card">
+                     <div class="stock-title">
+                        <span>{{ account.account_name }} {% if account.is_master %}(Master){% endif %}</span>
+                        <span class="{% if account.access_token %}gainer{% else %}loser{% endif %}">
+                            {% if account.access_token %}Connected{% else %}Not Connected{% endif %}
+                        </span>
+                    </div>
+                    <form action="{% url 'update_trading_settings' account.id %}" method="POST" class="actions account-settings-form">
+                        {% csrf_token %}
+                        <div class="form-group">
+                            <label for="trade_capital_{{account.id}}">Capital</label>
+                            <input id="trade_capital_{{account.id}}" type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1" style="width: 100px;">
+                        </div>
+                        <div class="form-group">
+                            <label for="option_lots_{{account.id}}">Lots</label>
+                            <input id="option_lots_{{account.id}}" type="number" name="option_lots" value="{{ account.option_lots }}" min="1" style="width: 60px;">
+                        </div>
+                        <div class="form-group">
+                             <label for="option_strike_percentage_{{account.id}}">Strike %</label>
+                            <input id="option_strike_percentage_{{account.id}}" type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1" style="width: 60px;" title="Option Strike Distance (%)">
+                        </div>
+                        <button type="submit" class="btn btn-secondary"><i data-feather="save" class="icon"></i></button>
+                        <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
+                        <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit" class="icon"></i></a>
+                        {% if not account.is_master %}
+                        <a href="{% url 'delete_account' account.id %}" class="btn btn-sell"><i data-feather="trash" class="icon"></i></a>
+                        {% endif %}
+                    </form>
+                </div>
+                {% endfor %}
+
+                <div class="card-header" style="margin-top: 2rem;">Trade Simulation</div>
+                <div class="stock-card">
+                     <div class="stock-title">
+                        <span>Status: <span class="{% if sim_running %}gainer{% else %}loser{% endif %}">{% if sim_running %}Running{% else %}Stopped{% endif %}</span></span>
+                        <div class="actions">
+                            {% if not sim_running %}
+                                <a href="{% url 'start_simulation' %}" class="btn btn-primary"><i data-feather="play" class="icon"></i> Start Sim</a>
+                            {% else %}
+                                <a href="{% url 'stop_simulation' %}" class="btn btn-secondary"><i data-feather="stop-circle" class="icon"></i> Stop Sim</a>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <p class="stock-info">
+                        Total P&L: <span class="{% if simulation_summary.total_pnl > 0 %}gainer{% else %}loser{% endif %}">₹{{ simulation_summary.total_pnl|floatformat:2 }}</span> |
+                        Wins: <span class="gainer">{{ simulation_summary.wins }}</span> |
+                        Losses: <span class="loser">{{ simulation_summary.losses }}</span>
+                    </p>
+                    <a href="{% url 'export_simulation_csv' %}" class="btn btn-secondary"><i data-feather="download" class="icon"></i> Export CSV</a>
+                </div>
+
+                <h4 style="margin-top: 2rem;">Open Positions</h4>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Symbol</th>
+                                <th>Accounts</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for group_id, trades in grouped_trades.items %}
+                        <tr>
+                            <td>{{ trades.0.symbol }}</td>
+                            <td>{{ trades|length }}</td>
+                            <td>
+                                <a href="{% url 'square_off_trade' group_id %}" class="btn btn-square-off">
+                                    <i data-feather="x-circle" class="icon"></i> Square Off All
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="3" class="empty-state">You have no open positions.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <script>
+      feather.replace()
+
+      const startBtn = document.getElementById('start-stream-btn');
+      if (startBtn) {
+          startBtn.addEventListener('click', function(e) {
+              e.preventDefault(); // Prevent the default link behavior
+
+              const statusText = document.getElementById('ws-status-text');
+              startBtn.disabled = true;
+              startBtn.innerHTML = '<i data-feather="loader" class="icon"></i> Starting...';
+              feather.replace();
+
+              // Make the initial request to start the stream
+              fetch(startBtn.href);
+
+              // Start polling to check the status
+              const interval = setInterval(() => {
+                  fetch("{% url 'check_ws_status' %}")
+                      .then(response => response.json())
+                      .then(data => {
+                          if (data.ready) {
+                              clearInterval(interval);
+                              window.location.reload();
+                          }
+                      })
+                      .catch(error => {
+                          console.error('Error checking WS status:', error);
+                          clearInterval(interval);
+                      });
+              }, 3000); // Check every 3 seconds
+          });
+      }
+
+      // To keep the dashboard refreshing and showing live data
+      {% if ws_running %}
+      setInterval(function(){
+          window.location.reload();
+      }, 3000); // Refresh every 15 seconds
+      {% endif %}
+    </script>
+</body>
+</html>
