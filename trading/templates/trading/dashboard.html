@@ -300,7 +300,11 @@
                                 </form>
                                  <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
                                     {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="CE">
-                                    <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Alert</button>
+                                    <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Option Alert</button>
+                                </form>
+                                 <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="CASH">
+                                    <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
                                 </form>
                                 <a href="https://www.tradingview.com/chart/?symbol=NSE:{{ stock.symbol }}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>View Chart</a>
                             </div>
@@ -330,7 +334,11 @@
                                 </form>
                                  <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
                                     {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="PE">
-                                    <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Alert</button>
+                                    <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Option Alert</button>
+                                </form>
+                                <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="CASH">
+                                    <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
                                 </form>
                                 <a href="https://www.tradingview.com/chart/?symbol=NSE:{{ stock.symbol }}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>View Chart</a>
                             </div>
@@ -506,7 +514,7 @@
       {% if ws_running %}
       setInterval(function(){
           window.location.reload();
-      }, 3000); // Refresh every 15 seconds
+      }, 15000); // Refresh every 15 seconds
       {% endif %}
 
       // For displaying messages from Django messages framework
