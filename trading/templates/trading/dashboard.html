@@ -259,16 +259,16 @@
 
         {% if user.is_superuser %}
         <div class="status-bar">
-            <div class="status-item {% if master_account.access_token %}gainer{% else %}loser{% endif %}">
+            <div class="status-item {% if primary_account.access_token %}gainer{% else %}loser{% endif %}">
                 <i data-feather="shield" class="icon"></i>
-                <span>Master Account: {% if master_account.access_token %}Connected{% else %}Not Connected{% endif %}</span>
+                <span>Master Account: {% if primary_account.access_token %}Connected{% else %}Not Connected{% endif %}</span>
             </div>
             <div class="status-item {% if ws_running %}gainer{% else %}loser{% endif %}">
                 <i data-feather="zap" class="icon"></i>
                 <span id="ws-status-text">Real-time Data: {% if ws_running %}Running{% else %}Stopped{% endif %}</span>
             </div>
             <div>
-                {% if master_account.api_key %}
+                {% if primary_account.api_key %}
                     {% if not ws_running %}
                         <a href="{% url 'start_ws' %}" class="btn btn-primary" id="start-stream-btn">
                             <i data-feather="play" class="icon"></i> Start Stream
