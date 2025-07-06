@@ -9,7 +9,8 @@ SECRET_KEY = 'your-super-secret-key' # Replace with a real secret key
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
 
-ALLOWED_HOSTS = ['your-app-name.herokuapp.com','localhost', '127.0.0.1']
+# In settings.py
+ALLOWED_HOSTS = ['amol-algo-trader-2025-a47d0fcd03a4.herokuapp.com', 'clicktrade.live', 'www.clicktrade.live']
 
 
 # Application definition
