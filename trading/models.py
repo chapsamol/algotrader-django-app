@@ -1,20 +1,20 @@
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
+from datetime import timedelta
 
 
 class Account(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accounts')
     account_name = models.CharField(max_length=100)
-    api_key = models.CharField(max_length=100)
-    api_secret = models.CharField(max_length=100)
+    api_key = models.CharField(max_length=100, blank=True)
+    api_secret = models.CharField(max_length=100, blank=True)
     access_token = models.CharField(max_length=255, blank=True, null=True)
     is_master = models.BooleanField(default=False)
     trade_capital = models.PositiveIntegerField(default=10000)
     option_lots = models.PositiveIntegerField(default=1)
     option_strike_percentage = models.FloatField(default=4.0)
     subscription_expiry = models.DateTimeField(null=True, blank=True)
-    # New fields for user-specific Telegram settings
     telegram_bot_token = models.CharField(max_length=100, blank=True, null=True)
     telegram_chat_id = models.CharField(max_length=100, blank=True, null=True)
     cash_target_percentage = models.FloatField(default=5.0)
@@ -27,9 +27,17 @@ class Account(models.Model):
 
     @property
     def is_subscription_active(self):
+        if self.user.is_superuser:
+            return True
         if self.subscription_expiry:
             return timezone.now() < self.subscription_expiry
         return False
+
+    @property
+    def days_until_expiry(self):
+        if self.subscription_expiry and self.is_subscription_active:
+            return (self.subscription_expiry - timezone.now()).days
+        return 0
 
 
 class LicenseKey(models.Model):
@@ -46,16 +54,15 @@ class LicenseKey(models.Model):
 class Trade(models.Model):
     account = models.ForeignKey(Account, on_delete=models.CASCADE)
     symbol = models.CharField(max_length=100)
-    transaction_type = models.CharField(max_length=4)  # BUY/SELL
-    trade_type = models.CharField(max_length=10)  # CASH/OPTION
+    transaction_type = models.CharField(max_length=4)
+    trade_type = models.CharField(max_length=10)
     quantity = models.IntegerField()
     entry_price = models.FloatField(null=True, blank=True)
     entry_order_id = models.CharField(max_length=100)
     exit_price = models.FloatField(null=True, blank=True)
     exit_order_id = models.CharField(max_length=100, null=True, blank=True)
-    status = models.CharField(max_length=20)  # PENDING_ENTRY/OPEN/PENDING_EXIT/CLOSED/FAILED
+    status = models.CharField(max_length=20)
     timestamp = models.DateTimeField(auto_now_add=True)
-    # To link copied trades together
     trade_group_id = models.CharField(max_length=100, null=True, blank=True)
 
     def __str__(self):
@@ -65,16 +72,14 @@ class Trade(models.Model):
 class SimulationTrade(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     symbol = models.CharField(max_length=100)
-    option_type = models.CharField(max_length=2)  # CE/PE
+    option_type = models.CharField(max_length=2)
     entry_price = models.FloatField()
     exit_price = models.FloatField(null=True, blank=True)
-    status = models.CharField(max_length=20)  # OPEN/CLOSED
+    status = models.CharField(max_length=20)
     pnl = models.FloatField(default=0)
     entry_time = models.DateTimeField(auto_now_add=True)
     exit_time = models.DateTimeField(null=True, blank=True)
     exit_reason = models.CharField(max_length=50, null=True, blank=True)
-
-    # Fields for TSL
     high_water_mark = models.FloatField(default=0)
 
     def __str__(self):
