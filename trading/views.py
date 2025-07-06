@@ -20,6 +20,7 @@ import logging
 import csv
 import os
 from django.core.files.storage import FileSystemStorage
+from django.contrib import messages
 
 order_logger = logging.getLogger(__name__)
 
@@ -388,6 +389,12 @@ def place_order_option(request):
             return HttpResponse("Master account is not connected.", status=400)
 
         try:
+            # Check if the stock is in the F&O segment
+            instruments = master_kite.instruments("NFO")
+            if not any(inst['name'] == symbol for inst in instruments):
+                messages.error(request, f"{symbol} is not tradable in the F&O segment.")
+                return redirect('dashboard')
+
             ltp_data = master_kite.ltp(f"NSE:{symbol}")
             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
             step = get_strike_step(ltp)
@@ -403,7 +410,6 @@ def place_order_option(request):
 
             strike_price = round(target_price / step) * step
 
-            instruments = master_kite.instruments("NFO")
             potential_options = [
                 inst for inst in instruments
                 if
@@ -424,6 +430,7 @@ def place_order_option(request):
 
         except Exception as e:
             order_logger.error(f"FAILED [OPTION LOOKUP] - Symbol: {symbol}, Reason: {e}")
+            messages.error(request, f"Could not find a suitable option for {symbol}. Reason: {e}")
             return redirect('dashboard')
 
         for account in accounts_to_trade:
@@ -441,19 +448,16 @@ def place_order_option(request):
                     quantity=quantity, product=kite.PRODUCT_MIS,
                     order_type=kite.ORDER_TYPE_LIMIT, price=limit_price
                 )
-                time.sleep(0.5)
-                order_history = kite.order_history(order_id)
-                entry_price = order_history[-1]['average_price']
-                if entry_price == 0: raise Exception("Order not executed")
 
+                # Create a pending trade record immediately
                 Trade.objects.create(
                     account=account, symbol=option_instrument['tradingsymbol'],
                     transaction_type=kite.TRANSACTION_TYPE_BUY,
-                    trade_type='OPTION', quantity=quantity, entry_price=entry_price,
-                    entry_order_id=order_id, status='OPEN', trade_group_id=trade_group_id
+                    trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
+                    status='PENDING_ENTRY', trade_group_id=trade_group_id
                 )
                 order_logger.info(
-                    f"SUCCESS [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Order ID: {order_id}")
+                    f"PLACED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Order ID: {order_id}")
             except Exception as e:
                 order_logger.error(
                     f"FAILED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Reason: {e}")
@@ -493,14 +497,12 @@ def square_off_trade(request, trade_group_id):
                 quantity=trade.quantity, product=kite.PRODUCT_MIS,
                 order_type=order_type, price=limit_price
             )
-            time.sleep(0.5)
-            order_history = kite.order_history(order_id)
-            trade.exit_price = order_history[-1]['average_price']
+
+            trade.status = 'PENDING_EXIT'
             trade.exit_order_id = order_id
-            trade.status = 'CLOSED'
             trade.save()
             order_logger.info(
-                f"SUCCESS [SQUARE OFF] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Exit Order ID: {order_id}")
+                f"PLACED [SQUARE OFF] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Exit Order ID: {order_id}")
         except Exception as e:
             order_logger.error(
                 f"FAILED [SQUARE OFF] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Reason: {e}")
@@ -514,64 +516,77 @@ def square_off_trade(request, trade_group_id):
 def send_telegram_view(request):
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
-        option_type = request.POST.get('option_type')
+        trade_type = request.POST.get('trade_type')
+        option_type = request.POST.get('option_type', '')  # CE/PE or empty for cash
 
-        master_account = Account.objects.filter(user=request.user, is_master=True).first()
-        if not master_account:
-            return HttpResponse("Master account not found.", status=400)
+        account = Account.objects.filter(user=request.user,
+                                         is_master=True if request.user.is_superuser else False).first()
+        if not account:
+            messages.error(request, "Your primary trading account isn't set up for alerts.")
+            return redirect('dashboard')
 
-        kite = get_kite(master_account)
+        kite = get_kite(account)
         if not kite:
-            return HttpResponse("Master account is not connected.", status=400)
+            messages.error(request, "Your primary account is not connected.")
+            return redirect('dashboard')
 
         try:
-            ltp_data = kite.ltp(f"NSE:{symbol}")
-            ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-            step = get_strike_step(ltp)
+            if trade_type == 'CASH':
+                ltp_data = kite.ltp(f"NSE:{symbol}")
+                ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+                target_price = ltp * (1 + (account.cash_target_percentage / 100.0))
+                sl_price = ltp * (1 - (account.cash_sl_percentage / 100.0))
+                message = (
+                    f"🔔 <b>CASH TRADE IDEA</b>\n"
+                    f"<b>Symbol:</b> {symbol}\n"
+                    f"<b>Action:</b> BUY\n"
+                    f"<b>Current Price:</b> ₹{ltp:.2f}\n"
+                    f"<b>Target:</b> ₹{target_price:.2f} ({account.cash_target_percentage}%)\n"
+                    f"<b>Stop Loss:</b> ₹{sl_price:.2f} (-{account.cash_sl_percentage}%)"
+                )
+            else:  # Option trade
+                ltp_data = kite.ltp(f"NSE:{symbol}")
+                ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+                step = get_strike_step(ltp)
 
-            percentage = master_account.option_strike_percentage / 100.0
-            if option_type == 'CE':
-                target_price = ltp * (1 + percentage)
-            else:
-                target_price = ltp * (1 - percentage)
+                percentage = account.option_strike_percentage / 100.0
+                strike_price = round((ltp * (1 + percentage if option_type == 'CE' else 1 - percentage)) / step) * step
 
-            strike_price = round(target_price / step) * step
+                instruments = kite.instruments("NFO")
+                potential_options = [
+                    inst for inst in instruments
+                    if inst['name'] == symbol and inst['strike'] == strike_price and inst[
+                        'instrument_type'] == option_type and inst['expiry'] > datetime.now().date()
+                ]
+                if not potential_options: raise Exception(f"No options found for {symbol} at strike {strike_price}")
 
-            instruments = kite.instruments("NFO")
-            potential_options = [
-                inst for inst in instruments
-                if
-                inst['name'] == symbol and inst['strike'] == strike_price and inst['instrument_type'] == option_type and
-                inst['expiry'] > datetime.now().date()
-            ]
-            if not potential_options: raise Exception(f"No options found for {symbol} at strike {strike_price}")
+                potential_options.sort(key=lambda x: x['expiry'])
+                option_instrument = potential_options[0]
 
-            potential_options.sort(key=lambda x: x['expiry'])
-            option_instrument = potential_options[0]
+                option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
+                option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
+                if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
 
-            option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
-            option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
-            if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
+                target_price = option_ltp * (1 + (account.option_target_percentage / 100.0))
+                sl_price = option_ltp * (1 - (account.option_sl_percentage / 100.0))
+                expiry_display = option_instrument['expiry'].strftime('%d-%b-%Y')
 
-            target_price_tg = option_ltp * 1.80
-            stop_loss_price_tg = option_ltp * 0.80
-            expiry_display = option_instrument['expiry'].strftime('%d-%b-%Y')
+                message = (
+                    f"🔔 <b>OPTION TRADE IDEA</b>\n"
+                    f"<b>Symbol:</b> {option_instrument['tradingsymbol']}\n"
+                    f"<b>Action:</b> BUY\n"
+                    f"<b>Strike:</b> {strike_price} {option_type}\n"
+                    f"<b>Expiry:</b> {expiry_display}\n"
+                    f"<b>Current Price:</b> ₹{option_ltp:.2f}\n"
+                    f"<b>Target:</b> ₹{target_price:.2f} ({account.option_target_percentage}%)\n"
+                    f"<b>Stop Loss:</b> ₹{sl_price:.2f} (-{account.option_sl_percentage}%)"
+                )
 
-            message = (
-                f"🔔 <b>OPTION TRADE IDEA</b>\n"
-                f"<b>Symbol:</b> {option_instrument['tradingsymbol']}\n"
-                f"<b>Action:</b> BUY\n"
-                f"<b>Strike:</b> {strike_price} {option_type}\n"
-                f"<b>Expiry:</b> {expiry_display}\n"
-                f"<b>Current Price:</b> ₹{option_ltp:.2f}\n"
-                f"<b>Target:</b> ₹{target_price_tg:.2f} (80%)\n"
-                f"<b>Stop Loss:</b> ₹{stop_loss_price_tg:.2f} (-20%)"
-            )
-            send_telegram_message(message)
+            send_telegram_message(message, bot_token=account.telegram_bot_token, chat_id=account.telegram_chat_id)
+            messages.success(request, "Alert sent to your Telegram channel!")
 
         except Exception as e:
-            send_telegram_message(f"❌ ALERT FAILED: Could not generate option details for {symbol}. Reason: {e}")
-            return HttpResponse(f"Alert generation failed: {e}", status=400)
+            messages.error(request, f"Alert generation failed: {e}")
 
     return redirect('dashboard')
 

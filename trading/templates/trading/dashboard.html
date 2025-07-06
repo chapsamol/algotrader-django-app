@@ -1,4 +1,3 @@
-<!DOCTYPE html>
 <html>
 <head>
     <title>Dashboard - AlgoTrader</title>
@@ -214,6 +213,18 @@
             padding: 5px;
             border-radius: 4px;
         }
+        .message-box {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background-color: var(--red-color);
+            color: white;
+            padding: 1rem;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            z-index: 1000;
+            display: none;
+        }
     </style>
 </head>
 <body>
@@ -250,7 +261,7 @@
                 <span id="ws-status-text">Real-time Data: {% if ws_running %}Running{% else %}Stopped{% endif %}</span>
             </div>
             <div>
-                {% if master_account.api_key %}
+                {% if user.is_superuser %}
                     {% if not ws_running %}
                         <a href="{% url 'start_ws' %}" class="btn btn-primary" id="start-stream-btn">
                             <i data-feather="play" class="icon"></i> Start Stream
@@ -285,7 +296,7 @@
                                     <button type="submit" class="btn btn-buy" {% if not market_open %}disabled{% endif %}><i data-feather="arrow-up-circle" class="icon"></i>Call</button>
                                 </form>
                                  <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="option_type" value="CE">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="CE">
                                     <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Alert</button>
                                 </form>
                                 <a href="https://www.tradingview.com/chart/?symbol=NSE:{{ stock.symbol }}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>View Chart</a>
@@ -315,7 +326,7 @@
                                     <button type="submit" class="btn btn-buy" {% if not market_open %}disabled{% endif %}><i data-feather="arrow-down-circle" class="icon"></i>Put</button>
                                 </form>
                                  <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="option_type" value="PE">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="PE">
                                     <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Alert</button>
                                 </form>
                                 <a href="https://www.tradingview.com/chart/?symbol=NSE:{{ stock.symbol }}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>View Chart</a>
@@ -330,13 +341,13 @@
             <div class="card">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <h3 class="card-header">Trading Accounts</h3>
-                    <a href="{% url 'add_account' %}" class="btn btn-primary"><i data-feather="plus" class="icon"></i> Add Child</a>
+                    <a href="{% url 'add_account' %}" class="btn btn-primary"><i data-feather="plus" class="icon"></i> Add Account</a>
                 </div>
 
                 {% for account in accounts %}
                 <div class="stock-card">
                      <div class="stock-title">
-                        <span>{{ account.account_name }} {% if account.is_master %}(Master){% endif %}</span>
+                        <span>{{ account.account_name }} {% if account.is_master and user.is_superuser %}(Master){% endif %}</span>
                         <span class="{% if account.access_token %}gainer{% else %}loser{% endif %}">
                             {% if account.access_token %}Connected{% else %}Not Connected{% endif %}
                         </span>
@@ -365,6 +376,7 @@
                 </div>
                 {% endfor %}
 
+                {% if user.is_superuser %}
                 <div class="card-header" style="margin-top: 2rem;">Trade Simulation</div>
                 <div class="stock-card">
                      <div class="stock-title">
@@ -384,6 +396,7 @@
                     </p>
                     <a href="{% url 'export_simulation_csv' %}" class="btn btn-secondary"><i data-feather="download" class="icon"></i> Export CSV</a>
                 </div>
+                {% endif %}
 
                 <h4 style="margin-top: 2rem;">Open Positions</h4>
                 <div class="table-container">
@@ -412,11 +425,19 @@
                         </tbody>
                     </table>
                 </div>
+
+                <div class="card-header" style="margin-top: 2rem;">Reconciliation</div>
+                <div class="actions">
+                    <a href="{% url 'reconcile_entry' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="icon"></i> Reconcile Entry Orders</a>
+                    <a href="{% url 'reconcile_exit' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="icon"></i> Reconcile Exit Orders</a>
+                </div>
             </div>
 
         </div>
 
     </main>
+
+    <div id="message-box" class="message-box"></div>
 
     <script>
       feather.replace()
@@ -457,6 +478,18 @@
       setInterval(function(){
           window.location.reload();
       }, 3000); // Refresh every 15 seconds
+      {% endif %}
+
+      // For displaying messages from Django messages framework
+      {% if messages %}
+        const messageBox = document.getElementById('message-box');
+        {% for message in messages %}
+            messageBox.innerText = '{{ message }}';
+            messageBox.style.display = 'block';
+            setTimeout(() => {
+                messageBox.style.display = 'none';
+            }, 5000);
+        {% endfor %}
       {% endif %}
     </script>
 </body>

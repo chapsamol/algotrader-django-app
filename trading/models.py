@@ -14,6 +14,13 @@ class Account(models.Model):
     option_lots = models.PositiveIntegerField(default=1)
     option_strike_percentage = models.FloatField(default=4.0)
     subscription_expiry = models.DateTimeField(null=True, blank=True)
+    # New fields for user-specific Telegram settings
+    telegram_bot_token = models.CharField(max_length=100, blank=True, null=True)
+    telegram_chat_id = models.CharField(max_length=100, blank=True, null=True)
+    cash_target_percentage = models.FloatField(default=5.0)
+    cash_sl_percentage = models.FloatField(default=2.0)
+    option_target_percentage = models.FloatField(default=80.0)
+    option_sl_percentage = models.FloatField(default=20.0)
 
     def __str__(self):
         return f"{self.user.username} - {self.account_name}"
@@ -42,11 +49,11 @@ class Trade(models.Model):
     transaction_type = models.CharField(max_length=4)  # BUY/SELL
     trade_type = models.CharField(max_length=10)  # CASH/OPTION
     quantity = models.IntegerField()
-    entry_price = models.FloatField()
+    entry_price = models.FloatField(null=True, blank=True)
     entry_order_id = models.CharField(max_length=100)
     exit_price = models.FloatField(null=True, blank=True)
     exit_order_id = models.CharField(max_length=100, null=True, blank=True)
-    status = models.CharField(max_length=20)  # OPEN/CLOSED/PENDING_ENTRY/PENDING_EXIT/FAILED
+    status = models.CharField(max_length=20)  # PENDING_ENTRY/OPEN/PENDING_EXIT/CLOSED/FAILED
     timestamp = models.DateTimeField(auto_now_add=True)
     # To link copied trades together
     trade_group_id = models.CharField(max_length=100, null=True, blank=True)
