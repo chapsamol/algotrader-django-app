@@ -9,7 +9,8 @@
     <script src="https://unpkg.com/feather-icons"></script>
     <style>
         :root {
-            --bg-color: #111827;
+            --bg-color-start: #111827;
+            --bg-color-end: #1a2a45;
             --card-color: #1F2937;
             --border-color: #374151;
             --text-color: #F9FAFB;
@@ -23,9 +24,10 @@
         }
         body {
             font-family: 'Inter', sans-serif;
-            background-color: var(--bg-color);
+            background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
             color: var(--text-color);
             margin: 0;
+            min-height: 100vh;
         }
         .header {
             background-color: var(--card-color);
@@ -233,6 +235,7 @@
     <div class="header">
         <h1>AlgoTrader</h1>
         <div class="user-info">
+            <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Volatility Dashboard</a>
             <span>{{ user.username }}</span>
             <form action="{% url 'logout' %}" method="post">
                 {% csrf_token %}
@@ -263,15 +266,25 @@
                 <i data-feather="shield" class="icon"></i>
                 <span>Master Account: {% if primary_account.access_token %}Connected{% else %}Not Connected{% endif %}</span>
             </div>
-            <div class="status-item {% if ws_running %}gainer{% else %}loser{% endif %}">
+            <div class="status-item {% if is_ws_running %}gainer{% else %}loser{% endif %}">
                 <i data-feather="zap" class="icon"></i>
-                <span id="ws-status-text">Real-time Data: {% if ws_running %}Running{% else %}Stopped{% endif %}</span>
+                <span id="ws-status-text">Real-time Data: {% if is_ws_running %}Running{% else %}Stopped{% endif %}</span>
             </div>
             <div class="status-item">
                 <p>To start/stop the data stream, scale the worker dyno on Heroku.</p>
             </div>
         </div>
         {% endif %}
+
+        <div class="card" style="background: rgba(255, 255, 255, 0.05); border: none; text-align: center; margin-bottom: 2rem; padding: 2rem;">
+            <h2 style="font-size: 1.75rem; margin-top: 0;">Unlock Market Insights</h2>
+            <p style="color: var(--text-secondary); max-width: 600px; margin: 0 auto 1.5rem auto;">
+                Dive deep into market volatility. Analyze standard deviation levels for Nifty and Bank Nifty to identify high-probability option selling opportunities.
+            </p>
+            <a href="{% url 'volatility_dashboard' %}" class="btn btn-primary" style="padding: 12px 24px; font-size: 1rem;">
+                Go to Volatility Dashboard <i data-feather="arrow-right" class="icon"></i>
+            </a>
+        </div>
 
         <div class="main-grid-container">
             <div class="opportunities-grid">
@@ -475,10 +488,10 @@
       feather.replace()
 
       // To keep the dashboard refreshing and showing live data
-      {% if ws_running %}
+      {% if is_ws_running %}
       setInterval(function(){
           window.location.reload();
-      }, 10000); // Refresh every 10 seconds
+      }, 5000); // Refresh every 10 seconds
       {% endif %}
 
       // For displaying messages from Django messages framework

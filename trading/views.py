@@ -26,7 +26,7 @@ import csv
 import os
 from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
-
+from django.contrib.auth.decorators import login_required, user_passes_test
 # FIX: Re-initialize the loggers
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
@@ -743,3 +743,63 @@ def volatility_dashboard(request):
         messages.error(request, f"Could not fetch volatility data: {e}")
 
     return render(request, 'trading/volatility_dashboard.html', context)
+
+@login_required
+def place_basket_order(request):
+    if request.method == 'POST':
+        instrument_name = request.POST.get('instrument_name')
+        lots = int(request.POST.get('lots', 1))
+        call_strike = float(request.POST.get('call_strike'))
+        put_strike = float(request.POST.get('put_strike'))
+
+        primary_account = Account.objects.filter(user=request.user).first()
+        if not primary_account or not primary_account.access_token:
+            messages.error(request, "Your primary account is not connected.")
+            return redirect('volatility_dashboard')
+
+        kite = get_kite(primary_account)
+        trade_group_id = uuid.uuid4().hex
+
+        try:
+            instruments = kite.instruments("NFO")
+
+            # Find Call Option
+            call_options = [inst for inst in instruments if
+                            inst['name'] == instrument_name and inst['strike'] == call_strike and inst[
+                                'instrument_type'] == 'CE' and inst['expiry'] > datetime.now().date()]
+            call_options.sort(key=lambda x: x['expiry'])
+            call_to_sell = call_options[0]
+
+            # Find Put Option
+            put_options = [inst for inst in instruments if
+                           inst['name'] == instrument_name and inst['strike'] == put_strike and inst[
+                               'instrument_type'] == 'PE' and inst['expiry'] > datetime.now().date()]
+            put_options.sort(key=lambda x: x['expiry'])
+            put_to_sell = put_options[0]
+
+            # Place Sell Call Order
+            kite.place_order(variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
+                             tradingsymbol=call_to_sell['tradingsymbol'], transaction_type=kite.TRANSACTION_TYPE_SELL,
+                             quantity=lots * call_to_sell['lot_size'], product=kite.PRODUCT_MIS,
+                             order_type=kite.ORDER_TYPE_MARKET)
+            Trade.objects.create(account=primary_account, symbol=call_to_sell['tradingsymbol'],
+                                 transaction_type=kite.TRANSACTION_TYPE_SELL, trade_type='OPTION',
+                                 quantity=lots * call_to_sell['lot_size'], status='PENDING_ENTRY',
+                                 trade_group_id=trade_group_id)
+
+            # Place Sell Put Order
+            kite.place_order(variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
+                             tradingsymbol=put_to_sell['tradingsymbol'], transaction_type=kite.TRANSACTION_TYPE_SELL,
+                             quantity=lots * put_to_sell['lot_size'], product=kite.PRODUCT_MIS,
+                             order_type=kite.ORDER_TYPE_MARKET)
+            Trade.objects.create(account=primary_account, symbol=put_to_sell['tradingsymbol'],
+                                 transaction_type=kite.TRANSACTION_TYPE_SELL, trade_type='OPTION',
+                                 quantity=lots * put_to_sell['lot_size'], status='PENDING_ENTRY',
+                                 trade_group_id=trade_group_id)
+
+            messages.success(request, f"Basket order for {instrument_name} placed successfully!")
+        except Exception as e:
+            messages.error(request, f"Error placing basket order: {e}")
+            return redirect('volatility_dashboard')
+
+    return redirect('dashboard')

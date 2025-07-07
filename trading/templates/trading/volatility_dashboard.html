@@ -64,6 +64,59 @@
         .stat-item { text-align: center; }
         .stat-item h4 { margin: 0 0 0.5rem 0; color: var(--text-secondary); font-weight: 500; }
         .stat-item p { margin: 0; font-size: 1.25rem; font-weight: 600; }
+        .stock-card {
+            margin-top: 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid var(--border-color);
+        }
+        .stock-card:first-of-type {
+            margin-top: 0;
+            padding-top: 0;
+            border-top: none;
+        }
+        .stock-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 1.1rem;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
+        }
+        .stock-info {
+            color: var(--text-secondary);
+            margin-bottom: 1rem;
+        }
+        .actions {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .form-group {
+            display: flex;
+            flex-direction: column;
+        }
+        .form-group label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.25rem;
+        }
+        .form-group input {
+            background-color: var(--border-color);
+            border: 1px solid var(--border-color);
+            color: white;
+            padding: 8px;
+            border-radius: 4px;
+        }
+        .btn-sell {
+            background-color: var(--red-color);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+        }
     </style>
 </head>
 <body>
@@ -92,6 +145,19 @@
                     <div class="stat-item"><h4>Monthly Vol</h4><p>{{ nifty.monthly_vol|floatformat:2 }}%</p></div>
                 </div>
                 <canvas id="niftyChart"></canvas>
+                <div class="card-header" style="margin-top: 2rem;">Option Selling Strategies</div>
+                <div class="stock-card">
+                    <div class="stock-title"><span>2nd SD Short Strangle</span></div>
+                    <p class="stock-info">Sell {{ nifty.sd2_lower|floatformat:0 }} PE & {{ nifty.sd2_upper|floatformat:0 }} CE</p>
+                    <form action="{% url 'place_basket_order' %}" method="post" class="actions">
+                        {% csrf_token %}
+                        <input type="hidden" name="instrument_name" value="NIFTY">
+                        <input type="hidden" name="call_strike" value="{{ nifty.sd2_upper }}">
+                        <input type="hidden" name="put_strike" value="{{ nifty.sd2_lower }}">
+                        <div class="form-group"><label for="nifty_lots">Lots:</label><input type="number" name="lots" id="nifty_lots" value="1" min="1" style="width: 60px;"></div>
+                        <button type="submit" class="btn-sell">Place Basket</button>
+                    </form>
+                </div>
             </div>
             {% endif %}
 
@@ -107,6 +173,19 @@
                     <div class="stat-item"><h4>Monthly Vol</h4><p>{{ banknifty.monthly_vol|floatformat:2 }}%</p></div>
                 </div>
                 <canvas id="bankNiftyChart"></canvas>
+                <div class="card-header" style="margin-top: 2rem;">Option Selling Strategies</div>
+                <div class="stock-card">
+                    <div class="stock-title"><span>2nd SD Short Strangle</span></div>
+                    <p class="stock-info">Sell {{ banknifty.sd2_lower|floatformat:0 }} PE & {{ banknifty.sd2_upper|floatformat:0 }} CE</p>
+                    <form action="{% url 'place_basket_order' %}" method="post" class="actions">
+                        {% csrf_token %}
+                        <input type="hidden" name="instrument_name" value="BANKNIFTY">
+                        <input type="hidden" name="call_strike" value="{{ banknifty.sd2_upper }}">
+                        <input type="hidden" name="put_strike" value="{{ banknifty.sd2_lower }}">
+                        <div class="form-group"><label for="banknifty_lots">Lots:</label><input type="number" name="lots" id="banknifty_lots" value="1" min="1" style="width: 60px;"></div>
+                        <button type="submit" class="btn-sell">Place Basket</button>
+                    </form>
+                </div>
             </div>
             {% endif %}
         </div>
