@@ -1,5 +1,6 @@
 import json
 import redis
+import logging
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
@@ -18,13 +19,12 @@ from django.utils import timezone
 import pytz
 import uuid
 import time
-import logging
 import csv
 import os
 from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
 
-order_logger = logging.getLogger(__name__)
+logger = logging.getLogger(__name__)
 redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
 
 
@@ -89,7 +89,6 @@ def dashboard(request):
     is_ws_running = False
 
     try:
-        # Fetch data from Redis
         top_gainers_raw = redis_client.get('top_gainers')
         top_losers_raw = redis_client.get('top_losers')
         is_ws_running = redis_client.get('websocket_status') == 'running'
@@ -97,11 +96,11 @@ def dashboard(request):
         top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
         top_losers = json.loads(top_losers_raw) if top_losers_raw else []
 
+    except redis.exceptions.ConnectionError as e:
+        logger.error(f"Could not connect to Redis: {e}")
     except Exception as e:
-        logger.error(f"Could not connect to Redis or process data: {e}")
-        # If Redis fails, we will fall back to placeholder data below
+        logger.error(f"Error processing data from Redis: {e}")
 
-    # Use placeholder data only if the websocket is stopped AND no data has ever been loaded
     if not is_ws_running and not top_gainers:
         top_gainers = [
             {'symbol': 'INFY', 'change': 2.5, 'ltp': 1650.25, 'sector': 'NIFTY IT'},

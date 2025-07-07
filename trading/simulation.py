@@ -1,13 +1,16 @@
 import logging
 import threading
 import time
+import json
+import redis
 from datetime import datetime
 from django.utils import timezone
 from .models import SimulationTrade, Account
-from . import websockets
 from .utils import get_kite, get_strike_step, round_to_tick
+from django.conf import settings
 
 sim_logger = logging.getLogger(__name__)
+redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
 
 sim_state = {
     "lock": threading.Lock(),
@@ -75,71 +78,74 @@ def monitor_and_manage_trades():
 
 
 def enter_new_trades():
-    """Enters new simulation trades based on market opportunities."""
-    with websockets.ws_state['lock']:
-        gainers = websockets.ws_state['top_gainers'][:1]  # Take top 1 for simulation
-        losers = websockets.ws_state['top_losers'][:1]
+    """Enters new simulation trades based on market opportunities from Redis."""
+    try:
+        top_gainers_raw = redis_client.get('top_gainers')
+        top_losers_raw = redis_client.get('top_losers')
 
-    all_opportunities = gainers + losers
-    if not all_opportunities:
-        return
+        gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
+        losers = json.loads(top_losers_raw) if top_losers_raw else []
 
-    open_symbols = list(
-        SimulationTrade.objects.filter(user=sim_state['user'], status='OPEN').values_list('symbol', flat=True))
-    kite = get_kite(sim_state['master_account'])
-    if not kite:
-        sim_logger.error("Simulation entry: Master account not connected.")
-        return
+        all_opportunities = gainers[:1] + losers[:1]  # Take top 1 of each
+        if not all_opportunities:
+            return
 
-    for stock in all_opportunities:
-        underlying_symbol = stock['symbol']
-        option_type = 'CE' if stock['change'] > 0 else 'PE'
+        open_symbols = list(
+            SimulationTrade.objects.filter(user=sim_state['user'], status='OPEN').values_list('symbol', flat=True))
+        kite = get_kite(sim_state['master_account'])
+        if not kite:
+            sim_logger.error("Simulation entry: Master account not connected.")
+            return
 
-        # Find the appropriate option instrument
-        try:
-            ltp = stock['ltp']
-            step = get_strike_step(ltp)
-            percentage = sim_state['master_account'].option_strike_percentage / 100.0
+        for stock in all_opportunities:
+            underlying_symbol = stock['symbol']
+            option_type = 'CE' if stock['change'] > 0 else 'PE'
 
-            if option_type == 'CE':
-                target_price = ltp * (1 + percentage)
-            else:
-                target_price = ltp * (1 - percentage)
+            # Find the appropriate option instrument
+            try:
+                ltp = stock['ltp']
+                step = get_strike_step(ltp)
+                percentage = sim_state['master_account'].option_strike_percentage / 100.0
 
-            strike_price = round(target_price / step) * step
+                if option_type == 'CE':
+                    target_price = ltp * (1 + percentage)
+                else:
+                    target_price = ltp * (1 - percentage)
 
-            instruments = kite.instruments("NFO")
-            potential_options = [
-                inst for inst in instruments
-                if inst['name'] == underlying_symbol and inst['strike'] == strike_price and inst[
-                    'instrument_type'] == option_type and inst['expiry'] > datetime.now().date()
-            ]
-            if not potential_options: continue
+                strike_price = round(target_price / step) * step
 
-            potential_options.sort(key=lambda x: x['expiry'])
-            option_instrument = potential_options[0]
+                instruments = kite.instruments("NFO")
+                potential_options = [
+                    inst for inst in instruments
+                    if inst['name'] == underlying_symbol and inst['strike'] == strike_price and inst[
+                        'instrument_type'] == option_type and inst['expiry'] > datetime.now().date()
+                ]
+                if not potential_options: continue
 
-            # Check if we already have an open trade for this instrument
-            if option_instrument['tradingsymbol'] in open_symbols:
-                continue
+                potential_options.sort(key=lambda x: x['expiry'])
+                option_instrument = potential_options[0]
 
-            option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
-            option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
-            if option_ltp == 0: continue
+                if option_instrument['tradingsymbol'] in open_symbols:
+                    continue
 
-            # Create the simulated trade
-            sim_trade = SimulationTrade.objects.create(
-                user=sim_state['user'],
-                symbol=option_instrument['tradingsymbol'],
-                option_type=option_type,
-                entry_price=option_ltp,
-                status='OPEN',
-                high_water_mark=option_ltp
-            )
-            sim_logger.info(f"SIM ENTRY: {sim_trade.symbol} at {sim_trade.entry_price}")
+                option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
+                option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
+                if option_ltp == 0: continue
 
-        except Exception as e:
-            sim_logger.error(f"Error entering sim trade for {underlying_symbol}: {e}")
+                sim_trade = SimulationTrade.objects.create(
+                    user=sim_state['user'],
+                    symbol=option_instrument['tradingsymbol'],
+                    option_type=option_type,
+                    entry_price=option_ltp,
+                    status='OPEN',
+                    high_water_mark=option_ltp
+                )
+                sim_logger.info(f"SIM ENTRY: {sim_trade.symbol} at {sim_trade.entry_price}")
+
+            except Exception as e:
+                sim_logger.error(f"Error entering sim trade for {underlying_symbol}: {e}")
+    except Exception as e:
+        sim_logger.error(f"Error in enter_new_trades (Redis connection or JSON parsing): {e}")
 
 
 def simulation_loop():
@@ -151,7 +157,7 @@ def simulation_loop():
         except Exception as e:
             sim_logger.error(f"Error in simulation loop: {e}", exc_info=True)
 
-        time.sleep(10)  # Run checks every 15 seconds
+        time.sleep(10)
 
     sim_logger.info("Simulation loop has stopped.")
 
