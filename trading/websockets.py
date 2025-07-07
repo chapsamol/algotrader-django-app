@@ -1,7 +1,6 @@
 import logging
 import threading
 import time
-import platform # Import the platform module
 from kiteconnect import KiteTicker, KiteConnect
 from django.conf import settings
 from datetime import date
@@ -14,15 +13,16 @@ ws_state = {
     "kws": None,
     "running": False,
     "thread": None,
-    "instrument_map": {}, # Maps token to symbol
-    "symbol_map": {}, # Maps symbol to token
-    "live_data": {}, # Stores {token: {'ltp': x, 'change': y}}
-    "prev_closes": {}, # Stores {token: close_price}
+    "instrument_map": {},
+    "symbol_map": {},
+    "live_data": {},
+    "prev_closes": {},
     "top_gainers": [],
     "top_losers": [],
     "initial_data_loaded": False,
     "last_processed_date": None,
 }
+
 
 def daily_reset_check():
     """Resets the daily opportunities if the date has changed."""
@@ -30,6 +30,7 @@ def daily_reset_check():
     if ws_state.get('last_processed_date') != today:
         logger.info(f"New day detected. Resetting daily opportunities for {today}.")
         ws_state['last_processed_date'] = today
+
 
 def fetch_and_prepare_instruments(kite):
     """Fetches all instruments and prepares data for the websocket."""
@@ -65,6 +66,7 @@ def fetch_and_prepare_instruments(kite):
         logger.error(f"Error in fetch_and_prepare_instruments: {e}", exc_info=True)
         raise
 
+
 def process_data_loop():
     """A background thread loop to process tick data and find top movers."""
     while ws_state.get('running', False):
@@ -73,7 +75,6 @@ def process_data_loop():
             if not ws_state['live_data']:
                 continue
 
-            # Create a list of all individual stocks with their live data
             all_stocks_data = []
             for token, data in ws_state['live_data'].items():
                 if not ws_state['instrument_map'][token].get('is_index', False):
@@ -84,11 +85,9 @@ def process_data_loop():
             if not all_stocks_data:
                 continue
 
-            # Sort all stocks by their percentage change
             sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
 
-            # Update the top gainers and losers lists directly
-            ws_state['top_gainers'] = sorted_stocks[:3]
+            ws_state['top_gainers'] = [s for s in sorted_stocks if s.get('change', 0) > 0][:3]
             ws_state['top_losers'] = sorted([s for s in sorted_stocks if s.get('change', 0) < 0],
                                             key=lambda x: x.get('change', 0))[:3]
 
@@ -161,12 +160,8 @@ def run_websocket_client(api_key, access_token):
             kite.set_access_token(access_token)
             fetch_and_prepare_instruments(kite)
 
-            # Prepare keyword arguments for KiteTicker based on the OS
-            ticker_kwargs = {}
-            if platform.system() == "Windows":
-                ticker_kwargs['disable_signals'] = True
-
-            kws = KiteTicker(api_key, access_token, **ticker_kwargs)
+            # Use the simplest initialization for production environments
+            kws = KiteTicker(api_key, access_token)
 
             kws.on_ticks = on_ticks
             kws.on_connect = on_connect
@@ -191,7 +186,6 @@ def run_websocket_client(api_key, access_token):
     logger.info("WebSocket client loop terminated.")
 
 
-
 def start_websocket(api_key, access_token):
     logger.info("--- WebSocket start requested ---")
     with ws_state['lock']:
@@ -199,7 +193,6 @@ def start_websocket(api_key, access_token):
             logger.warning("WebSocket is already running.")
             return
 
-        # Reset flags for new connection
         ws_state['running'] = True
         ws_state['initial_data_loaded'] = False
 
