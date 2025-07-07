@@ -1,7 +1,7 @@
 import json
 import redis
-import ssl # Import the ssl module
-import logging
+import ssl
+import logging # <-- FIX: Import the logging module
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
@@ -25,10 +25,10 @@ import os
 from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
 
+# FIX: Re-initialize the loggers
 logger = logging.getLogger(__name__)
-# Correctly initialize Redis client with SSL verification disabled
+order_logger = logging.getLogger('trading.views')
 redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
-
 
 def is_superuser(user):
     return user.is_superuser
