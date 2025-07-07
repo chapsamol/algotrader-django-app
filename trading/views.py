@@ -1,3 +1,6 @@
+import json
+import redis
+from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
 from django.contrib.auth import login, logout
@@ -6,9 +9,8 @@ from django.http import HttpResponse, JsonResponse
 from .forms import AccountForm, TradingSettingsForm, LicenseKeyForm, QRCodeUploadForm
 from .models import Account, Trade, SimulationTrade, LicenseKey
 from .utils import is_market_open, get_kite, get_strike_step, send_telegram_message, round_to_tick
-from . import websockets, simulation
+from . import simulation
 from kiteconnect import KiteConnect
-from django.conf import settings
 import requests
 import math
 from datetime import datetime, timedelta, time as dt_time
@@ -23,6 +25,7 @@ from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
 
 order_logger = logging.getLogger(__name__)
+redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
 
 
 def is_superuser(user):
@@ -72,7 +75,6 @@ def login_view(request):
 
 
 def logout_view(request):
-    # No need to stop websocket here as it's managed by the worker dyno
     logout(request)
     return redirect('login')
 
@@ -82,15 +84,18 @@ def dashboard(request):
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
     primary_account = accounts.first()
 
-    with websockets.ws_state['lock']:
-        top_gainers = websockets.ws_state['top_gainers']
-        top_losers = websockets.ws_state['top_losers']
-        is_ws_running = websockets.ws_state['running']
+    # Fetch data from Redis
+    top_gainers_raw = redis_client.get('top_gainers')
+    top_losers_raw = redis_client.get('top_losers')
+    is_ws_running = redis_client.get('websocket_status') == 'running'
+    initial_data_loaded_raw = redis_client.get('initial_data_loaded')
+    initial_data_loaded = initial_data_loaded_raw == 'true'
 
-    with simulation.sim_state['lock']:
-        is_sim_running = simulation.sim_state['running']
+    top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
+    top_losers = json.loads(top_losers_raw) if top_losers_raw else []
 
-    if not is_ws_running and not top_gainers:
+    # Use placeholder data only if the websocket is stopped AND no data has ever been loaded
+    if not is_ws_running and not initial_data_loaded:
         top_gainers = [
             {'symbol': 'INFY', 'change': 2.5, 'ltp': 1650.25, 'sector': 'NIFTY IT'},
             {'symbol': 'M&M', 'change': 3.1, 'ltp': 2450.80, 'sector': 'NIFTY AUTO'},
@@ -123,9 +128,8 @@ def dashboard(request):
         'primary_account': primary_account,
         'top_gainers': top_gainers,
         'top_losers': top_losers,
-        'grouped_trades': grouped_trades,
-        'ws_running': is_ws_running,
-        'sim_running': is_sim_running,
+        'is_ws_running': is_ws_running,
+        'sim_running': simulation.sim_state['running'],
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'simulation_summary': {
@@ -297,9 +301,9 @@ def update_trading_settings(request, account_id):
 
 
 def check_ws_status(request):
-    with websockets.ws_state['lock']:
-        is_ready = websockets.ws_state['running'] and websockets.ws_state['initial_data_loaded']
-    return JsonResponse({'ready': is_ready})
+    is_running = redis_client.get('websocket_status') == 'running'
+    initial_data_loaded = redis_client.get('initial_data_loaded') == 'true'
+    return JsonResponse({'ready': is_running and initial_data_loaded})
 
 
 @login_required
