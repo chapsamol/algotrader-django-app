@@ -1,10 +1,10 @@
 import logging
 import threading
 import time
+import platform # Import the platform module
 from kiteconnect import KiteTicker, KiteConnect
 from django.conf import settings
 from datetime import date
-import platform # Import the platform module
 
 logger = logging.getLogger(__name__)
 
@@ -14,26 +14,22 @@ ws_state = {
     "kws": None,
     "running": False,
     "thread": None,
-    "instrument_map": {},  # Maps token to symbol
-    "symbol_map": {},  # Maps symbol to token
-    "live_data": {},  # Stores {token: {'ltp': x, 'change': y}}
-    "prev_closes": {},  # Stores {token: close_price}
-    "daily_opportunities": set(),  # Stores stock symbols ('INFY', 'RELIANCE') that appeared as top movers
-    "last_processed_date": None,
+    "instrument_map": {}, # Maps token to symbol
+    "symbol_map": {}, # Maps symbol to token
+    "live_data": {}, # Stores {token: {'ltp': x, 'change': y}}
+    "prev_closes": {}, # Stores {token: close_price}
     "top_gainers": [],
     "top_losers": [],
-    "initial_data_loaded": False,  # New flag
+    "initial_data_loaded": False,
+    "last_processed_date": None,
 }
-
 
 def daily_reset_check():
     """Resets the daily opportunities if the date has changed."""
     today = date.today()
-    if ws_state['last_processed_date'] != today:
+    if ws_state.get('last_processed_date') != today:
         logger.info(f"New day detected. Resetting daily opportunities for {today}.")
-        ws_state['daily_opportunities'].clear()
         ws_state['last_processed_date'] = today
-
 
 def fetch_and_prepare_instruments(kite):
     """Fetches all instruments and prepares data for the websocket."""
@@ -47,7 +43,7 @@ def fetch_and_prepare_instruments(kite):
         quotes = kite.quote([f"{inst['exchange']}:{inst['tradingsymbol']}" for inst in relevant_instruments])
 
         with ws_state['lock']:
-            daily_reset_check()  # Perform daily reset
+            daily_reset_check()
             ws_state['instrument_map'].clear()
             ws_state['symbol_map'].clear()
             ws_state['prev_closes'].clear()
@@ -67,87 +63,41 @@ def fetch_and_prepare_instruments(kite):
         logger.info(f"Prepared {len(ws_state['instrument_map'])} instruments for tracking.")
     except Exception as e:
         logger.error(f"Error in fetch_and_prepare_instruments: {e}", exc_info=True)
-        raise  # Re-raise the exception to be caught by the caller
-
+        raise
 
 def process_data_loop():
-    """A background thread loop to process tick data into meaningful insights."""
+    """A background thread loop to process tick data and find top movers."""
     while ws_state.get('running', False):
         time.sleep(5)
         with ws_state['lock']:
             if not ws_state['live_data']:
                 continue
 
-            # 1. Discover new opportunities from top 3 sectors
-            sector_performance = {}
-            sector_stock_count = {}
-            for stock_symbol, index_symbol in settings.STOCK_INDEX_MAPPING.items():
-                full_stock_symbol = f"NSE:{stock_symbol}"
-                if full_stock_symbol in ws_state['symbol_map']:
-                    token = ws_state['symbol_map'][full_stock_symbol]
-                    if token in ws_state['live_data']:
-                        change = ws_state['live_data'][token].get('change', 0)
-                        if index_symbol not in sector_performance:
-                            sector_performance[index_symbol] = 0
-                            sector_stock_count[index_symbol] = 0
-                        sector_performance[index_symbol] += change
-                        sector_stock_count[index_symbol] += 1
+            # Create a list of all individual stocks with their live data
+            all_stocks_data = []
+            for token, data in ws_state['live_data'].items():
+                if not ws_state['instrument_map'][token].get('is_index', False):
+                    stock_data = data.copy()
+                    stock_data['sector'] = settings.STOCK_INDEX_MAPPING.get(data['symbol'], 'N/A')
+                    all_stocks_data.append(stock_data)
 
-            sector_avg_performance = {
-                sec: perf / sector_stock_count[sec]
-                for sec, perf in sector_performance.items() if sector_stock_count.get(sec, 0) > 0
-            }
+            if not all_stocks_data:
+                continue
 
-            sorted_sectors = sorted(sector_avg_performance.items(), key=lambda item: item[1], reverse=True)
-            top_gaining_sectors = sorted_sectors[:3]
-            top_losing_sectors = sorted(sector_avg_performance.items(), key=lambda item: item[1])[:3]
+            # Sort all stocks by their percentage change
+            sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
 
-            def find_and_add_top_stock(index_symbol, is_gainer):
-                stocks_in_sector = [s for s, i in settings.STOCK_INDEX_MAPPING.items() if i == index_symbol]
-                stock_data_list = []
-                for stock_symbol in stocks_in_sector:
-                    full_stock_symbol = f"NSE:{stock_symbol}"
-                    if full_stock_symbol in ws_state['symbol_map']:
-                        token = ws_state['symbol_map'][full_stock_symbol]
-                        if token in ws_state['live_data']:
-                            stock_data_list.append(ws_state['live_data'][token])
+            # Update the top gainers and losers lists directly
+            ws_state['top_gainers'] = sorted_stocks[:3]
+            ws_state['top_losers'] = sorted([s for s in sorted_stocks if s.get('change', 0) < 0],
+                                            key=lambda x: x.get('change', 0))[:3]
 
-                if stock_data_list:
-                    valid_stocks = [s for s in stock_data_list if s.get('change') is not None]
-                    if valid_stocks:
-                        top_stock = sorted(valid_stocks, key=lambda x: x.get('change', 0), reverse=is_gainer)[0]
-                        ws_state['daily_opportunities'].add(top_stock['symbol'])
-
-            for sec, _ in top_gaining_sectors:
-                find_and_add_top_stock(sec, True)
-            for sec, _ in top_losing_sectors:
-                find_and_add_top_stock(sec, False)
-
-            # 2. Build the display lists from all daily opportunities
-            gainers_list = []
-            losers_list = []
-            for stock_symbol in ws_state['daily_opportunities']:
-                full_stock_symbol = f"NSE:{stock_symbol}"
-                if full_stock_symbol in ws_state['symbol_map']:
-                    token = ws_state['symbol_map'][full_stock_symbol]
-                    if token in ws_state['live_data']:
-                        stock_data = ws_state['live_data'][token]
-                        stock_data['sector'] = settings.STOCK_INDEX_MAPPING.get(stock_symbol, 'N/A')
-                        if stock_data.get('change', 0) > 0:
-                            gainers_list.append(stock_data)
-                        else:
-                            losers_list.append(stock_data)
-
-            # 3. Sort and update the final state
-            ws_state['top_gainers'] = sorted(gainers_list, key=lambda x: x.get('change', 0), reverse=True)
-            ws_state['top_losers'] = sorted(losers_list, key=lambda x: x.get('change', 0))
-
-            # Set flag that initial data is ready
             if not ws_state['initial_data_loaded']:
                 ws_state['initial_data_loaded'] = True
                 logger.info("Initial data processing complete. Dashboard is ready.")
 
-            logger.debug(f"Daily opportunities: {len(ws_state['daily_opportunities'])}")
+            logger.debug(
+                f"Updated top stocks. Gainers: {len(ws_state['top_gainers'])}, Losers: {len(ws_state['top_losers'])}")
 
 
 def on_ticks(ws, ticks):
@@ -186,15 +136,14 @@ def on_connect(ws, response):
 def on_close(ws, code, reason):
     logger.info(f"WebSocket Closed: {code} - {reason}")
     with ws_state['lock']:
-        ws_state['kws'] = None  # The instance is now closed
+        ws_state['kws'] = None
 
 
 def on_error(ws, code, reason):
     logger.error(f"WebSocket error. Code: {code}, Reason: {reason}")
-    # The run_websocket_client loop will handle this
     with ws_state['lock']:
         if ws_state.get('kws'):
-            ws_state['kws'].close()  # Ensure it's closed before retry
+            ws_state['kws'].close()
 
 
 def run_websocket_client(api_key, access_token):
@@ -271,7 +220,7 @@ def stop_websocket():
             logger.warning("Stop requested but WebSocket is not running.")
             return
 
-        ws_state['running'] = False  # Signal the loop to stop
+        ws_state['running'] = False
         if ws_state.get('kws'):
             logger.info("Closing WebSocket connection...")
             ws_state['kws'].close(1000, "User requested stop")
@@ -280,4 +229,3 @@ def stop_websocket():
         ws_state['thread'] = None
         ws_state['initial_data_loaded'] = False
         logger.info("WebSocket state has been reset.")
-

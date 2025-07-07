@@ -42,7 +42,6 @@ def signup_view(request):
         form = UserCreationForm(request.POST)
         if form.is_valid():
             user = form.save()
-            # Create a regular account with a 1-day trial for new users
             Account.objects.create(
                 user=user,
                 account_name=f"{user.username}-account",
@@ -73,8 +72,7 @@ def login_view(request):
 
 
 def logout_view(request):
-    websockets.stop_websocket()
-    simulation.stop_simulation()
+    # No need to stop websocket here as it's managed by the worker dyno
     logout(request)
     return redirect('login')
 
@@ -82,8 +80,7 @@ def logout_view(request):
 @login_required
 def dashboard(request):
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
-    # For superuser, master_account is the one marked as such. For regular users, it's their first (and only) account.
-    primary_account = accounts.filter(is_master=True).first() if request.user.is_superuser else accounts.first()
+    primary_account = accounts.first()
 
     with websockets.ws_state['lock']:
         top_gainers = websockets.ws_state['top_gainers']
@@ -117,14 +114,13 @@ def dashboard(request):
 
     is_on_trial = False
     if primary_account and primary_account.subscription_expiry:
-        # A user is on trial if their account was created less than a day ago and they haven't used a license key
         if (timezone.now() - primary_account.user.date_joined).days < 1 and not LicenseKey.objects.filter(
                 used_by=request.user).exists():
             is_on_trial = True
 
     context = {
         'accounts': accounts,
-        'primary_account': primary_account,  # Use this for status checks
+        'primary_account': primary_account,
         'top_gainers': top_gainers,
         'top_losers': top_losers,
         'grouped_trades': grouped_trades,
@@ -192,7 +188,6 @@ def upload_qr_code(request):
         if form.is_valid():
             qr_file = request.FILES['qr_code_image']
 
-            # Define the static path
             static_dir = os.path.join(settings.BASE_DIR, 'static/images')
             os.makedirs(static_dir, exist_ok=True)
             fs = FileSystemStorage(location=static_dir)
@@ -201,11 +196,9 @@ def upload_qr_code(request):
                 fs.delete('upi_qr.png')
             fs.save('upi_qr.png', qr_file)
 
-            # In production on Heroku, you need to run collectstatic
             if not settings.DEBUG:
                 from django.core.management import call_command
                 call_command('collectstatic', '--noinput')
-
     return redirect('subscription')
 
 
@@ -300,22 +293,6 @@ def update_trading_settings(request, account_id):
         form = TradingSettingsForm(request.POST, instance=account)
         if form.is_valid():
             form.save()
-    return redirect('dashboard')
-
-
-@login_required
-@user_passes_test(is_superuser)
-def start_websocket_view(request):
-    master_account = Account.objects.filter(user=request.user, is_master=True).first()
-    if master_account and master_account.api_key and master_account.access_token:
-        websockets.start_websocket(master_account.api_key, master_account.access_token)
-    return redirect('dashboard')
-
-
-@login_required
-@user_passes_test(is_superuser)
-def stop_websocket_view(request):
-    websockets.stop_websocket()
     return redirect('dashboard')
 
 

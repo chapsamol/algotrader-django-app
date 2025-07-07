@@ -267,18 +267,8 @@
                 <i data-feather="zap" class="icon"></i>
                 <span id="ws-status-text">Real-time Data: {% if ws_running %}Running{% else %}Stopped{% endif %}</span>
             </div>
-            <div>
-                {% if primary_account.api_key %}
-                    {% if not ws_running %}
-                        <a href="{% url 'start_ws' %}" class="btn btn-primary" id="start-stream-btn">
-                            <i data-feather="play" class="icon"></i> Start Stream
-                        </a>
-                    {% else %}
-                        <a href="{% url 'stop_ws' %}" class="btn btn-secondary">
-                            <i data-feather="stop-circle" class="icon"></i> Stop Stream
-                        </a>
-                    {% endif %}
-                {% endif %}
+            <div class="status-item">
+                <p>To start/stop the data stream, scale the worker dyno on Heroku.</p>
             </div>
         </div>
         {% endif %}
@@ -483,37 +473,6 @@
 
     <script>
       feather.replace()
-
-      const startBtn = document.getElementById('start-stream-btn');
-      if (startBtn) {
-          startBtn.addEventListener('click', function(e) {
-              e.preventDefault(); // Prevent the default link behavior
-
-              const statusText = document.getElementById('ws-status-text');
-              startBtn.disabled = true;
-              startBtn.innerHTML = '<i data-feather="loader" class="icon"></i> Starting...';
-              feather.replace();
-
-              // Make the initial request to start the stream
-              fetch(startBtn.href);
-
-              // Start polling to check the status
-              const interval = setInterval(() => {
-                  fetch("{% url 'check_ws_status' %}")
-                      .then(response => response.json())
-                      .then(data => {
-                          if (data.ready) {
-                              clearInterval(interval);
-                              window.location.reload();
-                          }
-                      })
-                      .catch(error => {
-                          console.error('Error checking WS status:', error);
-                          clearInterval(interval);
-                      });
-              }, 3000); // Check every 3 seconds
-          });
-      }
 
       // To keep the dashboard refreshing and showing live data
       {% if ws_running %}
