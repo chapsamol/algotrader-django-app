@@ -31,6 +31,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
 redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+from django.shortcuts import render
 
 def is_superuser(user):
     return user.is_superuser
@@ -507,6 +508,7 @@ def send_telegram_view(request):
         symbol = request.POST.get('symbol')
         trade_type = request.POST.get('trade_type')
         option_type = request.POST.get('option_type', '')
+        transaction_type = request.POST.get('transaction_type', 'BUY')
 
         account = Account.objects.filter(user=request.user).first()
         if not account:
@@ -527,15 +529,27 @@ def send_telegram_view(request):
             if trade_type == 'CASH':
                 ltp_data = kite.ltp(f"NSE:{symbol}")
                 ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-                target_price = ltp * (1 + (account.cash_target_percentage / 100.0))
-                sl_price = ltp * (1 - (account.cash_sl_percentage / 100.0))
+
+                if transaction_type == 'BUY':
+                    target_price = ltp * (1 + (account.cash_target_percentage / 100.0))
+                    sl_price = ltp * (1 - (account.cash_sl_percentage / 100.0))
+                    action_text = "BUY"
+                    target_pct_text = f"+{account.cash_target_percentage}%"
+                    sl_pct_text = f"-{account.cash_sl_percentage}%"
+                else:  # SELL
+                    target_price = ltp * (1 - (account.cash_target_percentage / 100.0))
+                    sl_price = ltp * (1 + (account.cash_sl_percentage / 100.0))
+                    action_text = "SELL"
+                    target_pct_text = f"-{account.cash_target_percentage}%"
+                    sl_pct_text = f"+{account.cash_sl_percentage}%"
+
                 message = (
                     f"🔔 <b>CASH TRADE IDEA</b>\n"
                     f"<b>Symbol:</b> {symbol}\n"
-                    f"<b>Action:</b> BUY\n"
+                    f"<b>Action:</b> {action_text}\n"
                     f"<b>Current Price:</b> ₹{ltp:.2f}\n"
-                    f"<b>Target:</b> ₹{target_price:.2f} ({account.cash_target_percentage}%)\n"
-                    f"<b>Stop Loss:</b> ₹{sl_price:.2f} (-{account.cash_sl_percentage}%)"
+                    f"<b>Target:</b> ₹{target_price:.2f} ({target_pct_text})\n"
+                    f"<b>Stop Loss:</b> ₹{sl_price:.2f} ({sl_pct_text})"
                 )
             else:  # Option trade
                 ltp_data = kite.ltp(f"NSE:{symbol}")
@@ -752,7 +766,10 @@ def volatility_dashboard(request):
 
     return render(request, 'trading/volatility_dashboard.html', context)
 
-
+@login_required
+def academy_view(request):
+    """Renders the academy page."""
+    return render(request, 'trading/academy.html')
 @login_required
 def place_basket_order(request):
     if request.method == 'POST':

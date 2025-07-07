@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Academy - Investment One</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/feather-icons"></script>
+    <style>
+        :root {
+            --bg-start: #0F2027;
+            --bg-mid: #203A43;
+            --bg-end: #2C5364;
+            --card-color: rgba(255, 255, 255, 0.05);
+            --border-color: rgba(255, 255, 255, 0.1);
+            --text-color: #F9FAFB;
+            --text-secondary: #9CA3AF;
+            --primary-color: #4A90E2;
+            --primary-hover: #3A7BC8;
+            --highlight-color: #F5A623;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, var(--bg-start), var(--bg-mid), var(--bg-end));
+            color: var(--text-color);
+            margin: 0;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 2rem;
+            background: var(--card-color);
+            border-bottom: 1px solid var(--border-color);
+        }
+        .header h1 { font-size: 1.5rem; margin: 0; }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 10px 20px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            color: white;
+            text-decoration: none;
+            background-color: var(--primary-color);
+        }
+        .btn:hover { background-color: var(--primary-hover); }
+        .hero {
+            text-align: center;
+            padding: 4rem 2rem;
+        }
+        .hero h1 {
+            font-size: 3rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+        }
+        .hero p {
+            font-size: 1.25rem;
+            color: var(--text-secondary);
+            max-width: 700px;
+            margin: 0 auto 2rem auto;
+        }
+        .video-container {
+            margin: 2rem auto;
+            max-width: 900px;
+            aspect-ratio: 16 / 9;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            border: 1px solid var(--border-color);
+        }
+        .video-container iframe {
+            width: 100%;
+            height: 100%;
+            border: 0;
+        }
+        .section {
+            padding: 3rem 0;
+        }
+        .section-title {
+            text-align: center;
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 2rem;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+        }
+        .card {
+            background: var(--card-color);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 2rem;
+        }
+        .curriculum-module {
+            margin-bottom: 1.5rem;
+        }
+        .curriculum-module h4 {
+            font-size: 1.25rem;
+            color: var(--primary-color);
+            margin-bottom: 0.5rem;
+        }
+        .curriculum-module ul {
+            list-style-type: none;
+            padding-left: 0;
+        }
+        .curriculum-module li {
+            padding-left: 1.5rem;
+            position: relative;
+            margin-bottom: 0.5rem;
+        }
+        .curriculum-module li::before {
+            content: '✓';
+            color: var(--highlight-color);
+            position: absolute;
+            left: 0;
+        }
+        .enroll-section {
+            text-align: center;
+            background: var(--card-color);
+            padding: 3rem 2rem;
+            border-radius: 12px;
+        }
+        .upi-details {
+            margin-top: 1.5rem;
+            display: flex;
+            justify-content: center;
+            gap: 2rem;
+            flex-wrap: wrap;
+        }
+        .upi-item {
+            background: var(--bg-start);
+            padding: 1rem 1.5rem;
+            border-radius: 8px;
+        }
+        .upi-item h4 { margin: 0 0 0.5rem 0; color: var(--text-secondary); }
+        .upi-item p { font-size: 1.25rem; font-weight: 600; margin: 0; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>Investment One Academy</h1>
+        <a href="{% url 'dashboard' %}" class="btn">&larr; Back to Dashboard</a>
+    </div>
+
+    <div class="container">
+        <section class="hero">
+            <h1>🌟 Investment One Elite Trader Program 🌟</h1>
+            <p>Unlock the secrets of the Indian Stock Market with our comprehensive program. This course is tailored for aspiring traders and seasoned investors alike, offering basic to advanced training in every aspect of trading.</p>
+            <a href="#enroll" class="btn" style="font-size: 1.1rem; padding: 12px 28px;">Enroll Now for ₹4,500</a>
+        </section>
+
+        <section class="video-player-section">
+            <h2 class="section-title">Watch Our Free Demo</h2>
+            <div class="video-container">
+                <iframe src="https://www.youtube-nocookie.com/embed/BYx8UYM2fVA" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+            </div>
+        </section>
+
+        <section class="section">
+            <h2 class="section-title">Course Highlights</h2>
+            <div class="grid">
+                <div class="card"><h4>Duration</h4><p>2 Months (Extendable to 6)</p></div>
+                <div class="card"><h4>Schedule</h4><p>Sat & Sun, 11:00 AM - 12:30 PM</p></div>
+                <div class="card"><h4>Recordings</h4><p>Available for all live classes</p></div>
+            </div>
+        </section>
+
+        <section class="section">
+            <h2 class="section-title">Course Curriculum</h2>
+            <div class="grid">
+                <div class="card curriculum-module">
+                    <h4>Module 1: Foundations</h4>
+                    <ul>
+                        <li>Intro to Indian Stock Market</li>
+                        <li>Trading Psychology</li>
+                        <li>Smart Money Concepts</li>
+                    </ul>
+                </div>
+                <div class="card curriculum-module">
+                    <h4>Module 2: Technical Analysis</h4>
+                    <ul>
+                        <li>Candlestick Mastery</li>
+                        <li>Technical Indicators</li>
+                        <li>Market Structures & Time Frames</li>
+                    </ul>
+                </div>
+                <div class="card curriculum-module">
+                    <h4>Module 3: Trading Strategies</h4>
+                    <ul>
+                        <li>Intraday & Swing Trading</li>
+                        <li>BTST Strategies</li>
+                        <li>Stock & Index Options</li>
+                        <li>Option Selling</li>
+                    </ul>
+                </div>
+                <div class="card curriculum-module">
+                    <h4>Module 4: Algorithmic Trading</h4>
+                    <ul>
+                        <li>Intro to Algo Trading</li>
+                        <li>Developing Chartink Scanners</li>
+                        <li>Integrating Scanners</li>
+                    </ul>
+                </div>
+                <div class="card curriculum-module">
+                    <h4>Module 5: Practical Application</h4>
+                    <ul>
+                        <li>Live Chart Examples</li>
+                        <li>Live Trade Demonstrations</li>
+                    </ul>
+                </div>
+                <div class="card curriculum-module">
+                    <h4>Module 6: Advanced Concepts</h4>
+                    <ul>
+                        <li>Short Selling Strategies</li>
+                        <li>Advanced Market Dynamics</li>
+                        <li>Retest Breakouts</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <section id="enroll" class="section">
+            <div class="enroll-section">
+                <h2 class="section-title">Join Now and Transform Your Trading Journey!</h2>
+                <p>Get lifetime access to the course content, live classes, recordings, and our powerful market scanner for a one-time fee.</p>
+                <div class="upi-details">
+                    <div class="upi-item">
+                        <h4>Pay with UPI ID</h4>
+                        <p id="upi-id">charpe.amol193@oksbi</p>
+                    </div>
+                    <div class="upi-item">
+                        <h4>Pay with UPI Number</h4>
+                        <p id="upi-number">7749995311</p>
+                    </div>
+                </div>
+                <p style="margin-top: 1.5rem; color: var(--text-secondary);">After payment, please contact us on WhatsApp to get your license key and access to the trading dashboard.</p>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        feather.replace();
+    </script>
+</body>
+</html>

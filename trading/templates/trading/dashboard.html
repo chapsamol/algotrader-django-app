@@ -235,6 +235,7 @@
     <div class="header">
         <h1>AlgoTrader</h1>
         <div class="user-info">
+            <a href="{% url 'academy' %}" class="btn btn-primary">Trading Academy</a>
             <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Volatility Dashboard</a>
             <span>{{ user.username }}</span>
             <form action="{% url 'logout' %}" method="post">
@@ -271,7 +272,7 @@
                 <span id="ws-status-text">Real-time Data: {% if is_ws_running %}Running{% else %}Stopped{% endif %}</span>
             </div>
             <div class="status-item">
-                <p>CLICK TRADE SCHOOL OF TRADING</p>
+                <p>To start/stop the data stream, scale the worker dyno on Heroku.</p>
             </div>
         </div>
         {% endif %}
