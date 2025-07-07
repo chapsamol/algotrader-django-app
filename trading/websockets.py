@@ -277,6 +277,7 @@
 import logging
 import threading
 import time
+import platform  # Import the platform module
 from kiteconnect import KiteTicker, KiteConnect
 from django.conf import settings
 from datetime import date
@@ -344,72 +345,38 @@ def fetch_and_prepare_instruments(kite):
 
 
 def process_data_loop():
-    """A background thread loop to process tick data and find top movers based on sector performance."""
+    """A background thread loop to process tick data and find top movers."""
     while ws_state.get('running', False):
         time.sleep(5)
         with ws_state['lock']:
             if not ws_state['live_data']:
                 continue
 
-            # 1. Calculate average performance for each sector
-            sector_performance = {}
-            sector_stock_count = {}
+            # Create a list of all individual stocks with their live data
             all_stocks_data = []
-
             for token, data in ws_state['live_data'].items():
                 if not ws_state['instrument_map'][token].get('is_index', False):
-                    stock_symbol = data['symbol']
-                    index_symbol = settings.STOCK_INDEX_MAPPING.get(stock_symbol)
-                    if index_symbol:
-                        change = data.get('change', 0)
-                        sector_performance.setdefault(index_symbol, 0)
-                        sector_stock_count.setdefault(index_symbol, 0)
-                        sector_performance[index_symbol] += change
-                        sector_stock_count[index_symbol] += 1
+                    stock_data = data.copy()
+                    stock_data['sector'] = settings.STOCK_INDEX_MAPPING.get(data['symbol'], 'N/A')
+                    all_stocks_data.append(stock_data)
 
-                        stock_data = data.copy()
-                        stock_data['sector'] = index_symbol
-                        all_stocks_data.append(stock_data)
-
-            if not sector_performance:
+            if not all_stocks_data:
                 continue
 
-            sector_avg_performance = {
-                sec: perf / sector_stock_count[sec]
-                for sec, perf in sector_performance.items() if sector_stock_count.get(sec, 0) > 0
-            }
+            # Sort all stocks by their percentage change
+            sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
 
-            # 2. Identify top 3 gaining and losing sectors
-            sorted_sectors = sorted(sector_avg_performance.items(), key=lambda item: item[1], reverse=True)
-            top_gaining_sectors = [s[0] for s in sorted_sectors[:3]]
-            top_losing_sectors = [s[0] for s in sorted_sectors[-3:]]
-
-            # 3. Find the top stock from each of these sectors
-            final_gainers = []
-            final_losers = []
-
-            for sector in top_gaining_sectors:
-                stocks_in_sector = [s for s in all_stocks_data if s['sector'] == sector]
-                if stocks_in_sector:
-                    top_stock = max(stocks_in_sector, key=lambda x: x.get('change', 0))
-                    final_gainers.append(top_stock)
-
-            for sector in top_losing_sectors:
-                stocks_in_sector = [s for s in all_stocks_data if s['sector'] == sector]
-                if stocks_in_sector:
-                    top_stock = min(stocks_in_sector, key=lambda x: x.get('change', 0))
-                    final_losers.append(top_stock)
-
-            # 4. Update the global state
-            ws_state['top_gainers'] = sorted(final_gainers, key=lambda x: x.get('change', 0), reverse=True)
-            ws_state['top_losers'] = sorted(final_losers, key=lambda x: x.get('change', 0))
+            # Update the top gainers and losers lists directly
+            ws_state['top_gainers'] = sorted_stocks[:3]
+            ws_state['top_losers'] = sorted([s for s in sorted_stocks if s.get('change', 0) < 0],
+                                            key=lambda x: x.get('change', 0))[:3]
 
             if not ws_state['initial_data_loaded']:
                 ws_state['initial_data_loaded'] = True
                 logger.info("Initial data processing complete. Dashboard is ready.")
 
             logger.debug(
-                f"Updated top sector-based stocks. Gainers: {len(ws_state['top_gainers'])}, Losers: {len(ws_state['top_losers'])}")
+                f"Updated top stocks. Gainers: {len(ws_state['top_gainers'])}, Losers: {len(ws_state['top_losers'])}")
 
 
 def on_ticks(ws, ticks):
@@ -473,7 +440,10 @@ def run_websocket_client(api_key, access_token):
             kite.set_access_token(access_token)
             fetch_and_prepare_instruments(kite)
 
-            kws = KiteTicker(api_key, access_token)
+            # Conditionally disable signals only on Windows
+            disable_signals = True if platform.system() == "Windows" else False
+            kws = KiteTicker(api_key, access_token, disable_signals=disable_signals)
+
             kws.on_ticks = on_ticks
             kws.on_connect = on_connect
             kws.on_close = on_close
