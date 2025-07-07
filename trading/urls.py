@@ -7,6 +7,7 @@ urlpatterns = [
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
     path('dashboard/', views.dashboard, name='dashboard'),
+    path('volatility/', views.volatility_dashboard, name='volatility_dashboard'), # New URL
     path('subscription/', views.subscription_view, name='subscription'),
     path('accounts/add/', views.add_account, name='add_account'),
     path('accounts/edit/<int:account_id>/', views.edit_account, name='edit_account'),

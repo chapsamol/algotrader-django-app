@@ -1,6 +1,8 @@
 import json
 import redis
 import ssl
+import math
+from django.contrib.auth.decorators import login_required, user_passes_test
 import logging # <-- FIX: Import the logging module
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
@@ -677,3 +679,67 @@ def reconcile_exit_orders(request):
             order_logger.error(
                 f"RECONCILE ERROR [EXIT] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.exit_order_id}, Reason: {e}")
     return redirect('dashboard')
+
+
+@login_required
+def volatility_dashboard(request):
+    context = {}
+    try:
+        # Use the superuser's master account to fetch index data
+        superuser_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
+        if not superuser_account or not superuser_account.access_token:
+            messages.error(request, "Superuser master account is not connected. Cannot fetch live index data.")
+            return render(request, 'trading/volatility_dashboard.html', context)
+
+        kite = get_kite(superuser_account)
+
+        # Fetch live data for Nifty, Bank Nifty, and India VIX
+        quotes = kite.quote(["NSE:NIFTY 50", "NSE:NIFTY BANK", "NSE:INDIA VIX"])
+
+        nifty_spot = quotes["NSE:NIFTY 50"]['last_price']
+        banknifty_spot = quotes["NSE:NIFTY BANK"]['last_price']
+        india_vix = quotes["NSE:INDIA VIX"]['last_price']
+
+        # VIX logic: if VIX is less than 16, use 16 for calculations
+        adjusted_vix = max(india_vix, 16.0)
+
+        # Volatility calculations
+        daily_volatility_pct = adjusted_vix / math.sqrt(252)  # Using trading days
+        weekly_volatility_pct = adjusted_vix / math.sqrt(52)
+        monthly_volatility_pct = adjusted_vix / math.sqrt(12)
+
+        # Nifty calculations
+        nifty_weekly_move = (nifty_spot * weekly_volatility_pct) / 100
+        nifty_data = {
+            'spot': nifty_spot,
+            'daily_vol': daily_volatility_pct,
+            'weekly_vol': weekly_volatility_pct,
+            'monthly_vol': monthly_volatility_pct,
+            'sd2_upper': nifty_spot + (2 * nifty_weekly_move),
+            'sd2_lower': nifty_spot - (2 * nifty_weekly_move),
+            'sd3_upper': nifty_spot + (3 * nifty_weekly_move),
+            'sd3_lower': nifty_spot - (3 * nifty_weekly_move),
+        }
+
+        # Bank Nifty calculations
+        banknifty_monthly_move = (banknifty_spot * monthly_volatility_pct) / 100
+        banknifty_data = {
+            'spot': banknifty_spot,
+            'daily_vol': daily_volatility_pct,
+            'weekly_vol': weekly_volatility_pct,
+            'monthly_vol': monthly_volatility_pct,
+            'sd2_upper': banknifty_spot + (2 * banknifty_monthly_move),
+            'sd2_lower': banknifty_spot - (2 * banknifty_monthly_move),
+        }
+
+        context = {
+            'nifty': nifty_data,
+            'banknifty': banknifty_data,
+            'india_vix': india_vix,
+            'adjusted_vix': adjusted_vix,
+        }
+
+    except Exception as e:
+        messages.error(request, f"Could not fetch volatility data: {e}")
+
+    return render(request, 'trading/volatility_dashboard.html', context)

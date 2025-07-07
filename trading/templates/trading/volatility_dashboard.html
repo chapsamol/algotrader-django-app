@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Volatility Dashboard - AlgoTrader</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@1.4.0"></script>
+    <style>
+        :root {
+            --bg-color: #111827;
+            --card-color: #1F2937;
+            --border-color: #374151;
+            --text-color: #F9FAFB;
+            --text-secondary: #9CA3AF;
+            --primary-color: #3B82F6;
+            --green-color: #10B981;
+            --red-color: #EF4444;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+        }
+        .header {
+            background-color: var(--card-color);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .header h1 { font-size: 1.5rem; margin: 0; }
+        .main-content { padding: 2rem; }
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 2rem;
+        }
+        .card {
+            background-color: var(--card-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid var(--border-color);
+        }
+        .card-header {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .spot-price { font-size: 2rem; font-weight: 700; color: var(--primary-color); }
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        .stat-item { text-align: center; }
+        .stat-item h4 { margin: 0 0 0.5rem 0; color: var(--text-secondary); font-weight: 500; }
+        .stat-item p { margin: 0; font-size: 1.25rem; font-weight: 600; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Volatility Dashboard</h1>
+        <a href="{% url 'dashboard' %}" style="color: var(--primary-color); text-decoration: none;">&larr; Back to Main Dashboard</a>
+    </div>
+
+    <main class="main-content">
+        <div class="card" style="margin-bottom: 2rem; text-align: center;">
+            <h3 class="card-header" style="justify-content: center;">India VIX</h3>
+            <p style="font-size: 2.5rem; font-weight: 700; margin:0;">{{ india_vix|floatformat:2 }}</p>
+            <p style="color: var(--text-secondary);">Using {{ adjusted_vix|floatformat:2 }} for calculations</p>
+        </div>
+
+        <div class="grid-container">
+            {% if nifty %}
+            <div class="card">
+                <div class="card-header">
+                    <span>Nifty 50</span>
+                    <span class="spot-price">{{ nifty.spot|floatformat:2 }}</span>
+                </div>
+                <div class="stat-grid">
+                    <div class="stat-item"><h4>Daily Vol</h4><p>{{ nifty.daily_vol|floatformat:2 }}%</p></div>
+                    <div class="stat-item"><h4>Weekly Vol</h4><p>{{ nifty.weekly_vol|floatformat:2 }}%</p></div>
+                    <div class="stat-item"><h4>Monthly Vol</h4><p>{{ nifty.monthly_vol|floatformat:2 }}%</p></div>
+                </div>
+                <canvas id="niftyChart"></canvas>
+            </div>
+            {% endif %}
+
+            {% if banknifty %}
+            <div class="card">
+                <div class="card-header">
+                    <span>Bank Nifty</span>
+                    <span class="spot-price">{{ banknifty.spot|floatformat:2 }}</span>
+                </div>
+                <div class="stat-grid">
+                    <div class="stat-item"><h4>Daily Vol</h4><p>{{ banknifty.daily_vol|floatformat:2 }}%</p></div>
+                    <div class="stat-item"><h4>Weekly Vol</h4><p>{{ banknifty.weekly_vol|floatformat:2 }}%</p></div>
+                    <div class="stat-item"><h4>Monthly Vol</h4><p>{{ banknifty.monthly_vol|floatformat:2 }}%</p></div>
+                </div>
+                <canvas id="bankNiftyChart"></canvas>
+            </div>
+            {% endif %}
+        </div>
+    </main>
+
+    <script>
+        function createVolatilityChart(ctx, data, title, sd2_upper, sd2_lower, sd3_upper, sd3_lower) {
+            const labels = [
+                sd3_lower ? sd3_lower.toFixed(0) : '',
+                sd2_lower.toFixed(0),
+                data.spot.toFixed(0),
+                sd2_upper.toFixed(0),
+                sd3_upper ? sd3_upper.toFixed(0) : ''
+            ].filter(Boolean);
+
+            const chartData = {
+                labels: labels,
+                datasets: [{
+                    label: 'Expected Range',
+                    data: sd3_lower ? [1, 15, 25, 15, 1] : [1, 15, 1],
+                    fill: true,
+                    borderColor: 'rgba(59, 130, 246, 0.8)',
+                    backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                    tension: 0.4
+                }]
+            };
+
+            const annotations = {
+                sd2_lower: { type: 'line', xMin: sd2_lower, xMax: sd2_lower, borderColor: 'rgba(239, 68, 68, 0.7)', borderWidth: 2, label: { content: '-2 SD', enabled: true, position: 'start' } },
+                sd2_upper: { type: 'line', xMin: sd2_upper, xMax: sd2_upper, borderColor: 'rgba(16, 185, 129, 0.7)', borderWidth: 2, label: { content: '+2 SD', enabled: true, position: 'start' } },
+            };
+
+            if (sd3_lower && sd3_upper) {
+                annotations.sd3_lower = { type: 'line', xMin: sd3_lower, xMax: sd3_lower, borderColor: 'rgba(239, 68, 68, 0.4)', borderWidth: 2, borderDash: [6, 6], label: { content: '-3 SD', enabled: true, position: 'start' } };
+                annotations.sd3_upper = { type: 'line', xMin: sd3_upper, xMax: sd3_upper, borderColor: 'rgba(16, 185, 129, 0.4)', borderWidth: 2, borderDash: [6, 6], label: { content: '+3 SD', enabled: true, position: 'start' } };
+            }
+
+            new Chart(ctx, {
+                type: 'line',
+                data: chartData,
+                options: {
+                    scales: {
+                        x: { ticks: { color: '#9CA3AF' } },
+                        y: { display: false }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        title: { display: true, text: title, color: '#F9FAFB', font: { size: 16 } },
+                        annotation: { annotations: annotations }
+                    }
+                }
+            });
+        }
+
+        {% if nifty %}
+        const niftyCtx = document.getElementById('niftyChart').getContext('2d');
+        createVolatilityChart(niftyCtx, {{ nifty|safe }}, 'Nifty Weekly Volatility Range', {{ nifty.sd2_upper }}, {{ nifty.sd2_lower }}, {{ nifty.sd3_upper }}, {{ nifty.sd3_lower }});
+        {% endif %}
+
+        {% if banknifty %}
+        const bankNiftyCtx = document.getElementById('bankNiftyChart').getContext('2d');
+        createVolatilityChart(bankNiftyCtx, {{ banknifty|safe }}, 'Bank Nifty Monthly Volatility Range', {{ banknifty.sd2_upper }}, {{ banknifty.sd2_lower }});
+        {% endif %}
+    </script>
+</body>
+</html>
