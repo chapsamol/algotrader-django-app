@@ -685,7 +685,6 @@ def reconcile_exit_orders(request):
 def volatility_dashboard(request):
     context = {}
     try:
-        # Use the superuser's master account to fetch index data
         superuser_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
         if not superuser_account or not superuser_account.access_token:
             messages.error(request, "Superuser master account is not connected. Cannot fetch live index data.")
@@ -693,43 +692,52 @@ def volatility_dashboard(request):
 
         kite = get_kite(superuser_account)
 
-        # Fetch live data for Nifty, Bank Nifty, and India VIX
         quotes = kite.quote(["NSE:NIFTY 50", "NSE:NIFTY BANK", "NSE:INDIA VIX"])
 
         nifty_spot = quotes["NSE:NIFTY 50"]['last_price']
         banknifty_spot = quotes["NSE:NIFTY BANK"]['last_price']
         india_vix = quotes["NSE:INDIA VIX"]['last_price']
 
-        # VIX logic: if VIX is less than 16, use 16 for calculations
         adjusted_vix = max(india_vix, 16.0)
 
-        # Volatility calculations
-        daily_volatility_pct = adjusted_vix / math.sqrt(252)  # Using trading days
+        daily_volatility_pct = adjusted_vix / math.sqrt(252)
         weekly_volatility_pct = adjusted_vix / math.sqrt(52)
         monthly_volatility_pct = adjusted_vix / math.sqrt(12)
 
         # Nifty calculations
         nifty_weekly_move = (nifty_spot * weekly_volatility_pct) / 100
+        nifty_sd2_upper = nifty_spot + (2 * nifty_weekly_move)
+        nifty_sd2_lower = nifty_spot - (2 * nifty_weekly_move)
+        nifty_sd3_upper = nifty_spot + (3 * nifty_weekly_move)
+        nifty_sd3_lower = nifty_spot - (3 * nifty_weekly_move)
+
         nifty_data = {
             'spot': nifty_spot,
             'daily_vol': daily_volatility_pct,
             'weekly_vol': weekly_volatility_pct,
             'monthly_vol': monthly_volatility_pct,
-            'sd2_upper': nifty_spot + (2 * nifty_weekly_move),
-            'sd2_lower': nifty_spot - (2 * nifty_weekly_move),
-            'sd3_upper': nifty_spot + (3 * nifty_weekly_move),
-            'sd3_lower': nifty_spot - (3 * nifty_weekly_move),
+            'sd2_upper': nifty_sd2_upper,
+            'sd2_lower': nifty_sd2_lower,
+            'sd3_upper': nifty_sd3_upper,
+            'sd3_lower': nifty_sd3_lower,
+            'sd2_call_strike': math.ceil(nifty_sd2_upper / 50) * 50,
+            'sd2_put_strike': math.floor(nifty_sd2_lower / 50) * 50,
         }
 
         # Bank Nifty calculations
         banknifty_monthly_move = (banknifty_spot * monthly_volatility_pct) / 100
+        banknifty_sd2_upper = banknifty_spot + (2 * banknifty_monthly_move)
+        banknifty_sd2_lower = banknifty_spot - (2 * banknifty_monthly_move)
+
         banknifty_data = {
             'spot': banknifty_spot,
             'daily_vol': daily_volatility_pct,
             'weekly_vol': weekly_volatility_pct,
             'monthly_vol': monthly_volatility_pct,
-            'sd2_upper': banknifty_spot + (2 * banknifty_monthly_move),
-            'sd2_lower': banknifty_spot - (2 * banknifty_monthly_move),
+            'sd2_upper': banknifty_sd2_upper,
+            'sd2_lower': banknifty_sd2_lower,
+            'sd2_call_strike': math.ceil(banknifty_sd2_upper / 100) * 100,
+            'sd2_put_strike': math.floor(banknifty_sd2_lower / 100) * 100,
         }
 
         context = {
@@ -743,6 +751,7 @@ def volatility_dashboard(request):
         messages.error(request, f"Could not fetch volatility data: {e}")
 
     return render(request, 'trading/volatility_dashboard.html', context)
+
 
 @login_required
 def place_basket_order(request):
@@ -763,39 +772,37 @@ def place_basket_order(request):
         try:
             instruments = kite.instruments("NFO")
 
-            # Find Call Option
             call_options = [inst for inst in instruments if
                             inst['name'] == instrument_name and inst['strike'] == call_strike and inst[
                                 'instrument_type'] == 'CE' and inst['expiry'] > datetime.now().date()]
             call_options.sort(key=lambda x: x['expiry'])
             call_to_sell = call_options[0]
 
-            # Find Put Option
             put_options = [inst for inst in instruments if
                            inst['name'] == instrument_name and inst['strike'] == put_strike and inst[
                                'instrument_type'] == 'PE' and inst['expiry'] > datetime.now().date()]
             put_options.sort(key=lambda x: x['expiry'])
             put_to_sell = put_options[0]
 
-            # Place Sell Call Order
-            kite.place_order(variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
-                             tradingsymbol=call_to_sell['tradingsymbol'], transaction_type=kite.TRANSACTION_TYPE_SELL,
-                             quantity=lots * call_to_sell['lot_size'], product=kite.PRODUCT_MIS,
-                             order_type=kite.ORDER_TYPE_MARKET)
+            call_order_id = kite.place_order(variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
+                                             tradingsymbol=call_to_sell['tradingsymbol'],
+                                             transaction_type=kite.TRANSACTION_TYPE_SELL,
+                                             quantity=lots * call_to_sell['lot_size'], product=kite.PRODUCT_MIS,
+                                             order_type=kite.ORDER_TYPE_MARKET)
             Trade.objects.create(account=primary_account, symbol=call_to_sell['tradingsymbol'],
                                  transaction_type=kite.TRANSACTION_TYPE_SELL, trade_type='OPTION',
                                  quantity=lots * call_to_sell['lot_size'], status='PENDING_ENTRY',
-                                 trade_group_id=trade_group_id)
+                                 entry_order_id=call_order_id, trade_group_id=trade_group_id)
 
-            # Place Sell Put Order
-            kite.place_order(variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
-                             tradingsymbol=put_to_sell['tradingsymbol'], transaction_type=kite.TRANSACTION_TYPE_SELL,
-                             quantity=lots * put_to_sell['lot_size'], product=kite.PRODUCT_MIS,
-                             order_type=kite.ORDER_TYPE_MARKET)
+            put_order_id = kite.place_order(variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
+                                            tradingsymbol=put_to_sell['tradingsymbol'],
+                                            transaction_type=kite.TRANSACTION_TYPE_SELL,
+                                            quantity=lots * put_to_sell['lot_size'], product=kite.PRODUCT_MIS,
+                                            order_type=kite.ORDER_TYPE_MARKET)
             Trade.objects.create(account=primary_account, symbol=put_to_sell['tradingsymbol'],
                                  transaction_type=kite.TRANSACTION_TYPE_SELL, trade_type='OPTION',
                                  quantity=lots * put_to_sell['lot_size'], status='PENDING_ENTRY',
-                                 trade_group_id=trade_group_id)
+                                 entry_order_id=put_order_id, trade_group_id=trade_group_id)
 
             messages.success(request, f"Basket order for {instrument_name} placed successfully!")
         except Exception as e:
