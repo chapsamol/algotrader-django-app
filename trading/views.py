@@ -84,18 +84,25 @@ def dashboard(request):
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
     primary_account = accounts.first()
 
-    # Fetch data from Redis
-    top_gainers_raw = redis_client.get('top_gainers')
-    top_losers_raw = redis_client.get('top_losers')
-    is_ws_running = redis_client.get('websocket_status') == 'running'
-    initial_data_loaded_raw = redis_client.get('initial_data_loaded')
-    initial_data_loaded = initial_data_loaded_raw == 'true'
+    top_gainers = []
+    top_losers = []
+    is_ws_running = False
 
-    top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
-    top_losers = json.loads(top_losers_raw) if top_losers_raw else []
+    try:
+        # Fetch data from Redis
+        top_gainers_raw = redis_client.get('top_gainers')
+        top_losers_raw = redis_client.get('top_losers')
+        is_ws_running = redis_client.get('websocket_status') == 'running'
+
+        top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
+        top_losers = json.loads(top_losers_raw) if top_losers_raw else []
+
+    except Exception as e:
+        logger.error(f"Could not connect to Redis or process data: {e}")
+        # If Redis fails, we will fall back to placeholder data below
 
     # Use placeholder data only if the websocket is stopped AND no data has ever been loaded
-    if not is_ws_running and not initial_data_loaded:
+    if not is_ws_running and not top_gainers:
         top_gainers = [
             {'symbol': 'INFY', 'change': 2.5, 'ltp': 1650.25, 'sector': 'NIFTY IT'},
             {'symbol': 'M&M', 'change': 3.1, 'ltp': 2450.80, 'sector': 'NIFTY AUTO'},
@@ -304,7 +311,6 @@ def check_ws_status(request):
     is_running = redis_client.get('websocket_status') == 'running'
     initial_data_loaded = redis_client.get('initial_data_loaded') == 'true'
     return JsonResponse({'ready': is_running and initial_data_loaded})
-
 
 @login_required
 def place_order_cash(request):
