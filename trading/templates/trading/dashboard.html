@@ -312,7 +312,7 @@
                                     <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Option Alert</button>
                                 </form>
                                  <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="CASH">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="BUY">
                                     <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
                                 </form>
                                 <a href="https://www.tradingview.com/chart/?symbol=NSE:{{ stock.symbol }}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>View Chart</a>
@@ -346,7 +346,7 @@
                                     <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Option Alert</button>
                                 </form>
                                 <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="CASH">
+                                    {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="SELL">
                                     <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
                                 </form>
                                 <a href="https://www.tradingview.com/chart/?symbol=NSE:{{ stock.symbol }}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>View Chart</a>
