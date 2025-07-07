@@ -277,7 +277,7 @@
 import logging
 import threading
 import time
-import platform  # Import the platform module
+import platform # Import the platform module
 from kiteconnect import KiteTicker, KiteConnect
 from django.conf import settings
 from datetime import date
@@ -290,16 +290,15 @@ ws_state = {
     "kws": None,
     "running": False,
     "thread": None,
-    "instrument_map": {},  # Maps token to symbol
-    "symbol_map": {},  # Maps symbol to token
-    "live_data": {},  # Stores {token: {'ltp': x, 'change': y}}
-    "prev_closes": {},  # Stores {token: close_price}
+    "instrument_map": {}, # Maps token to symbol
+    "symbol_map": {}, # Maps symbol to token
+    "live_data": {}, # Stores {token: {'ltp': x, 'change': y}}
+    "prev_closes": {}, # Stores {token: close_price}
     "top_gainers": [],
     "top_losers": [],
     "initial_data_loaded": False,
     "last_processed_date": None,
 }
-
 
 def daily_reset_check():
     """Resets the daily opportunities if the date has changed."""
@@ -307,7 +306,6 @@ def daily_reset_check():
     if ws_state.get('last_processed_date') != today:
         logger.info(f"New day detected. Resetting daily opportunities for {today}.")
         ws_state['last_processed_date'] = today
-
 
 def fetch_and_prepare_instruments(kite):
     """Fetches all instruments and prepares data for the websocket."""
@@ -342,7 +340,6 @@ def fetch_and_prepare_instruments(kite):
     except Exception as e:
         logger.error(f"Error in fetch_and_prepare_instruments: {e}", exc_info=True)
         raise
-
 
 def process_data_loop():
     """A background thread loop to process tick data and find top movers."""
@@ -440,9 +437,12 @@ def run_websocket_client(api_key, access_token):
             kite.set_access_token(access_token)
             fetch_and_prepare_instruments(kite)
 
-            # Conditionally disable signals only on Windows
-            disable_signals = True if platform.system() == "Windows" else False
-            kws = KiteTicker(api_key, access_token, disable_signals=disable_signals)
+            # Prepare keyword arguments for KiteTicker based on the OS
+            ticker_kwargs = {}
+            if platform.system() == "Windows":
+                ticker_kwargs['disable_signals'] = True
+
+            kws = KiteTicker(api_key, access_token, **ticker_kwargs)
 
             kws.on_ticks = on_ticks
             kws.on_connect = on_connect
