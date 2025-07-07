@@ -6,11 +6,12 @@ import redis
 from kiteconnect import KiteTicker, KiteConnect
 from django.conf import settings
 from datetime import date
+import ssl # Import the ssl module
 
 logger = logging.getLogger(__name__)
 
 # Connect to Redis
-redis_client = redis.from_url(settings.REDIS_URL)
+redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE)
 
 
 def fetch_and_prepare_instruments(kite):

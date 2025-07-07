@@ -3,6 +3,7 @@ import threading
 import time
 import json
 import redis
+import ssl # Import the ssl module
 from datetime import datetime
 from django.utils import timezone
 from .models import SimulationTrade, Account
@@ -10,7 +11,9 @@ from .utils import get_kite, get_strike_step, round_to_tick
 from django.conf import settings
 
 sim_logger = logging.getLogger(__name__)
-redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+# Correctly initialize Redis client with SSL verification disabled
+redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+
 
 sim_state = {
     "lock": threading.Lock(),

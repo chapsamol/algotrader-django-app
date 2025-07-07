@@ -1,5 +1,6 @@
 import json
 import redis
+import ssl # Import the ssl module
 import logging
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
@@ -25,7 +26,8 @@ from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
 
 logger = logging.getLogger(__name__)
-redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+# Correctly initialize Redis client with SSL verification disabled
+redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
 
 
 def is_superuser(user):
