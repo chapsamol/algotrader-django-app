@@ -1,9 +1,7 @@
 import json
 import redis
 import ssl
-import math
-from django.contrib.auth.decorators import login_required, user_passes_test
-import logging # <-- FIX: Import the logging module
+import logging  # Import the logging module
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
@@ -24,22 +22,14 @@ import uuid
 import time
 import csv
 import os
-from django.core.management import call_command
-
 from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.management import call_command
+from django.contrib.staticfiles.storage import staticfiles_storage
 # FIX: Re-initialize the loggers
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
-
-# Initialize Redis client with SSL verification disabled for Heroku
-try:
-    redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
-    redis_client.ping()  # Check connection
-except redis.exceptions.ConnectionError as e:
-    logger.error(f"Could not connect to Redis on startup: {e}")
-    redis_client = None
+redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
 
 
 def is_superuser(user):
@@ -144,10 +134,13 @@ def dashboard(request):
     losses = sim_trades.filter(status='CLOSED', pnl__lte=0).count()
 
     is_on_trial = False
+    has_active_subscription = False
     if primary_account and not request.user.is_superuser:
-        if (timezone.now() - primary_account.user.date_joined).days < 1 and not LicenseKey.objects.filter(
-                used_by=request.user).exists():
+        has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
+        if not has_used_key and primary_account.is_subscription_active:
             is_on_trial = True
+        elif has_used_key and primary_account.is_subscription_active:
+            has_active_subscription = True
 
     context = {
         'accounts': accounts,
@@ -160,6 +153,7 @@ def dashboard(request):
         'sim_running': simulation.sim_state['running'],
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
+        'has_active_subscription': has_active_subscription,
         'simulation_summary': {
             'total_pnl': total_pnl,
             'wins': wins,
@@ -200,15 +194,20 @@ def subscription_view(request):
             except Account.DoesNotExist:
                 message = "No account found for this user."
 
-    qr_code_path = os.path.join(settings.BASE_DIR, 'static/images/upi_qr.png')
-    qr_code_exists = os.path.exists(qr_code_path)
+    # FIX: Safely check for the QR code's existence and get its URL
+    qr_code_url = None
+    try:
+        # This will only succeed if the file exists and is in the manifest.
+        qr_code_url = staticfiles_storage.url('images/upi_qr.png')
+    except ValueError:
+        # The file is not in the manifest, so we can't display it.
+        qr_code_url = None
 
     return render(request, 'trading/subscription.html', {
         'license_form': license_form,
         'qr_form': qr_form,
         'message': message,
-        'qr_code_exists': qr_code_exists,
-        'STATIC_URL': settings.STATIC_URL
+        'qr_code_url': qr_code_url,
     })
 
 
@@ -228,7 +227,6 @@ def upload_qr_code(request):
                 fs.delete('upi_qr.png')
             fs.save('upi_qr.png', qr_file)
 
-            # Re-run collectstatic to update the manifest
             if not settings.DEBUG:
                 try:
                     call_command('collectstatic', '--noinput')
@@ -337,6 +335,7 @@ def check_ws_status(request):
     initial_data_loaded = redis_client.get('initial_data_loaded') == 'true'
     return JsonResponse({'ready': is_running and initial_data_loaded})
 
+
 @login_required
 def place_order_cash(request):
     if not is_market_open():
@@ -383,7 +382,6 @@ def place_order_cash(request):
                     f"FAILED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Reason: {e}")
 
     return redirect('dashboard')
-
 
 @login_required
 def place_order_option(request):
