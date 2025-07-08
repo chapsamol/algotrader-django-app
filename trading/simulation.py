@@ -3,17 +3,16 @@ import threading
 import time
 import json
 import redis
-import ssl # Import the ssl module
-from datetime import datetime
+import ssl
+import pytz
+from datetime import datetime, time as dt_time, date
 from django.utils import timezone
 from .models import SimulationTrade, Account
 from .utils import get_kite, get_strike_step, round_to_tick
 from django.conf import settings
 
 sim_logger = logging.getLogger(__name__)
-# Correctly initialize Redis client with SSL verification disabled
 redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
-
 
 sim_state = {
     "lock": threading.Lock(),
@@ -21,7 +20,27 @@ sim_state = {
     "thread": None,
     "user": None,
     "master_account": None,
+    "daily_trade_count": 0,
+    "last_processed_date": None,
 }
+
+
+def daily_reset_check():
+    """Resets the daily trade count if the date has changed."""
+    today = date.today()
+    if sim_state.get('last_processed_date') != today:
+        sim_logger.info(f"New day detected for simulation. Resetting daily trade count for {today}.")
+        sim_state['daily_trade_count'] = 0
+        sim_state['last_processed_date'] = today
+
+
+def is_simulation_window_open():
+    """Checks if the current time is within the simulation window (9:15 AM to 9:30 AM IST)."""
+    ist = pytz.timezone('Asia/Kolkata')
+    now = datetime.now(ist)
+    sim_open = dt_time(9, 15)
+    sim_close = dt_time(9, 30)
+    return now.weekday() < 5 and sim_open <= now.time() <= sim_close
 
 
 def monitor_and_manage_trades():
@@ -82,6 +101,10 @@ def monitor_and_manage_trades():
 
 def enter_new_trades():
     """Enters new simulation trades based on market opportunities from Redis."""
+    with sim_state['lock']:
+        if sim_state['daily_trade_count'] >= 6:
+            return  # Daily trade limit reached
+
     try:
         top_gainers_raw = redis_client.get('top_gainers')
         top_losers_raw = redis_client.get('top_losers')
@@ -89,8 +112,12 @@ def enter_new_trades():
         gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
         losers = json.loads(top_losers_raw) if top_losers_raw else []
 
-        all_opportunities = gainers[:1] + losers[:1]  # Take top 1 of each
-        if not all_opportunities:
+        all_opportunities = gainers + losers
+
+        # Filter opportunities to only include stocks from the F&O list
+        fno_opportunities = [s for s in all_opportunities if s['symbol'] in settings.SIMULATION_FNO_STOCKS]
+
+        if not fno_opportunities:
             return
 
         open_symbols = list(
@@ -100,11 +127,14 @@ def enter_new_trades():
             sim_logger.error("Simulation entry: Master account not connected.")
             return
 
-        for stock in all_opportunities:
+        for stock in fno_opportunities:
+            with sim_state['lock']:
+                if sim_state['daily_trade_count'] >= 6:
+                    break
+
             underlying_symbol = stock['symbol']
             option_type = 'CE' if stock['change'] > 0 else 'PE'
 
-            # Find the appropriate option instrument
             try:
                 ltp = stock['ltp']
                 step = get_strike_step(ltp)
@@ -144,6 +174,8 @@ def enter_new_trades():
                     high_water_mark=option_ltp
                 )
                 sim_logger.info(f"SIM ENTRY: {sim_trade.symbol} at {sim_trade.entry_price}")
+                with sim_state['lock']:
+                    sim_state['daily_trade_count'] += 1
 
             except Exception as e:
                 sim_logger.error(f"Error entering sim trade for {underlying_symbol}: {e}")
@@ -154,11 +186,14 @@ def enter_new_trades():
 def simulation_loop():
     """The main loop for the simulation thread."""
     while sim_state.get('running'):
-        try:
-            enter_new_trades()
-            monitor_and_manage_trades()
-        except Exception as e:
-            sim_logger.error(f"Error in simulation loop: {e}", exc_info=True)
+        daily_reset_check()
+
+        if is_simulation_window_open():
+            try:
+                enter_new_trades()
+                monitor_and_manage_trades()
+            except Exception as e:
+                sim_logger.error(f"Error in simulation loop: {e}", exc_info=True)
 
         time.sleep(10)
 
