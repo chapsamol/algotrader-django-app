@@ -113,12 +113,12 @@ def dashboard(request):
 
     if not is_ws_running and not (top_gainers or top_losers):
         top_gainers = [
-            {'symbol': 'INFY', 'change': 2.5, 'ltp': 1650.25, 'sector': 'NIFTY IT'},
-            {'symbol': 'M&M', 'change': 3.1, 'ltp': 2450.80, 'sector': 'NIFTY AUTO'},
+            {'symbol': 'INFY', 'change': 2.5, 'ltp': 1650.25, 'sector': 'NIFTY IT', 'day_high': 1660},
+            {'symbol': 'M&M', 'change': 3.1, 'ltp': 2450.80, 'sector': 'NIFTY AUTO', 'day_high': 2460},
         ]
         top_losers = [
-            {'symbol': 'HINDUNILVR', 'change': -1.2, 'ltp': 2450.10, 'sector': 'NIFTY FMCG'},
-            {'symbol': 'TATASTEEL', 'change': -2.2, 'ltp': 178.40, 'sector': 'NIFTY METAL'},
+            {'symbol': 'HINDUNILVR', 'change': -1.2, 'ltp': 2450.10, 'sector': 'NIFTY FMCG', 'day_low': 2440},
+            {'symbol': 'TATASTEEL', 'change': -2.2, 'ltp': 178.40, 'sector': 'NIFTY METAL', 'day_low': 178},
         ]
 
     open_trades_qs = Trade.objects.filter(account__user=request.user, status='OPEN')
@@ -150,7 +150,7 @@ def dashboard(request):
         'top_sectors': top_sectors,
         'bottom_sectors': bottom_sectors,
         'is_ws_running': is_ws_running,
-        'sim_running': simulation.sim_state['running'],
+        'sim_running': simulation.sim_state.get('running', False),
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,

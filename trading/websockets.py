@@ -166,7 +166,6 @@ from datetime import date
 
 logger = logging.getLogger(__name__)
 
-# Correctly initialize Redis client with SSL verification disabled for Heroku
 try:
     redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
     redis_client.ping()
@@ -177,12 +176,8 @@ except redis.exceptions.ConnectionError as e:
 
 
 def fetch_and_prepare_instruments(kite):
-    """Fetches all instruments and prepares data for the websocket."""
-    if not redis_client:
-        logger.error("Redis client not available. Skipping instrument preparation.")
-        return
-
-    logger.info("Fetching instruments and previous day data...")
+    if not redis_client: return
+    logger.info("Fetching instruments and initial OHLC data...")
     try:
         instruments = kite.instruments("NSE")
         stock_symbols = list(settings.STOCK_INDEX_MAPPING.keys())
@@ -192,20 +187,35 @@ def fetch_and_prepare_instruments(kite):
         quotes = kite.quote([f"{inst['exchange']}:{inst['tradingsymbol']}" for inst in relevant_instruments])
 
         instrument_map = {}
-        prev_closes = {}
+        live_data = {}
+
         for inst in relevant_instruments:
             token = str(inst['instrument_token'])
             full_symbol = f"{inst['exchange']}:{inst['tradingsymbol']}"
+
             instrument_map[token] = {
                 'symbol': inst['tradingsymbol'],
                 'full_symbol': full_symbol,
                 'is_index': full_symbol in settings.INDEX_SYMBOLS
             }
-            if quotes and full_symbol in quotes and quotes[full_symbol]['ohlc']['close'] > 0:
-                prev_closes[token] = quotes[full_symbol]['ohlc']['close']
+
+            if quotes and full_symbol in quotes:
+                quote_data = quotes[full_symbol]
+                prev_close = quote_data['ohlc']['close']
+                ltp = quote_data['last_price']
+                change = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
+
+                live_data[token] = {
+                    'symbol': inst['tradingsymbol'],
+                    'ltp': ltp,
+                    'change': change,
+                    'day_high': quote_data['ohlc']['high'],
+                    'day_low': quote_data['ohlc']['low'],
+                    'prev_close': prev_close
+                }
 
         redis_client.set('instrument_map', json.dumps(instrument_map))
-        redis_client.set('prev_closes', json.dumps(prev_closes))
+        redis_client.set('live_data', json.dumps(live_data))
         logger.info(f"Prepared and stored {len(instrument_map)} instruments in Redis.")
     except Exception as e:
         logger.error(f"Error in fetch_and_prepare_instruments: {e}", exc_info=True)
@@ -213,18 +223,15 @@ def fetch_and_prepare_instruments(kite):
 
 
 def process_data_loop():
-    """A background thread loop to process tick data and find top movers."""
     while True:
         time.sleep(5)
-        if not redis_client:
-            continue
+        if not redis_client: continue
 
         try:
             live_data_raw = redis_client.get('live_data')
             instrument_map_raw = redis_client.get('instrument_map')
 
-            if not live_data_raw or not instrument_map_raw:
-                continue
+            if not live_data_raw or not instrument_map_raw: continue
 
             live_data = json.loads(live_data_raw)
             instrument_map = json.loads(instrument_map_raw)
@@ -237,34 +244,31 @@ def process_data_loop():
                 if not instrument_info: continue
 
                 if instrument_info.get('is_index'):
-                    sector_performance[instrument_info['full_symbol']] = data.get('change', 0)
+                    sector_performance[instrument_info['full_symbol']] = data
                 else:
                     stock_data = data.copy()
                     stock_data['sector'] = settings.STOCK_INDEX_MAPPING.get(data['symbol'], 'N/A')
                     all_stocks_data.append(stock_data)
 
-            # Sort stocks for top gainers/losers
             if all_stocks_data:
                 sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
-                top_gainers = sorted_stocks[:10]
-                top_losers = sorted([s for s in sorted_stocks if s.get('change', 0) < 0],
-                                    key=lambda x: x.get('change', 0))[:10]
-                redis_client.set('top_gainers', json.dumps(top_gainers))
-                redis_client.set('top_losers', json.dumps(top_losers))
+                redis_client.set('top_gainers', json.dumps(sorted_stocks[:10]))
+                redis_client.set('top_losers', json.dumps(
+                    sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[
+                    :10]))
 
-            # Sort sectors
             if sector_performance:
-                sorted_sectors = sorted(sector_performance.items(), key=lambda item: item[1], reverse=True)
-                top_sectors = [{'name': k.replace('NSE:', ''), 'change': v} for k, v in sorted_sectors if v > 0][:3]
+                sorted_sectors = sorted(sector_performance.items(), key=lambda item: item[1].get('change', 0),
+                                        reverse=True)
+                top_sectors = [{'name': v['symbol'], 'change': v.get('change', 0), 'day_high': v.get('day_high')} for
+                               k, v in sorted_sectors if v.get('change', 0) > 0][:3]
                 bottom_sectors = sorted(
-                    [{'name': k.replace('NSE:', ''), 'change': v} for k, v in sorted_sectors if v < 0],
-                    key=lambda x: x['change'])[:3]
+                    [{'name': v['symbol'], 'change': v.get('change', 0), 'day_low': v.get('day_low')} for k, v in
+                     sorted_sectors if v.get('change', 0) < 0], key=lambda x: x['change'])[:3]
                 redis_client.set('top_sectors', json.dumps(top_sectors))
                 redis_client.set('bottom_sectors', json.dumps(bottom_sectors))
 
             redis_client.set('initial_data_loaded', 'true')
-            logger.debug("Updated Redis with latest market data.")
-
         except Exception as e:
             logger.error(f"Error in process_data_loop: {e}")
 
@@ -275,27 +279,20 @@ def on_ticks(ws, ticks):
         live_data_raw = redis_client.get('live_data')
         live_data = json.loads(live_data_raw) if live_data_raw else {}
 
-        instrument_map_raw = redis_client.get('instrument_map')
-        instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
-
-        prev_closes_raw = redis_client.get('prev_closes')
-        prev_closes = json.loads(prev_closes_raw) if prev_closes_raw else {}
-
         for tick in ticks:
             token = str(tick['instrument_token'])
             ltp = tick['last_price']
-            if token in instrument_map and token in prev_closes:
-                prev_close = prev_closes[token]
-                change = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
-                live_data[token] = {
-                    'symbol': instrument_map[token]['symbol'],
-                    'ltp': ltp,
-                    'change': change
-                }
+
+            if token in live_data:
+                prev_close = live_data[token]['prev_close']
+                live_data[token]['ltp'] = ltp
+                live_data[token]['change'] = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
+                live_data[token]['day_high'] = max(live_data[token]['day_high'], ltp)
+                live_data[token]['day_low'] = min(live_data[token]['day_low'], ltp)
+
         redis_client.set('live_data', json.dumps(live_data))
     except Exception as e:
         logger.error(f"Error in on_ticks: {e}")
-
 
 def on_connect(ws, response):
     logger.info("--- WebSocket Connected Successfully ---")
