@@ -26,6 +26,8 @@ from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
 from django.core.management import call_command
 from django.contrib.staticfiles.storage import staticfiles_storage
+from django.http import JsonResponse
+
 
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
@@ -89,6 +91,33 @@ def logout_view(request):
     return redirect('login')
 
 
+def get_dashboard_data(request):
+    """API endpoint to fetch live dashboard data from Redis."""
+    data = {
+        'top_gainers': [],
+        'top_losers': [],
+        'top_sectors': [],
+        'bottom_sectors': [],
+        'is_ws_running': False,
+    }
+
+    try:
+        if redis_client:
+            data['is_ws_running'] = redis_client.get('websocket_status') == 'running'
+
+            top_gainers_raw = redis_client.get('top_gainers')
+            top_losers_raw = redis_client.get('top_losers')
+            top_sectors_raw = redis_client.get('top_sectors')
+            bottom_sectors_raw = redis_client.get('bottom_sectors')
+
+            data['top_gainers'] = json.loads(top_gainers_raw) if top_gainers_raw else []
+            data['top_losers'] = json.loads(top_losers_raw) if top_losers_raw else []
+            data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
+            data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+    except Exception as e:
+        logger.error(f"API Error fetching dashboard data: {e}")
+
+    return JsonResponse(data)
 @login_required
 def dashboard(request):
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
