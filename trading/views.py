@@ -166,7 +166,7 @@ def dashboard(request):
 @login_required
 def subscription_view(request):
     license_form = LicenseKeyForm()
-    qr_form = QRCodeUploadForm()
+    # qr_form = QRCodeUploadForm()
     message = None
 
     if request.method == 'POST' and 'activate_license' in request.POST:
@@ -205,35 +205,35 @@ def subscription_view(request):
 
     return render(request, 'trading/subscription.html', {
         'license_form': license_form,
-        'qr_form': qr_form,
+        # 'qr_form': qr_form,
         'message': message,
         'qr_code_url': qr_code_url,
     })
 
 
-@login_required
-@user_passes_test(is_superuser)
-def upload_qr_code(request):
-    if request.method == 'POST':
-        form = QRCodeUploadForm(request.POST, request.FILES)
-        if form.is_valid():
-            qr_file = request.FILES['qr_code_image']
-
-            static_dir = os.path.join(settings.BASE_DIR, 'static/images')
-            os.makedirs(static_dir, exist_ok=True)
-            fs = FileSystemStorage(location=static_dir)
-
-            if fs.exists('upi_qr.png'):
-                fs.delete('upi_qr.png')
-            fs.save('upi_qr.png', qr_file)
-
-            if not settings.DEBUG:
-                try:
-                    call_command('collectstatic', '--noinput')
-                    messages.success(request, "QR Code updated successfully.")
-                except Exception as e:
-                    messages.error(request, f"Error running collectstatic: {e}")
-    return redirect('subscription')
+# @login_required
+# @user_passes_test(is_superuser)
+# def upload_qr_code(request):
+#     if request.method == 'POST':
+#         form = QRCodeUploadForm(request.POST, request.FILES)
+#         if form.is_valid():
+#             qr_file = request.FILES['qr_code_image']
+#
+#             static_dir = os.path.join(settings.BASE_DIR, 'static/images')
+#             os.makedirs(static_dir, exist_ok=True)
+#             fs = FileSystemStorage(location=static_dir)
+#
+#             if fs.exists('upi_qr.png'):
+#                 fs.delete('upi_qr.png')
+#             fs.save('upi_qr.png', qr_file)
+#
+#             if not settings.DEBUG:
+#                 try:
+#                     call_command('collectstatic', '--noinput')
+#                     messages.success(request, "QR Code updated successfully.")
+#                 except Exception as e:
+#                     messages.error(request, f"Error running collectstatic: {e}")
+#     return redirect('subscription')
 
 
 @login_required

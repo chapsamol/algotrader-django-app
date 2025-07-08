@@ -31,5 +31,5 @@ class TradingSettingsForm(forms.ModelForm):
 class LicenseKeyForm(forms.Form):
     license_key = forms.CharField(label="License Key", max_length=100)
 
-class QRCodeUploadForm(forms.Form):
-    qr_code_image = forms.ImageField(label="Upload UPI QR Code")
+# class QRCodeUploadForm(forms.Form):
+#     qr_code_image = forms.ImageField(label="Upload UPI QR Code")

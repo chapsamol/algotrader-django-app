@@ -157,6 +157,8 @@
                 {% if qr_code_url %}
                 <p style="margin-top: 1.5rem;">Or scan the QR code below:</p>
                 <img src="{{ qr_code_url }}" alt="UPI QR Code" style="width: 200px; height: 200px; border-radius: 8px; background: white; padding: 10px;">
+                {% else %}
+                <p style="margin-top: 1.5rem; color: #a9b3c1;">QR code is not available at the moment. Please use UPI ID or Number.</p>
                 {% endif %}
                  <p style="margin-top: 1.5rem;">After payment, please contact us on WhatsApp to get your license key.</p>
             </div>

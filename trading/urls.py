@@ -25,7 +25,7 @@ urlpatterns = [
     path('simulation/start/', views.start_simulation_view, name='start_simulation'),
     path('simulation/stop/', views.stop_simulation_view, name='stop_simulation'),
     path('simulation/export_csv/', views.export_simulation_csv, name='export_simulation_csv'),
-    path('upload_qr/', views.upload_qr_code, name='upload_qr_code'),
+    # path('upload_qr/', views.upload_qr_code, name='upload_qr_code'),
     path('reconcile/entry/', views.reconcile_entry_orders, name='reconcile_entry'),
     path('reconcile/exit/', views.reconcile_exit_orders, name='reconcile_exit'),
 ]
