@@ -73,6 +73,9 @@ if 'DATABASE_URL' in os.environ:
 
 # Redis Configuration
 REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
+# FIX: Append SSL verification setting for Heroku Redis
+if REDIS_URL.startswith('rediss://'):
+    REDIS_URL += '?ssl_cert_reqs=none'
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
@@ -97,11 +100,7 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 LOGIN_URL = 'login'
 
-# Media files (for QR code upload)
-MEDIA_URL = '/media/'
-MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
-# Telegram Settings
-# This IS secure
+# Telegram Settings (Superuser defaults)
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
 TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '')
 # NSE sector index symbols

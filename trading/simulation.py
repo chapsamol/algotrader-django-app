@@ -12,7 +12,7 @@ from .utils import get_kite, get_strike_step, round_to_tick
 from django.conf import settings
 
 sim_logger = logging.getLogger(__name__)
-redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
 
 sim_state = {
     "lock": threading.Lock(),

@@ -30,6 +30,20 @@ class TradingSettingsForm(forms.ModelForm):
 
 class LicenseKeyForm(forms.Form):
     license_key = forms.CharField(label="License Key", max_length=100)
-
+class AlgoTradingSettingsForm(forms.ModelForm):
+    class Meta:
+        model = Account
+        fields = [
+            'algotrading_capital',
+            'algotrading_target_percentage',
+            'algotrading_stoploss_percentage',
+            'algotrading_trailing_stoploss_percentage',
+        ]
+        labels = {
+            'algotrading_capital': 'Per-Trade Capital (₹)',
+            'algotrading_target_percentage': 'Target (%)',
+            'algotrading_stoploss_percentage': 'Stop Loss (%)',
+            'algotrading_trailing_stoploss_percentage': 'Trailing Stop Loss (%)',
+        }
 # class QRCodeUploadForm(forms.Form):
 #     qr_code_image = forms.ImageField(label="Upload UPI QR Code")

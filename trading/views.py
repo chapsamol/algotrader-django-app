@@ -27,13 +27,15 @@ from django.contrib import messages
 from django.core.management import call_command
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import JsonResponse
+from .forms import AlgoTradingSettingsForm
+from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
 
 
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
 
 try:
-    redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+    redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
     redis_client.ping()
 except (redis.exceptions.ConnectionError, AttributeError) as e:
     logger.error(f"Could not connect to Redis on startup: {e}")
@@ -176,7 +178,13 @@ def dashboard(request):
             is_on_trial = True
         elif has_used_key and primary_account.is_subscription_active:
             has_active_subscription = True
+    algotrades = AlgoTrade.objects.all().order_by('-entry_time')
 
+    algotrading_settings_form = None
+    if request.user.is_superuser:
+        primary_account = Account.objects.filter(user=request.user, is_master=True).first()
+        if primary_account:
+            algotrading_settings_form = AlgoTradingSettingsForm(instance=primary_account)
     context = {
         'accounts': accounts,
         'primary_account': primary_account,
@@ -193,10 +201,21 @@ def dashboard(request):
             'total_pnl': total_pnl,
             'wins': wins,
             'losses': losses,
-        }
+        },
+        'algotrades': algotrades,
+        'algotrading_settings_form': algotrading_settings_form,
     }
     return render(request, 'trading/dashboard.html', context)
-
+@login_required
+@user_passes_test(is_superuser)
+def update_algotrading_settings(request):
+    if request.method == 'POST':
+        account = Account.objects.get(user=request.user, is_master=True)
+        form = AlgoTradingSettingsForm(request.POST, instance=account)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Algotrading settings updated successfully.")
+    return redirect('dashboard')
 
 @login_required
 def subscription_view(request):

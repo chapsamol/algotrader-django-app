@@ -1,3 +1,6 @@
+# =============================================================================
+# trading/models.py
+# =============================================================================
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -11,16 +14,28 @@ class Account(models.Model):
     api_secret = models.CharField(max_length=100, blank=True)
     access_token = models.CharField(max_length=255, blank=True, null=True)
     is_master = models.BooleanField(default=False)
+
+    # General Trading Settings
     trade_capital = models.PositiveIntegerField(default=10000)
     option_lots = models.PositiveIntegerField(default=1)
     option_strike_percentage = models.FloatField(default=4.0)
+
+    # Subscription
     subscription_expiry = models.DateTimeField(null=True, blank=True)
+
+    # User-specific Telegram Settings
     telegram_bot_token = models.CharField(max_length=100, blank=True, null=True)
     telegram_chat_id = models.CharField(max_length=100, blank=True, null=True)
     cash_target_percentage = models.FloatField(default=5.0)
     cash_sl_percentage = models.FloatField(default=2.0)
     option_target_percentage = models.FloatField(default=80.0)
     option_sl_percentage = models.FloatField(default=20.0)
+
+    # New Algotrading Settings
+    algotrading_capital = models.PositiveIntegerField(default=10000)
+    algotrading_target_percentage = models.FloatField(default=2.0)
+    algotrading_stoploss_percentage = models.FloatField(default=1.0)
+    algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
 
     def __str__(self):
         return f"{self.user.username} - {self.account_name}"
@@ -84,3 +99,30 @@ class SimulationTrade(models.Model):
 
     def __str__(self):
         return f"{self.user.username} - {self.symbol} - {self.status}"
+
+
+class AlgoTrade(models.Model):
+    symbol = models.CharField(max_length=100)
+    transaction_type = models.CharField(max_length=4)  # BUY/SELL
+    entry_price = models.FloatField()
+    exit_price = models.FloatField(null=True, blank=True)
+    entry_order_id = models.CharField(max_length=100)
+    exit_order_id = models.CharField(max_length=100, null=True, blank=True)
+    status = models.CharField(max_length=20)  # OPEN/PENDING_EXIT/CLOSED/FAILED
+    entry_time = models.DateTimeField(auto_now_add=True)
+    exit_time = models.DateTimeField(null=True, blank=True)
+    pnl = models.FloatField(default=0)
+    quantity = models.IntegerField(default=0)
+
+    # For stock-based TSL
+    high_water_mark = models.FloatField(default=0)
+    low_water_mark = models.FloatField(default=0)
+
+    # For index-based TSL
+    index_symbol = models.CharField(max_length=100, null=True, blank=True)
+    index_at_entry = models.FloatField(default=0)
+    index_high_water_mark = models.FloatField(default=0)
+    index_low_water_mark = models.FloatField(default=0)
+
+    def __str__(self):
+        return f"{self.transaction_type} {self.symbol} @ {self.entry_price}"

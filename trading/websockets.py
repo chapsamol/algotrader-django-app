@@ -167,7 +167,7 @@ from datetime import date
 logger = logging.getLogger(__name__)
 
 try:
-    redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+    redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
     redis_client.ping()
     logger.info("Successfully connected to Redis.")
 except (redis.exceptions.ConnectionError, AttributeError) as e:
