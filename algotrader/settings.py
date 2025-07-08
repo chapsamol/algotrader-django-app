@@ -101,9 +101,9 @@ LOGIN_URL = 'login'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 # Telegram Settings
-TELEGRAM_BOT_TOKEN = '7763286345:AAHaq73pSspIJiDFWr6ju3WVEEkkABaOLWU'
-TELEGRAM_CHAT_ID = '-1002022222411'
-
+# This IS secure
+TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
+TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '')
 # NSE sector index symbols
 STOCK_INDEX_MAPPING = {
   'TVSMOTOR':'NSE:NIFTY AUTO',
