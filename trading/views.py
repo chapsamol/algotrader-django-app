@@ -8,7 +8,7 @@ from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.http import HttpResponse, JsonResponse
-from .forms import AccountForm, TradingSettingsForm, LicenseKeyForm, QRCodeUploadForm
+from .forms import AccountForm, TradingSettingsForm, LicenseKeyForm
 from .models import Account, Trade, SimulationTrade, LicenseKey
 from .utils import is_market_open, get_kite, get_strike_step, send_telegram_message, round_to_tick
 from . import simulation
