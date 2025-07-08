@@ -17,6 +17,7 @@ ALLOWED_HOSTS = ['amol-algo-trader-2025-a47d0fcd03a4.herokuapp.com', 'clicktrade
 
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 # Application definition
+LOGOUT_REDIRECT_URL = 'login'
 
 # Application definition
 INSTALLED_APPS = [
