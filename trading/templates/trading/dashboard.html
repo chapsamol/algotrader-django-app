@@ -231,6 +231,7 @@
             <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Volatility Dashboard</a>
             <span>{{ user.username }}</span>
             <form action="{% url 'logout' %}" method="post">
+                   {% csrf_token %}
                 <button type="submit" class="btn btn-secondary">
                     <i data-feather="log-out" class="icon"></i>
                 </button>
