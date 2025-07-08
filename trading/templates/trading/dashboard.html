@@ -288,6 +288,7 @@
                             {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="BUY">
                             <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
                         </form>
+                        <a href="https://www.tradingview.com/chart/?symbol=NSE:{{ stock.symbol }}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>View Chart</a>
                     </div>
                 </div>
                 {% empty %}
@@ -323,6 +324,7 @@
                             {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="SELL">
                             <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
                         </form>
+                        <a href="https://www.tradingview.com/chart/?symbol=NSE:{{ stock.symbol }}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>View Chart</a>
                     </div>
                 </div>
                 {% empty %}
@@ -365,6 +367,22 @@
                     <div class="form-group">
                          <label for="telegram_chat_id_{{account.id}}">Chat ID</label>
                         <input id="telegram_chat_id_{{account.id}}" type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}" style="width: 120px;">
+                    </div>
+                    <div class="form-group">
+                         <label for="cash_target_percentage_{{account.id}}">Cash Tgt %</label>
+                        <input id="cash_target_percentage_{{account.id}}" type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1" style="width: 60px;">
+                    </div>
+                    <div class="form-group">
+                         <label for="cash_sl_percentage_{{account.id}}">Cash SL %</label>
+                        <input id="cash_sl_percentage_{{account.id}}" type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1" style="width: 60px;">
+                    </div>
+                    <div class="form-group">
+                         <label for="option_target_percentage_{{account.id}}">Opt Tgt %</label>
+                        <input id="option_target_percentage_{{account.id}}" type="number" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1" style="width: 60px;">
+                    </div>
+                    <div class="form-group">
+                         <label for="option_sl_percentage_{{account.id}}">Opt SL %</label>
+                        <input id="option_sl_percentage_{{account.id}}" type="number" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1" style="width: 60px;">
                     </div>
                     <div>
                         <button type="submit" class="btn btn-secondary"><i data-feather="save" class="icon"></i></button>
