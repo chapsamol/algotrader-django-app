@@ -1,7 +1,7 @@
 import json
 import redis
 import ssl
-import logging  # Import the logging module
+import logging
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
@@ -26,10 +26,16 @@ from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
 from django.core.management import call_command
 from django.contrib.staticfiles.storage import staticfiles_storage
-# FIX: Re-initialize the loggers
+
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
-redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+
+try:
+    redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+    redis_client.ping()
+except (redis.exceptions.ConnectionError, AttributeError) as e:
+    logger.error(f"Could not connect to Redis on startup: {e}")
+    redis_client = None
 
 
 def is_superuser(user):
@@ -194,13 +200,10 @@ def subscription_view(request):
             except Account.DoesNotExist:
                 message = "No account found for this user."
 
-    # FIX: Safely check for the QR code's existence and get its URL
     qr_code_url = None
     try:
-        # This will only succeed if the file exists and is in the manifest.
         qr_code_url = staticfiles_storage.url('images/upi_qr.png')
     except ValueError:
-        # The file is not in the manifest, so we can't display it.
         qr_code_url = None
 
     return render(request, 'trading/subscription.html', {
@@ -234,7 +237,7 @@ def subscription_view(request):
 #                 except Exception as e:
 #                     messages.error(request, f"Error running collectstatic: {e}")
 #     return redirect('subscription')
-
+#
 
 @login_required
 def add_account(request):

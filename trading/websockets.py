@@ -170,13 +170,16 @@ try:
     redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
     redis_client.ping()
     logger.info("Successfully connected to Redis.")
-except redis.exceptions.ConnectionError as e:
+except (redis.exceptions.ConnectionError, AttributeError) as e:
     logger.error(f"Could not connect to Redis: {e}")
     redis_client = None
 
 
 def fetch_and_prepare_instruments(kite):
-    if not redis_client: return
+    if not redis_client:
+        logger.error("Redis client not available. Skipping instrument preparation.")
+        return
+
     logger.info("Fetching instruments and initial OHLC data...")
     try:
         instruments = kite.instruments("NSE")
@@ -260,11 +263,11 @@ def process_data_loop():
             if sector_performance:
                 sorted_sectors = sorted(sector_performance.items(), key=lambda item: item[1].get('change', 0),
                                         reverse=True)
-                top_sectors = [{'name': v['symbol'], 'change': v.get('change', 0), 'day_high': v.get('day_high')} for
-                               k, v in sorted_sectors if v.get('change', 0) > 0][:3]
-                bottom_sectors = sorted(
-                    [{'name': v['symbol'], 'change': v.get('change', 0), 'day_low': v.get('day_low')} for k, v in
-                     sorted_sectors if v.get('change', 0) < 0], key=lambda x: x['change'])[:3]
+                top_sectors = [{'name': v['symbol'], 'change': v.get('change', 0), 'ltp': v.get('ltp'),
+                                'day_high': v.get('day_high')} for k, v in sorted_sectors if v.get('change', 0) > 0][:3]
+                bottom_sectors = sorted([{'name': v['symbol'], 'change': v.get('change', 0), 'ltp': v.get('ltp'),
+                                          'day_low': v.get('day_low')} for k, v in sorted_sectors if
+                                         v.get('change', 0) < 0], key=lambda x: x['change'])[:3]
                 redis_client.set('top_sectors', json.dumps(top_sectors))
                 redis_client.set('bottom_sectors', json.dumps(bottom_sectors))
 
@@ -278,6 +281,9 @@ def on_ticks(ws, ticks):
     try:
         live_data_raw = redis_client.get('live_data')
         live_data = json.loads(live_data_raw) if live_data_raw else {}
+
+        instrument_map_raw = redis_client.get('instrument_map')
+        instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
 
         for tick in ticks:
             token = str(tick['instrument_token'])
@@ -293,6 +299,7 @@ def on_ticks(ws, ticks):
         redis_client.set('live_data', json.dumps(live_data))
     except Exception as e:
         logger.error(f"Error in on_ticks: {e}")
+
 
 def on_connect(ws, response):
     logger.info("--- WebSocket Connected Successfully ---")

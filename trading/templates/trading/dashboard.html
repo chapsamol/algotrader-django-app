@@ -7,6 +7,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/feather-icons"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
     <style>
         :root {
             --bg-color-start: #1e202b;
@@ -21,6 +22,7 @@
             --red-color: #dc3545;
             --orange-color: #fd7e14;
             --blue-color: #0dcaf0;
+            --highlight-color: #ffc107;
         }
         body {
             font-family: 'Roboto', sans-serif;
@@ -80,7 +82,7 @@
             border-bottom: 1px solid var(--border-color);
         }
         .list-item:last-child { border-bottom: none; }
-        .list-item .name { font-weight: 500; }
+        .list-item .name { font-weight: 500; display: flex; align-items: center; gap: 0.5rem; }
         .list-item .change { font-weight: 700; }
         .grid-container {
             display: grid;
@@ -131,6 +133,9 @@
         }
         .stock-title .symbol {
             font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
         }
         .stock-title .sector {
             font-size: 0.8rem;
@@ -204,6 +209,17 @@
             z-index: 1000;
             display: none;
         }
+        @keyframes vibrate {
+            0% { transform: translate(0); }
+            25% { transform: translate(2px, -2px); }
+            50% { transform: translate(0); }
+            75% { transform: translate(-2px, 2px); }
+            100% { transform: translate(0); }
+        }
+        .vibrating {
+            animation: vibrate 0.3s linear infinite;
+            color: var(--highlight-color);
+        }
     </style>
 </head>
 <body>
@@ -240,10 +256,10 @@
             <div class="card">
                 <h3 class="card-header" style="color: #4ade80;">Top Gaining Sectors</h3>
                 {% for sector in top_sectors %}
-                <div class="list-item">
+                <div class="list-item" data-symbol="{{ sector.name }}" data-ltp="{{ sector.ltp }}" data-high="{{ sector.day_high }}" data-type="gainer">
                     <div>
-                        <span class="name">{{ sector.name }}</span>
-                        <small style="color: var(--text-secondary);">Day High: {{ sector.day_high|floatformat:2 }}</small>
+                        <span class="name"><i data-feather="bell" class="icon"></i> {{ sector.name }}</span>
+                        <small style="color: var(--text-secondary);">LTP: {{ sector.ltp|floatformat:2 }} | Day High: {{ sector.day_high|floatformat:2 }}</small>
                     </div>
                     <span class="change" style="color: #4ade80;">+{{ sector.change|floatformat:2 }}%</span>
                 </div>
@@ -254,10 +270,10 @@
             <div class="card">
                 <h3 class="card-header" style="color: var(--red-color);">Top Falling Sectors</h3>
                 {% for sector in bottom_sectors %}
-                <div class="list-item">
+                <div class="list-item" data-symbol="{{ sector.name }}" data-ltp="{{ sector.ltp }}" data-low="{{ sector.day_low }}" data-type="loser">
                      <div>
-                        <span class="name">{{ sector.name }}</span>
-                        <small style="color: var(--text-secondary);">Day Low: {{ sector.day_low|floatformat:2 }}</small>
+                        <span class="name"><i data-feather="bell" class="icon"></i> {{ sector.name }}</span>
+                        <small style="color: var(--text-secondary);">LTP: {{ sector.ltp|floatformat:2 }} | Day Low: {{ sector.day_low|floatformat:2 }}</small>
                     </div>
                     <span class="change" style="color: var(--red-color);">{{ sector.change|floatformat:2 }}%</span>
                 </div>
@@ -268,10 +284,10 @@
             <div class="card">
                 <h3 class="card-header" style="color: #4ade80;">Top Gaining Stocks</h3>
                 {% for stock in top_gainers %}
-                <div class="stock-card">
+                <div class="stock-card" data-symbol="{{ stock.symbol }}" data-ltp="{{ stock.ltp }}" data-high="{{ stock.day_high }}" data-type="gainer">
                     <div class="stock-title">
                         <div>
-                            <span class="symbol">{{ stock.symbol }}</span>
+                            <span class="symbol"><i data-feather="bell" class="icon"></i> {{ stock.symbol }}</span>
                             <span class="sector">{{ stock.sector }}</span>
                         </div>
                         <span style="color: #4ade80;">+{{ stock.change|floatformat:2 }}%</span>
@@ -304,10 +320,10 @@
             <div class="card">
                 <h3 class="card-header" style="color: var(--red-color);">Top Losing Stocks</h3>
                 {% for stock in top_losers %}
-                <div class="stock-card">
+                <div class="stock-card" data-symbol="{{ stock.symbol }}" data-ltp="{{ stock.ltp }}" data-low="{{ stock.day_low }}" data-type="loser">
                     <div class="stock-title">
                         <div>
-                            <span class="symbol">{{ stock.symbol }}</span>
+                            <span class="symbol"><i data-feather="bell" class="icon"></i> {{ stock.symbol }}</span>
                             <span class="sector">{{ stock.sector }}</span>
                         </div>
                         <span style="color: var(--red-color);">{{ stock.change|floatformat:2 }}%</span>
@@ -339,6 +355,7 @@
             </div>
         </div>
 
+        <!-- ... rest of the dashboard content like Trading Accounts, Open Positions etc. ... -->
         <div class="card" style="margin-top: 2rem;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <h3 class="card-header" style="border: none; margin: 0;">Trading Accounts</h3>
@@ -421,6 +438,68 @@
 
     <script>
         feather.replace();
+
+        document.addEventListener('DOMContentLoaded', function() {
+            const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+            const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+
+            function playSound(synth, note, times) {
+                let count = 0;
+                const interval = setInterval(() => {
+                    synth.triggerAttackRelease(note, '8n');
+                    count++;
+                    if (count >= times) {
+                        clearInterval(interval);
+                    }
+                }, 300);
+            }
+
+            function checkAlerts() {
+                document.querySelectorAll('[data-symbol]').forEach(el => {
+                    const symbol = el.dataset.symbol;
+                    const ltp = parseFloat(el.dataset.ltp);
+                    const type = el.dataset.type;
+                    const bellIcon = el.querySelector('.icon');
+
+                    if (type === 'gainer') {
+                        const high = parseFloat(el.dataset.high);
+                        const alertKey = `alerted_${symbol}_high`;
+                        if (ltp >= high * 0.998) {
+                            if (!sessionStorage.getItem(alertKey)) {
+                                bellIcon.classList.add('vibrating');
+                                playSound(highSynth, 'C5', 5);
+                                sessionStorage.setItem(alertKey, 'true');
+                            }
+                        } else {
+                            sessionStorage.removeItem(alertKey);
+                            bellIcon.classList.remove('vibrating');
+                        }
+                    } else if (type === 'loser') {
+                        const low = parseFloat(el.dataset.low);
+                        const alertKey = `alerted_${symbol}_low`;
+                        if (ltp <= low * 1.002) {
+                             if (!sessionStorage.getItem(alertKey)) {
+                                bellIcon.classList.add('vibrating');
+                                playSound(lowSynth, 'C3', 5);
+                                sessionStorage.setItem(alertKey, 'true');
+                            }
+                        } else {
+                            sessionStorage.removeItem(alertKey);
+                            bellIcon.classList.remove('vibrating');
+                        }
+                    }
+                });
+            }
+
+            checkAlerts();
+
+            // To keep the dashboard refreshing and showing live data
+            {% if is_ws_running %}
+            setInterval(function(){
+                window.location.reload();
+            }, 10000); // Refresh every 10 seconds
+            {% endif %}
+        });
     </script>
 </body>
 </html>
