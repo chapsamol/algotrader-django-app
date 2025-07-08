@@ -19,21 +19,42 @@
             --text-secondary: #a9b3c1;
             --primary-color: #0d6efd;
             --primary-hover: #0b5ed7;
+            --green-color: #198754;
+            --red-color: #dc3545;
         }
         body {
             font-family: 'Roboto', sans-serif;
             background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
             color: var(--text-color);
             margin: 0;
-            display: flex;
-            justify-content: center;
-            align-items: center;
             min-height: 100vh;
-            padding: 1rem;
+        }
+        .header {
+            background-color: rgba(0,0,0,0.2);
+            padding: 1rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .header h1 {
+            font-size: 1.5rem;
+            margin: 0;
+        }
+        .header .user-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
         }
         .container {
             max-width: 900px;
             width: 100%;
+            padding: 1rem;
+        }
+        @media (min-width: 768px) {
+            .container {
+                padding: 2rem;
+            }
         }
         .card {
             background-color: var(--card-color);
@@ -91,6 +112,8 @@
             background-color: var(--primary-color);
         }
         .btn:hover { background-color: var(--primary-hover); }
+        .btn-secondary { background-color: var(--border-color); }
+        .btn-secondary:hover { background-color: #4B5563; }
         .license-form input {
             width: 100%;
             max-width: 300px;
@@ -104,7 +127,7 @@
             font-size: 1rem;
         }
         .error-message {
-            color: #dc3545;
+            color: var(--red-color);
             margin-top: 1rem;
         }
         .upi-details {
@@ -118,6 +141,9 @@
             background: var(--bg-start);
             padding: 1rem 1.5rem;
             border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
         }
         .upi-item h4 { margin: 0 0 0.5rem 0; color: var(--text-secondary); }
         .upi-item p { font-size: 1.25rem; font-weight: 600; margin: 0; }
@@ -125,9 +151,31 @@
             height: 25px;
             margin: 0 0.5rem;
         }
+        .btn-copy {
+            background-color: var(--border-color);
+            padding: 6px 10px;
+        }
+        .btn-copy:hover {
+            background-color: #4B5563;
+        }
     </style>
 </head>
 <body>
+    <div class="header">
+        <h1>AlgoTrader</h1>
+        <div class="user-info">
+            {% if user.is_authenticated %}
+                <a href="{% url 'dashboard' %}" class="btn btn-secondary">Dashboard</a>
+                <form action="{% url 'logout' %}" method="post">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-secondary">
+                        <i data-feather="log-out" class="icon"></i> Logout
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+
     <div class="container">
         <div class="card">
             <h2>Subscription Required</h2>
@@ -135,7 +183,7 @@
             <div class="plans-container">
                 <div class="plan-card">
                     <h3>Monthly</h3>
-                    <p class="price">₹1750 <small>+ GST</small></p>
+                    <p class="price">₹1500 <small>+ GST</small></p>
                 </div>
                 <div class="plan-card">
                     <h3>Quarterly</h3>
@@ -146,13 +194,26 @@
                 <p>Please make the payment via UPI to the following ID:</p>
                 <div class="upi-details">
                     <div class="upi-item">
-                        <h4>UPI ID</h4>
-                        <p id="upi-id">charpe.amol193@oksbi</p>
+                        <div>
+                            <h4>UPI ID</h4>
+                            <p id="upi-id">charpe.amol193@oksbi</p>
+                        </div>
+                        <button class="btn btn-copy" id="copy-upi-id-btn" title="Copy UPI ID">
+                            <i data-feather="copy"></i>
+                        </button>
                     </div>
                     <div class="upi-item">
-                        <h4>UPI Number</h4>
-                        <p id="upi-number">7749995311</p>
+                        <div>
+                            <h4>UPI Number</h4>
+                            <p id="upi-number">7749995311</p>
+                        </div>
+                         <button class="btn btn-copy" id="copy-upi-number-btn" title="Copy UPI Number">
+                            <i data-feather="copy"></i>
+                        </button>
                     </div>
+                </div>
+                <div class="payment-logos">
+                    <!-- Logos can be added here if desired -->
                 </div>
                 {% if qr_code_url %}
                 <p style="margin-top: 1.5rem;">Or scan the QR code below:</p>
@@ -180,6 +241,33 @@
     </div>
     <script>
         feather.replace();
+
+        function setupCopyButton(buttonId, textId) {
+            const copyBtn = document.getElementById(buttonId);
+            if (copyBtn) {
+                copyBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const textToCopy = document.getElementById(textId).innerText;
+
+                    const tempInput = document.createElement('textarea');
+                    tempInput.value = textToCopy;
+                    document.body.appendChild(tempInput);
+                    tempInput.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(tempInput);
+
+                    copyBtn.innerHTML = '<i data-feather="check"></i>';
+                    feather.replace();
+                    setTimeout(() => {
+                        copyBtn.innerHTML = '<i data-feather="copy"></i>';
+                        feather.replace();
+                    }, 2000);
+                });
+            }
+        }
+
+        setupCopyButton('copy-upi-id-btn', 'upi-id');
+        setupCopyButton('copy-upi-number-btn', 'upi-number');
     </script>
 </body>
 </html>
