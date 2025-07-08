@@ -113,6 +113,8 @@
         .btn-secondary:hover { background-color: #4B5563; }
         .btn-buy { background-color: var(--green-color); }
         .btn-sell { background-color: var(--red-color); }
+        .btn-telegram { background-color: var(--blue-color); }
+        .btn-telegram:hover { background-color: #0a8a9e; }
         .stock-card {
             margin-bottom: 1rem;
             padding: 1rem;
@@ -236,11 +238,11 @@
 
         <div class="grid-container">
             <div class="card">
-                <h3 class="card-header" style="color: var(--green-color);">Top Gaining Sectors</h3>
+                <h3 class="card-header" style="color: #4ade80;">Top Gaining Sectors</h3>
                 {% for sector in top_sectors %}
                 <div class="list-item">
                     <span class="name">{{ sector.name }}</span>
-                    <span class="change" style="color: var(--green-color);">+{{ sector.change|floatformat:2 }}%</span>
+                    <span class="change" style="color: #4ade80;">+{{ sector.change|floatformat:2 }}%</span>
                 </div>
                 {% empty %}
                 <p>No data yet.</p>
@@ -258,7 +260,7 @@
                 {% endfor %}
             </div>
             <div class="card">
-                <h3 class="card-header" style="color: var(--green-color);">Top Gaining Stocks</h3>
+                <h3 class="card-header" style="color: #4ade80;">Top Gaining Stocks</h3>
                 {% for stock in top_gainers %}
                 <div class="stock-card">
                     <div class="stock-title">
@@ -266,7 +268,7 @@
                             <span class="symbol">{{ stock.symbol }}</span>
                             <span class="sector">{{ stock.sector }}</span>
                         </div>
-                        <span style="color: var(--green-color);">+{{ stock.change|floatformat:2 }}%</span>
+                        <span style="color: #4ade80;">+{{ stock.change|floatformat:2 }}%</span>
                     </div>
                     <p class="stock-info">LTP: ₹{{ stock.ltp }}</p>
                     <div class="actions">
