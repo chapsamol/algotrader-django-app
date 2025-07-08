@@ -269,6 +269,24 @@
                         <span style="color: var(--green-color);">+{{ stock.change|floatformat:2 }}%</span>
                     </div>
                     <p class="stock-info">LTP: ₹{{ stock.ltp }}</p>
+                    <div class="actions">
+                        <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
+                            {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="transaction_type" value="BUY">
+                            <button type="submit" class="btn btn-buy" {% if not market_open %}disabled{% endif %}><i data-feather="trending-up" class="icon"></i>Cash</button>
+                        </form>
+                         <form action="{% url 'place_order_option' %}" method="post" style="display: inline;">
+                            {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="option_type" value="CE">
+                            <button type="submit" class="btn btn-buy" {% if not market_open %}disabled{% endif %}><i data-feather="arrow-up-circle" class="icon"></i>Call</button>
+                        </form>
+                         <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                            {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="CE">
+                            <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Option Alert</button>
+                        </form>
+                         <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                            {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="BUY">
+                            <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
+                        </form>
+                    </div>
                 </div>
                 {% empty %}
                 <p>No data yet.</p>
@@ -286,6 +304,24 @@
                         <span style="color: var(--red-color);">{{ stock.change|floatformat:2 }}%</span>
                     </div>
                     <p class="stock-info">LTP: ₹{{ stock.ltp }}</p>
+                    <div class="actions">
+                        <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
+                            {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="transaction_type" value="SELL">
+                            <button type="submit" class="btn btn-sell" {% if not market_open %}disabled{% endif %}><i data-feather="trending-down" class="icon"></i>Cash</button>
+                        </form>
+                         <form action="{% url 'place_order_option' %}" method="post" style="display: inline;">
+                            {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="option_type" value="PE">
+                            <button type="submit" class="btn btn-buy" {% if not market_open %}disabled{% endif %}><i data-feather="arrow-down-circle" class="icon"></i>Put</button>
+                        </form>
+                         <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                            {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="PE">
+                            <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Option Alert</button>
+                        </form>
+                        <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                            {% csrf_token %}<input type="hidden" name="symbol" value="{{ stock.symbol }}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="SELL">
+                            <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
+                        </form>
+                    </div>
                 </div>
                 {% empty %}
                 <p>No data yet.</p>
