@@ -177,17 +177,6 @@
                 <p class="error-message">{{ message }}</p>
             {% endif %}
         </div>
-
-        {% if user.is_superuser %}
-        <div class="card">
-             <h3>Admin: Upload QR Code</h3>
-             <form action="{% url 'upload_qr_code' %}" method="post" enctype="multipart/form-data">
-                {% csrf_token %}
-                {{ qr_form.as_p }}
-                <button type="submit" class="btn">Upload</button>
-             </form>
-        </div>
-        {% endif %}
     </div>
     <script>
         feather.replace();
