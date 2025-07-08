@@ -15,7 +15,7 @@ DEBUG = False
 # Configure ALLOWED_HOSTS for your Heroku app and custom domain
 ALLOWED_HOSTS = ['amol-algo-trader-2025-a47d0fcd03a4.herokuapp.com', 'clicktrade.live', 'www.clicktrade.live']
 
-
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 # Application definition
 
 # Application definition

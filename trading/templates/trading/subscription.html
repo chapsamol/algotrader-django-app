@@ -19,8 +19,6 @@
             --text-secondary: #a9b3c1;
             --primary-color: #0d6efd;
             --primary-hover: #0b5ed7;
-            --green-color: #198754;
-            --red-color: #dc3545;
         }
         body {
             font-family: 'Roboto', sans-serif;
@@ -37,127 +35,28 @@
             align-items: center;
             border-bottom: 1px solid var(--border-color);
         }
-        .header h1 {
-            font-size: 1.5rem;
-            margin: 0;
-        }
-        .header .user-info {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-        }
-        .container {
-            max-width: 900px;
-            width: 100%;
-            padding: 1rem;
-        }
-        @media (min-width: 768px) {
-            .container {
-                padding: 2rem;
-            }
-        }
-        .card {
-            background-color: var(--card-color);
-            border-radius: 12px;
-            padding: 2rem;
-            border: 1px solid var(--border-color);
-            margin-bottom: 2rem;
-            text-align: center;
-            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
-        }
-        h2 {
-            font-size: 2rem;
-            font-weight: 700;
-            margin-bottom: 1rem;
-        }
-        .plans-container {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 1.5rem;
-            margin: 2rem 0;
-        }
-        @media (min-width: 768px) {
-            .plans-container {
-                grid-template-columns: 1fr 1fr;
-            }
-        }
-        .plan-card {
-            background: rgba(255,255,255,0.05);
-            padding: 2rem;
-            border-radius: 12px;
-            border: 1px solid var(--border-color);
-        }
-        .plan-card h3 {
-            font-size: 1.5rem;
-            color: var(--primary-color);
-            margin-top: 0;
-        }
-        .plan-card .price {
-            font-size: 2.5rem;
-            font-weight: 700;
-            margin: 1rem 0;
-        }
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 10px 20px;
-            border-radius: 8px;
-            border: none;
-            cursor: pointer;
-            font-weight: 600;
-            transition: all 0.2s;
-            color: white;
-            text-decoration: none;
-            background-color: var(--primary-color);
-        }
+        .header h1 { font-size: 1.5rem; margin: 0; }
+        .header .user-info { display: flex; align-items: center; gap: 1rem; }
+        .container { max-width: 900px; width: 100%; padding: 1rem; margin: auto; }
+        .card { background-color: var(--card-color); border-radius: 12px; padding: 2rem; border: 1px solid var(--border-color); margin-bottom: 2rem; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.3); }
+        h2 { font-size: 2rem; font-weight: 700; margin-bottom: 1rem; }
+        .plans-container { display: grid; grid-template-columns: 1fr; gap: 1.5rem; margin: 2rem 0; }
+        @media (min-width: 768px) { .plans-container { grid-template-columns: 1fr 1fr; } }
+        .plan-card { background: rgba(255,255,255,0.05); padding: 2rem; border-radius: 12px; border: 1px solid var(--border-color); }
+        .plan-card h3 { font-size: 1.5rem; color: var(--primary-color); margin-top: 0; }
+        .plan-card .price { font-size: 2.5rem; font-weight: 700; margin: 1rem 0; }
+        .btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 10px 20px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; transition: all 0.2s; color: white; text-decoration: none; background-color: var(--primary-color); }
         .btn:hover { background-color: var(--primary-hover); }
         .btn-secondary { background-color: var(--border-color); }
         .btn-secondary:hover { background-color: #4B5563; }
-        .license-form input {
-            width: 100%;
-            max-width: 300px;
-            padding: 12px;
-            border-radius: 6px;
-            border: 1px solid var(--border-color);
-            background-color: var(--bg-color-start);
-            color: var(--text-color);
-            box-sizing: border-box;
-            margin-bottom: 1rem;
-            font-size: 1rem;
-        }
-        .error-message {
-            color: var(--red-color);
-            margin-top: 1rem;
-        }
-        .upi-details {
-            margin-top: 1.5rem;
-            display: flex;
-            justify-content: center;
-            gap: 2rem;
-            flex-wrap: wrap;
-        }
-        .upi-item {
-            background: var(--bg-start);
-            padding: 1rem 1.5rem;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-        }
+        .license-form input { width: 100%; max-width: 300px; padding: 12px; border-radius: 6px; border: 1px solid var(--border-color); background-color: var(--bg-color-start); color: var(--text-color); box-sizing: border-box; margin-bottom: 1rem; font-size: 1rem; }
+        .error-message { color: #dc3545; margin-top: 1rem; }
+        .upi-details { margin-top: 1.5rem; display: flex; justify-content: center; gap: 2rem; flex-wrap: wrap; }
+        .upi-item { background: var(--bg-start); padding: 1rem 1.5rem; border-radius: 8px; display: flex; align-items: center; gap: 1rem; }
         .upi-item h4 { margin: 0 0 0.5rem 0; color: var(--text-secondary); }
         .upi-item p { font-size: 1.25rem; font-weight: 600; margin: 0; }
-        .payment-logos img {
-            height: 25px;
-            margin: 0 0.5rem;
-        }
-        .btn-copy {
-            background-color: var(--border-color);
-            padding: 6px 10px;
-        }
-        .btn-copy:hover {
-            background-color: #4B5563;
-        }
+        .btn-copy { background-color: var(--border-color); padding: 6px 10px; }
+        .btn-copy:hover { background-color: #4B5563; }
     </style>
 </head>
 <body>
@@ -212,9 +111,6 @@
                         </button>
                     </div>
                 </div>
-                <div class="payment-logos">
-                    <!-- Logos can be added here if desired -->
-                </div>
                 {% if qr_code_url %}
                 <p style="margin-top: 1.5rem;">Or scan the QR code below:</p>
                 <img src="{{ qr_code_url }}" alt="UPI QR Code" style="width: 200px; height: 200px; border-radius: 8px; background: white; padding: 10px;">
@@ -241,7 +137,6 @@
     </div>
     <script>
         feather.replace();
-
         function setupCopyButton(buttonId, textId) {
             const copyBtn = document.getElementById(buttonId);
             if (copyBtn) {
@@ -265,7 +160,6 @@
                 });
             }
         }
-
         setupCopyButton('copy-upi-id-btn', 'upi-id');
         setupCopyButton('copy-upi-number-btn', 'upi-number');
     </script>
