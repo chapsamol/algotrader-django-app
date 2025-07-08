@@ -24,6 +24,8 @@ import uuid
 import time
 import csv
 import os
+from django.core.management import call_command
+
 from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -226,9 +228,13 @@ def upload_qr_code(request):
                 fs.delete('upi_qr.png')
             fs.save('upi_qr.png', qr_file)
 
+            # Re-run collectstatic to update the manifest
             if not settings.DEBUG:
-                from django.core.management import call_command
-                call_command('collectstatic', '--noinput')
+                try:
+                    call_command('collectstatic', '--noinput')
+                    messages.success(request, "QR Code updated successfully.")
+                except Exception as e:
+                    messages.error(request, f"Error running collectstatic: {e}")
     return redirect('subscription')
 
 
