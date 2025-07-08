@@ -1,20 +1,187 @@
+# import logging
+# import threading
+# import time
+# import json
+# import redis
+# from kiteconnect import KiteTicker, KiteConnect
+# from django.conf import settings
+# from datetime import date
+# import ssl # Import the ssl module
+#
+# logger = logging.getLogger(__name__)
+#
+# # Connect to Redis
+# redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE)
+#
+#
+# def fetch_and_prepare_instruments(kite):
+#     logger.info("Fetching instruments and previous day data...")
+#     try:
+#         instruments = kite.instruments("NSE")
+#         stock_symbols = list(settings.STOCK_INDEX_MAPPING.keys())
+#         all_symbols_to_track = settings.INDEX_SYMBOLS + [f"NSE:{s}" for s in stock_symbols]
+#         relevant_instruments = [inst for inst in instruments if
+#                                 f"{inst['exchange']}:{inst['tradingsymbol']}" in all_symbols_to_track]
+#         quotes = kite.quote([f"{inst['exchange']}:{inst['tradingsymbol']}" for inst in relevant_instruments])
+#
+#         instrument_map = {}
+#         prev_closes = {}
+#         for inst in relevant_instruments:
+#             token = inst['instrument_token']
+#             full_symbol = f"{inst['exchange']}:{inst['tradingsymbol']}"
+#             instrument_map[token] = {
+#                 'symbol': inst['tradingsymbol'],
+#                 'full_symbol': full_symbol,
+#                 'is_index': full_symbol in settings.INDEX_SYMBOLS
+#             }
+#             if quotes and full_symbol in quotes and quotes[full_symbol]['ohlc']['close'] > 0:
+#                 prev_closes[token] = quotes[full_symbol]['ohlc']['close']
+#
+#         redis_client.set('instrument_map', json.dumps(instrument_map))
+#         redis_client.set('prev_closes', json.dumps(prev_closes))
+#         logger.info(f"Prepared and stored {len(instrument_map)} instruments in Redis.")
+#     except Exception as e:
+#         logger.error(f"Error in fetch_and_prepare_instruments: {e}", exc_info=True)
+#         raise
+#
+#
+# def process_data_loop():
+#     while True:
+#         try:
+#             live_data_raw = redis_client.get('live_data')
+#             instrument_map_raw = redis_client.get('instrument_map')
+#
+#             if not live_data_raw or not instrument_map_raw:
+#                 time.sleep(5)
+#                 continue
+#
+#             live_data = json.loads(live_data_raw)
+#             instrument_map = json.loads(instrument_map_raw)
+#
+#             all_stocks_data = []
+#             for token, data in live_data.items():
+#                 if not instrument_map[str(token)].get('is_index', False):
+#                     stock_data = data.copy()
+#                     stock_data['sector'] = settings.STOCK_INDEX_MAPPING.get(data['symbol'], 'N/A')
+#                     all_stocks_data.append(stock_data)
+#
+#             if all_stocks_data:
+#                 sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
+#                 top_gainers = sorted_stocks[:10]
+#                 top_losers = sorted([s for s in sorted_stocks if s.get('change', 0) < 0],
+#                                     key=lambda x: x.get('change', 0))[:10]
+#
+#                 redis_client.set('top_gainers', json.dumps(top_gainers))
+#                 redis_client.set('top_losers', json.dumps(top_losers))
+#                 redis_client.set('initial_data_loaded', 'true')
+#                 logger.debug(f"Updated top stocks in Redis. Gainers: {len(top_gainers)}, Losers: {len(top_losers)}")
+#         except Exception as e:
+#             logger.error(f"Error in process_data_loop: {e}")
+#
+#         time.sleep(5)
+#
+#
+# def on_ticks(ws, ticks):
+#     live_data_raw = redis_client.get('live_data')
+#     live_data = json.loads(live_data_raw) if live_data_raw else {}
+#
+#     instrument_map_raw = redis_client.get('instrument_map')
+#     instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+#
+#     prev_closes_raw = redis_client.get('prev_closes')
+#     prev_closes = json.loads(prev_closes_raw) if prev_closes_raw else {}
+#
+#     for tick in ticks:
+#         token = str(tick['instrument_token'])
+#         ltp = tick['last_price']
+#         if token in instrument_map and token in prev_closes:
+#             prev_close = prev_closes[token]
+#             change = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
+#             live_data[token] = {
+#                 'symbol': instrument_map[token]['symbol'],
+#                 'ltp': ltp,
+#                 'change': change
+#             }
+#     redis_client.set('live_data', json.dumps(live_data))
+#
+#
+# def on_connect(ws, response):
+#     logger.info("--- WebSocket Connected Successfully ---")
+#     redis_client.set('websocket_status', 'running')
+#     instrument_map_raw = redis_client.get('instrument_map')
+#     instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+#     tokens_to_subscribe = list(instrument_map.keys())
+#     if tokens_to_subscribe:
+#         ws.subscribe([int(t) for t in tokens_to_subscribe])
+#         ws.set_mode(ws.MODE_FULL, [int(t) for t in tokens_to_subscribe])
+#         logger.info(f"Subscribed to {len(tokens_to_subscribe)} instruments.")
+#
+#
+# def on_close(ws, code, reason):
+#     logger.info(f"WebSocket Closed: {code} - {reason}")
+#     redis_client.set('websocket_status', 'stopped')
+#
+#
+# def on_error(ws, code, reason):
+#     logger.error(f"WebSocket error. Code: {code}, Reason: {reason}")
+#     redis_client.set('websocket_status', 'error')
+#
+#
+# def start_websocket_thread(api_key, access_token):
+#     logger.info("Background WebSocket thread started.")
+#
+#     # Start the data processing loop in a separate thread
+#     processing_thread = threading.Thread(target=process_data_loop, daemon=True)
+#     processing_thread.start()
+#
+#     while True:
+#         try:
+#             logger.info("Preparing instruments for WebSocket...")
+#             kite = KiteConnect(api_key=api_key)
+#             kite.set_access_token(access_token)
+#             fetch_and_prepare_instruments(kite)
+#
+#             kws = KiteTicker(api_key, access_token)
+#             kws.on_ticks = on_ticks
+#             kws.on_connect = on_connect
+#             kws.on_close = on_close
+#             kws.on_error = on_error
+#
+#             logger.info("Connecting to Kite Ticker...")
+#             kws.connect()
+#         except Exception as e:
+#             logger.error(f"WebSocket connection failed: {e}. Retrying in 10 seconds...")
+#             redis_client.set('websocket_status', 'error')
+#
+#         time.sleep(10)
 import logging
 import threading
 import time
 import json
 import redis
+import ssl
 from kiteconnect import KiteTicker, KiteConnect
 from django.conf import settings
 from datetime import date
-import ssl # Import the ssl module
 
 logger = logging.getLogger(__name__)
 
-# Connect to Redis
-redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE)
+# Correctly initialize Redis client with SSL verification disabled for Heroku
+try:
+    redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+    redis_client.ping()
+    logger.info("Successfully connected to Redis.")
+except redis.exceptions.ConnectionError as e:
+    logger.error(f"Could not connect to Redis: {e}")
+    redis_client = None
 
 
 def fetch_and_prepare_instruments(kite):
+    """Fetches all instruments and prepares data for the websocket."""
+    if not redis_client:
+        logger.error("Redis client not available. Skipping instrument preparation.")
+        return
+
     logger.info("Fetching instruments and previous day data...")
     try:
         instruments = kite.instruments("NSE")
@@ -27,7 +194,7 @@ def fetch_and_prepare_instruments(kite):
         instrument_map = {}
         prev_closes = {}
         for inst in relevant_instruments:
-            token = inst['instrument_token']
+            token = str(inst['instrument_token'])
             full_symbol = f"{inst['exchange']}:{inst['tradingsymbol']}"
             instrument_map[token] = {
                 'symbol': inst['tradingsymbol'],
@@ -46,67 +213,93 @@ def fetch_and_prepare_instruments(kite):
 
 
 def process_data_loop():
+    """A background thread loop to process tick data and find top movers."""
     while True:
+        time.sleep(5)
+        if not redis_client:
+            continue
+
         try:
             live_data_raw = redis_client.get('live_data')
             instrument_map_raw = redis_client.get('instrument_map')
 
             if not live_data_raw or not instrument_map_raw:
-                time.sleep(5)
                 continue
 
             live_data = json.loads(live_data_raw)
             instrument_map = json.loads(instrument_map_raw)
 
             all_stocks_data = []
+            sector_performance = {}
+
             for token, data in live_data.items():
-                if not instrument_map[str(token)].get('is_index', False):
+                instrument_info = instrument_map.get(str(token))
+                if not instrument_info: continue
+
+                if instrument_info.get('is_index'):
+                    sector_performance[instrument_info['full_symbol']] = data.get('change', 0)
+                else:
                     stock_data = data.copy()
                     stock_data['sector'] = settings.STOCK_INDEX_MAPPING.get(data['symbol'], 'N/A')
                     all_stocks_data.append(stock_data)
 
+            # Sort stocks for top gainers/losers
             if all_stocks_data:
                 sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
                 top_gainers = sorted_stocks[:10]
                 top_losers = sorted([s for s in sorted_stocks if s.get('change', 0) < 0],
                                     key=lambda x: x.get('change', 0))[:10]
-
                 redis_client.set('top_gainers', json.dumps(top_gainers))
                 redis_client.set('top_losers', json.dumps(top_losers))
-                redis_client.set('initial_data_loaded', 'true')
-                logger.debug(f"Updated top stocks in Redis. Gainers: {len(top_gainers)}, Losers: {len(top_losers)}")
+
+            # Sort sectors
+            if sector_performance:
+                sorted_sectors = sorted(sector_performance.items(), key=lambda item: item[1], reverse=True)
+                top_sectors = [{'name': k.replace('NSE:', ''), 'change': v} for k, v in sorted_sectors if v > 0][:3]
+                bottom_sectors = sorted(
+                    [{'name': k.replace('NSE:', ''), 'change': v} for k, v in sorted_sectors if v < 0],
+                    key=lambda x: x['change'])[:3]
+                redis_client.set('top_sectors', json.dumps(top_sectors))
+                redis_client.set('bottom_sectors', json.dumps(bottom_sectors))
+
+            redis_client.set('initial_data_loaded', 'true')
+            logger.debug("Updated Redis with latest market data.")
+
         except Exception as e:
             logger.error(f"Error in process_data_loop: {e}")
 
-        time.sleep(5)
-
 
 def on_ticks(ws, ticks):
-    live_data_raw = redis_client.get('live_data')
-    live_data = json.loads(live_data_raw) if live_data_raw else {}
+    if not redis_client: return
+    try:
+        live_data_raw = redis_client.get('live_data')
+        live_data = json.loads(live_data_raw) if live_data_raw else {}
 
-    instrument_map_raw = redis_client.get('instrument_map')
-    instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+        instrument_map_raw = redis_client.get('instrument_map')
+        instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
 
-    prev_closes_raw = redis_client.get('prev_closes')
-    prev_closes = json.loads(prev_closes_raw) if prev_closes_raw else {}
+        prev_closes_raw = redis_client.get('prev_closes')
+        prev_closes = json.loads(prev_closes_raw) if prev_closes_raw else {}
 
-    for tick in ticks:
-        token = str(tick['instrument_token'])
-        ltp = tick['last_price']
-        if token in instrument_map and token in prev_closes:
-            prev_close = prev_closes[token]
-            change = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
-            live_data[token] = {
-                'symbol': instrument_map[token]['symbol'],
-                'ltp': ltp,
-                'change': change
-            }
-    redis_client.set('live_data', json.dumps(live_data))
+        for tick in ticks:
+            token = str(tick['instrument_token'])
+            ltp = tick['last_price']
+            if token in instrument_map and token in prev_closes:
+                prev_close = prev_closes[token]
+                change = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
+                live_data[token] = {
+                    'symbol': instrument_map[token]['symbol'],
+                    'ltp': ltp,
+                    'change': change
+                }
+        redis_client.set('live_data', json.dumps(live_data))
+    except Exception as e:
+        logger.error(f"Error in on_ticks: {e}")
 
 
 def on_connect(ws, response):
     logger.info("--- WebSocket Connected Successfully ---")
+    if not redis_client: return
     redis_client.set('websocket_status', 'running')
     instrument_map_raw = redis_client.get('instrument_map')
     instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
@@ -119,12 +312,14 @@ def on_connect(ws, response):
 
 def on_close(ws, code, reason):
     logger.info(f"WebSocket Closed: {code} - {reason}")
-    redis_client.set('websocket_status', 'stopped')
+    if redis_client:
+        redis_client.set('websocket_status', 'stopped')
 
 
 def on_error(ws, code, reason):
     logger.error(f"WebSocket error. Code: {code}, Reason: {reason}")
-    redis_client.set('websocket_status', 'error')
+    if redis_client:
+        redis_client.set('websocket_status', 'error')
 
 
 def start_websocket_thread(api_key, access_token):
@@ -151,6 +346,7 @@ def start_websocket_thread(api_key, access_token):
             kws.connect()
         except Exception as e:
             logger.error(f"WebSocket connection failed: {e}. Retrying in 10 seconds...")
-            redis_client.set('websocket_status', 'error')
+            if redis_client:
+                redis_client.set('websocket_status', 'error')
 
-        time.sleep(10)
+        time.sleep(5)

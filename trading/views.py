@@ -30,8 +30,15 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 # FIX: Re-initialize the loggers
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
-redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
-from django.shortcuts import render
+
+# Initialize Redis client with SSL verification disabled for Heroku
+try:
+    redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+    redis_client.ping()  # Check connection
+except redis.exceptions.ConnectionError as e:
+    logger.error(f"Could not connect to Redis on startup: {e}")
+    redis_client = None
+
 
 def is_superuser(user):
     return user.is_superuser
@@ -89,24 +96,30 @@ def dashboard(request):
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
     primary_account = accounts.first()
 
-    top_gainers = []
-    top_losers = []
+    top_gainers, top_losers, top_sectors, bottom_sectors = [], [], [], []
     is_ws_running = False
 
     try:
-        top_gainers_raw = redis_client.get('top_gainers')
-        top_losers_raw = redis_client.get('top_losers')
-        is_ws_running = redis_client.get('websocket_status') == 'running'
+        if redis_client:
+            is_ws_running = redis_client.get('websocket_status') == 'running'
+            initial_data_loaded = redis_client.get('initial_data_loaded') == 'true'
 
-        top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
-        top_losers = json.loads(top_losers_raw) if top_losers_raw else []
+            if initial_data_loaded:
+                top_gainers_raw = redis_client.get('top_gainers')
+                top_losers_raw = redis_client.get('top_losers')
+                top_sectors_raw = redis_client.get('top_sectors')
+                bottom_sectors_raw = redis_client.get('bottom_sectors')
 
+                top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
+                top_losers = json.loads(top_losers_raw) if top_losers_raw else []
+                top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
+                bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
     except redis.exceptions.ConnectionError as e:
-        logger.error(f"Could not connect to Redis: {e}")
+        logger.error(f"Could not connect to Redis in dashboard view: {e}")
     except Exception as e:
-        logger.error(f"Error processing data from Redis: {e}")
+        logger.error(f"Error processing data from Redis in dashboard view: {e}")
 
-    if not is_ws_running and not top_gainers:
+    if not is_ws_running and not (top_gainers or top_losers):
         top_gainers = [
             {'symbol': 'INFY', 'change': 2.5, 'ltp': 1650.25, 'sector': 'NIFTY IT'},
             {'symbol': 'M&M', 'change': 3.1, 'ltp': 2450.80, 'sector': 'NIFTY AUTO'},
@@ -129,7 +142,7 @@ def dashboard(request):
     losses = sim_trades.filter(status='CLOSED', pnl__lte=0).count()
 
     is_on_trial = False
-    if primary_account and primary_account.subscription_expiry:
+    if primary_account and not request.user.is_superuser:
         if (timezone.now() - primary_account.user.date_joined).days < 1 and not LicenseKey.objects.filter(
                 used_by=request.user).exists():
             is_on_trial = True
@@ -139,6 +152,8 @@ def dashboard(request):
         'primary_account': primary_account,
         'top_gainers': top_gainers,
         'top_losers': top_losers,
+        'top_sectors': top_sectors,
+        'bottom_sectors': bottom_sectors,
         'is_ws_running': is_ws_running,
         'sim_running': simulation.sim_state['running'],
         'market_open': is_market_open(),
