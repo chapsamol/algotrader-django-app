@@ -153,8 +153,11 @@ def on_ticks(ws, ticks):
                 live_data[token]['change'] = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
                 # live_data[token]['day_high'] = max(live_data[token]['day_high'], ltp)
                 # live_data[token]['day_low'] = min(live_data[token]['day_low'], ltp)
-                live_data[token]['day_high'] = max(live_data[token].get('day_high', ltp), ltp)
-                live_data[token]['day_low'] = min(live_data[token].get('day_low', ltp), ltp)
+                # FIX: Use the OHLC data directly from the tick
+                if 'ohlc' in tick:
+                    live_data[token]['day_high'] = tick['ohlc']['high']
+                    live_data[token]['day_low'] = tick['ohlc']['low']
+
         redis_client.set('live_data', json.dumps(live_data))
     except Exception as e:
         logger.error(f"Error in on_ticks: {e}")
