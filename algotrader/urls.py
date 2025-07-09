@@ -6,7 +6,7 @@ from django.conf.urls.static import static
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('trading.urls')),
-    # path('accounts/', include('django.contrib.auth.urls')), # New line for password reset
+    path('accounts/', include('django.contrib.auth.urls')), # New line for password reset
 ]
 
 if settings.DEBUG:
