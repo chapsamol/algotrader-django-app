@@ -479,7 +479,7 @@
                         if (ltp >= high * 0.998) {
                             if (!sessionStorage.getItem(alertKey)) {
                                 bellIcon.classList.add('vibrating');
-                                playSound(highSynth, 'C5', 5);
+                                playSound(highSynth, 'C5', 20);
                                 sessionStorage.setItem(alertKey, 'true');
                             }
                         } else {
