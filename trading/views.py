@@ -57,20 +57,23 @@ def signup_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
     if request.method == 'POST':
-        form = CustomUserCreationForm(request.POST)
+        form = UserCreationForm(request.POST)
         if form.is_valid():
             user = form.save()
             Account.objects.create(
                 user=user,
                 account_name=f"{user.username}-account",
                 is_master=False,
+                api_key="",
+                api_secret="",
                 subscription_expiry=timezone.now() + timedelta(days=1)
             )
             login(request, user)
             return redirect('dashboard')
     else:
-        form = CustomUserCreationForm()
-    return render(request, 'trading/registration/signup.html', {'form': form})
+        form = UserCreationForm()
+    return render(request, 'trading/signup.html', {'form': form})
+
 
 def login_view(request):
     if request.user.is_authenticated:
@@ -83,12 +86,12 @@ def login_view(request):
             return redirect('dashboard')
     else:
         form = AuthenticationForm()
-    return render(request, 'trading/registration/login.html', {'form': form})
+    return render(request, 'trading/login.html', {'form': form})
+
 
 def logout_view(request):
     logout(request)
     return redirect('login')
-
 
 def get_dashboard_data(request):
     """API endpoint to fetch live dashboard data from Redis."""
