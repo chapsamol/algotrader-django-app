@@ -51,28 +51,22 @@ def get_live_data_from_redis():
 
 
 def enter_trades(account, kite):
-    """Places up to four trades (two long, two short) per day."""
+    """Places up to two trades (one long, one short) per day."""
     today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
-    if today_trades.count() >= 4:
+    if today_trades.count() >= 7:
         return
 
     top_gainers_raw = redis_client.get('top_gainers')
     top_losers_raw = redis_client.get('top_losers')
 
-    top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
-    top_losers = json.loads(top_losers_raw) if top_losers_raw else []
+    top_gainer = json.loads(top_gainers_raw)[0] if top_gainers_raw else None
+    top_loser = json.loads(top_losers_raw)[0] if top_losers_raw else None
 
-    # Place long trades on top 2 gainers
-    for gainer in top_gainers[:2]:
-        if not today_trades.filter(symbol=gainer['symbol']).exists():
-            place_algo_trade(account, kite, gainer, 'BUY')
-            time.sleep(1)  # Small delay between orders
+    if top_gainer and not today_trades.filter(transaction_type='BUY').exists():
+        place_algo_trade(account, kite, top_gainer, 'BUY')
 
-    # Place short trades on top 2 losers
-    for loser in top_losers[:2]:
-        if not today_trades.filter(symbol=loser['symbol']).exists():
-            place_algo_trade(account, kite, loser, 'SELL')
-            time.sleep(1)  # Small delay between orders
+    if top_loser and not today_trades.filter(transaction_type='SELL').exists():
+        place_algo_trade(account, kite, top_loser, 'SELL')
 
 
 def place_algo_trade(account, kite, stock, transaction_type):
@@ -147,18 +141,7 @@ def monitor_trades(account, kite, ticks):
     instrument_map = json.loads(redis_client.get('instrument_map'))
     live_data = get_live_data_from_redis()
 
-    for tick in ticks:
-        instrument_token = str(tick.get('instrument_token'))
-        if not instrument_token: continue
-
-        instrument_info = instrument_map.get(instrument_token)
-        if not instrument_info: continue
-
-        tick_symbol = instrument_info['symbol']
-
-        trade = open_trades.filter(symbol=tick_symbol).first()
-        if not trade: continue
-
+    for trade in open_trades:
         if trade.symbol not in open_positions:
             logger.info(f"Position for {trade.symbol} closed manually. Updating status.")
             trade.status = 'CLOSED'
@@ -166,7 +149,12 @@ def monitor_trades(account, kite, ticks):
             trade.save()
             continue
 
-        stock_ltp = tick['last_price']
+        relevant_tick = next(
+            (t for t in ticks if instrument_map.get(str(t.get('instrument_token')), {}).get('symbol') == trade.symbol),
+            None)
+        if not relevant_tick: continue
+
+        stock_ltp = relevant_tick['last_price']
 
         index_token = next((t for t, d in instrument_map.items() if d['full_symbol'] == trade.index_symbol), None)
         index_ltp = live_data.get(index_token, {}).get('ltp')
@@ -176,7 +164,7 @@ def monitor_trades(account, kite, ticks):
         if trade.transaction_type == 'BUY':
             trade.high_water_mark = max(trade.high_water_mark, stock_ltp)
             trade.index_high_water_mark = max(trade.index_high_water_mark, index_ltp)
-        else:  # SELL
+        else:
             trade.low_water_mark = min(trade.low_water_mark, stock_ltp)
             trade.index_low_water_mark = min(trade.index_low_water_mark, index_ltp)
         trade.save()
@@ -189,7 +177,7 @@ def monitor_trades(account, kite, ticks):
             index_sl = trade.index_high_water_mark * 0.997
             if stock_ltp >= target or stock_ltp <= stop_loss or stock_ltp <= trailing_sl or index_ltp <= index_sl:
                 should_exit = True
-        else:  # SELL
+        else:
             target = trade.entry_price * (1 - account.algotrading_target_percentage / 100)
             stop_loss = trade.entry_price * (1 + account.algotrading_stoploss_percentage / 100)
             trailing_sl = trade.low_water_mark * (1 + account.algotrading_trailing_stoploss_percentage / 100)
@@ -202,7 +190,6 @@ def monitor_trades(account, kite, ticks):
 
 
 def exit_trade(trade, kite):
-    """Places an exit order for a trade, using a Redis lock to prevent duplicates."""
     lock_key = f"exit_lock_{trade.id}"
     if redis_client.set(lock_key, 'locked', nx=True, ex=60):
         try:
@@ -223,7 +210,6 @@ def exit_trade(trade, kite):
 
 
 def reconcile_exits(kite):
-    """Verifies that exit orders have been completed."""
     pending_exits = AlgoTrade.objects.filter(status='PENDING_EXIT')
     for trade in pending_exits:
         try:
@@ -252,24 +238,22 @@ def reconcile_exits(kite):
 
 
 def trade_entry_listener(account, kite):
-    """Listens for signals to scan for new trade entries."""
     if not redis_client: return
     pubsub = redis_client.pubsub()
     pubsub.subscribe('scanner_channel')
     logger.info("Listening for trade entry signals...")
     for message in pubsub.listen():
-        if message['type'] == 'message' and is_algotrading_window_open():
+        if message['type'] == 'message' and is_algotrading_window_open:
             enter_trades(account, kite)
 
 
 def tick_listener(account, kite):
-    """Listens for real-time ticks to monitor open positions."""
     if not redis_client: return
     pubsub = redis_client.pubsub()
     pubsub.subscribe('ticks_channel')
     logger.info("Listening for real-time ticks...")
     for message in pubsub.listen():
-        if message['type'] == 'message' and is_algotrading_window_open():
+        if message['type'] == 'message' and is_algotrading_window_open:
             ticks = json.loads(message['data'])
             monitor_trades(account, kite, ticks)
 
