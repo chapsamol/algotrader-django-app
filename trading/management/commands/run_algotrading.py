@@ -8,11 +8,12 @@ import json
 import redis
 import ssl
 import math
-from datetime import date
+import pytz
+from datetime import date, datetime, time as dt_time
 from django.core.management.base import BaseCommand
 from django.contrib.auth.models import User
 from trading.models import Account, AlgoTrade
-from trading.utils import get_kite, is_market_open
+from trading.utils import get_kite
 from kiteconnect import KiteConnect
 from django.conf import settings
 from django.utils import timezone
@@ -20,12 +21,21 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 try:
-    redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+    redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
     redis_client.ping()
     logger.info("Algotrading: Successfully connected to Redis.")
 except Exception as e:
     logger.error(f"Algotrading: Could not connect to Redis: {e}")
     redis_client = None
+
+
+def is_algotrading_window_open():
+    """Checks if the current time is within the algotrading window (9:15 AM to 1:00 PM IST)."""
+    ist = pytz.timezone('Asia/Kolkata')
+    now = datetime.now(ist)
+    sim_open = dt_time(9, 15)
+    sim_close = dt_time(13, 0)  # Extended to 1:00 PM
+    return now.weekday() < 5 and sim_open <= now.time() <= sim_close
 
 
 def get_live_data_from_redis():
@@ -41,22 +51,28 @@ def get_live_data_from_redis():
 
 
 def enter_trades(account, kite):
-    """Places up to two trades (one long, one short) per day."""
+    """Places up to four trades (two long, two short) per day."""
     today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
-    if today_trades.count() >= 3:
+    if today_trades.count() >= 4:
         return
 
     top_gainers_raw = redis_client.get('top_gainers')
     top_losers_raw = redis_client.get('top_losers')
 
-    top_gainer = json.loads(top_gainers_raw)[0] if top_gainers_raw else None
-    top_loser = json.loads(top_losers_raw)[0] if top_losers_raw else None
+    top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
+    top_losers = json.loads(top_losers_raw) if top_losers_raw else []
 
-    if top_gainer and not today_trades.filter(transaction_type='BUY').exists():
-        place_algo_trade(account, kite, top_gainer, 'BUY')
+    # Place long trades on top 2 gainers
+    for gainer in top_gainers[:2]:
+        if not today_trades.filter(symbol=gainer['symbol']).exists():
+            place_algo_trade(account, kite, gainer, 'BUY')
+            time.sleep(1)  # Small delay between orders
 
-    if top_loser and not today_trades.filter(transaction_type='SELL').exists():
-        place_algo_trade(account, kite, top_loser, 'SELL')
+    # Place short trades on top 2 losers
+    for loser in top_losers[:2]:
+        if not today_trades.filter(symbol=loser['symbol']).exists():
+            place_algo_trade(account, kite, loser, 'SELL')
+            time.sleep(1)  # Small delay between orders
 
 
 def place_algo_trade(account, kite, stock, transaction_type):
@@ -77,7 +93,7 @@ def place_algo_trade(account, kite, stock, transaction_type):
             order_type=kite.ORDER_TYPE_MARKET,
         )
 
-        time.sleep(1)  # Give time for order to be processed
+        time.sleep(1)
         order_history = kite.order_history(order_id)
 
         if not order_history or order_history[-1]['status'] != 'COMPLETE':
@@ -143,7 +159,6 @@ def monitor_trades(account, kite, ticks):
         trade = open_trades.filter(symbol=tick_symbol).first()
         if not trade: continue
 
-        # If position was closed manually, update DB and skip
         if trade.symbol not in open_positions:
             logger.info(f"Position for {trade.symbol} closed manually. Updating status.")
             trade.status = 'CLOSED'
@@ -243,7 +258,7 @@ def trade_entry_listener(account, kite):
     pubsub.subscribe('scanner_channel')
     logger.info("Listening for trade entry signals...")
     for message in pubsub.listen():
-        if message['type'] == 'message' and is_market_open():
+        if message['type'] == 'message' and is_algotrading_window_open():
             enter_trades(account, kite)
 
 
@@ -254,7 +269,7 @@ def tick_listener(account, kite):
     pubsub.subscribe('ticks_channel')
     logger.info("Listening for real-time ticks...")
     for message in pubsub.listen():
-        if message['type'] == 'message' and is_market_open():
+        if message['type'] == 'message' and is_algotrading_window_open():
             ticks = json.loads(message['data'])
             monitor_trades(account, kite, ticks)
 
