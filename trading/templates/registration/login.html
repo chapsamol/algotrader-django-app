@@ -1,0 +1,16 @@
+{% extends "trading/base_auth.html" %}
+
+{% block title %}Login{% endblock %}
+
+{% block content %}
+<h2>Login to AlgoTrader</h2>
+<form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="forgot-password">
+        <a href="{% url 'password_reset' %}">Forgot Password?</a>
+    </div>
+    <button type="submit" class="btn">Login</button>
+</form>
+<p class="link">Don't have an account? <a href="{% url 'signup' %}">Signup here</a>.</p>
+{% endblock %}
