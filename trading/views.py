@@ -29,6 +29,7 @@ from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import JsonResponse
 from .forms import AlgoTradingSettingsForm
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
+from .forms import CustomUserCreationForm # Import the new form
 
 
 logger = logging.getLogger(__name__)
@@ -56,23 +57,20 @@ def signup_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
     if request.method == 'POST':
-        form = UserCreationForm(request.POST)
+        form = CustomUserCreationForm(request.POST)
         if form.is_valid():
             user = form.save()
             Account.objects.create(
                 user=user,
                 account_name=f"{user.username}-account",
                 is_master=False,
-                api_key="",
-                api_secret="",
                 subscription_expiry=timezone.now() + timedelta(days=1)
             )
             login(request, user)
             return redirect('dashboard')
     else:
-        form = UserCreationForm()
-    return render(request, 'trading/signup.html', {'form': form})
-
+        form = CustomUserCreationForm()
+    return render(request, 'trading/registration/signup.html', {'form': form})
 
 def login_view(request):
     if request.user.is_authenticated:
@@ -85,8 +83,7 @@ def login_view(request):
             return redirect('dashboard')
     else:
         form = AuthenticationForm()
-    # This path is now correct because of the DIRS setting
-    return render(request, 'registration/login.html', {'form': form})
+    return render(request, 'trading/registration/login.html', {'form': form})
 
 def logout_view(request):
     logout(request)
