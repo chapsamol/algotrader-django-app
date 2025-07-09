@@ -85,8 +85,8 @@ def login_view(request):
             return redirect('dashboard')
     else:
         form = AuthenticationForm()
-    return render(request, 'trading/login.html', {'form': form})
-
+    # This path is now correct because of the DIRS setting
+    return render(request, 'registration/login.html', {'form': form})
 
 def logout_view(request):
     logout(request)

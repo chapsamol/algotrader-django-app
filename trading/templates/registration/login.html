@@ -1,4 +1,4 @@
-{% extends "trading/base_auth.html" %}
+{% extends "base_auth.html" %}
 
 {% block title %}Login{% endblock %}
 
@@ -7,8 +7,8 @@
 <form method="post">
     {% csrf_token %}
     {{ form.as_p }}
-    <div class="forgot-password">
-        <a href="{% url 'password_reset' %}">Forgot Password?</a>
+    <div style="text-align: right; margin-top: -10px; margin-bottom: 20px; font-size: 0.9rem;">
+        <a href="{% url 'password_reset' %}" style="color: var(--text-secondary); text-decoration: none;">Forgot Password?</a>
     </div>
     <button type="submit" class="btn">Login</button>
 </form>
