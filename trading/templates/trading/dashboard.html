@@ -353,6 +353,43 @@
 
         {% if user.is_superuser %}
         <div class="card">
+            <h3 class="card-header">Algotrading Settings</h3>
+            <form action="{% url 'update_algotrading_settings' %}" method="POST" class="account-settings-form">
+                {% csrf_token %}
+                {{ algotrading_settings_form.as_p }}
+                <button type="submit" class="btn btn-primary">Save Algotrading Settings</button>
+            </form>
+        </div>
+        <div class="card">
+            <h3 class="card-header">Algorithmic Trades</h3>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Symbol</th>
+                            <th>Type</th>
+                            <th>Entry Price</th>
+                            <th>Status</th>
+                            <th>PNL</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for trade in algotrades %}
+                    <tr>
+                        <td>{{ trade.symbol }}</td>
+                        <td>{{ trade.transaction_type }}</td>
+                        <td>{{ trade.entry_price }}</td>
+                        <td>{{ trade.status }}</td>
+                        <td>{{ trade.pnl|floatformat:2 }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="empty-state">No algorithmic trades yet.</td></tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="card">
             <h3 class="card-header">Trade Simulation</h3>
             <div class="stock-card">
                  <div class="stock-title">
@@ -414,14 +451,57 @@
             const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
             const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
 
-            // FIX: Start audio context on first user interaction
             document.body.addEventListener('click', () => {
                 Tone.start();
-                console.log('Audio context started');
             }, { once: true });
 
-            function playSound(synth, note, times) { /* ... same as before ... */ }
-            function checkAlerts() { /* ... same as before ... */ }
+            function playSound(synth, note, times) {
+                let count = 0;
+                const interval = setInterval(() => {
+                    synth.triggerAttackRelease(note, '8n');
+                    count++;
+                    if (count >= times) {
+                        clearInterval(interval);
+                    }
+                }, 300);
+            }
+
+            function checkAlerts() {
+                document.querySelectorAll('[data-symbol]').forEach(el => {
+                    const symbol = el.dataset.symbol;
+                    const ltp = parseFloat(el.dataset.ltp);
+                    const type = el.dataset.type;
+                    const bellIcon = el.querySelector('.icon');
+
+                    if (type === 'gainer') {
+                        const high = parseFloat(el.dataset.high);
+                        const alertKey = `alerted_${symbol}_high`;
+                        if (ltp >= high * 0.998) {
+                            if (!sessionStorage.getItem(alertKey)) {
+                                bellIcon.classList.add('vibrating');
+                                playSound(highSynth, 'C5', 5);
+                                sessionStorage.setItem(alertKey, 'true');
+                            }
+                        } else {
+                            sessionStorage.removeItem(alertKey);
+                            bellIcon.classList.remove('vibrating');
+                        }
+                    } else if (type === 'loser') {
+                        const low = parseFloat(el.dataset.low);
+                        const alertKey = `alerted_${symbol}_low`;
+                        if (ltp <= low * 1.002) {
+                             if (!sessionStorage.getItem(alertKey)) {
+                                bellIcon.classList.add('vibrating');
+                                playSound(lowSynth, 'C3', 5);
+                                sessionStorage.setItem(alertKey, 'true');
+                            }
+                        } else {
+                            sessionStorage.removeItem(alertKey);
+                            bellIcon.classList.remove('vibrating');
+                        }
+                    }
+                });
+            }
 
             function renderStockList(containerId, items, type) {
                 const container = document.getElementById(containerId);
