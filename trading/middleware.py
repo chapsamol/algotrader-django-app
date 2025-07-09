@@ -1,10 +1,8 @@
 # trading/middleware.py
 
-from django.utils import timezone
 from django.shortcuts import redirect
-from django.urls import reverse
+from django.contrib.auth import logout
 from .models import Account
-from django.contrib.auth import logout # Import the logout function
 
 
 class SubscriptionCheckMiddleware:
@@ -14,8 +12,7 @@ class SubscriptionCheckMiddleware:
     def __call__(self, request):
         path = request.path_info
 
-        # Define allowed paths directly as strings
-        # This is more robust than using reverse() during middleware initialization
+        # Define allowed paths directly as strings. This is more robust.
         allowed_prefixes = [
             '/accounts/',  # Allows login, logout, all password reset pages
             '/signup/',
@@ -36,11 +33,15 @@ class SubscriptionCheckMiddleware:
             user_account = Account.objects.filter(user=request.user).first()
 
             if not user_account:
+                # If a user is logged in but has no account, log them out
+                # to prevent a redirect loop.
                 logout(request)
                 return redirect('login')
 
             if not user_account.is_subscription_active:
+                # If their subscription is expired, send them to the subscription page.
                 return redirect('subscription')
 
-        # If not authenticated and not an allowed path, the @login_required decorator will handle it
+        # If the user is not authenticated and the path is not allowed,
+        # Django's @login_required decorator on the view will handle the redirect to login.
         return self.get_response(request)
