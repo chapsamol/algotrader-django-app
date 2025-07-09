@@ -178,7 +178,10 @@
             padding: 2rem;
             color: var(--text-secondary);
         }
-        .account-settings-form .actions {
+        .account-settings-form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
             align-items: flex-end;
         }
         .account-settings-form .form-group {
@@ -192,10 +195,14 @@
         }
         .account-settings-form input {
             background-color: var(--border-color);
-            border: none;
+            border: 1px solid var(--border-color);
             color: white;
-            padding: 5px;
+            padding: 8px;
             border-radius: 4px;
+            width: 80px;
+        }
+        .account-settings-form input[type="text"] {
+            width: 150px;
         }
         .message-box {
             position: fixed;
@@ -231,7 +238,7 @@
             <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Volatility Dashboard</a>
             <span>{{ user.username }}</span>
             <form action="{% url 'logout' %}" method="post">
-                   {% csrf_token %}
+                {% csrf_token %}
                 <button type="submit" class="btn btn-secondary">
                     <i data-feather="log-out" class="icon"></i>
                 </button>
@@ -280,7 +287,7 @@
             </div>
         </div>
 
-         <div class="card" style="margin-top: 2rem;">
+        <div class="card" style="margin-top: 2rem;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <h3 class="card-header" style="border: none; margin: 0;">Trading Accounts</h3>
                 <a href="{% url 'add_account' %}" class="btn btn-primary"><i data-feather="plus" class="icon"></i> Add Account</a>
@@ -346,40 +353,24 @@
 
         {% if user.is_superuser %}
         <div class="card">
-            <h3 class="card-header">Algotrading Settings</h3>
-            <form action="{% url 'update_algotrading_settings' %}" method="POST" class="account-settings-form" style="flex-wrap: wrap; gap: 1rem;">
-                {% csrf_token %}
-                {{ algotrading_settings_form.as_p }}
-                <button type="submit" class="btn btn-primary">Save Algotrading Settings</button>
-            </form>
-        </div>
-        <div class="card">
-            <h3 class="card-header">Algorithmic Trades</h3>
-            <div class="table-container">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Symbol</th>
-                            <th>Type</th>
-                            <th>Entry Price</th>
-                            <th>Status</th>
-                            <th>PNL</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    {% for trade in algotrades %}
-                    <tr>
-                        <td>{{ trade.symbol }}</td>
-                        <td>{{ trade.transaction_type }}</td>
-                        <td>{{ trade.entry_price }}</td>
-                        <td>{{ trade.status }}</td>
-                        <td>{{ trade.pnl|floatformat:2 }}</td>
-                    </tr>
-                    {% empty %}
-                    <tr><td colspan="5" class="empty-state">No algorithmic trades yet.</td></tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
+            <h3 class="card-header">Trade Simulation</h3>
+            <div class="stock-card">
+                 <div class="stock-title">
+                    <span>Status: <span class="{% if sim_running %}gainer{% else %}loser{% endif %}">{% if sim_running %}Running{% else %}Stopped{% endif %}</span></span>
+                    <div class="actions">
+                        {% if not sim_running %}
+                            <a href="{% url 'start_simulation' %}" class="btn btn-primary"><i data-feather="play" class="icon"></i> Start Sim</a>
+                        {% else %}
+                            <a href="{% url 'stop_simulation' %}" class="btn btn-secondary"><i data-feather="stop-circle" class="icon"></i> Stop Sim</a>
+                        {% endif %}
+                    </div>
+                </div>
+                <p class="stock-info">
+                    Total P&L: <span class="{% if simulation_summary.total_pnl > 0 %}gainer{% else %}loser{% endif %}">₹{{ simulation_summary.total_pnl|floatformat:2 }}</span> |
+                    Wins: <span class="gainer">{{ simulation_summary.wins }}</span> |
+                    Losses: <span class="loser">{{ simulation_summary.losses }}</span>
+                </p>
+                <a href="{% url 'export_simulation_csv' %}" class="btn btn-secondary"><i data-feather="download" class="icon"></i> Export CSV</a>
             </div>
         </div>
         {% endif %}
@@ -418,9 +409,16 @@
 
     <script>
         feather.replace();
+
         document.addEventListener('DOMContentLoaded', function() {
             const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
             const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+
+            // FIX: Start audio context on first user interaction
+            document.body.addEventListener('click', () => {
+                Tone.start();
+                console.log('Audio context started');
+            }, { once: true });
 
             function playSound(synth, note, times) { /* ... same as before ... */ }
             function checkAlerts() { /* ... same as before ... */ }
@@ -521,7 +519,7 @@
             updateDashboardData();
 
             // Set interval to update data every 10 seconds
-            setInterval(updateDashboardData, 10000);
+            setInterval(updateDashboardData, 5000);
         });
     </script>
 </body>
