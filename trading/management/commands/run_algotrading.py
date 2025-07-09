@@ -53,7 +53,7 @@ def get_live_data_from_redis():
 def enter_trades(account, kite):
     """Places up to two trades (one long, one short) per day."""
     today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
-    if today_trades.count() >= 7:
+    if today_trades.count() >= 2:
         return
 
     top_gainers_raw = redis_client.get('top_gainers')
