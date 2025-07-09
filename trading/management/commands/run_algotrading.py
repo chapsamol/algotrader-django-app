@@ -267,7 +267,7 @@ def get_live_data_from_redis():
 def enter_trades(account, kite):
     """Places up to two trades (one long, one short) per day."""
     today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
-    if today_trades.count() >= 4:
+    if today_trades.count() >= 2:
         return
 
     top_gainers_raw = redis_client.get('top_gainers')
@@ -338,12 +338,22 @@ def monitor_trades(account, kite, ticks):
     if not open_trades:
         return
 
-    live_data = get_live_data_from_redis()
     instrument_map_raw = redis_client.get('instrument_map')
     instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+    live_data = get_live_data_from_redis()
 
     for tick in ticks:
-        trade = open_trades.filter(symbol=tick['tradingsymbol']).first()
+        instrument_token = str(tick.get('instrument_token'))
+        if not instrument_token:
+            continue
+
+        instrument_info = instrument_map.get(instrument_token)
+        if not instrument_info:
+            continue
+
+        tick_symbol = instrument_info['symbol']
+
+        trade = open_trades.filter(symbol=tick_symbol).first()
         if not trade:
             continue
 
@@ -386,8 +396,7 @@ def monitor_trades(account, kite, ticks):
 def exit_trade(trade, kite):
     """Places an exit order for a trade, using a Redis lock to prevent duplicates."""
     lock_key = f"exit_lock_{trade.id}"
-    if redis_client.set(lock_key, 'locked', nx=True,
-                        ex=60):  # nx=True makes it set only if not exists, ex=60 sets a 60-second expiry
+    if redis_client.set(lock_key, 'locked', nx=True, ex=60):
         try:
             exit_transaction_type = 'SELL' if trade.transaction_type == 'BUY' else 'BUY'
             order_id = kite.place_order(
@@ -402,7 +411,7 @@ def exit_trade(trade, kite):
             logger.info(f"ALGO EXIT PLACED for {trade.symbol}")
         except Exception as e:
             logger.error(f"Failed ALGO EXIT for {trade.symbol}: {e}")
-            redis_client.delete(lock_key)  # Release lock on failure
+            redis_client.delete(lock_key)
 
 
 def reconcile_exits(kite):
@@ -421,7 +430,7 @@ def reconcile_exits(kite):
                                                                                                                                                        trade.entry_price - trade.exit_price) * trade.quantity
                     trade.save()
                     logger.info(f"ALGO EXIT RECONCILED for {trade.symbol}")
-                    redis_client.delete(f"exit_lock_{trade.id}")  # Clean up lock
+                    redis_client.delete(f"exit_lock_{trade.id}")
                     break
         except Exception as e:
             logger.error(f"Reconcile error for {trade.symbol}: {e}")
@@ -469,7 +478,6 @@ class Command(BaseCommand):
 
         kite = get_kite(account)
 
-        # Start listeners in separate threads
         entry_thread = threading.Thread(target=trade_entry_listener, args=(account, kite), daemon=True)
         tick_thread = threading.Thread(target=tick_listener, args=(account, kite), daemon=True)
 
@@ -478,7 +486,6 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS("Algotrading listeners are running."))
 
-        # Keep the main worker process alive and run reconciliation periodically
         while True:
             reconcile_exits(kite)
             time.sleep(30)
