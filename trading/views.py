@@ -29,7 +29,6 @@ from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import JsonResponse
 from .forms import AlgoTradingSettingsForm
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
-from .forms import CustomUserCreationForm # Import the new form
 
 
 logger = logging.getLogger(__name__)
