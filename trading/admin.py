@@ -1,7 +1,5 @@
-# trading/admin.py
-
 from django.contrib import admin
-from .models import Account, Trade, LicenseKey, SimulationTrade
+from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade
 import uuid
 
 
@@ -26,7 +24,6 @@ class LicenseKeyAdmin(admin.ModelAdmin):
     search_fields = ('key', 'used_by__username')
 
     def save_model(self, request, obj, form, change):
-        # Generate a unique key if one isn't provided
         if not obj.key:
             obj.key = uuid.uuid4().hex
         super().save_model(request, obj, form, change)
@@ -37,3 +34,11 @@ class SimulationTradeAdmin(admin.ModelAdmin):
     list_display = ('user', 'symbol', 'status', 'entry_price', 'exit_price', 'pnl', 'exit_reason', 'entry_time')
     list_filter = ('status', 'exit_reason')
     search_fields = ('symbol', 'user__username')
+
+
+@admin.register(AlgoTrade)
+class AlgoTradeAdmin(admin.ModelAdmin):
+    list_display = (
+    'symbol', 'transaction_type', 'entry_price', 'exit_price', 'status', 'pnl', 'entry_time', 'exit_time')
+    list_filter = ('status', 'transaction_type')
+    search_fields = ('symbol',)

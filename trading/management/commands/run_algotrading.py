@@ -20,7 +20,7 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 try:
-    redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+    redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
     redis_client.ping()
     logger.info("Algotrading: Successfully connected to Redis.")
 except Exception as e:
@@ -77,6 +77,14 @@ def place_algo_trade(account, kite, stock, transaction_type):
             order_type=kite.ORDER_TYPE_MARKET,
         )
 
+        time.sleep(1)  # Give time for order to be processed
+        order_history = kite.order_history(order_id)
+
+        if not order_history or order_history[-1]['status'] != 'COMPLETE':
+            raise Exception("Entry order did not execute successfully.")
+
+        entry_price = order_history[-1]['average_price']
+
         index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
         index_ltp = 0
         if index_symbol:
@@ -91,18 +99,18 @@ def place_algo_trade(account, kite, stock, transaction_type):
         AlgoTrade.objects.create(
             symbol=symbol,
             transaction_type=transaction_type,
-            entry_price=ltp,
-            quantity=quantity,  # <-- FIX: This line was missing
+            entry_price=entry_price,
+            quantity=quantity,
             entry_order_id=order_id,
             status='OPEN',
-            high_water_mark=ltp,
-            low_water_mark=ltp,
+            high_water_mark=entry_price,
+            low_water_mark=entry_price,
             index_symbol=index_symbol,
             index_at_entry=index_ltp,
             index_high_water_mark=index_ltp,
             index_low_water_mark=index_ltp
         )
-        logger.info(f"ALGO ENTRY [{transaction_type}] on {symbol} @ {ltp}")
+        logger.info(f"ALGO ENTRY [{transaction_type}] on {symbol} @ {entry_price}")
 
     except Exception as e:
         logger.error(f"Failed ALGO ENTRY for {stock['symbol']}: {e}")
@@ -111,26 +119,36 @@ def place_algo_trade(account, kite, stock, transaction_type):
 def monitor_trades(account, kite, ticks):
     """Monitors open trades for exit conditions based on incoming ticks."""
     open_trades = AlgoTrade.objects.filter(status='OPEN')
-    if not open_trades:
+    if not open_trades: return
+
+    try:
+        positions = kite.positions()['net']
+        open_positions = {pos['tradingsymbol']: pos for pos in positions if pos['quantity'] != 0}
+    except Exception as e:
+        logger.error(f"Could not fetch positions: {e}")
         return
 
-    instrument_map_raw = redis_client.get('instrument_map')
-    instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+    instrument_map = json.loads(redis_client.get('instrument_map'))
     live_data = get_live_data_from_redis()
 
     for tick in ticks:
         instrument_token = str(tick.get('instrument_token'))
-        if not instrument_token:
-            continue
+        if not instrument_token: continue
 
         instrument_info = instrument_map.get(instrument_token)
-        if not instrument_info:
-            continue
+        if not instrument_info: continue
 
         tick_symbol = instrument_info['symbol']
 
         trade = open_trades.filter(symbol=tick_symbol).first()
-        if not trade:
+        if not trade: continue
+
+        # If position was closed manually, update DB and skip
+        if trade.symbol not in open_positions:
+            logger.info(f"Position for {trade.symbol} closed manually. Updating status.")
+            trade.status = 'CLOSED'
+            trade.exit_time = timezone.now()
+            trade.save()
             continue
 
         stock_ltp = tick['last_price']
@@ -138,8 +156,7 @@ def monitor_trades(account, kite, ticks):
         index_token = next((t for t, d in instrument_map.items() if d['full_symbol'] == trade.index_symbol), None)
         index_ltp = live_data.get(index_token, {}).get('ltp')
 
-        if not index_ltp:
-            continue
+        if not index_ltp: continue
 
         if trade.transaction_type == 'BUY':
             trade.high_water_mark = max(trade.high_water_mark, stock_ltp)
@@ -196,18 +213,25 @@ def reconcile_exits(kite):
     for trade in pending_exits:
         try:
             order_history = kite.order_history(trade.exit_order_id)
-            for order in order_history:
-                if order['status'] == 'COMPLETE':
-                    trade.status = 'CLOSED'
-                    trade.exit_price = order['average_price']
-                    trade.exit_time = timezone.now()
-                    trade.pnl = (
-                                            trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (
-                                                                                                                                                       trade.entry_price - trade.exit_price) * trade.quantity
-                    trade.save()
-                    logger.info(f"ALGO EXIT RECONCILED for {trade.symbol}")
-                    redis_client.delete(f"exit_lock_{trade.id}")
-                    break
+            if not order_history: continue
+
+            last_order = order_history[-1]
+            if last_order['status'] == 'COMPLETE':
+                trade.status = 'CLOSED'
+                trade.exit_price = last_order['average_price']
+                trade.exit_time = timezone.now()
+                trade.pnl = (
+                                        trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (
+                                                                                                                                                   trade.entry_price - trade.exit_price) * trade.quantity
+                trade.save()
+                logger.info(f"ALGO EXIT RECONCILED for {trade.symbol}")
+                redis_client.delete(f"exit_lock_{trade.id}")
+            elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                logger.warning(f"Exit order for {trade.symbol} failed. Reverting to OPEN.")
+                trade.status = 'OPEN'
+                trade.exit_order_id = None
+                trade.save()
+                redis_client.delete(f"exit_lock_{trade.id}")
         except Exception as e:
             logger.error(f"Reconcile error for {trade.symbol}: {e}")
 
