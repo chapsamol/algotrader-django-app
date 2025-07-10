@@ -29,7 +29,7 @@ from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import JsonResponse
 from .forms import AlgoTradingSettingsForm
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
-from .utils import get_last_thursday_of_month, implied_volatility
+from .utils import get_last_thursday_of_month, implied_volatility, is_market_open
 
 
 logger = logging.getLogger(__name__)
@@ -297,50 +297,55 @@ def volatility_scanner(request):
 
         kite = get_kite(superuser_account)
 
-        # Get F&O instruments and filter for current month's expiry
         today = datetime.now()
         expiry_date = get_last_thursday_of_month(today.year, today.month)
 
         all_instruments = kite.instruments("NFO")
         fno_stocks = settings.SIMULATION_FNO_STOCKS
 
-        # Fetch all spot prices in one call
         spot_quotes = kite.quote([f"NSE:{stock}" for stock in fno_stocks])
 
         iv_results = []
+        market_is_open = is_market_open()
 
-        for stock_symbol in fno_stocks:
+        for i, stock_symbol in enumerate(fno_stocks):
             stock_quote = spot_quotes.get(f"NSE:{stock_symbol}")
             if not stock_quote: continue
 
             S = stock_quote['last_price']
 
-            # Filter options for the current stock and expiry
             stock_options = [
                 inst for inst in all_instruments
                 if inst['name'] == stock_symbol and inst['expiry'] == expiry_date
             ]
 
+            if not stock_options: continue
+
             highest_iv = 0
             best_option = None
 
-            option_symbols_to_quote = [opt['tradingsymbol'] for opt in stock_options]
-            if not option_symbols_to_quote: continue
+            option_symbols_to_quote = [f"NFO:{opt['tradingsymbol']}" for opt in stock_options]
 
-            option_quotes = kite.ltp([f"NFO:{s}" for s in option_symbols_to_quote])
+            # Batch API calls to avoid rate limits
+            if (i > 0 and i % 5 == 0):
+                time.sleep(0.3)  # Pause to respect rate limits
+
+            option_quotes = kite.quote(option_symbols_to_quote)
 
             for option in stock_options:
                 option_quote = option_quotes.get(f"NFO:{option['tradingsymbol']}")
-                if not option_quote or option_quote['last_price'] == 0: continue
+                if not option_quote: continue
 
-                market_price = option_quote['last_price']
+                market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
+                if market_price <= 0: continue
+
                 K = option['strike']
                 flag = 'c' if option['instrument_type'] == 'CE' else 'p'
 
                 t = (datetime.combine(expiry_date, dt_time(15, 30)) - datetime.now()).total_seconds() / (
                             365 * 24 * 60 * 60)
 
-                iv = implied_volatility(market_price, S, K, t, 0.07, flag)  # Using 7% risk-free rate
+                iv = implied_volatility(market_price, S, K, t, 0.07, flag)
 
                 if iv and iv > highest_iv:
                     highest_iv = iv
@@ -356,7 +361,6 @@ def volatility_scanner(request):
             if best_option:
                 iv_results.append(best_option)
 
-        # Sort by highest IV and pass top 10 to template
         context['iv_results'] = sorted(iv_results, key=lambda x: x['iv'], reverse=True)[:10]
 
     except Exception as e:

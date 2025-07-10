@@ -66,11 +66,12 @@ def round_to_tick(price, tick_size=0.05):
     """Rounds a price to the nearest valid tick size."""
     return round(price / tick_size) * tick_size
 
+
 def get_last_thursday_of_month(year, month):
     """Calculates the date of the last Thursday of a given month and year."""
     last_day = calendar.monthrange(year, month)[1]
     last_date = date(year, month, last_day)
-    offset = (last_date.weekday() - 3) % 7 # 3 is Thursday
+    offset = (last_date.weekday() - 3) % 7  # 3 is Thursday
     return last_date - timedelta(days=offset)
 
 
@@ -85,7 +86,7 @@ def bs_price(S, K, t, r, sigma, flag):
     """Black-Scholes price for a call or put option."""
     if t <= 0:
         return max(0.0, (S - K) if flag == 'c' else (K - S))
-    if sigma <= 0:  # Volatility cannot be negative or zero
+    if sigma <= 0:
         return max(0.0, (S - K) if flag == 'c' else (K - S))
 
     d1 = (math.log(S / K) + (r + 0.5 * sigma ** 2) * t) / (sigma * math.sqrt(t))
@@ -107,12 +108,12 @@ def bs_vega(S, K, t, r, sigma):
 
 def implied_volatility(market_price, S, K, t, r, flag, tol=1e-6, max_iter=100):
     """Calculates implied volatility using Newton-Raphson method."""
-    sigma = 0.5  # A more robust initial guess
+    sigma = 0.5
     for i in range(max_iter):
         price = bs_price(S, K, t, r, sigma, flag)
         vega = bs_vega(S, K, t, r, sigma)
 
-        if vega < 1e-8:  # Avoid division by zero or very small numbers
+        if vega < 1e-8:
             return None
 
         diff = price - market_price
@@ -121,10 +122,10 @@ def implied_volatility(market_price, S, K, t, r, flag, tol=1e-6, max_iter=100):
 
         sigma -= diff / vega
 
-        if sigma <= 0:  # Keep sigma positive
+        if sigma <= 0:
             sigma = 0.001
 
-    return sigma  # Return best guess if max_iter is reached
+    return sigma
 
 
 def get_strike_step(ltp):
