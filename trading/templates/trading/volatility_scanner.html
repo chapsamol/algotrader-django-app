@@ -6,7 +6,6 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/feather-icons"></script>
     <style>
         :root {
             --bg-color-start: #1e202b;
@@ -17,7 +16,7 @@
             --text-secondary: #a9b3c1;
             --primary-color: #0d6efd;
             --highlight-color: #ffc107;
-            --green-color: #198754;
+            --green-color: #28a745;
             --red-color: #dc3545;
         }
         body {
@@ -27,17 +26,58 @@
             margin: 0;
         }
         .container { max-width: 1200px; margin: auto; padding: 1rem; }
-        .header { background-color: rgba(0,0,0,0.2); padding: 1rem 1.5rem; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); }
+        .header {
+            background-color: rgba(0,0,0,0.2);
+            padding: 1rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
         .header h1 { font-size: 1.5rem; margin: 0; }
-        .card { background-color: var(--card-color); border-radius: 12px; padding: 1.5rem; border: 1px solid var(--border-color); box-shadow: 0 8px 24px rgba(0,0,0,0.3); margin-bottom: 2rem; }
-        .card-header { font-size: 1.25rem; font-weight: 700; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border-color); }
-        .table-container { overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border-color); }
-        th { background-color: #374151; font-weight: 700; }
-        tbody tr:hover { background-color: rgba(255,255,255,0.05); }
-        .positive-spread { color: var(--green-color); }
-        .negative-spread { color: var(--red-color); }
+        .card {
+            background-color: var(--card-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+            margin-bottom: 2rem;
+        }
+        .card-header {
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--border-color);
+            text-align: center;
+        }
+        .table-container {
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+        th {
+            background-color: #374151;
+            font-weight: 700;
+        }
+        tbody tr:hover {
+            background-color: rgba(255,255,255,0.05);
+        }
+        .positive-spread {
+            color: var(--green-color);
+            font-weight: 700;
+        }
+        .negative-spread {
+            color: var(--red-color);
+            font-weight: 700;
+        }
     </style>
 </head>
 <body>
@@ -56,7 +96,7 @@
                             <th>Stock</th>
                             <th>Spot Price</th>
                             <th>Future Price</th>
-                            <th>Spread (Future - Spot)</th>
+                            <th>Spread (%)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -65,8 +105,8 @@
                             <td>{{ result.stock }}</td>
                             <td>₹{{ result.spot_price|floatformat:2 }}</td>
                             <td>₹{{ result.future_price|floatformat:2 }}</td>
-                            <td class="{% if result.difference > 0 %}positive-spread{% else %}negative-spread{% endif %}" style="font-weight: 700;">
-                                {{ result.difference|floatformat:2 }}
+                            <td class="{% if result.percentage_spread > 0 %}positive-spread{% else %}negative-spread{% endif %}">
+                                {{ result.percentage_spread|floatformat:2 }}%
                             </td>
                         </tr>
                         {% empty %}
