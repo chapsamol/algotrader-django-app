@@ -442,6 +442,14 @@
             </div>
         </div>
 
+        <div class="card">
+            <h3 class="card-header">Reconciliation</h3>
+            <div class="actions">
+                <a href="{% url 'reconcile_entry' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="icon"></i> Reconcile Entry Orders</a>
+                <a href="{% url 'reconcile_exit' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="icon"></i> Reconcile Exit Orders</a>
+            </div>
+        </div>
+
     </main>
 
     <script>
@@ -479,7 +487,7 @@
                         if (ltp >= high * 0.998) {
                             if (!sessionStorage.getItem(alertKey)) {
                                 bellIcon.classList.add('vibrating');
-                                playSound(highSynth, 'C5', 20);
+                                playSound(highSynth, 'C5', 5);
                                 sessionStorage.setItem(alertKey, 'true');
                             }
                         } else {
