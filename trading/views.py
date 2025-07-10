@@ -307,7 +307,6 @@ def volatility_scanner(request):
         all_instruments = kite.instruments("NFO")
         logger.info(f"IV Scanner: Loaded {len(all_instruments)} F&O instruments.")
 
-        # Get a unique list of all F&O stock symbols
         fno_stocks = sorted(
             list(set(inst['name'] for inst in all_instruments if inst['instrument_type'] in ['CE', 'PE'])))
         logger.info(f"IV Scanner: Found {len(fno_stocks)} unique F&O stocks to scan.")
@@ -327,9 +326,12 @@ def volatility_scanner(request):
             S = stock_quote['last_price']
             logger.info(f"IV Scanner: Processing {stock_symbol} (Spot: {S})...")
 
+            # FIX: Explicitly filter for only CE and PE instruments
             stock_options = [
                 inst for inst in all_instruments
-                if inst['name'] == stock_symbol and inst['expiry'] == expiry_date
+                if inst['name'] == stock_symbol and
+                   inst['expiry'] == expiry_date and
+                   inst['instrument_type'] in ['CE', 'PE']
             ]
 
             if not stock_options:
@@ -350,13 +352,14 @@ def volatility_scanner(request):
                 all_option_quotes.update(kite.quote(batch))
                 time.sleep(0.3)
 
+            logger.info(f"IV Scanner: Calculating IV for {len(stock_options)} options of {stock_symbol}.")
             for option in stock_options:
                 try:
                     option_quote = all_option_quotes.get(f"NFO:{option['tradingsymbol']}")
                     if not option_quote: continue
 
                     market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
-                    if market_price <= 2.0: continue  # Filter out low premium options
+                    if market_price <= 2.0: continue
 
                     K = option['strike']
                     flag = 'c' if option['instrument_type'] == 'CE' else 'p'
@@ -383,6 +386,8 @@ def volatility_scanner(request):
 
             if best_option:
                 iv_results.append(best_option)
+                logger.info(
+                    f"IV Scanner: Found best option for {stock_symbol} -> {best_option['strike']} {best_option['type']} with IV {best_option['iv']:.2f}%")
 
         scan_duration = time.time() - scan_start_time
         logger.info(
