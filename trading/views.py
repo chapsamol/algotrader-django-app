@@ -389,7 +389,8 @@ def check_ws_status(request):
 @login_required
 def place_order_cash(request):
     if not is_market_open():
-        return HttpResponse("Market is closed. Cannot place intraday orders.", status=400)
+        messages.error(request, "Market is closed. Cannot place intraday orders.")
+        return redirect('dashboard')
 
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
@@ -397,21 +398,26 @@ def place_order_cash(request):
 
         accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
         if not accounts_to_trade:
-            return HttpResponse("No connected accounts to trade with.", status=400)
+            messages.error(request, "No connected accounts to trade with.")
+            return redirect('dashboard')
 
         trade_group_id = uuid.uuid4().hex
 
         for account in accounts_to_trade:
             kite = get_kite(account)
-            if not kite: continue
+            if not kite:
+                messages.warning(request, f"Account '{account.account_name}' is not connected.")
+                continue
 
             try:
                 ltp_data = kite.ltp(f"NSE:{symbol}")
                 ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-                if ltp == 0: raise Exception("LTP is 0")
+                if ltp == 0:
+                    raise Exception("LTP is 0, cannot calculate quantity.")
 
                 quantity = math.floor(account.trade_capital / ltp)
-                if quantity == 0: raise Exception("Insufficient capital for 1 share")
+                if quantity == 0:
+                    raise Exception("Insufficient capital for 1 share.")
 
                 order_id = kite.place_order(
                     variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
@@ -419,19 +425,45 @@ def place_order_cash(request):
                     quantity=quantity, product=kite.PRODUCT_MIS,
                     order_type=kite.ORDER_TYPE_MARKET,
                 )
-
-                Trade.objects.create(
-                    account=account, symbol=symbol, transaction_type=transaction_type,
-                    trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-                    status='PENDING_ENTRY', trade_group_id=trade_group_id
-                )
                 order_logger.info(
                     f"PLACED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Order ID: {order_id}")
+
+                is_reconciled = False
+                for _ in range(5):
+                    time.sleep(1)
+                    order_history = kite.order_history(order_id)
+                    if order_history:
+                        last_order = order_history[-1]
+                        if last_order['status'] == 'COMPLETE':
+                            Trade.objects.create(
+                                account=account, symbol=symbol, transaction_type=transaction_type,
+                                trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+                                status='OPEN', entry_price=last_order['average_price'], trade_group_id=trade_group_id
+                            )
+                            messages.success(request, f"Trade for {symbol} executed successfully.")
+                            is_reconciled = True
+                            break
+                        elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                            messages.error(request,
+                                           f"Trade for {symbol} failed: {last_order.get('status_message', 'Unknown reason')}")
+                            is_reconciled = True
+                            break
+
+                if not is_reconciled:
+                    Trade.objects.create(
+                        account=account, symbol=symbol, transaction_type=transaction_type,
+                        trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+                        status='PENDING_ENTRY', trade_group_id=trade_group_id
+                    )
+                    messages.info(request, f"Trade for {symbol} placed but confirmation is pending. Please reconcile.")
+
             except Exception as e:
+                messages.error(request, f"Failed to place trade for {symbol}: {e}")
                 order_logger.error(
                     f"FAILED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Reason: {e}")
 
     return redirect('dashboard')
+
 
 @login_required
 def place_order_option(request):
