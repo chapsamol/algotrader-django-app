@@ -289,7 +289,8 @@ def subscription_view(request):
 @login_required
 def volatility_scanner(request):
     context = {'iv_results': []}
-    logger.info("Starting Implied Volatility scan...")
+    scan_start_time = time.time()
+    logger.info("Starting Implied Volatility scan for ALL F&O stocks...")
     try:
         superuser_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
         if not superuser_account or not superuser_account.access_token:
@@ -306,7 +307,10 @@ def volatility_scanner(request):
         all_instruments = kite.instruments("NFO")
         logger.info(f"IV Scanner: Loaded {len(all_instruments)} F&O instruments.")
 
-        fno_stocks = settings.SIMULATION_FNO_STOCKS
+        # Get a unique list of all F&O stock symbols
+        fno_stocks = sorted(
+            list(set(inst['name'] for inst in all_instruments if inst['instrument_type'] in ['CE', 'PE'])))
+        logger.info(f"IV Scanner: Found {len(fno_stocks)} unique F&O stocks to scan.")
 
         spot_quotes = kite.quote([f"NSE:{stock}" for stock in fno_stocks])
         logger.info(f"IV Scanner: Fetched spot prices for {len(fno_stocks)} stocks.")
@@ -346,14 +350,13 @@ def volatility_scanner(request):
                 all_option_quotes.update(kite.quote(batch))
                 time.sleep(0.3)
 
-            logger.info(f"IV Scanner: Calculating IV for {len(stock_options)} options of {stock_symbol}.")
             for option in stock_options:
                 try:
                     option_quote = all_option_quotes.get(f"NFO:{option['tradingsymbol']}")
                     if not option_quote: continue
 
                     market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
-                    if market_price <= 0: continue
+                    if market_price <= 2.0: continue  # Filter out low premium options
 
                     K = option['strike']
                     flag = 'c' if option['instrument_type'] == 'CE' else 'p'
@@ -374,17 +377,16 @@ def volatility_scanner(request):
                             'spot': S
                         }
                 except Exception as e:
-                    # If any single option fails, log it and continue
                     logger.warning(
                         f"IV calculation failed for {option.get('tradingsymbol', 'Unknown Option')}. Error: {e}. Skipping.")
                     continue
 
             if best_option:
                 iv_results.append(best_option)
-                logger.info(
-                    f"IV Scanner: Found best option for {stock_symbol} -> {best_option['strike']} {best_option['type']} with IV {best_option['iv']:.2f}%")
 
-        logger.info(f"IV Scanner: Scan complete. Found {len(iv_results)} stocks with valid IV.")
+        scan_duration = time.time() - scan_start_time
+        logger.info(
+            f"IV Scanner: Scan complete in {scan_duration:.2f} seconds. Found {len(iv_results)} stocks with valid IV.")
         context['iv_results'] = sorted(iv_results, key=lambda x: x['iv'], reverse=True)[:10]
 
     except Exception as e:
