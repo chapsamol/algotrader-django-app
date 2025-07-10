@@ -94,7 +94,7 @@ def run_iv_scan(kite):
                         continue
 
                     market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
-                    if market_price <= 2.0: continue
+                    if market_price <= 0.5: continue
 
                     K = option['strike']
                     flag = 'c' if option['instrument_type'] == 'CE' else 'p'
