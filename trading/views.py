@@ -459,6 +459,8 @@ def place_order_cash(request):
                     f"FAILED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Reason: {e}")
 
     return redirect('dashboard')
+
+
 @login_required
 def place_order_option(request):
     if not is_market_open():
