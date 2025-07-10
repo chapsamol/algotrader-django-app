@@ -289,51 +289,66 @@ def subscription_view(request):
 @login_required
 def volatility_scanner(request):
     context = {'iv_results': []}
+    logger.info("Starting Implied Volatility scan...")
     try:
         superuser_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
         if not superuser_account or not superuser_account.access_token:
             messages.error(request, "Superuser master account is not connected.")
+            logger.error("IV Scanner: Superuser master account not connected.")
             return render(request, 'trading/volatility_scanner.html', context)
 
         kite = get_kite(superuser_account)
 
         today = datetime.now()
         expiry_date = get_last_thursday_of_month(today.year, today.month)
+        logger.info(f"IV Scanner: Using expiry date: {expiry_date}")
 
         all_instruments = kite.instruments("NFO")
+        logger.info(f"IV Scanner: Loaded {len(all_instruments)} F&O instruments.")
+
         fno_stocks = settings.SIMULATION_FNO_STOCKS
 
         spot_quotes = kite.quote([f"NSE:{stock}" for stock in fno_stocks])
+        logger.info(f"IV Scanner: Fetched spot prices for {len(fno_stocks)} stocks.")
 
         iv_results = []
         market_is_open = is_market_open()
 
         for i, stock_symbol in enumerate(fno_stocks):
             stock_quote = spot_quotes.get(f"NSE:{stock_symbol}")
-            if not stock_quote: continue
+            if not stock_quote:
+                logger.warning(f"IV Scanner: Could not get spot quote for {stock_symbol}.")
+                continue
 
             S = stock_quote['last_price']
+            logger.info(f"IV Scanner: Processing {stock_symbol} (Spot: {S})...")
 
             stock_options = [
                 inst for inst in all_instruments
                 if inst['name'] == stock_symbol and inst['expiry'] == expiry_date
             ]
 
-            if not stock_options: continue
+            if not stock_options:
+                logger.warning(f"IV Scanner: No options found for {stock_symbol} for the current expiry.")
+                continue
 
             highest_iv = 0
             best_option = None
 
             option_symbols_to_quote = [f"NFO:{opt['tradingsymbol']}" for opt in stock_options]
 
-            # Batch API calls to avoid rate limits
-            if (i > 0 and i % 5 == 0):
-                time.sleep(0.3)  # Pause to respect rate limits
+            all_option_quotes = {}
+            batch_size = 200
+            for j in range(0, len(option_symbols_to_quote), batch_size):
+                batch = option_symbols_to_quote[j:j + batch_size]
+                logger.info(
+                    f"IV Scanner: Fetching batch {j // batch_size + 1} of {len(batch)} option prices for {stock_symbol}.")
+                all_option_quotes.update(kite.quote(batch))
+                time.sleep(0.3)
 
-            option_quotes = kite.quote(option_symbols_to_quote)
-
+            logger.info(f"IV Scanner: Calculating IV for {len(stock_options)} options of {stock_symbol}.")
             for option in stock_options:
-                option_quote = option_quotes.get(f"NFO:{option['tradingsymbol']}")
+                option_quote = all_option_quotes.get(f"NFO:{option['tradingsymbol']}")
                 if not option_quote: continue
 
                 market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
@@ -360,13 +375,19 @@ def volatility_scanner(request):
 
             if best_option:
                 iv_results.append(best_option)
+                logger.info(
+                    f"IV Scanner: Found best option for {stock_symbol} -> {best_option['strike']} {best_option['type']} with IV {best_option['iv']:.2f}%")
 
+        logger.info(f"IV Scanner: Scan complete. Found {len(iv_results)} stocks with valid IV.")
         context['iv_results'] = sorted(iv_results, key=lambda x: x['iv'], reverse=True)[:10]
 
     except Exception as e:
+        logger.error(f"Error building IV scanner: {e}", exc_info=True)
         messages.error(request, f"Error building IV scanner: {e}")
 
     return render(request, 'trading/volatility_scanner.html', context)
+
+
 @login_required
 def add_account(request):
     if request.method == 'POST':
