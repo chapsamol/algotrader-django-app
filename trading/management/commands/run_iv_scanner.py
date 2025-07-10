@@ -29,6 +29,10 @@ except Exception as e:
 
 def run_iv_scan(kite):
     """Performs a full scan and saves the results to Redis."""
+    if not redis_client:
+        logger.error("IV Scanner Worker: No Redis connection. Aborting scan.")
+        return
+
     scan_start_time = time.time()
     logger.info("IV Scanner Worker: Starting full scan...")
     try:
@@ -36,27 +40,37 @@ def run_iv_scan(kite):
         expiry_date = get_last_thursday_of_month(today.year, today.month)
 
         all_instruments = kite.instruments("NFO")
+        logger.info(f"IV Scanner: Loaded {len(all_instruments)} F&O instruments.")
+
         fno_stocks = sorted(
             list(set(inst['name'] for inst in all_instruments if inst['instrument_type'] in ['CE', 'PE'])))
+        logger.info(f"IV Scanner: Found {len(fno_stocks)} unique F&O stocks to scan.")
 
         spot_quotes = kite.quote([f"NSE:{stock}" for stock in fno_stocks])
+        logger.info(f"IV Scanner: Fetched spot prices for {len(fno_stocks)} stocks.")
 
         iv_results = []
         market_is_open = is_market_open()
 
         for i, stock_symbol in enumerate(fno_stocks):
             stock_quote = spot_quotes.get(f"NSE:{stock_symbol}")
-            if not stock_quote or stock_quote['last_price'] == 0: continue
+            if not stock_quote or stock_quote['last_price'] == 0:
+                logger.warning(f"IV Scanner: Could not get valid spot quote for {stock_symbol}. Skipping.")
+                continue
 
             S = stock_quote['last_price']
+            logger.info(f"IV Scanner: Processing {stock_symbol} (Spot: {S})...")
 
             stock_options = [
                 inst for inst in all_instruments
-                if inst['name'] == stock_symbol and inst['expiry'] == expiry_date and inst['instrument_type'] in ['CE',
-                                                                                                                  'PE']
+                if inst['name'] == stock_symbol and
+                   inst['expiry'] == expiry_date and
+                   inst['instrument_type'] in ['CE', 'PE']
             ]
 
-            if not stock_options: continue
+            if not stock_options:
+                logger.warning(f"IV Scanner: No options found for {stock_symbol} for the current expiry.")
+                continue
 
             highest_iv = 0
             best_option = None
@@ -67,16 +81,22 @@ def run_iv_scan(kite):
             batch_size = 200
             for j in range(0, len(option_symbols_to_quote), batch_size):
                 batch = option_symbols_to_quote[j:j + batch_size]
+                logger.info(
+                    f"IV Scanner: Fetching batch {j // batch_size + 1} of {len(batch)} option prices for {stock_symbol}.")
                 all_option_quotes.update(kite.quote(batch))
-                time.sleep(0.3)
+                time.sleep(0.35)  # Pause to respect rate limits
 
             for option in stock_options:
                 try:
                     option_quote = all_option_quotes.get(f"NFO:{option['tradingsymbol']}")
                     if not option_quote: continue
 
+                    # FIX: Add liquidity filters for Volume and Open Interest
+                    if option_quote.get('volume', 0) == 0 or option_quote.get('oi', 0) == 0:
+                        continue
+
                     market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
-                    if market_price <= 2.0: continue
+                    if market_price <= 0.5: continue
 
                     K = option['strike']
                     flag = 'c' if option['instrument_type'] == 'CE' else 'p'
@@ -96,7 +116,9 @@ def run_iv_scan(kite):
                             'ltp': market_price,
                             'spot': S
                         }
-                except Exception:
+                except Exception as e:
+                    logger.warning(
+                        f"IV calculation failed for {option.get('tradingsymbol', 'Unknown Option')}. Error: {e}. Skipping.")
                     continue
 
             if best_option:
