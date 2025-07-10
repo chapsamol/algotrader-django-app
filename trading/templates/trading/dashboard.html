@@ -234,6 +234,7 @@
     <div class="header">
         <h1>AlgoTrader</h1>
         <div class="user-info">
+            <a href="{% url 'volatility_scanner' %}" class="btn btn-primary">IV Scanner</a> <!-- NEW LINK -->
             <a href="{% url 'academy' %}" class="btn btn-primary">Trading Academy</a>
             <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Volatility Dashboard</a>
             <span>{{ user.username }}</span>

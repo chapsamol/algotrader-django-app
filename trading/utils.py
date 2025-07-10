@@ -46,10 +46,11 @@
 import math
 import pytz
 import requests
-from datetime import datetime, time as dt_time
+from datetime import datetime, date, time as dt_time
 from django.conf import settings
 from kiteconnect import KiteConnect
 from .models import Account
+
 
 
 def is_market_open():
@@ -64,6 +65,66 @@ def is_market_open():
 def round_to_tick(price, tick_size=0.05):
     """Rounds a price to the nearest valid tick size."""
     return round(price / tick_size) * tick_size
+
+def get_last_thursday_of_month(year, month):
+    """Calculates the date of the last Thursday of a given month and year."""
+    last_day = calendar.monthrange(year, month)[1]
+    last_date = date(year, month, last_day)
+    offset = (last_date.weekday() - 3) % 7 # 3 is Thursday
+    return last_date - timedelta(days=offset)
+
+
+# --- Black-Scholes Implementation ---
+
+def norm_cdf(x):
+    """Standard normal cumulative distribution function."""
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+
+def bs_price(S, K, t, r, sigma, flag):
+    """Black-Scholes price for a call or put option."""
+    if t <= 0:
+        return max(0.0, (S - K) if flag == 'c' else (K - S))
+    if sigma <= 0:  # Volatility cannot be negative or zero
+        return max(0.0, (S - K) if flag == 'c' else (K - S))
+
+    d1 = (math.log(S / K) + (r + 0.5 * sigma ** 2) * t) / (sigma * math.sqrt(t))
+    d2 = d1 - sigma * math.sqrt(t)
+
+    if flag == 'c':
+        return S * norm_cdf(d1) - K * math.exp(-r * t) * norm_cdf(d2)
+    else:
+        return K * math.exp(-r * t) * norm_cdf(-d2) - S * norm_cdf(-d1)
+
+
+def bs_vega(S, K, t, r, sigma):
+    """Vega of an option in Black-Scholes model."""
+    if t <= 0 or sigma <= 0:
+        return 0.0
+    d1 = (math.log(S / K) + (r + 0.5 * sigma ** 2) * t) / (sigma * math.sqrt(t))
+    return S * math.sqrt(t) * (1 / math.sqrt(2 * math.pi)) * math.exp(-0.5 * d1 ** 2)
+
+
+def implied_volatility(market_price, S, K, t, r, flag, tol=1e-6, max_iter=100):
+    """Calculates implied volatility using Newton-Raphson method."""
+    sigma = 0.5  # A more robust initial guess
+    for i in range(max_iter):
+        price = bs_price(S, K, t, r, sigma, flag)
+        vega = bs_vega(S, K, t, r, sigma)
+
+        if vega < 1e-8:  # Avoid division by zero or very small numbers
+            return None
+
+        diff = price - market_price
+        if abs(diff) < tol:
+            return sigma
+
+        sigma -= diff / vega
+
+        if sigma <= 0:  # Keep sigma positive
+            sigma = 0.001
+
+    return sigma  # Return best guess if max_iter is reached
 
 
 def get_strike_step(ltp):

@@ -29,6 +29,7 @@ from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import JsonResponse
 from .forms import AlgoTradingSettingsForm
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
+from .utils import get_last_thursday_of_month, implied_volatility
 
 
 logger = logging.getLogger(__name__)
@@ -285,7 +286,83 @@ def subscription_view(request):
 #                     messages.error(request, f"Error running collectstatic: {e}")
 #     return redirect('subscription')
 #
+@login_required
+def volatility_scanner(request):
+    context = {'iv_results': []}
+    try:
+        superuser_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
+        if not superuser_account or not superuser_account.access_token:
+            messages.error(request, "Superuser master account is not connected.")
+            return render(request, 'trading/volatility_scanner.html', context)
 
+        kite = get_kite(superuser_account)
+
+        # Get F&O instruments and filter for current month's expiry
+        today = datetime.now()
+        expiry_date = get_last_thursday_of_month(today.year, today.month)
+
+        all_instruments = kite.instruments("NFO")
+        fno_stocks = settings.SIMULATION_FNO_STOCKS
+
+        # Fetch all spot prices in one call
+        spot_quotes = kite.quote([f"NSE:{stock}" for stock in fno_stocks])
+
+        iv_results = []
+
+        for stock_symbol in fno_stocks:
+            stock_quote = spot_quotes.get(f"NSE:{stock_symbol}")
+            if not stock_quote: continue
+
+            S = stock_quote['last_price']
+
+            # Filter options for the current stock and expiry
+            stock_options = [
+                inst for inst in all_instruments
+                if inst['name'] == stock_symbol and inst['expiry'] == expiry_date
+            ]
+
+            highest_iv = 0
+            best_option = None
+
+            option_symbols_to_quote = [opt['tradingsymbol'] for opt in stock_options]
+            if not option_symbols_to_quote: continue
+
+            option_quotes = kite.ltp([f"NFO:{s}" for s in option_symbols_to_quote])
+
+            for option in stock_options:
+                option_quote = option_quotes.get(f"NFO:{option['tradingsymbol']}")
+                if not option_quote or option_quote['last_price'] == 0: continue
+
+                market_price = option_quote['last_price']
+                K = option['strike']
+                flag = 'c' if option['instrument_type'] == 'CE' else 'p'
+
+                t = (datetime.combine(expiry_date, dt_time(15, 30)) - datetime.now()).total_seconds() / (
+                            365 * 24 * 60 * 60)
+
+                iv = implied_volatility(market_price, S, K, t, 0.07, flag)  # Using 7% risk-free rate
+
+                if iv and iv > highest_iv:
+                    highest_iv = iv
+                    best_option = {
+                        'stock': stock_symbol,
+                        'strike': K,
+                        'type': option['instrument_type'],
+                        'iv': highest_iv * 100,
+                        'ltp': market_price,
+                        'spot': S
+                    }
+
+            if best_option:
+                iv_results.append(best_option)
+
+        # Sort by highest IV and pass top 10 to template
+        context['iv_results'] = sorted(iv_results, key=lambda x: x['iv'], reverse=True)[:10]
+
+    except Exception as e:
+        messages.error(request, f"Error building IV scanner: {e}")
+
+    return render(request, 'trading/volatility_scanner.html', context)
 @login_required
 def add_account(request):
     if request.method == 'POST':

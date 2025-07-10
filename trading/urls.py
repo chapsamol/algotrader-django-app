@@ -31,4 +31,6 @@ urlpatterns = [
     # path('upload_qr/', views.upload_qr_code, name='upload_qr_code'),
     path('reconcile/entry/', views.reconcile_entry_orders, name='reconcile_entry'),
     path('reconcile/exit/', views.reconcile_exit_orders, name='reconcile_exit'),
+    path('volatility_scanner/', views.volatility_scanner, name='volatility_scanner'),  # New URL
+
 ]
