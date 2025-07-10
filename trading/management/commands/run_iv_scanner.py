@@ -1,5 +1,5 @@
 # =============================================================================
-# trading/management/commands/run_iv_scanner.py (New File)
+# trading/management/commands/run_iv_scanner.py
 # =============================================================================
 import logging
 import time
@@ -40,15 +40,20 @@ def run_iv_scan(kite):
         expiry_date = get_last_thursday_of_month(today.year, today.month)
 
         all_instruments = kite.instruments("NFO")
+        logger.info(f"IV Scanner: Loaded {len(all_instruments)} F&O instruments.")
+
         fno_stocks = sorted(
             list(set(inst['name'] for inst in all_instruments if inst['instrument_type'] in ['CE', 'PE'])))
+        logger.info(f"IV Scanner: Found {len(fno_stocks)} unique F&O stocks to scan.")
 
         spot_quotes = kite.quote([f"NSE:{stock}" for stock in fno_stocks])
+        logger.info(f"IV Scanner: Fetched spot prices for {len(fno_stocks)} stocks.")
 
-        # Construct the exact future symbols for the current month
-        future_month_str = expiry_date.strftime('%y%b').upper()  # e.g., 25JUL
+        future_month_str = expiry_date.strftime('%y%b').upper()
         futures_to_quote = [f"NFO:{stock}{future_month_str}FUT" for stock in fno_stocks]
-        future_quotes = kite.quote(futures_to_quote)
+        future_quotes = {}
+        if futures_to_quote:
+            future_quotes = kite.quote(futures_to_quote)
 
         iv_results = []
         unwinding_results = []
@@ -56,7 +61,9 @@ def run_iv_scan(kite):
 
         for i, stock_symbol in enumerate(fno_stocks):
             stock_quote = spot_quotes.get(f"NSE:{stock_symbol}")
-            if not stock_quote or stock_quote['last_price'] == 0: continue
+            if not stock_quote or stock_quote['last_price'] == 0:
+                logger.warning(f"IV Scanner: Could not get valid spot quote for {stock_symbol}. Skipping.")
+                continue
 
             S = stock_quote['last_price']
 
@@ -65,24 +72,30 @@ def run_iv_scan(kite):
             future_quote = future_quotes.get(future_instrument_name)
             if future_quote:
                 future_price = future_quote['last_price']
-                if future_price > 0:
-                    difference = S - future_price
+                if future_price > 0 and S > 0:
+                    percentage_spread = ((future_price - S) / S) * 100
                     unwinding_results.append({
                         'stock': stock_symbol,
                         'spot_price': S,
                         'future_price': future_price,
-                        'difference': difference,
-                        'abs_difference': abs(difference)
+                        'percentage_spread': percentage_spread,
+                        'abs_percentage_spread': abs(percentage_spread)
                     })
 
             # --- Implied Volatility Calculation ---
-            stock_options = [inst for inst in all_instruments if
-                             inst['name'] == stock_symbol and inst['expiry'] == expiry_date and inst[
-                                 'instrument_type'] in ['CE', 'PE']]
-            if not stock_options: continue
+            stock_options = [
+                inst for inst in all_instruments
+                if inst['name'] == stock_symbol and
+                   inst['expiry'] == expiry_date and
+                   inst['instrument_type'] in ['CE', 'PE']
+            ]
+
+            if not stock_options:
+                continue
 
             highest_iv = 0
             best_option = None
+
             option_symbols_to_quote = [f"NFO:{opt['tradingsymbol']}" for opt in stock_options]
 
             all_option_quotes = {}
@@ -95,20 +108,35 @@ def run_iv_scan(kite):
             for option in stock_options:
                 try:
                     option_quote = all_option_quotes.get(f"NFO:{option['tradingsymbol']}")
-                    if not option_quote or option_quote.get('volume', 0) == 0 or option_quote.get('oi',
-                                                                                                  0) == 0: continue
+                    if not option_quote: continue
+
+                    if option_quote.get('volume', 0) == 0 or option_quote.get('oi', 0) == 0:
+                        continue
+
                     market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
-                    if market_price <= 2.0: continue
+                    if market_price <= 0.5: continue
+
                     K = option['strike']
                     flag = 'c' if option['instrument_type'] == 'CE' else 'p'
-                    if (flag == 'c' and K < S) or (flag == 'p' and K > S): continue
+
+                    if (flag == 'c' and K < S) or (flag == 'p' and K > S):
+                        continue
+
                     t = (datetime.combine(expiry_date, dt_time(15, 30)) - datetime.now()).total_seconds() / (
                                 365 * 24 * 60 * 60)
+
                     iv = implied_volatility(market_price, S, K, t, 0.07, flag)
+
                     if iv and iv > highest_iv:
                         highest_iv = iv
-                        best_option = {'stock': stock_symbol, 'strike': K, 'type': option['instrument_type'],
-                                       'iv': highest_iv * 100, 'ltp': market_price, 'spot': S}
+                        best_option = {
+                            'stock': stock_symbol,
+                            'strike': K,
+                            'type': option['instrument_type'],
+                            'iv': highest_iv * 100,
+                            'ltp': market_price,
+                            'spot': S
+                        }
                 except Exception:
                     continue
 
@@ -119,7 +147,7 @@ def run_iv_scan(kite):
         sorted_iv = sorted(iv_results, key=lambda x: x['iv'], reverse=True)[:10]
         redis_client.set('iv_scanner_results', json.dumps(sorted_iv))
 
-        sorted_unwinding = sorted(unwinding_results, key=lambda x: x['abs_difference'], reverse=True)[:10]
+        sorted_unwinding = sorted(unwinding_results, key=lambda x: x['abs_percentage_spread'], reverse=True)[:10]
         redis_client.set('unwinding_scanner_results', json.dumps(sorted_unwinding))
 
         scan_duration = time.time() - scan_start_time
@@ -151,4 +179,4 @@ class Command(BaseCommand):
         while True:
             run_iv_scan(kite)
             logger.info("IV Scanner Worker: Sleeping for 5 minutes before next scan.")
-            time.sleep(600)  # Run the scan every 5 minutes
+            time.sleep(300)  # Run the scan every 5 minutes
