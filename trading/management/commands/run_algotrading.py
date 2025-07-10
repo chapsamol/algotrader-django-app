@@ -1,6 +1,7 @@
 # =============================================================================
 # trading/management/commands/run_algotrading.py
 # =============================================================================
+
 import logging
 import threading
 import time
@@ -8,11 +9,12 @@ import json
 import redis
 import ssl
 import math
-from datetime import date
+import pytz
+from datetime import date, datetime, time as dt_time
 from django.core.management.base import BaseCommand
 from django.contrib.auth.models import User
 from trading.models import Account, AlgoTrade
-from trading.utils import get_kite, is_market_open
+from trading.utils import get_kite
 from kiteconnect import KiteConnect
 from django.conf import settings
 from django.utils import timezone
@@ -20,14 +22,15 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 try:
-    redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+    # Correctly initialize Redis client using the URL from settings
+    redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
     redis_client.ping()
     logger.info("Algotrading: Successfully connected to Redis.")
 except Exception as e:
     logger.error(f"Algotrading: Could not connect to Redis: {e}")
     redis_client = None
 
-
+# --- State management for breakout monitoring ---
 def get_live_data_from_redis():
     """Fetches and decodes live data from Redis."""
     if not redis_client:
@@ -38,29 +41,87 @@ def get_live_data_from_redis():
     except Exception as e:
         logger.error(f"Error getting live data from Redis: {e}")
         return {}
+algo_state = {
+    "monitored_gainer": None,
+    "monitored_loser": None,
+    "daily_trades_placed": 0,
+    "last_reset_date": None
+}
 
 
-def enter_trades(account, kite):
-    """Places up to two trades (one long, one short) per day."""
-    today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
-    if today_trades.count() >= 2:
+def is_algotrading_window_open():
+    """Checks if the current time is within the algotrading window (9:15 AM to 1:00 PM IST)."""
+    ist = pytz.timezone('Asia/Kolkata')
+    now = datetime.now(ist)
+    sim_open = dt_time(9, 15)
+    sim_close = dt_time(13, 0)
+    return now.weekday() < 5 and sim_open <= now.time() <= sim_close
+
+
+def daily_reset():
+    """Resets the daily trade count and monitored stocks."""
+    today = date.today()
+    if algo_state.get('last_reset_date') != today:
+        logger.info(f"New day for Algotrading. Resetting daily counters.")
+        algo_state['daily_trades_placed'] = 0
+        algo_state['monitored_gainer'] = None
+        algo_state['monitored_loser'] = None
+        algo_state['last_reset_date'] = today
+
+
+def update_monitored_stocks():
+    """Periodically fetches the top gainer/loser from Redis to monitor for breakouts."""
+    while True:
+        try:
+            if algo_state['daily_trades_placed'] < 2:
+                top_gainers_raw = redis_client.get('top_gainers')
+                top_losers_raw = redis_client.get('top_losers')
+
+                gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
+                losers_list = json.loads(top_losers_raw) if top_losers_raw else []
+
+                if gainers_list:
+                    algo_state['monitored_gainer'] = gainers_list[0]
+                if losers_list:
+                    algo_state['monitored_loser'] = losers_list[0]
+            else:
+                algo_state['monitored_gainer'] = None
+                algo_state['monitored_loser'] = None
+        except Exception as e:
+            logger.error(f"Error updating monitored stocks: {e}")
+
+        time.sleep(15)
+
+
+def check_for_breakouts(account, kite, ticks, instrument_map):
+    """Checks incoming ticks for day high/low breakouts to trigger trades."""
+    if algo_state['daily_trades_placed'] >= 2:
         return
 
-    top_gainers_raw = redis_client.get('top_gainers')
-    top_losers_raw = redis_client.get('top_losers')
+    today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
 
-    # FIX: Check if the list is not empty before accessing index 0
-    gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
-    losers_list = json.loads(top_losers_raw) if top_losers_raw else []
+    for tick in ticks:
+        instrument_token = str(tick.get('instrument_token'))
+        if not instrument_token: continue
 
-    top_gainer = gainers_list[0] if gainers_list else None
-    top_loser = losers_list[0] if losers_list else None
+        tick_symbol = instrument_map.get(instrument_token, {}).get('symbol')
+        if not tick_symbol: continue
 
-    if top_gainer and not today_trades.filter(transaction_type='BUY').exists():
-        place_algo_trade(account, kite, top_gainer, 'BUY')
+        gainer = algo_state.get('monitored_gainer')
+        if gainer and gainer['symbol'] == tick_symbol and not today_trades.filter(transaction_type='BUY').exists():
+            if tick['last_price'] >= gainer['day_high']:
+                logger.info(f"BREAKOUT DETECTED for {gainer['symbol']}. Placing BUY order.")
+                place_algo_trade(account, kite, gainer, 'BUY')
+                algo_state['daily_trades_placed'] += 1
+                algo_state['monitored_gainer'] = None
 
-    if top_loser and not today_trades.filter(transaction_type='SELL').exists():
-        place_algo_trade(account, kite, top_loser, 'SELL')
+        loser = algo_state.get('monitored_loser')
+        if loser and loser['symbol'] == tick_symbol and not today_trades.filter(transaction_type='SELL').exists():
+            if tick['last_price'] <= loser['day_low']:
+                logger.info(f"BREAKDOWN DETECTED for {loser['symbol']}. Placing SELL order.")
+                place_algo_trade(account, kite, loser, 'SELL')
+                algo_state['daily_trades_placed'] += 1
+                algo_state['monitored_loser'] = None
 
 
 def place_algo_trade(account, kite, stock, transaction_type):
@@ -81,46 +142,61 @@ def place_algo_trade(account, kite, stock, transaction_type):
             order_type=kite.ORDER_TYPE_MARKET,
         )
 
-        time.sleep(1)
-        order_history = kite.order_history(order_id)
-
-        if not order_history or order_history[-1]['status'] != 'COMPLETE':
-            raise Exception("Entry order did not execute successfully.")
-
-        entry_price = order_history[-1]['average_price']
-
-        index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
-        index_ltp = 0
-        if index_symbol:
-            live_data = get_live_data_from_redis()
-            instrument_map_raw = redis_client.get('instrument_map')
-            instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
-            for token, data in instrument_map.items():
-                if data['full_symbol'] == index_symbol:
-                    index_ltp = live_data.get(token, {}).get('ltp', 0)
-                    break
-
         AlgoTrade.objects.create(
             symbol=symbol,
             transaction_type=transaction_type,
-            entry_price=entry_price,
+            entry_price=ltp,
             quantity=quantity,
             entry_order_id=order_id,
-            status='OPEN',
-            high_water_mark=entry_price,
-            low_water_mark=entry_price,
-            index_symbol=index_symbol,
-            index_at_entry=index_ltp,
-            index_high_water_mark=index_ltp,
-            index_low_water_mark=index_ltp
+            status='PENDING_ENTRY'
         )
-        logger.info(f"ALGO ENTRY [{transaction_type}] on {symbol} @ {entry_price}")
+        logger.info(f"ALGO ENTRY PLACED for {symbol}")
 
     except Exception as e:
         logger.error(f"Failed ALGO ENTRY for {stock['symbol']}: {e}")
 
 
-def monitor_trades(account, kite, ticks):
+def reconcile_entries(kite):
+    """Verifies that entry orders have been completed."""
+    pending_entries = AlgoTrade.objects.filter(status='PENDING_ENTRY')
+    for trade in pending_entries:
+        try:
+            order_history = kite.order_history(trade.entry_order_id)
+            if not order_history: continue
+
+            last_order = order_history[-1]
+            if last_order['status'] == 'COMPLETE':
+                trade.status = 'OPEN'
+                trade.entry_price = last_order['average_price']
+                trade.high_water_mark = trade.entry_price
+                trade.low_water_mark = trade.entry_price
+
+                index_symbol = settings.STOCK_INDEX_MAPPING.get(trade.symbol)
+                index_ltp = 0
+                if index_symbol:
+                    live_data = get_live_data_from_redis()
+                    instrument_map_raw = redis_client.get('instrument_map')
+                    instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+                    for token, data in instrument_map.items():
+                        if data['full_symbol'] == index_symbol:
+                            index_ltp = live_data.get(token, {}).get('ltp', 0)
+                            break
+                trade.index_symbol = index_symbol
+                trade.index_at_entry = index_ltp
+                trade.index_high_water_mark = index_ltp
+                trade.index_low_water_mark = index_ltp
+
+                trade.save()
+                logger.info(f"ALGO ENTRY RECONCILED for {trade.symbol}")
+            elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                trade.status = 'FAILED'
+                trade.save()
+                logger.error(f"Entry order for {trade.symbol} failed: {last_order.get('status_message', 'Unknown')}")
+        except Exception as e:
+            logger.error(f"Reconcile error for entry {trade.symbol}: {e}")
+
+
+def monitor_trades(account, kite, ticks, instrument_map):
     """Monitors open trades for exit conditions based on incoming ticks."""
     open_trades = AlgoTrade.objects.filter(status='OPEN')
     if not open_trades: return
@@ -132,17 +208,14 @@ def monitor_trades(account, kite, ticks):
         logger.error(f"Could not fetch positions: {e}")
         return
 
-    instrument_map = json.loads(redis_client.get('instrument_map'))
     live_data = get_live_data_from_redis()
 
     for tick in ticks:
         instrument_token = str(tick.get('instrument_token'))
         if not instrument_token: continue
 
-        instrument_info = instrument_map.get(instrument_token)
-        if not instrument_info: continue
-
-        tick_symbol = instrument_info['symbol']
+        tick_symbol = instrument_map.get(instrument_token, {}).get('symbol')
+        if not tick_symbol: continue
 
         trade = open_trades.filter(symbol=tick_symbol).first()
         if not trade: continue
@@ -190,7 +263,6 @@ def monitor_trades(account, kite, ticks):
 
 
 def exit_trade(trade, kite):
-    """Places an exit order for a trade, using a Redis lock to prevent duplicates."""
     lock_key = f"exit_lock_{trade.id}"
     if redis_client.set(lock_key, 'locked', nx=True, ex=60):
         try:
@@ -205,14 +277,20 @@ def exit_trade(trade, kite):
             trade.exit_order_id = order_id
             trade.save()
             logger.info(f"ALGO EXIT PLACED for {trade.symbol}")
+
+            time.sleep(1)
+            reconcile_exits(kite, specific_trade_id=trade.id)
         except Exception as e:
             logger.error(f"Failed ALGO EXIT for {trade.symbol}: {e}")
             redis_client.delete(lock_key)
 
 
-def reconcile_exits(kite):
-    """Verifies that exit orders have been completed."""
-    pending_exits = AlgoTrade.objects.filter(status='PENDING_EXIT')
+def reconcile_exits(kite, specific_trade_id=None):
+    if specific_trade_id:
+        pending_exits = AlgoTrade.objects.filter(id=specific_trade_id, status='PENDING_EXIT')
+    else:
+        pending_exits = AlgoTrade.objects.filter(status='PENDING_EXIT')
+
     for trade in pending_exits:
         try:
             order_history = kite.order_history(trade.exit_order_id)
@@ -239,27 +317,21 @@ def reconcile_exits(kite):
             logger.error(f"Reconcile error for {trade.symbol}: {e}")
 
 
-def trade_entry_listener(account, kite):
-    """Listens for signals to scan for new trade entries."""
-    if not redis_client: return
-    pubsub = redis_client.pubsub()
-    pubsub.subscribe('scanner_channel')
-    logger.info("Listening for trade entry signals...")
-    for message in pubsub.listen():
-        if message['type'] == 'message' and is_market_open():
-            enter_trades(account, kite)
-
-
 def tick_listener(account, kite):
-    """Listens for real-time ticks to monitor open positions."""
+    """Listens for real-time ticks to monitor for entries and exits."""
     if not redis_client: return
     pubsub = redis_client.pubsub()
     pubsub.subscribe('ticks_channel')
-    logger.info("Listening for real-time ticks...")
+    logger.info("Listening for real-time ticks for algo entries and exits...")
+
+    instrument_map_raw = redis_client.get('instrument_map')
+    instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+
     for message in pubsub.listen():
-        if message['type'] == 'message' and is_market_open():
+        if message['type'] == 'message' and is_algotrading_window_open():
             ticks = json.loads(message['data'])
-            monitor_trades(account, kite, ticks)
+            check_for_breakouts(account, kite, ticks, instrument_map)
+            monitor_trades(account, kite, ticks, instrument_map)
 
 
 class Command(BaseCommand):
@@ -281,14 +353,17 @@ class Command(BaseCommand):
 
         kite = get_kite(account)
 
-        entry_thread = threading.Thread(target=trade_entry_listener, args=(account, kite), daemon=True)
-        tick_thread = threading.Thread(target=tick_listener, args=(account, kite), daemon=True)
+        daily_reset()
 
-        entry_thread.start()
-        tick_thread.start()
+        monitoring_update_thread = threading.Thread(target=update_monitored_stocks, daemon=True)
+        monitoring_update_thread.start()
+
+        tick_listener_thread = threading.Thread(target=tick_listener, args=(account, kite), daemon=True)
+        tick_listener_thread.start()
 
         self.stdout.write(self.style.SUCCESS("Algotrading listeners are running."))
 
         while True:
+            reconcile_entries(kite)
             reconcile_exits(kite)
             time.sleep(5)
