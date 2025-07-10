@@ -96,7 +96,6 @@ class SimulationTrade(models.Model):
     exit_time = models.DateTimeField(null=True, blank=True)
     exit_reason = models.CharField(max_length=50, null=True, blank=True)
     high_water_mark = models.FloatField(default=0)
-    lot_size = models.IntegerField(default=1) # New field for accurate calculations
 
 
     def __str__(self):
