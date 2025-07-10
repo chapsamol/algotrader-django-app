@@ -46,7 +46,7 @@
 import math
 import pytz
 import requests
-from datetime import datetime, date, time as dt_time
+from datetime import datetime, date, time as dt_time,timedelta
 from django.conf import settings
 from kiteconnect import KiteConnect
 from .models import Account
