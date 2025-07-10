@@ -81,25 +81,27 @@ def run_iv_scan(kite):
             batch_size = 200
             for j in range(0, len(option_symbols_to_quote), batch_size):
                 batch = option_symbols_to_quote[j:j + batch_size]
-                logger.info(
-                    f"IV Scanner: Fetching batch {j // batch_size + 1} of {len(batch)} option prices for {stock_symbol}.")
                 all_option_quotes.update(kite.quote(batch))
-                time.sleep(0.35)  # Pause to respect rate limits
+                time.sleep(0.35)
 
             for option in stock_options:
                 try:
                     option_quote = all_option_quotes.get(f"NFO:{option['tradingsymbol']}")
                     if not option_quote: continue
 
-                    # FIX: Add liquidity filters for Volume and Open Interest
+                    # Liquidity Filter
                     if option_quote.get('volume', 0) == 0 or option_quote.get('oi', 0) == 0:
                         continue
 
                     market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
-                    if market_price <= 0.5: continue
+                    if market_price <= 2.0: continue
 
                     K = option['strike']
                     flag = 'c' if option['instrument_type'] == 'CE' else 'p'
+
+                    # ATM/OTM Filter
+                    if flag == 'c' and K < S: continue
+                    if flag == 'p' and K > S: continue
 
                     t = (datetime.combine(expiry_date, dt_time(15, 30)) - datetime.now()).total_seconds() / (
                                 365 * 24 * 60 * 60)
