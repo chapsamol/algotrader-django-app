@@ -43,17 +43,12 @@ def run_iv_scan(kite):
         fno_stocks = sorted(
             list(set(inst['name'] for inst in all_instruments if inst['instrument_type'] in ['CE', 'PE'])))
 
-        # --- Data Fetching ---
         spot_quotes = kite.quote([f"NSE:{stock}" for stock in fno_stocks])
 
-        # Find all current-month futures contracts
-        futures_to_quote = [
-            f"NFO:{inst['tradingsymbol']}" for inst in all_instruments
-            if inst['name'] in fno_stocks and inst['instrument_type'] == 'FUT' and inst['expiry'] == expiry_date
-        ]
-        future_quotes = {}
-        if futures_to_quote:
-            future_quotes = kite.quote(futures_to_quote)
+        # Construct the exact future symbols for the current month
+        future_month_str = expiry_date.strftime('%y%b').upper()  # e.g., 25JUL
+        futures_to_quote = [f"NFO:{stock}{future_month_str}FUT" for stock in fno_stocks]
+        future_quotes = kite.quote(futures_to_quote)
 
         iv_results = []
         unwinding_results = []
@@ -66,17 +61,18 @@ def run_iv_scan(kite):
             S = stock_quote['last_price']
 
             # --- Spot vs Future Calculation ---
-            future_instrument_name = next((f for f in futures_to_quote if stock_symbol in f), None)
-            if future_instrument_name:
-                future_quote = future_quotes.get(future_instrument_name)
-                if future_quote:
-                    future_price = future_quote['last_price']
-                    difference = abs(S - future_price)
+            future_instrument_name = f"NFO:{stock_symbol}{future_month_str}FUT"
+            future_quote = future_quotes.get(future_instrument_name)
+            if future_quote:
+                future_price = future_quote['last_price']
+                if future_price > 0:
+                    difference = S - future_price
                     unwinding_results.append({
                         'stock': stock_symbol,
                         'spot_price': S,
                         'future_price': future_price,
-                        'difference': difference
+                        'difference': difference,
+                        'abs_difference': abs(difference)
                     })
 
             # --- Implied Volatility Calculation ---
@@ -123,7 +119,7 @@ def run_iv_scan(kite):
         sorted_iv = sorted(iv_results, key=lambda x: x['iv'], reverse=True)[:10]
         redis_client.set('iv_scanner_results', json.dumps(sorted_iv))
 
-        sorted_unwinding = sorted(unwinding_results, key=lambda x: x['difference'], reverse=True)[:10]
+        sorted_unwinding = sorted(unwinding_results, key=lambda x: x['abs_difference'], reverse=True)[:10]
         redis_client.set('unwinding_scanner_results', json.dumps(sorted_unwinding))
 
         scan_duration = time.time() - scan_start_time
@@ -134,7 +130,7 @@ def run_iv_scan(kite):
 
 
 class Command(BaseCommand):
-    help = 'Starts the background worker for calculating Implied Volatility.'
+    help = 'Starts the background worker for calculating Implied Volatility and Spot-Future spreads.'
 
     def handle(self, *args, **options):
         self.stdout.write("Starting IV Scanner Worker...")
