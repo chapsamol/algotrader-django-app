@@ -10,3 +10,5 @@
 2025-07-05 00:09:53,964 - Simulation stop requested, but it was not running.
 2025-07-05 01:31:38,990 - Simulation stop requested, but it was not running.
 2025-07-05 09:51:07,949 - Simulation stop requested, but it was not running.
+2025-07-10 08:23:48,181 - Simulation: Could not connect to Redis: AbstractConnection.__init__() got an unexpected keyword argument 'ssl_cert_reqs'
+2025-07-10 08:25:01,152 - Simulation: Could not connect to Redis: Error 10061 connecting to localhost:6379. No connection could be made because the target machine actively refused it.

@@ -20,3 +20,5 @@
 2025-07-04 12:51:30,407 - SUCCESS [SQUARE OFF] - Account: amolcharpe-master, Symbol: JSL25JUL660PE, Exit Order ID: 1941034626600427520
 2025-07-04 14:45:44,253 - FAILED [OPTION LOOKUP] - Symbol: BHARTIHEXA, Reason: No options found for BHARTIHEXA at strike 1850
 2025-07-09 01:15:03,890 - Could not connect to Redis on startup: Error 10061 connecting to localhost:6379. No connection could be made because the target machine actively refused it.
+2025-07-10 08:23:52,322 - Could not connect to Redis on startup: Error 10061 connecting to localhost:6379. No connection could be made because the target machine actively refused it.
+2025-07-10 08:25:05,262 - Could not connect to Redis on startup: Error 10061 connecting to localhost:6379. No connection could be made because the target machine actively refused it.
