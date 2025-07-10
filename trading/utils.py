@@ -50,7 +50,7 @@ from datetime import datetime, date, time as dt_time
 from django.conf import settings
 from kiteconnect import KiteConnect
 from .models import Account
-
+import calendar
 
 
 def is_market_open():
