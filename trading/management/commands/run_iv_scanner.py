@@ -28,53 +28,65 @@ except Exception as e:
 
 
 def run_iv_scan(kite):
-    """Performs a full scan and saves the results to Redis."""
+    """Performs a full scan for IV and Spot-Future spread, then saves results to Redis."""
     if not redis_client:
         logger.error("IV Scanner Worker: No Redis connection. Aborting scan.")
         return
 
     scan_start_time = time.time()
-    logger.info("IV Scanner Worker: Starting full scan...")
+    logger.info("IV Scanner Worker: Starting full scan for IV and Spot-Future Spread...")
     try:
         today = datetime.now()
         expiry_date = get_last_thursday_of_month(today.year, today.month)
 
         all_instruments = kite.instruments("NFO")
-        logger.info(f"IV Scanner: Loaded {len(all_instruments)} F&O instruments.")
-
         fno_stocks = sorted(
             list(set(inst['name'] for inst in all_instruments if inst['instrument_type'] in ['CE', 'PE'])))
-        logger.info(f"IV Scanner: Found {len(fno_stocks)} unique F&O stocks to scan.")
 
+        # --- Data Fetching ---
         spot_quotes = kite.quote([f"NSE:{stock}" for stock in fno_stocks])
-        logger.info(f"IV Scanner: Fetched spot prices for {len(fno_stocks)} stocks.")
+
+        # Find all current-month futures contracts
+        futures_to_quote = [
+            f"NFO:{inst['tradingsymbol']}" for inst in all_instruments
+            if inst['name'] in fno_stocks and inst['instrument_type'] == 'FUT' and inst['expiry'] == expiry_date
+        ]
+        future_quotes = {}
+        if futures_to_quote:
+            future_quotes = kite.quote(futures_to_quote)
 
         iv_results = []
+        unwinding_results = []
         market_is_open = is_market_open()
 
         for i, stock_symbol in enumerate(fno_stocks):
             stock_quote = spot_quotes.get(f"NSE:{stock_symbol}")
-            if not stock_quote or stock_quote['last_price'] == 0:
-                logger.warning(f"IV Scanner: Could not get valid spot quote for {stock_symbol}. Skipping.")
-                continue
+            if not stock_quote or stock_quote['last_price'] == 0: continue
 
             S = stock_quote['last_price']
-            logger.info(f"IV Scanner: Processing {stock_symbol} (Spot: {S})...")
 
-            stock_options = [
-                inst for inst in all_instruments
-                if inst['name'] == stock_symbol and
-                   inst['expiry'] == expiry_date and
-                   inst['instrument_type'] in ['CE', 'PE']
-            ]
+            # --- Spot vs Future Calculation ---
+            future_instrument_name = next((f for f in futures_to_quote if stock_symbol in f), None)
+            if future_instrument_name:
+                future_quote = future_quotes.get(future_instrument_name)
+                if future_quote:
+                    future_price = future_quote['last_price']
+                    difference = abs(S - future_price)
+                    unwinding_results.append({
+                        'stock': stock_symbol,
+                        'spot_price': S,
+                        'future_price': future_price,
+                        'difference': difference
+                    })
 
-            if not stock_options:
-                logger.warning(f"IV Scanner: No options found for {stock_symbol} for the current expiry.")
-                continue
+            # --- Implied Volatility Calculation ---
+            stock_options = [inst for inst in all_instruments if
+                             inst['name'] == stock_symbol and inst['expiry'] == expiry_date and inst[
+                                 'instrument_type'] in ['CE', 'PE']]
+            if not stock_options: continue
 
             highest_iv = 0
             best_option = None
-
             option_symbols_to_quote = [f"NFO:{opt['tradingsymbol']}" for opt in stock_options]
 
             all_option_quotes = {}
@@ -87,49 +99,35 @@ def run_iv_scan(kite):
             for option in stock_options:
                 try:
                     option_quote = all_option_quotes.get(f"NFO:{option['tradingsymbol']}")
-                    if not option_quote: continue
-
-                    # Liquidity Filter
-                    if option_quote.get('volume', 0) == 0 or option_quote.get('oi', 0) == 0:
-                        continue
-
+                    if not option_quote or option_quote.get('volume', 0) == 0 or option_quote.get('oi',
+                                                                                                  0) == 0: continue
                     market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
-                    if market_price <= 0.5: continue
-
+                    if market_price <= 2.0: continue
                     K = option['strike']
                     flag = 'c' if option['instrument_type'] == 'CE' else 'p'
-
-                    # ATM/OTM Filter
-                    if flag == 'c' and K < S: continue
-                    if flag == 'p' and K > S: continue
-
+                    if (flag == 'c' and K < S) or (flag == 'p' and K > S): continue
                     t = (datetime.combine(expiry_date, dt_time(15, 30)) - datetime.now()).total_seconds() / (
                                 365 * 24 * 60 * 60)
-
                     iv = implied_volatility(market_price, S, K, t, 0.07, flag)
-
                     if iv and iv > highest_iv:
                         highest_iv = iv
-                        best_option = {
-                            'stock': stock_symbol,
-                            'strike': K,
-                            'type': option['instrument_type'],
-                            'iv': highest_iv * 100,
-                            'ltp': market_price,
-                            'spot': S
-                        }
-                except Exception as e:
-                    logger.warning(
-                        f"IV calculation failed for {option.get('tradingsymbol', 'Unknown Option')}. Error: {e}. Skipping.")
+                        best_option = {'stock': stock_symbol, 'strike': K, 'type': option['instrument_type'],
+                                       'iv': highest_iv * 100, 'ltp': market_price, 'spot': S}
+                except Exception:
                     continue
 
             if best_option:
                 iv_results.append(best_option)
 
-        sorted_results = sorted(iv_results, key=lambda x: x['iv'], reverse=True)[:10]
-        redis_client.set('iv_scanner_results', json.dumps(sorted_results))
+        # --- Save Results to Redis ---
+        sorted_iv = sorted(iv_results, key=lambda x: x['iv'], reverse=True)[:10]
+        redis_client.set('iv_scanner_results', json.dumps(sorted_iv))
+
+        sorted_unwinding = sorted(unwinding_results, key=lambda x: x['difference'], reverse=True)[:10]
+        redis_client.set('unwinding_scanner_results', json.dumps(sorted_unwinding))
+
         scan_duration = time.time() - scan_start_time
-        logger.info(f"IV Scanner Worker: Scan complete in {scan_duration:.2f} seconds. Saved top 10 results to Redis.")
+        logger.info(f"IV & Spread Scanner Worker: Scan complete in {scan_duration:.2f} seconds.")
 
     except Exception as e:
         logger.error(f"IV Scanner Worker: Error during scan: {e}", exc_info=True)

@@ -288,21 +288,28 @@ def subscription_view(request):
 #
 @login_required
 def volatility_scanner(request):
-    """Displays the latest pre-calculated IV results from Redis."""
-    context = {'iv_results': []}
+    context = {
+        'iv_results': [],
+        'unwinding_results': []
+    }
     try:
         if redis_client:
             iv_results_raw = redis_client.get('iv_scanner_results')
+            unwinding_results_raw = redis_client.get('unwinding_scanner_results')
+
             if iv_results_raw:
                 context['iv_results'] = json.loads(iv_results_raw)
-            else:
-                messages.info(request, "The IV scanner is running in the background. Results will appear here shortly.")
+            if unwinding_results_raw:
+                context['unwinding_results'] = json.loads(unwinding_results_raw)
+
+            if not iv_results_raw and not unwinding_results_raw:
+                messages.info(request, "The scanner is running. Results will appear here shortly.")
         else:
             messages.error(request, "Could not connect to the data server.")
 
     except Exception as e:
-        messages.error(request, f"An error occurred while fetching IV data: {e}")
-        logger.error(f"Error fetching IV data from Redis: {e}")
+        messages.error(request, f"An error occurred while fetching scanner data: {e}")
+        logger.error(f"Error fetching scanner data from Redis: {e}")
 
     return render(request, 'trading/volatility_scanner.html', context)
 @login_required

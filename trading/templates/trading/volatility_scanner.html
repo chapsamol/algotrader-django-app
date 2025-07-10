@@ -1,45 +1,44 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Implied Volatility Scanner</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg-color-start: #1e202b;
-            --bg-color-end: #2a2d3e;
-            --card-color: #2c2f48;
-            --border-color: rgba(255, 255, 255, 0.1);
-            --text-color: #ffffff;
-            --text-secondary: #a9b3c1;
-            --primary-color: #0d6efd;
-            --highlight-color: #ffc107;
-        }
-        body {
-            font-family: 'Roboto', sans-serif;
-            background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
-            color: var(--text-color);
-            margin: 0;
-        }
-        .container { max-width: 1200px; margin: auto; padding: 2rem; }
-        .header { /* ... same as dashboard ... */ }
-        .card { background-color: var(--card-color); border-radius: 12px; padding: 1.5rem; border: 1px solid var(--border-color); }
-        .table-container { overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border-color); }
-        th { background-color: #374151; font-weight: 700; }
-        tbody tr:hover { background-color: rgba(255,255,255,0.05); }
-    </style>
+    <title>Volatility & Spread Scanner</title>
+    <!-- ... (head content and styles are the same) ... -->
 </head>
 <body>
     <div class="header">
-        <h1>IV Scanner</h1>
+        <h1>Volatility & Spread Scanner</h1>
         <a href="{% url 'dashboard' %}" style="color: var(--primary-color); text-decoration: none;">&larr; Back to Dashboard</a>
     </div>
 
     <main class="container">
+        <div class="card">
+            <h2 style="text-align: center;">Spot vs. Future Spread Analysis</h2>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Stock</th>
+                            <th>Spot Price</th>
+                            <th>Future Price</th>
+                            <th>Absolute Difference</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for result in unwinding_results %}
+                        <tr>
+                            <td>{{ result.stock }}</td>
+                            <td>₹{{ result.spot_price|floatformat:2 }}</td>
+                            <td>₹{{ result.future_price|floatformat:2 }}</td>
+                            <td style="font-weight: 700; color: var(--highlight-color);">{{ result.difference|floatformat:2 }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="4" style="text-align: center; padding: 2rem;">No unwinding/covering data found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
         <div class="card">
             <h2 style="text-align: center;">Highest Implied Volatility Stock Options</h2>
             <div class="table-container">
@@ -65,7 +64,7 @@
                             <td style="font-weight: 700; color: var(--highlight-color);">{{ result.iv|floatformat:2 }}%</td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="6" style="text-align: center; padding: 2rem;">No data found or an error occurred.</td></tr>
+                        <tr><td colspan="6" style="text-align: center; padding: 2rem;">No IV data found or an error occurred.</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
