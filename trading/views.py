@@ -389,7 +389,7 @@ def check_ws_status(request):
 @login_required
 def place_order_cash(request):
     if not is_market_open():
-        messages.error(request, "Market is closed. Cannot place intraday orders.")
+        messages.error(request, "Market is closed.")
         return redirect('dashboard')
 
     if request.method == 'POST':
@@ -405,19 +405,15 @@ def place_order_cash(request):
 
         for account in accounts_to_trade:
             kite = get_kite(account)
-            if not kite:
-                messages.warning(request, f"Account '{account.account_name}' is not connected.")
-                continue
+            if not kite: continue
 
             try:
                 ltp_data = kite.ltp(f"NSE:{symbol}")
                 ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-                if ltp == 0:
-                    raise Exception("LTP is 0, cannot calculate quantity.")
+                if ltp == 0: raise Exception("LTP is 0")
 
                 quantity = math.floor(account.trade_capital / ltp)
-                if quantity == 0:
-                    raise Exception("Insufficient capital for 1 share.")
+                if quantity == 0: raise Exception("Insufficient capital for 1 share")
 
                 order_id = kite.place_order(
                     variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
@@ -463,8 +459,6 @@ def place_order_cash(request):
                     f"FAILED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Reason: {e}")
 
     return redirect('dashboard')
-
-
 @login_required
 def place_order_option(request):
     if not is_market_open():
