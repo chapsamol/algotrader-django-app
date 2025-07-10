@@ -348,30 +348,36 @@ def volatility_scanner(request):
 
             logger.info(f"IV Scanner: Calculating IV for {len(stock_options)} options of {stock_symbol}.")
             for option in stock_options:
-                option_quote = all_option_quotes.get(f"NFO:{option['tradingsymbol']}")
-                if not option_quote: continue
+                try:
+                    option_quote = all_option_quotes.get(f"NFO:{option['tradingsymbol']}")
+                    if not option_quote: continue
 
-                market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
-                if market_price <= 0: continue
+                    market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
+                    if market_price <= 0: continue
 
-                K = option['strike']
-                flag = 'c' if option['instrument_type'] == 'CE' else 'p'
+                    K = option['strike']
+                    flag = 'c' if option['instrument_type'] == 'CE' else 'p'
 
-                t = (datetime.combine(expiry_date, dt_time(15, 30)) - datetime.now()).total_seconds() / (
-                            365 * 24 * 60 * 60)
+                    t = (datetime.combine(expiry_date, dt_time(15, 30)) - datetime.now()).total_seconds() / (
+                                365 * 24 * 60 * 60)
 
-                iv = implied_volatility(market_price, S, K, t, 0.07, flag)
+                    iv = implied_volatility(market_price, S, K, t, 0.07, flag)
 
-                if iv and iv > highest_iv:
-                    highest_iv = iv
-                    best_option = {
-                        'stock': stock_symbol,
-                        'strike': K,
-                        'type': option['instrument_type'],
-                        'iv': highest_iv * 100,
-                        'ltp': market_price,
-                        'spot': S
-                    }
+                    if iv and iv > highest_iv:
+                        highest_iv = iv
+                        best_option = {
+                            'stock': stock_symbol,
+                            'strike': K,
+                            'type': option['instrument_type'],
+                            'iv': highest_iv * 100,
+                            'ltp': market_price,
+                            'spot': S
+                        }
+                except Exception as e:
+                    # If any single option fails, log it and continue
+                    logger.warning(
+                        f"IV calculation failed for {option.get('tradingsymbol', 'Unknown Option')}. Error: {e}. Skipping.")
+                    continue
 
             if best_option:
                 iv_results.append(best_option)
@@ -386,7 +392,6 @@ def volatility_scanner(request):
         messages.error(request, f"Error building IV scanner: {e}")
 
     return render(request, 'trading/volatility_scanner.html', context)
-
 
 @login_required
 def add_account(request):
