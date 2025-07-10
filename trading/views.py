@@ -288,118 +288,23 @@ def subscription_view(request):
 #
 @login_required
 def volatility_scanner(request):
+    """Displays the latest pre-calculated IV results from Redis."""
     context = {'iv_results': []}
-    scan_start_time = time.time()
-    logger.info("Starting Implied Volatility scan for ALL F&O stocks...")
     try:
-        superuser_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
-        if not superuser_account or not superuser_account.access_token:
-            messages.error(request, "Superuser master account is not connected.")
-            logger.error("IV Scanner: Superuser master account not connected.")
-            return render(request, 'trading/volatility_scanner.html', context)
-
-        kite = get_kite(superuser_account)
-
-        today = datetime.now()
-        expiry_date = get_last_thursday_of_month(today.year, today.month)
-        logger.info(f"IV Scanner: Using expiry date: {expiry_date}")
-
-        all_instruments = kite.instruments("NFO")
-        logger.info(f"IV Scanner: Loaded {len(all_instruments)} F&O instruments.")
-
-        fno_stocks = sorted(
-            list(set(inst['name'] for inst in all_instruments if inst['instrument_type'] in ['CE', 'PE'])))
-        logger.info(f"IV Scanner: Found {len(fno_stocks)} unique F&O stocks to scan.")
-
-        spot_quotes = kite.quote([f"NSE:{stock}" for stock in fno_stocks])
-        logger.info(f"IV Scanner: Fetched spot prices for {len(fno_stocks)} stocks.")
-
-        iv_results = []
-        market_is_open = is_market_open()
-
-        for i, stock_symbol in enumerate(fno_stocks):
-            stock_quote = spot_quotes.get(f"NSE:{stock_symbol}")
-            if not stock_quote:
-                logger.warning(f"IV Scanner: Could not get spot quote for {stock_symbol}.")
-                continue
-
-            S = stock_quote['last_price']
-            logger.info(f"IV Scanner: Processing {stock_symbol} (Spot: {S})...")
-
-            # FIX: Explicitly filter for only CE and PE instruments
-            stock_options = [
-                inst for inst in all_instruments
-                if inst['name'] == stock_symbol and
-                   inst['expiry'] == expiry_date and
-                   inst['instrument_type'] in ['CE', 'PE']
-            ]
-
-            if not stock_options:
-                logger.warning(f"IV Scanner: No options found for {stock_symbol} for the current expiry.")
-                continue
-
-            highest_iv = 0
-            best_option = None
-
-            option_symbols_to_quote = [f"NFO:{opt['tradingsymbol']}" for opt in stock_options]
-
-            all_option_quotes = {}
-            batch_size = 200
-            for j in range(0, len(option_symbols_to_quote), batch_size):
-                batch = option_symbols_to_quote[j:j + batch_size]
-                logger.info(
-                    f"IV Scanner: Fetching batch {j // batch_size + 1} of {len(batch)} option prices for {stock_symbol}.")
-                all_option_quotes.update(kite.quote(batch))
-                time.sleep(0.3)
-
-            logger.info(f"IV Scanner: Calculating IV for {len(stock_options)} options of {stock_symbol}.")
-            for option in stock_options:
-                try:
-                    option_quote = all_option_quotes.get(f"NFO:{option['tradingsymbol']}")
-                    if not option_quote: continue
-
-                    market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
-                    if market_price <= 2.0: continue
-
-                    K = option['strike']
-                    flag = 'c' if option['instrument_type'] == 'CE' else 'p'
-
-                    t = (datetime.combine(expiry_date, dt_time(15, 30)) - datetime.now()).total_seconds() / (
-                                365 * 24 * 60 * 60)
-
-                    iv = implied_volatility(market_price, S, K, t, 0.07, flag)
-
-                    if iv and iv > highest_iv:
-                        highest_iv = iv
-                        best_option = {
-                            'stock': stock_symbol,
-                            'strike': K,
-                            'type': option['instrument_type'],
-                            'iv': highest_iv * 100,
-                            'ltp': market_price,
-                            'spot': S
-                        }
-                except Exception as e:
-                    logger.warning(
-                        f"IV calculation failed for {option.get('tradingsymbol', 'Unknown Option')}. Error: {e}. Skipping.")
-                    continue
-
-            if best_option:
-                iv_results.append(best_option)
-                logger.info(
-                    f"IV Scanner: Found best option for {stock_symbol} -> {best_option['strike']} {best_option['type']} with IV {best_option['iv']:.2f}%")
-
-        scan_duration = time.time() - scan_start_time
-        logger.info(
-            f"IV Scanner: Scan complete in {scan_duration:.2f} seconds. Found {len(iv_results)} stocks with valid IV.")
-        context['iv_results'] = sorted(iv_results, key=lambda x: x['iv'], reverse=True)[:10]
+        if redis_client:
+            iv_results_raw = redis_client.get('iv_scanner_results')
+            if iv_results_raw:
+                context['iv_results'] = json.loads(iv_results_raw)
+            else:
+                messages.info(request, "The IV scanner is running in the background. Results will appear here shortly.")
+        else:
+            messages.error(request, "Could not connect to the data server.")
 
     except Exception as e:
-        logger.error(f"Error building IV scanner: {e}", exc_info=True)
-        messages.error(request, f"Error building IV scanner: {e}")
+        messages.error(request, f"An error occurred while fetching IV data: {e}")
+        logger.error(f"Error fetching IV data from Redis: {e}")
 
     return render(request, 'trading/volatility_scanner.html', context)
-
 @login_required
 def add_account(request):
     if request.method == 'POST':
