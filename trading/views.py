@@ -290,19 +290,23 @@ def subscription_view(request):
 def volatility_scanner(request):
     context = {
         'iv_results': [],
-        'unwinding_results': []
+        'unwinding_results': [],
+        'highest_oi_results': [],
+        'highest_oi_change_results': []
     }
     try:
         if redis_client:
             iv_results_raw = redis_client.get('iv_scanner_results')
             unwinding_results_raw = redis_client.get('unwinding_scanner_results')
+            highest_oi_raw = redis_client.get('highest_oi_results')
+            highest_oi_change_raw = redis_client.get('highest_oi_change_results')
 
-            if iv_results_raw:
-                context['iv_results'] = json.loads(iv_results_raw)
-            if unwinding_results_raw:
-                context['unwinding_results'] = json.loads(unwinding_results_raw)
+            context['iv_results'] = json.loads(iv_results_raw) if iv_results_raw else []
+            context['unwinding_results'] = json.loads(unwinding_results_raw) if unwinding_results_raw else []
+            context['highest_oi_results'] = json.loads(highest_oi_raw) if highest_oi_raw else []
+            context['highest_oi_change_results'] = json.loads(highest_oi_change_raw) if highest_oi_change_raw else []
 
-            if not iv_results_raw and not unwinding_results_raw:
+            if not any([iv_results_raw, unwinding_results_raw, highest_oi_raw, highest_oi_change_raw]):
                 messages.info(request, "The scanner is running. Results will appear here shortly.")
         else:
             messages.error(request, "Could not connect to the data server.")
@@ -312,6 +316,8 @@ def volatility_scanner(request):
         logger.error(f"Error fetching scanner data from Redis: {e}")
 
     return render(request, 'trading/volatility_scanner.html', context)
+
+
 @login_required
 def add_account(request):
     if request.method == 'POST':

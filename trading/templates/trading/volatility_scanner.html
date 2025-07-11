@@ -148,6 +148,65 @@
                 </table>
             </div>
         </div>
-    </main>
+    <div class="card">
+            <h2 class="card-header">Highest Open Interest Concentration</h2>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Stock</th>
+                            <th>Strike</th>
+                            <th>Type</th>
+                            <th>Open Interest</th>
+                            <th>Change in OI</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for result in highest_oi_results %}
+                        <tr>
+                            <td>{{ result.stock }}</td>
+                            <td>{{ result.strike|floatformat:2 }}</td>
+                            <td>{{ result.type }}</td>
+                            <td style="font-weight: 700;">{{ result.oi }}</td>
+                            <td class="{% if result.oi_change > 0 %}positive-spread{% else %}negative-spread{% endif %}">{{ result.oi_change }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" style="text-align: center; padding: 2rem;">No data found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2 class="card-header">Top Open Interest Gainers</h2>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Stock</th>
+                            <th>Strike</th>
+                            <th>Type</th>
+                            <th>Change in OI</th>
+                            <th>Total OI</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for result in highest_oi_change_results %}
+                        <tr>
+                            <td>{{ result.stock }}</td>
+                            <td>{{ result.strike|floatformat:2 }}</td>
+                            <td>{{ result.type }}</td>
+                            <td class="{% if result.oi_change > 0 %}positive-spread{% else %}negative-spread{% endif %}" style="font-weight: 700;">{{ result.oi_change }}</td>
+                            <td>{{ result.oi }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" style="text-align: center; padding: 2rem;">No data found.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        </main>
 </body>
 </html>

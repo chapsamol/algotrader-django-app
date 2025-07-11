@@ -28,13 +28,13 @@ except Exception as e:
 
 
 def run_iv_scan(kite):
-    """Performs a full scan for IV and Spot-Future spread, then saves results to Redis."""
+    """Performs a full scan for IV, Spot-Future spread, and OI, then saves results to Redis."""
     if not redis_client:
         logger.error("IV Scanner Worker: No Redis connection. Aborting scan.")
         return
 
     scan_start_time = time.time()
-    logger.info("IV Scanner Worker: Starting full scan for IV and Spot-Future Spread...")
+    logger.info("IV Scanner Worker: Starting full scan for IV, Spot-Future Spread, and Open Interest...")
     try:
         today = datetime.now()
         expiry_date = get_last_thursday_of_month(today.year, today.month)
@@ -57,13 +57,13 @@ def run_iv_scan(kite):
 
         iv_results = []
         unwinding_results = []
+        highest_oi_results = []
+        highest_oi_change_results = []
         market_is_open = is_market_open()
 
         for i, stock_symbol in enumerate(fno_stocks):
             stock_quote = spot_quotes.get(f"NSE:{stock_symbol}")
-            if not stock_quote or stock_quote['last_price'] == 0:
-                logger.warning(f"IV Scanner: Could not get valid spot quote for {stock_symbol}. Skipping.")
-                continue
+            if not stock_quote or stock_quote['last_price'] == 0: continue
 
             S = stock_quote['last_price']
 
@@ -82,19 +82,18 @@ def run_iv_scan(kite):
                         'abs_percentage_spread': abs(percentage_spread)
                     })
 
-            # --- Implied Volatility Calculation ---
-            stock_options = [
-                inst for inst in all_instruments
-                if inst['name'] == stock_symbol and
-                   inst['expiry'] == expiry_date and
-                   inst['instrument_type'] in ['CE', 'PE']
-            ]
-
-            if not stock_options:
-                continue
+            # --- IV and OI Calculation ---
+            stock_options = [inst for inst in all_instruments if
+                             inst['name'] == stock_symbol and inst['expiry'] == expiry_date and inst[
+                                 'instrument_type'] in ['CE', 'PE']]
+            if not stock_options: continue
 
             highest_iv = 0
-            best_option = None
+            best_iv_option = None
+            highest_oi = 0
+            best_oi_option = None
+            highest_oi_change = 0
+            best_oi_change_option = None
 
             option_symbols_to_quote = [f"NFO:{opt['tradingsymbol']}" for opt in stock_options]
 
@@ -110,55 +109,61 @@ def run_iv_scan(kite):
                     option_quote = all_option_quotes.get(f"NFO:{option['tradingsymbol']}")
                     if not option_quote: continue
 
-                    if option_quote.get('volume', 0) == 0 or option_quote.get('oi', 0) == 0:
-                        continue
+                    # --- OI Calculations ---
+                    current_oi = option_quote.get('oi', 0)
+                    current_oi_change = option_quote.get('oi_day_change', 0)
 
+                    if current_oi > highest_oi:
+                        highest_oi = current_oi
+                        best_oi_option = {'stock': stock_symbol, 'strike': option['strike'],
+                                          'type': option['instrument_type'], 'oi': current_oi,
+                                          'oi_change': current_oi_change}
+
+                    if abs(current_oi_change) > abs(highest_oi_change):
+                        highest_oi_change = current_oi_change
+                        best_oi_change_option = {'stock': stock_symbol, 'strike': option['strike'],
+                                                 'type': option['instrument_type'], 'oi': current_oi,
+                                                 'oi_change': current_oi_change}
+
+                    # --- IV Calculation ---
+                    if option_quote.get('volume', 0) == 0: continue
                     market_price = option_quote['last_price'] if market_is_open else option_quote['ohlc']['close']
-                    if market_price <= 0.5: continue
-
+                    if market_price <= 2.0: continue
                     K = option['strike']
                     flag = 'c' if option['instrument_type'] == 'CE' else 'p'
-
-                    if (flag == 'c' and K < S) or (flag == 'p' and K > S):
-                        continue
-
+                    if (flag == 'c' and K < S) or (flag == 'p' and K > S): continue
                     t = (datetime.combine(expiry_date, dt_time(15, 30)) - datetime.now()).total_seconds() / (
                                 365 * 24 * 60 * 60)
-
                     iv = implied_volatility(market_price, S, K, t, 0.07, flag)
-
                     if iv and iv > highest_iv:
                         highest_iv = iv
-                        best_option = {
-                            'stock': stock_symbol,
-                            'strike': K,
-                            'type': option['instrument_type'],
-                            'iv': highest_iv * 100,
-                            'ltp': market_price,
-                            'spot': S
-                        }
+                        best_iv_option = {'stock': stock_symbol, 'strike': K, 'type': option['instrument_type'],
+                                          'iv': highest_iv * 100, 'ltp': market_price, 'spot': S}
                 except Exception:
                     continue
 
-            if best_option:
-                iv_results.append(best_option)
+            if best_iv_option: iv_results.append(best_iv_option)
+            if best_oi_option: highest_oi_results.append(best_oi_option)
+            if best_oi_change_option: highest_oi_change_results.append(best_oi_change_option)
 
-        # --- Save Results to Redis ---
-        sorted_iv = sorted(iv_results, key=lambda x: x['iv'], reverse=True)[:10]
-        redis_client.set('iv_scanner_results', json.dumps(sorted_iv))
-
-        sorted_unwinding = sorted(unwinding_results, key=lambda x: x['abs_percentage_spread'], reverse=True)[:10]
-        redis_client.set('unwinding_scanner_results', json.dumps(sorted_unwinding))
+        # --- Save All Results to Redis ---
+        redis_client.set('iv_scanner_results', json.dumps(sorted(iv_results, key=lambda x: x['iv'], reverse=True)[:10]))
+        redis_client.set('unwinding_scanner_results', json.dumps(
+            sorted(unwinding_results, key=lambda x: x['abs_percentage_spread'], reverse=True)[:10]))
+        redis_client.set('highest_oi_results',
+                         json.dumps(sorted(highest_oi_results, key=lambda x: x['oi'], reverse=True)[:10]))
+        redis_client.set('highest_oi_change_results', json.dumps(
+            sorted(highest_oi_change_results, key=lambda x: abs(x['oi_change']), reverse=True)[:10]))
 
         scan_duration = time.time() - scan_start_time
-        logger.info(f"IV & Spread Scanner Worker: Scan complete in {scan_duration:.2f} seconds.")
+        logger.info(f"IV, Spread & OI Scanner Worker: Scan complete in {scan_duration:.2f} seconds.")
 
     except Exception as e:
         logger.error(f"IV Scanner Worker: Error during scan: {e}", exc_info=True)
 
 
 class Command(BaseCommand):
-    help = 'Starts the background worker for calculating Implied Volatility and Spot-Future spreads.'
+    help = 'Starts the background worker for calculating Implied Volatility and other metrics.'
 
     def handle(self, *args, **options):
         self.stdout.write("Starting IV Scanner Worker...")
@@ -179,4 +184,4 @@ class Command(BaseCommand):
         while True:
             run_iv_scan(kite)
             logger.info("IV Scanner Worker: Sleeping for 5 minutes before next scan.")
-            time.sleep(600)  # Run the scan every 5 minutes
+            time.sleep(300)
