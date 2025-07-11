@@ -67,18 +67,14 @@ def update_monitored_stocks():
 
                 # Apply the 4% filter
                 gainers_list = [g for g in gainers_list if g['change'] < 4.0]
-                logger.info(f" top gainer list {gainers_list} for breakdown.")
+
                 losers_list = [l for l in losers_list if l['change'] > -4.0]
-                logger.info(f" top gainer list {losers_list} for breakdown.")
-
-
 
                 if gainers_list:
                     algo_state['monitored_gainer'] = gainers_list[0]
-                    logger.info(f" top gainer symbol {gainers_list[0]} for  breakout.")
+
                 if losers_list:
                     algo_state['monitored_loser'] = losers_list[0]
-                    logger.info(f" top top losser symbol {losers_list[0]} for  breakdown.")
             else:
                 algo_state['monitored_gainer'] = None
                 algo_state['monitored_loser'] = None
@@ -89,8 +85,6 @@ def update_monitored_stocks():
 
 def check_for_breakouts(account, kite, ticks, instrument_map):
     if algo_state['daily_trades_placed'] >= 2:
-        logger.info(f" daily trade limit reach {algo_state['daily_trades_placed']} for intraday trading.")
-
         return
 
     today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
