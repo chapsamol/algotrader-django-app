@@ -290,6 +290,22 @@
                 <div id="marubozu_losers_15s"></div>
             </div>
             <div class="card">
+                <h3 class="card-header">30s Bullish Marubozu</h3>
+                <div id="marubozu_gainers_30s"></div>
+            </div>
+            <div class="card">
+                <h3 class="card-header">30s Bearish Marubozu</h3>
+                <div id="marubozu_losers_30s"></div>
+            </div>
+            <div class="card">
+                <h3 class="card-header">1m Bullish Marubozu</h3>
+                <div id="marubozu_gainers_1m"></div>
+            </div>
+            <div class="card">
+                <h3 class="card-header">1m Bearish Marubozu</h3>
+                <div id="marubozu_losers_1m"></div>
+            </div>
+            <div class="card">
                 <h3 class="card-header">3m Retest (Red &rarr; Green)</h3>
                 <div id="retest_rg"></div>
             </div>
@@ -614,9 +630,14 @@
                     // renderSectorList...
 
                     renderScannerList('marubozu_gainers_15s', data.marubozu_gainers_15s, 'gainer');
-                    renderScannerList('marubozu_losers_15s', data.marubozu_losers_15s, 'loser');
-                    renderScannerList('retest_rg', data.retest_rg, 'gainer');
-                    renderScannerList('retest_gr', data.retest_gr, 'loser');
+                renderScannerList('marubozu_losers_15s', data.marubozu_losers_15s, 'loser');
+                renderScannerList('marubozu_gainers_30s', data.marubozu_gainers_30s, 'gainer');
+                renderScannerList('marubozu_losers_30s', data.marubozu_losers_30s, 'loser');
+                renderScannerList('marubozu_gainers_1m', data.marubozu_gainers_1m, 'gainer');
+                renderScannerList('marubozu_losers_1m', data.marubozu_losers_1m, 'loser');
+                renderScannerList('retest_rg', data.retest_rg, 'gainer');
+                renderScannerList('retest_gr', data.retest_gr, 'loser');
+
 
                     feather.replace();
                     checkAlerts();

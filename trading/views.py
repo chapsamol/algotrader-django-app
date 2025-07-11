@@ -219,11 +219,6 @@ def dashboard(request):
             grouped_trades[trade.trade_group_id] = []
         grouped_trades[trade.trade_group_id].append(trade)
 
-    sim_trades = SimulationTrade.objects.filter(user=request.user)
-    total_pnl = sum(t.pnl for t in sim_trades.filter(status='CLOSED'))
-    wins = sim_trades.filter(status='CLOSED', pnl__gt=0).count()
-    losses = sim_trades.filter(status='CLOSED', pnl__lte=0).count()
-
     is_on_trial = False
     has_active_subscription = False
     if primary_account and not request.user.is_superuser:
@@ -247,11 +242,6 @@ def dashboard(request):
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
-        'simulation_summary': {
-            'total_pnl': total_pnl,
-            'wins': wins,
-            'losses': losses,
-        },
         'algotrades': algotrades,
         'algotrading_settings_form': algotrading_settings_form,
     }
@@ -276,15 +266,9 @@ def get_dashboard_data(request):
 
             top_gainers_raw = redis_client.get('top_gainers')
             top_losers_raw = redis_client.get('top_losers')
-            top_sectors_raw = redis_client.get('top_sectors')
-            bottom_sectors_raw = redis_client.get('bottom_sectors')
-
             data['top_gainers'] = json.loads(top_gainers_raw) if top_gainers_raw else []
             data['top_losers'] = json.loads(top_losers_raw) if top_losers_raw else []
-            data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
-            data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
 
-            # Fetch scanner results
             scan_keys = [
                 'marubozu_bullish_15s', 'marubozu_bearish_15s',
                 'marubozu_bullish_30s', 'marubozu_bearish_30s',
