@@ -179,4 +179,4 @@ class Command(BaseCommand):
         while True:
             run_iv_scan(kite)
             logger.info("IV Scanner Worker: Sleeping for 5 minutes before next scan.")
-            time.sleep(300)  # Run the scan every 5 minutes
+            time.sleep(600)  # Run the scan every 5 minutes
