@@ -80,7 +80,7 @@ def update_monitored_stocks():
                 algo_state['monitored_loser'] = None
         except Exception as e:
             logger.error(f"Error updating monitored stocks: {e}")
-        time.sleep(15)
+        time.sleep(1)
 
 
 def check_for_breakouts(account, kite, ticks, instrument_map):
