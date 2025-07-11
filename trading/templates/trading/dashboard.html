@@ -117,6 +117,7 @@
         .btn-sell { background-color: var(--red-color); }
         .btn-telegram { background-color: var(--blue-color); }
         .btn-telegram:hover { background-color: #0a8a9e; }
+        .btn-square-off { background-color: var(--orange-color); }
         .stock-card {
             margin-bottom: 1rem;
             padding: 1rem;
@@ -234,7 +235,6 @@
     <div class="header">
         <h1>AlgoTrader</h1>
         <div class="user-info">
-            <a href="{% url 'volatility_scanner' %}" class="btn btn-primary">IV Scanner</a> <!-- NEW LINK -->
             <a href="{% url 'academy' %}" class="btn btn-primary">Trading Academy</a>
             <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Volatility Dashboard</a>
             <span>{{ user.username }}</span>
@@ -263,28 +263,39 @@
 
         <div class="grid-container">
             <div class="card">
-                <h3 class="card-header" style="color: #4ade80;">Top Gaining Sectors</h3>
-                <div id="top-gaining-sectors">
-                    <!-- Content will be dynamically inserted here -->
-                </div>
-            </div>
-            <div class="card">
-                <h3 class="card-header" style="color: var(--red-color);">Top Falling Sectors</h3>
-                <div id="top-falling-sectors">
-                    <!-- Content will be dynamically inserted here -->
-                </div>
-            </div>
-            <div class="card">
                 <h3 class="card-header" style="color: #4ade80;">Top Gaining Stocks</h3>
-                <div id="top-gaining-stocks">
-                    <!-- Content will be dynamically inserted here -->
-                </div>
+                <div id="top-gaining-stocks"></div>
             </div>
             <div class="card">
                 <h3 class="card-header" style="color: var(--red-color);">Top Losing Stocks</h3>
-                <div id="top-losing-stocks">
-                    <!-- Content will be dynamically inserted here -->
-                </div>
+                <div id="top-losing-stocks"></div>
+            </div>
+            <div class="card">
+                <h3 class="card-header" style="color: #4ade80;">Top Gaining Sectors</h3>
+                <div id="top-gaining-sectors"></div>
+            </div>
+            <div class="card">
+                <h3 class="card-header" style="color: var(--red-color);">Top Falling Sectors</h3>
+                <div id="top-falling-sectors"></div>
+            </div>
+        </div>
+
+        <div class="grid-container" style="margin-top: 2rem;">
+            <div class="card">
+                <h3 class="card-header">15s Bullish Marubozu</h3>
+                <div id="marubozu_gainers_15s"></div>
+            </div>
+            <div class="card">
+                <h3 class="card-header">15s Bearish Marubozu</h3>
+                <div id="marubozu_losers_15s"></div>
+            </div>
+            <div class="card">
+                <h3 class="card-header">3m Retest (Red &rarr; Green)</h3>
+                <div id="retest_rg"></div>
+            </div>
+            <div class="card">
+                <h3 class="card-header">3m Breakdown (Green &rarr; Red)</h3>
+                <div id="retest_gr"></div>
             </div>
         </div>
 
@@ -411,63 +422,62 @@
                 <a href="{% url 'export_simulation_csv' %}" class="btn btn-secondary"><i data-feather="download" class="icon"></i> Export CSV</a>
             </div>
         </div>
-        {% endif %}
-
-        <div class="card">
-    <h3 class="card-header">Open Positions</h3>
-    <div class="table-container">
-        <table>
-            <thead>
-                <tr>
-                    <th>Symbol</th>
-                    <th>Type</th>
-                    <th>Qty</th>
-                    <th>Entry Price</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
-            <tbody>
-            {% for group_id, trades in grouped_trades.items %}
-            <tr>
-                <td>
-                    {% for trade in trades %}
-                        <div>{{ trade.symbol }}</div>
-                    {% endfor %}
-                </td>
-                <td>
-                    {% for trade in trades %}
-                        <div>{{ trade.transaction_type }}</div>
-                    {% endfor %}
-                </td>
-                <td>
-                    {% for trade in trades %}
-                        <div>{{ trade.quantity }}</div>
-                    {% endfor %}
-                </td>
-                <td>
-                    {% for trade in trades %}
-                        <div>₹{{ trade.entry_price|floatformat:2 }}</div>
-                    {% endfor %}
-                </td>
-                <td>
-                    <a href="{% url 'square_off_trade' group_id %}" class="btn btn-square-off">
-                        <i data-feather="x-circle" class="icon"></i> Square Off All
-                    </a>
-                </td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="5" class="empty-state">You have no open positions.</td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-
         <div class="card">
             <h3 class="card-header">Reconciliation</h3>
             <div class="actions">
                 <a href="{% url 'reconcile_entry' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="icon"></i> Reconcile Entry Orders</a>
                 <a href="{% url 'reconcile_exit' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="icon"></i> Reconcile Exit Orders</a>
+            </div>
+        </div>
+        {% endif %}
+
+        <div class="card">
+            <h3 class="card-header">Open Positions</h3>
+            <div class="table-container">
+                <table id="open-positions-table">
+                    <thead>
+                        <tr>
+                            <th>Symbol</th>
+                            <th>Type</th>
+                            <th>Qty</th>
+                            <th>Entry Price</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for group_id, trades in grouped_trades.items %}
+                        <tr>
+                            <td>
+                                {% for trade in trades %}
+                                    <div>{{ trade.symbol }}</div>
+                                {% endfor %}
+                            </td>
+                            <td>
+                                {% for trade in trades %}
+                                    <div>{{ trade.transaction_type }}</div>
+                                {% endfor %}
+                            </td>
+                            <td>
+                                {% for trade in trades %}
+                                    <div>{{ trade.quantity }}</div>
+                                {% endfor %}
+                            </td>
+                            <td>
+                                {% for trade in trades %}
+                                    <div>₹{{ trade.entry_price|floatformat:2 }}</div>
+                                {% endfor %}
+                            </td>
+                            <td>
+                                <a href="{% url 'square_off_trade' group_id %}" class="btn btn-square-off">
+                                    <i data-feather="x-circle" class="icon"></i> Square Off All
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="empty-state">You have no open positions.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
         </div>
 
@@ -552,25 +562,6 @@
                                     <span style="color: ${changeColor};">${changePrefix}${stock.change.toFixed(2)}%</span>
                                 </div>
                                 <p class="stock-info">LTP: ₹${stock.ltp} | ${highLowText}</p>
-                                <div class="actions">
-                                    <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
-                                        <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}"><i data-feather="trending-up" class="icon"></i>Cash</button>
-                                    </form>
-                                     <form action="{% url 'place_order_option' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                        <button type="submit" class="btn btn-buy"><i data-feather="arrow-up-circle" class="icon"></i>${type === 'gainer' ? 'Call' : 'Put'}</button>
-                                    </form>
-                                     <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                        <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Option Alert</button>
-                                    </form>
-                                     <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
-                                        <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
-                                    </form>
-                                    <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>View Chart</a>
-                                </div>
                             </div>
                         `;
                     });
@@ -580,28 +571,35 @@
                 container.innerHTML = content;
             }
 
-            function renderSectorList(containerId, items, type) {
+            function renderScannerList(containerId, items, type) {
                 const container = document.getElementById(containerId);
                 if (!container) return;
                 let content = '';
                 if (items && items.length > 0) {
-                    items.forEach(sector => {
-                        const changeColor = type === 'gainer' ? '#4ade80' : 'var(--red-color)';
-                        const changePrefix = type === 'gainer' ? '+' : '';
-                        const highLowText = type === 'gainer' ? `Day High: ${sector.day_high}` : `Day Low: ${sector.day_low}`;
+                    items.forEach(stock => {
+                        const btnClass = type === 'gainer' ? 'btn-buy' : 'btn-sell';
+                        const transactionType = type === 'gainer' ? 'BUY' : 'SELL';
 
                         content += `
-                            <div class="list-item" data-symbol="${sector.name}" data-ltp="${sector.ltp}" data-${type === 'gainer' ? 'high' : 'low'}="${sector.day_high || sector.day_low}" data-type="${type}">
-                                <div>
-                                    <span class="name"><i data-feather="bell" class="icon"></i> ${sector.name}</span>
-                                    <small style="color: var(--text-secondary);">LTP: ${sector.ltp.toFixed(2)} | ${highLowText}</small>
+                            <div class="stock-card">
+                                <div class="stock-title">
+                                    <span class="symbol">${stock.symbol}</span>
+                                    <span style="color: var(--text-secondary); font-size: 0.9rem;">LTP: ₹${stock.ltp}</span>
                                 </div>
-                                <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
+                                <p class="stock-info" style="margin-bottom: 0.5rem;">${stock.message}</p>
+                                <div class="actions">
+                                    <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="symbol" value="${stock.symbol}">
+                                        <input type="hidden" name="transaction_type" value="${transactionType}">
+                                        <button type="submit" class="btn ${btnClass}"><i data-feather="zap" class="icon"></i>Trade</button>
+                                    </form>
+                                </div>
                             </div>
                         `;
                     });
                 } else {
-                    content = '<p class="empty-state">No data yet.</p>';
+                    content = '<p class="empty-state" style="padding: 0.5rem;">No signals.</p>';
                 }
                 container.innerHTML = content;
             }
@@ -611,10 +609,14 @@
                     const response = await fetch("{% url 'get_dashboard_data' %}");
                     const data = await response.json();
 
-                    renderSectorList('top-gaining-sectors', data.top_sectors, 'gainer');
-                    renderSectorList('top-falling-sectors', data.bottom_sectors, 'loser');
                     renderStockList('top-gaining-stocks', data.top_gainers, 'gainer');
                     renderStockList('top-losing-stocks', data.top_losers, 'loser');
+                    // renderSectorList...
+
+                    renderScannerList('marubozu_gainers_15s', data.marubozu_gainers_15s, 'gainer');
+                    renderScannerList('marubozu_losers_15s', data.marubozu_losers_15s, 'loser');
+                    renderScannerList('retest_rg', data.retest_rg, 'gainer');
+                    renderScannerList('retest_gr', data.retest_gr, 'loser');
 
                     feather.replace();
                     checkAlerts();
@@ -624,10 +626,8 @@
                 }
             }
 
-            // Initial call to populate the dashboard
+            // Initial call and interval
             updateDashboardData();
-
-            // Set interval to update data every 10 seconds
             setInterval(updateDashboardData, 5000);
         });
     </script>
