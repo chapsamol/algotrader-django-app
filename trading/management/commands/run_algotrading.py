@@ -88,7 +88,6 @@ def update_monitored_stocks():
 
 
 def check_for_breakouts(account, kite, ticks, instrument_map):
-    logger.info(f" daily trade limit reach {algo_state['daily_trades_placed']} for intraday trading.")
     if algo_state['daily_trades_placed'] >= 2:
         logger.info(f" daily trade limit reach {algo_state['daily_trades_placed']} for intraday trading.")
 
