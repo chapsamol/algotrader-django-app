@@ -63,6 +63,9 @@ def update_monitored_stocks():
 
                 gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
                 losers_list = json.loads(top_losers_raw) if top_losers_raw else []
+                # Apply the 4% filter
+                gainers_list = [g for g in gainers_list if g['change'] < 4.0]
+                losers_list = [l for l in losers_list if l['change'] > -4.0]
 
                 if gainers_list:
                     algo_state['monitored_gainer'] = gainers_list[0]
