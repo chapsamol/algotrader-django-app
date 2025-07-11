@@ -89,6 +89,8 @@ def update_monitored_stocks():
 
 def check_for_breakouts(account, kite, ticks, instrument_map):
     if algo_state['daily_trades_placed'] >= 2:
+        logger.info(f" daily trade limit reach {algo_state['daily_trades_placed']} for intraday trading.")
+
         return
 
     today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
