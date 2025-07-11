@@ -340,7 +340,7 @@ def is_algotrading_window_open():
     ist = pytz.timezone('Asia/Kolkata')
     now = datetime.now(ist)
     sim_open = dt_time(9, 15)
-    sim_close = dt_time(13, 0)
+    sim_close = dt_time(15, 15)
     return now.weekday() < 5 and sim_open <= now.time() <= sim_close
 
 
