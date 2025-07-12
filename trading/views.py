@@ -249,7 +249,7 @@ def get_dashboard_data(request):
                 else:  # SELL
                     pnl = (trade.entry_price - ltp) * trade.quantity
 
-            grouped_trades[group_id].append({
+            grouped_trades[group_id]['trades'].append({
                 'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
                 'quantity': trade.quantity, 'entry_price': trade.entry_price
             })
