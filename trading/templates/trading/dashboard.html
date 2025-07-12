@@ -280,6 +280,55 @@
                 <div id="top-falling-sectors"></div>
             </div>
         </div>
+        <div class="card">
+            <h3 class="card-header">Open Positions</h3>
+            <div class="table-container">
+                <table id="open-positions-table">
+                    <thead>
+                        <tr>
+                            <th>Symbol</th>
+                            <th>Type</th>
+                            <th>Qty</th>
+                            <th>Entry Price</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for group_id, trades in grouped_trades.items %}
+                        <tr>
+                            <td>
+                                {% for trade in trades %}
+                                    <div>{{ trade.symbol }}</div>
+                                {% endfor %}
+                            </td>
+                            <td>
+                                {% for trade in trades %}
+                                    <div>{{ trade.transaction_type }}</div>
+                                {% endfor %}
+                            </td>
+                            <td>
+                                {% for trade in trades %}
+                                    <div>{{ trade.quantity }}</div>
+                                {% endfor %}
+                            </td>
+                            <td>
+                                {% for trade in trades %}
+                                    <div>₹{{ trade.entry_price|floatformat:2 }}</div>
+                                {% endfor %}
+                            </td>
+                            <td>
+                                <a href="{% url 'square_off_trade' group_id %}" class="btn btn-square-off">
+                                    <i data-feather="x-circle" class="icon"></i> Square Off All
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="empty-state">You have no open positions.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
 
         <div class="grid-container" style="margin-top: 2rem;">
             <div class="card">
@@ -448,55 +497,6 @@
         </div>
         {% endif %}
 
-        <div class="card">
-            <h3 class="card-header">Open Positions</h3>
-            <div class="table-container">
-                <table id="open-positions-table">
-                    <thead>
-                        <tr>
-                            <th>Symbol</th>
-                            <th>Type</th>
-                            <th>Qty</th>
-                            <th>Entry Price</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for group_id, trades in grouped_trades.items %}
-                        <tr>
-                            <td>
-                                {% for trade in trades %}
-                                    <div>{{ trade.symbol }}</div>
-                                {% endfor %}
-                            </td>
-                            <td>
-                                {% for trade in trades %}
-                                    <div>{{ trade.transaction_type }}</div>
-                                {% endfor %}
-                            </td>
-                            <td>
-                                {% for trade in trades %}
-                                    <div>{{ trade.quantity }}</div>
-                                {% endfor %}
-                            </td>
-                            <td>
-                                {% for trade in trades %}
-                                    <div>₹{{ trade.entry_price|floatformat:2 }}</div>
-                                {% endfor %}
-                            </td>
-                            <td>
-                                <a href="{% url 'square_off_trade' group_id %}" class="btn btn-square-off">
-                                    <i data-feather="x-circle" class="icon"></i> Square Off All
-                                </a>
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="5" class="empty-state">You have no open positions.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
 
     </main>
 
