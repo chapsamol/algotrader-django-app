@@ -1,7 +1,7 @@
 # =============================================================================
 # trading/simulation.py
 # =============================================================================
-import logging
+import logging # <-- FIX: Import the logging module
 import threading
 import time
 import json
@@ -13,25 +13,17 @@ from django.utils import timezone
 from .models import SimulationTrade, Account
 from .utils import get_kite, get_strike_step, round_to_tick
 from django.conf import settings
+
+# FIX: Initialize the logger for this specific file
 sim_logger = logging.getLogger(__name__)
 
-# try:
-#     redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
-#     redis_client.ping()
-# except Exception as e:
-#     sim_logger.error(f"Simulation: Could not connect to Redis: {e}")
-#     redis_client = None
-
-# FIX: New robust Redis connection logic
 try:
     if settings.REDIS_URL.startswith('rediss://'):
         redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
     else:
         redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
     redis_client.ping()
-    logger.info("IV Scanner Worker: Successfully connected to Redis.")
 except Exception as e:
-    logger.error(f"IV Scanner Worker: Could not connect to Redis: {e}")
     redis_client = None
 sim_state = {
     "lock": threading.Lock(),
@@ -100,13 +92,11 @@ def calculate_current_pnl_and_capital(open_trades, kite):
         if ltp_data:
             current_ltp = ltp_data['last_price']
             net_pnl += (current_ltp - trade.entry_price) * trade.lot_size
-    sim_logger.info(f"Calculated P&L: {net_pnl:.2f}, Deployed Capital: {deployed_capital:.2f}")
     return net_pnl, deployed_capital
 
 
 def exit_all_positions():
     open_trades = SimulationTrade.objects.filter(user=sim_state['user'], status='OPEN')
-    sim_logger.info(f"Exiting all {len(open_trades)} open simulation positions due to profit target.")
     for trade in open_trades:
         trade.status = "CLOSED"
         trade.exit_reason = "Portfolio Profit Target Hit"
@@ -150,8 +140,7 @@ def place_sim_trade(account, kite, stock, option_type, instruments):
             status='OPEN',
             lot_size=option_instrument['lot_size']
         )
-        sim_logger.info(
-            f"SIM ENTRY: Placed {option_type} trade for {underlying_symbol} -> {option_instrument['tradingsymbol']} at {option_ltp}")
+        sim_logger.info(f"SIM ENTRY: {option_instrument['tradingsymbol']} at {option_ltp}")
     except Exception as e:
         sim_logger.error(f"Error entering sim trade for {stock['symbol']}: {e}")
 
@@ -173,22 +162,18 @@ def update_monitored_stocks():
             fno_losers = [s for s in losers if s['symbol'] in settings.SIMULATION_FNO_STOCKS]
 
             with sim_state['lock']:
-                gainer_to_monitor = fno_gainers[current_tier - 1] if len(fno_gainers) >= current_tier else None
-                loser_to_monitor = fno_losers[current_tier - 1] if len(fno_losers) >= current_tier else None
-
-                if gainer_to_monitor and (
-                        not sim_state['monitored_gainer'] or sim_state['monitored_gainer']['symbol'] !=
-                        gainer_to_monitor['symbol']):
-                    sim_logger.info(
-                        f"Tier {current_tier}: Now monitoring GAINER {gainer_to_monitor['symbol']} for breakout.")
-                    sim_state['monitored_gainer'] = gainer_to_monitor
-
-                if loser_to_monitor and (
-                        not sim_state['monitored_loser'] or sim_state['monitored_loser']['symbol'] != loser_to_monitor[
-                    'symbol']):
-                    sim_logger.info(
-                        f"Tier {current_tier}: Now monitoring LOSER {loser_to_monitor['symbol']} for breakdown.")
-                    sim_state['monitored_loser'] = loser_to_monitor
+                if current_tier == 1:
+                    sim_state['monitored_gainer'] = fno_gainers[0] if len(fno_gainers) > 0 else None
+                    sim_state['monitored_loser'] = fno_losers[0] if len(fno_losers) > 0 else None
+                elif current_tier == 2:
+                    sim_state['monitored_gainer'] = fno_gainers[1] if len(fno_gainers) > 1 else None
+                    sim_state['monitored_loser'] = fno_losers[1] if len(fno_losers) > 1 else None
+                elif current_tier == 3:
+                    sim_state['monitored_gainer'] = fno_gainers[2] if len(fno_gainers) > 2 else None
+                    sim_state['monitored_loser'] = fno_losers[2] if len(fno_losers) > 2 else None
+                else:
+                    sim_state['monitored_gainer'] = None
+                    sim_state['monitored_loser'] = None
 
         except Exception as e:
             sim_logger.error(f"Error updating monitored stocks: {e}")
@@ -207,12 +192,12 @@ def check_for_sim_breakouts(account, kite, live_data, instruments):
 
     if gainer and not today_trades.filter(symbol__contains=gainer['symbol']).exists():
         if gainer['ltp'] >= gainer['day_high']:
-            sim_logger.info(f"SIM BREAKOUT: {gainer['symbol']} broke day high. Placing CE trade.")
+            sim_logger.info(f"SIM BREAKOUT: {gainer['symbol']} broke day high. Entering CE trade.")
             place_sim_trade(account, kite, gainer, 'CE', instruments)
 
     if loser and not today_trades.filter(symbol__contains=loser['symbol']).exists():
         if loser['ltp'] <= loser['day_low']:
-            sim_logger.info(f"SIM BREAKDOWN: {loser['symbol']} broke day low. Placing PE trade.")
+            sim_logger.info(f"SIM BREAKDOWN: {loser['symbol']} broke day low. Entering PE trade.")
             place_sim_trade(account, kite, loser, 'PE', instruments)
 
 
@@ -234,7 +219,6 @@ def simulation_loop():
             continue
 
         if not sim_state['fno_instruments']:
-            sim_logger.info("Fetching F&O instruments for the day...")
             sim_state['fno_instruments'] = kite.instruments("NFO")
 
         try:
