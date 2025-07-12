@@ -30,7 +30,8 @@ from django.http import JsonResponse
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
 from .utils import get_last_thursday_of_month, implied_volatility, is_market_open
 from .utils import get_redis_connection
-from .forms import CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordStep2Form
+from .forms import AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm
+from .forms  import  CustomSignupForm, ForgotPasswordStep1Form, ForgotPasswordStep2Form
 from django.contrib.auth.models import User
 
 
