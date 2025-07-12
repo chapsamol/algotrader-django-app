@@ -27,7 +27,7 @@ from django.contrib import messages
 from django.core.management import call_command
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import JsonResponse
-from .forms import AlgoTradingSettingsForm ,ForgotPasswordStep1Form, ForgotPasswordStep2Form,CustomSignupForm
+from .forms import CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordStep2Form
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
 from .utils import get_last_thursday_of_month, implied_volatility, is_market_open
 from .utils import get_redis_connection
@@ -77,23 +77,22 @@ def signup_view(request):
             login(request, user)
             return redirect('dashboard')
     else:
-        form = UserCreationForm()
-    return render(request, 'registration/signup.html', {'form': form})
+        form = CustomSignupForm()
+    return render(request, '/registration/signup.html', {'form': form})
 
 
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
     if request.method == 'POST':
-        form = AuthenticationForm(data=request.POST)
+        form = CustomAuthenticationForm(data=request.POST)
         if form.is_valid():
             user = form.get_user()
             login(request, user)
             return redirect('dashboard')
     else:
-        form = AuthenticationForm()
+        form = CustomAuthenticationForm()
     return render(request, 'registration/login.html', {'form': form})
-
 
 def logout_view(request):
     logout(request)
