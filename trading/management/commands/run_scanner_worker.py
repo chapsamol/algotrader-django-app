@@ -8,7 +8,7 @@ import json
 import redis
 from django.core.management.base import BaseCommand
 from django.conf import settings
-
+import ssl
 logger = logging.getLogger(__name__)
 
 # try:
