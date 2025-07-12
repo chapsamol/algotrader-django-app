@@ -27,10 +27,10 @@ from django.contrib import messages
 from django.core.management import call_command
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import JsonResponse
-from .forms import CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordStep2Form
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
 from .utils import get_last_thursday_of_month, implied_volatility, is_market_open
 from .utils import get_redis_connection
+from .forms import CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordStep2Form
 from django.contrib.auth.models import User
 
 
@@ -78,7 +78,8 @@ def signup_view(request):
             return redirect('dashboard')
     else:
         form = CustomSignupForm()
-    return render(request, '/registration/signup.html', {'form': form})
+    return render(request, 'registration/signup.html', {'form': form})
+
 
 
 def login_view(request):

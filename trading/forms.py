@@ -1,7 +1,7 @@
 from django import forms
 from .models import Account
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm, SetPasswordForm, UserCreationForm as DjangoUserCreationForm
+from django.contrib.auth.forms import UserCreationForm, AuthenticationForm, SetPasswordForm
 from django.contrib.auth.models import User
 from .models import Account
 SECRET_QUESTION_CHOICES = [
@@ -38,18 +38,18 @@ class TradingSettingsForm(forms.ModelForm):
         }
 
 
-class CustomSignupForm(DjangoUserCreationForm):
+class CustomSignupForm(UserCreationForm):
     """
     A custom form for user signup that uses email as the username,
     removes password restrictions, and includes a secret question.
     """
     email = forms.EmailField(required=True, label="Email Address", help_text="This will be your username.")
     secret_question = forms.ChoiceField(choices=SECRET_QUESTION_CHOICES, required=True)
-    secret_answer = forms.CharField(widget=forms.TextInput, required=True, label="Your Secret Answer")
+    secret_answer = forms.CharField(widget=forms.TextInput, required=True, label="Your Answer")
 
-    class Meta(DjangoUserCreationForm.Meta):
+    class Meta(UserCreationForm.Meta):
         model = User
-        fields = ("email",)  # We only need email from the user initially
+        fields = ("email",)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -57,15 +57,14 @@ class CustomSignupForm(DjangoUserCreationForm):
         if 'username' in self.fields:
             del self.fields['username']
 
-        # Reorder the fields for a more intuitive flow
-        self.fields.keyOrder = [
+        # FIX: Use self.order_fields() to reorder the fields
+        self.order_fields([
             'email', 'password', 'password2',
             'secret_question', 'secret_answer'
-        ]
+        ])
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        # Set both the username and email to the entered email address
         user.username = self.cleaned_data["email"]
         user.email = self.cleaned_data["email"]
         if commit:
@@ -106,6 +105,7 @@ class ForgotPasswordStep2Form(SetPasswordForm):
             raise forms.ValidationError("No account found for this user to verify the secret answer.",
                                         code='no_account')
         return answer
+
 
 class LicenseKeyForm(forms.Form):
     license_key = forms.CharField(label="License Key", max_length=100)
