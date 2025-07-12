@@ -237,7 +237,6 @@ def dashboard(request):
         elif has_used_key and primary_account.is_subscription_active:
             has_active_subscription = True
 
-    algotrades = AlgoTrade.objects.all().order_by('-entry_time')
     algotrading_settings_form = None
     if request.user.is_superuser:
         master_account = Account.objects.filter(user=request.user, is_master=True).first()
@@ -251,7 +250,6 @@ def dashboard(request):
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
-        'algotrades': algotrades,
         'algotrading_settings_form': algotrading_settings_form,
     }
     return render(request, 'trading/dashboard.html', context)
@@ -267,6 +265,9 @@ def get_dashboard_data(request):
         'marubozu_gainers_1m': [], 'marubozu_losers_1m': [],
         'retest_rg': [], 'retest_gr': [], 'retest_rr': [],
         'is_ws_running': False,
+        'grouped_trades': {},
+        'simulation_summary': {'total_pnl': 0, 'wins': 0, 'losses': 0},
+        'algotrades': []
     }
 
     try:
@@ -275,8 +276,13 @@ def get_dashboard_data(request):
 
             top_gainers_raw = redis_client.get('top_gainers')
             top_losers_raw = redis_client.get('top_losers')
+            top_sectors_raw = redis_client.get('top_sectors')
+            bottom_sectors_raw = redis_client.get('bottom_sectors')
+
             data['top_gainers'] = json.loads(top_gainers_raw) if top_gainers_raw else []
             data['top_losers'] = json.loads(top_losers_raw) if top_losers_raw else []
+            data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
+            data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
 
             scan_keys = [
                 'marubozu_bullish_15s', 'marubozu_bearish_15s',
@@ -299,7 +305,31 @@ def get_dashboard_data(request):
                 data[template_key] = sorted(results, key=lambda x: x.get('ltp', 0), reverse=True)[:5]
 
     except Exception as e:
-        logger.error(f"API Error fetching dashboard data: {e}")
+        logger.error(f"API Error fetching Redis data: {e}")
+
+    if request.user.is_authenticated:
+        open_trades_qs = Trade.objects.filter(account__user=request.user, status='OPEN')
+        grouped_trades = {}
+        for trade in open_trades_qs:
+            group_id = trade.trade_group_id
+            if group_id not in grouped_trades:
+                grouped_trades[group_id] = []
+            grouped_trades[group_id].append({
+                'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
+                'quantity': trade.quantity, 'entry_price': trade.entry_price
+            })
+        data['grouped_trades'] = grouped_trades
+
+        if request.user.is_superuser:
+            sim_trades = SimulationTrade.objects.filter(user=request.user)
+            data['simulation_summary'] = {
+                'total_pnl': sum(t.pnl for t in sim_trades.filter(status='CLOSED')),
+                'wins': sim_trades.filter(status='CLOSED', pnl__gt=0).count(),
+                'losses': sim_trades.filter(status='CLOSED', pnl__lte=0).count()
+            }
+            algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
+            data['algotrades'] = list(
+                algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
 
     return JsonResponse(data)
 
