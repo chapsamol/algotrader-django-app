@@ -23,7 +23,9 @@ try:
     else:
         redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
     redis_client.ping()
+    sim_logger.info("Simulation: Successfully connected to Redis.")
 except Exception as e:
+    sim_logger.error(f"Simulation: Could not connect to Redis: {e}")
     redis_client = None
 sim_state = {
     "lock": threading.Lock(),
