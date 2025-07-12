@@ -76,8 +76,8 @@ if 'DATABASE_URL' in os.environ:
 # Redis Configuration
 REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
 # FIX: Append SSL verification setting for Heroku Redis
-if REDIS_URL.startswith('rediss://'):
-    REDIS_URL += '?ssl_cert_reqs=none'
+# if REDIS_URL.startswith('rediss://'):
+#     REDIS_URL += '?ssl_cert_reqs=none'
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [

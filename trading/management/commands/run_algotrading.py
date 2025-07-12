@@ -318,8 +318,19 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
+# try:
+#     redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+#     redis_client.ping()
+#     logger.info("Algotrading: Successfully connected to Redis.")
+# except Exception as e:
+#     logger.error(f"Algotrading: Could not connect to Redis: {e}")
+#     redis_client = None
+
 try:
-    redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+    if settings.REDIS_URL.startswith('rediss://'):
+        redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+    else:
+        redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
     redis_client.ping()
     logger.info("Algotrading: Successfully connected to Redis.")
 except Exception as e:

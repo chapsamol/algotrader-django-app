@@ -16,16 +16,26 @@ from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
+# try:
+#     # Establish a connection to Redis using the URL from settings
+#     # This includes the SSL configuration for Heroku Redis
+#     redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+#     redis_client.ping()
+#     logger.info("Data Worker: Successfully connected to Redis.")
+# except Exception as e:
+#     logger.error(f"Data Worker: Could not connect to Redis: {e}")
+#     redis_client = None
+# FIX: New robust Redis connection logic
 try:
-    # Establish a connection to Redis using the URL from settings
-    # This includes the SSL configuration for Heroku Redis
-    redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+    if settings.REDIS_URL.startswith('rediss://'):
+        redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+    else:
+        redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
     redis_client.ping()
-    logger.info("Data Worker: Successfully connected to Redis.")
+    logger.info("IV Scanner Worker: Successfully connected to Redis.")
 except Exception as e:
-    logger.error(f"Data Worker: Could not connect to Redis: {e}")
+    logger.error(f"IV Scanner Worker: Could not connect to Redis: {e}")
     redis_client = None
-
 
 class BarAggregator:
     """

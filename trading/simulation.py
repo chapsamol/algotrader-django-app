@@ -13,16 +13,26 @@ from django.utils import timezone
 from .models import SimulationTrade, Account
 from .utils import get_kite, get_strike_step, round_to_tick
 from django.conf import settings
-
 sim_logger = logging.getLogger(__name__)
 
-try:
-    redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
-    redis_client.ping()
-except Exception as e:
-    sim_logger.error(f"Simulation: Could not connect to Redis: {e}")
-    redis_client = None
+# try:
+#     redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+#     redis_client.ping()
+# except Exception as e:
+#     sim_logger.error(f"Simulation: Could not connect to Redis: {e}")
+#     redis_client = None
 
+# FIX: New robust Redis connection logic
+try:
+    if settings.REDIS_URL.startswith('rediss://'):
+        redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+    else:
+        redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+    redis_client.ping()
+    logger.info("IV Scanner Worker: Successfully connected to Redis.")
+except Exception as e:
+    logger.error(f"IV Scanner Worker: Could not connect to Redis: {e}")
+    redis_client = None
 sim_state = {
     "lock": threading.Lock(),
     "running": False,
