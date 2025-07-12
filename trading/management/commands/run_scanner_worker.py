@@ -10,7 +10,7 @@ from django.core.management.base import BaseCommand
 from django.conf import settings
 import ssl
 logger = logging.getLogger(__name__)
-from trading.utils import get_redis_connection
+# from trading.utils import get_redis_connection
 
 # redis_client = get_redis_connection()
 

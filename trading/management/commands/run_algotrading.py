@@ -317,7 +317,7 @@ from django.conf import settings
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
-from trading.utils import get_redis_connection
+# from trading.utils import get_redis_connection
 
 # redis_client = get_redis_connection()
 

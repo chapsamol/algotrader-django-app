@@ -12,7 +12,7 @@ from django.conf import settings
 from datetime import date, datetime
 
 logger = logging.getLogger(__name__)
-from .utils import get_redis_connection
+# from .utils import get_redis_connection
 # redis_client = get_redis_connection()
 
 

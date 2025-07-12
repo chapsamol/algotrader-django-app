@@ -16,7 +16,7 @@ from django.conf import settings
 
 # FIX: Initialize the logger for this specific file
 sim_logger = logging.getLogger(__name__)
-from .utils import get_redis_connection
+# from .utils import get_redis_connection
 # redis_client = get_redis_connection()
 
 try:
