@@ -195,6 +195,8 @@ def get_dashboard_data(request):
     try:
         if redis_client:
             data['is_ws_running'] = redis_client.get('websocket_status') == 'running'
+            instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
+            live_data = json.loads(redis_client.get('live_data') or '{}')
 
             top_gainers_raw = redis_client.get('top_gainers')
             top_losers_raw = redis_client.get('top_losers')
@@ -235,11 +237,23 @@ def get_dashboard_data(request):
         for trade in open_trades_qs:
             group_id = trade.trade_group_id
             if group_id not in grouped_trades:
-                grouped_trades[group_id] = []
+                # grouped_trades[group_id] = []
+                grouped_trades[group_id] = {'trades': [], 'pnl': 0}
+                # Find the token and then the live price from Redis
+            token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
+            ltp = live_data.get(token, {}).get('ltp', trade.entry_price)
+            if ltp and trade.entry_price:
+                if trade.transaction_type == 'BUY':
+                    pnl = (ltp - trade.entry_price) * trade.quantity
+                else:  # SELL
+                    pnl = (trade.entry_price - ltp) * trade.quantity
+
             grouped_trades[group_id].append({
                 'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
-                'quantity': trade.quantity, 'entry_price': trade.entry_price
+                'quantity': trade.quantity, 'entry_price': trade.entry_price,'pnl': pnl
             })
+            grouped_trades[group_id]['pnl'] += pnl
+
         data['grouped_trades'] = grouped_trades
 
         if request.user.is_superuser:

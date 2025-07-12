@@ -282,51 +282,8 @@
         </div>
         <div class="card">
             <h3 class="card-header">Open Positions</h3>
-            <div class="table-container">
-                <table id="open-positions-table">
-                    <thead>
-                        <tr>
-                            <th>Symbol</th>
-                            <th>Type</th>
-                            <th>Qty</th>
-                            <th>Entry Price</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for group_id, trades in grouped_trades.items %}
-                        <tr>
-                            <td>
-                                {% for trade in trades %}
-                                    <div>{{ trade.symbol }}</div>
-                                {% endfor %}
-                            </td>
-                            <td>
-                                {% for trade in trades %}
-                                    <div>{{ trade.transaction_type }}</div>
-                                {% endfor %}
-                            </td>
-                            <td>
-                                {% for trade in trades %}
-                                    <div>{{ trade.quantity }}</div>
-                                {% endfor %}
-                            </td>
-                            <td>
-                                {% for trade in trades %}
-                                    <div>₹{{ trade.entry_price|floatformat:2 }}</div>
-                                {% endfor %}
-                            </td>
-                            <td>
-                                <a href="{% url 'square_off_trade' group_id %}" class="btn btn-square-off">
-                                    <i data-feather="x-circle" class="icon"></i> Square Off All
-                                </a>
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="5" class="empty-state">You have no open positions.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            <div class="table-container" id="open-positions-container">
+
             </div>
         </div>
 
@@ -620,7 +577,53 @@
                 }
                 container.innerHTML = content;
             }
+function renderOpenPositions(grouped_trades) {
+                const container = document.getElementById('open-positions-container');
+                if (!container) return;
 
+                let content = `
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Symbol(s)</th>
+                                <th>Type</th>
+                                <th>Qty</th>
+                                <th>Entry Price</th>
+                                <th>P&L</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody> `;
+
+                if (Object.keys(grouped_trades).length > 0) {
+                    for (const groupId in grouped_trades) {
+                        const group = grouped_trades[groupId];
+                        const trades = group.trades;
+                        const totalPnl = group.pnl;
+                        const pnlClass = totalPnl >= 0 ? 'positive-pnl' : 'negative-pnl';
+
+                        content += `
+                            <tr>
+                                <td>${trades.map(t => `<div>${t.symbol}</div>`).join('')}</td>
+                                <td>${trades.map(t => `<div>${t.transaction_type}</div>`).join('')}</td>
+                                <td>${trades.map(t => `<div>${t.quantity}</div>`).join('')}</td>
+                                <td>${trades.map(t => `<div>₹${t.entry_price.toFixed(2)}</div>`).join('')}</td>
+                                <td class="${pnlClass}" style="font-weight: 700;">₹${totalPnl.toFixed(2)}</td>
+                                <td>
+                                    <a href="/square_off/${groupId}/" class="btn btn-square-off">
+                                        <i data-feather="x-circle" class="icon"></i> Square Off
+                                    </a>
+                                </td>
+                            </tr>
+                        `;
+                    }
+                } else {
+                    content += '<tr><td colspan="6" class="empty-state">You have no open positions.</td></tr>';
+                }
+
+                content += '</tbody></table>';
+                container.innerHTML = content;
+            }
             async function updateDashboardData() {
                 try {
                     const response = await fetch("{% url 'get_dashboard_data' %}");
