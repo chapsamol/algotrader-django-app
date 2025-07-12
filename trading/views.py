@@ -35,7 +35,7 @@ from .utils import get_redis_connection
 
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
-redis_client = get_redis_connection()
+# redis_client = get_redis_connection()
 
 try:
     redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE,decode_responses=True)
