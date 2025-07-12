@@ -251,7 +251,7 @@ def get_dashboard_data(request):
 
             grouped_trades[group_id].append({
                 'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
-                'quantity': trade.quantity, 'entry_price': trade.entry_price,'pnl': pnl
+                'quantity': trade.quantity, 'entry_price': trade.entry_price
             })
             grouped_trades[group_id]['pnl'] += pnl
 
