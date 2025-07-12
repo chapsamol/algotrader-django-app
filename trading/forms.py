@@ -1,7 +1,7 @@
 from django import forms
 from .models import Account
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import UserCreationForm, AuthenticationForm, SetPasswordForm
 from django.contrib.auth.models import User
 from .models import Account
 
@@ -31,6 +31,56 @@ class TradingSettingsForm(forms.ModelForm):
             'option_target_percentage': 'Option Target (%)',
             'option_sl_percentage': 'Option Stop Loss (%)',
         }
+class CustomSignupForm(UserCreationForm):
+    """
+    A custom form for user signup that uses email as the username
+    and includes a secret question and answer.
+    """
+    secret_question = forms.ChoiceField(choices=Account.SECRET_QUESTION_CHOICES, required=True)
+    secret_answer = forms.CharField(widget=forms.TextInput, required=True, label="Your Answer")
+
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ("username",) # We only ask for username, but will treat it as an email
+        field_classes = {'username': forms.EmailField}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['username'].label = "Email Address"
+        self.fields['username'].help_text = "This will be your username."
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        # Set both the username and email to the entered email address
+        user.email = user.username
+        if commit:
+            user.save()
+        return user
+
+class ForgotPasswordStep1Form(forms.Form):
+    """Form to get the user's username for the first step of password reset."""
+    username = forms.CharField(max_length=150, label="Username (Your Email Address)")
+
+class ForgotPasswordStep2Form(SetPasswordForm):
+    """
+    A custom SetPasswordForm that also validates the secret answer.
+    We reuse Django's secure SetPasswordForm for the password fields.
+    """
+    secret_answer = forms.CharField(widget=forms.TextInput, required=True, label="Your Secret Answer")
+
+    def __init__(self, user, *args, **kwargs):
+        super().__init__(user, *args, **kwargs)
+        self.user = user
+
+    def clean_secret_answer(self):
+        answer = self.cleaned_data.get('secret_answer')
+        try:
+            account = Account.objects.get(user=self.user)
+            if not account.check_secret_answer(answer):
+                raise forms.ValidationError("Your secret answer is incorrect.", code='invalid_answer')
+        except Account.DoesNotExist:
+            raise forms.ValidationError("No account found for this user to verify the secret answer.", code='no_account')
+        return answer
 
 class LicenseKeyForm(forms.Form):
     license_key = forms.CharField(label="License Key", max_length=100)

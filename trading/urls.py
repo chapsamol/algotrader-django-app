@@ -31,6 +31,11 @@ urlpatterns = [
     # path('upload_qr/', views.upload_qr_code, name='upload_qr_code'),
     path('reconcile/entry/', views.reconcile_entry_orders, name='reconcile_entry'),
     path('reconcile/exit/', views.reconcile_exit_orders, name='reconcile_exit'),
-    path('volatility_scanner/', views.volatility_scanner, name='volatility_scanner'),  # New URL
+    path('volatility_scanner/', views.volatility_scanner, name='volatility_scanner'),
+    # Custom Password Reset URLs
+    path('password_reset/', views.forgot_password_step1, name='password_reset'),
+    path('password_reset/<int:user_id>/', views.forgot_password_step2, name='password_reset_step2'),
+    path('password_reset/done/', views.password_reset_done, name='password_reset_done'),
+    # New URL
 
 ]

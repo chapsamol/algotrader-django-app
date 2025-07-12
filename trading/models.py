@@ -5,9 +5,15 @@ from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
 from datetime import timedelta
+from django.contrib.auth.hashers import make_password, check_password
 
 
 class Account(models.Model):
+    SECRET_QUESTION_CHOICES = [
+        ('pet', 'What was the name of your first pet?'),
+        ('city', 'In what city were you born?'),
+        ('mother', "What is your mother's maiden name?"),
+    ]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accounts')
     account_name = models.CharField(max_length=100)
     api_key = models.CharField(max_length=100, blank=True)
@@ -36,6 +42,19 @@ class Account(models.Model):
     algotrading_target_percentage = models.FloatField(default=2.0)
     algotrading_stoploss_percentage = models.FloatField(default=1.0)
     algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
+    # New fields for Secret Question password reset
+    secret_question = models.CharField(max_length=255, choices=SECRET_QUESTION_CHOICES, blank=True, null=True)
+    secret_answer = models.CharField(max_length=128, blank=True, null=True)  # Will store a hash
+
+    def set_secret_answer(self, raw_answer):
+        """Hashes the raw secret answer before saving."""
+        self.secret_answer = make_password(raw_answer)
+
+    def check_secret_answer(self, raw_answer):
+        """Checks the raw answer against the stored hash."""
+        if not self.secret_answer:
+            return False
+        return check_password(raw_answer, self.secret_answer)
 
     def __str__(self):
         return f"{self.user.username} - {self.account_name}"

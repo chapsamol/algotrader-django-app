@@ -27,10 +27,11 @@ from django.contrib import messages
 from django.core.management import call_command
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.http import JsonResponse
-from .forms import AlgoTradingSettingsForm
+from .forms import AlgoTradingSettingsForm ,ForgotPasswordStep1Form, ForgotPasswordStep2Form,CustomSignupForm
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
 from .utils import get_last_thursday_of_month, implied_volatility, is_market_open
 from .utils import get_redis_connection
+from django.contrib.auth.models import User
 
 
 logger = logging.getLogger(__name__)
@@ -59,17 +60,20 @@ def signup_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
     if request.method == 'POST':
-        form = UserCreationForm(request.POST)
+        form = CustomSignupForm(request.POST)
         if form.is_valid():
             user = form.save()
-            Account.objects.create(
+
+            account = Account.objects.create(
                 user=user,
                 account_name=f"{user.username}-account",
                 is_master=False,
-                api_key="",
-                api_secret="",
-                subscription_expiry=timezone.now() + timedelta(days=1)
+                subscription_expiry=timezone.now() + timedelta(days=1),
+                secret_question=form.cleaned_data['secret_question']
             )
+            account.set_secret_answer(form.cleaned_data['secret_answer'])
+            account.save()
+
             login(request, user)
             return redirect('dashboard')
     else:
@@ -96,6 +100,43 @@ def logout_view(request):
     return redirect('login')
 
 
+def forgot_password_step1(request):
+    if request.method == 'POST':
+        form = ForgotPasswordStep1Form(request.POST)
+        if form.is_valid():
+            username = form.cleaned_data['username']
+            try:
+                user = User.objects.get(username=username)
+                return redirect('password_reset_step2', user_id=user.id)
+            except User.DoesNotExist:
+                form.add_error('username', 'No user found with that username.')
+    else:
+        form = ForgotPasswordStep1Form()
+    return render(request, 'trading/registration/password_reset_step1.html', {'form': form})
+
+
+def forgot_password_step2(request, user_id):
+    user = get_object_or_404(User, id=user_id)
+    account = get_object_or_404(Account, user=user)
+
+    if request.method == 'POST':
+        form = ForgotPasswordStep2Form(user, request.POST)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Your password has been successfully reset.")
+            return redirect('login')
+    else:
+        form = ForgotPasswordStep2Form(user)
+
+    context = {
+        'form': form,
+        'secret_question': account.get_secret_question_display()
+    }
+    return render(request, 'trading/registration/password_reset_step2.html', context)
+
+
+def password_reset_done(request):
+    return render(request, 'trading/registration/password_reset_done.html')
 @login_required
 def dashboard(request):
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
