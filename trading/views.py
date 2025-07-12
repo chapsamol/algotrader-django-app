@@ -242,6 +242,7 @@ def get_dashboard_data(request):
                 # Find the token and then the live price from Redis
             token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
             ltp = live_data.get(token, {}).get('ltp', trade.entry_price)
+            pnl=0
             if ltp and trade.entry_price:
                 if trade.transaction_type == 'BUY':
                     pnl = (ltp - trade.entry_price) * trade.quantity
