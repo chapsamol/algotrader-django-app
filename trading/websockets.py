@@ -120,10 +120,10 @@ def process_data_for_dashboard():
                 sorted_sectors = sorted(sector_performance.items(), key=lambda item: item[1].get('change', 0),
                                         reverse=True)
                 top_sectors = [{'name': v['symbol'], 'change': v.get('change', 0), 'ltp': v.get('ltp'),
-                                'day_high': v.get('day_high')} for k, v in sorted_sectors if v.get('change', 0) > 0][:3]
+                                'day_high': v.get('day_high')} for k, v in sorted_sectors if v.get('change', 0) > 0][:5]
                 bottom_sectors = sorted([{'name': v['symbol'], 'change': v.get('change', 0), 'ltp': v.get('ltp'),
                                           'day_low': v.get('day_low')} for k, v in sorted_sectors if
-                                         v.get('change', 0) < 0], key=lambda x: x['change'])[:3]
+                                         v.get('change', 0) < 0], key=lambda x: x['change'])[:5]
                 redis_client.set('top_sectors', json.dumps(top_sectors))
                 redis_client.set('bottom_sectors', json.dumps(bottom_sectors))
 
