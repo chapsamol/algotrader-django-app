@@ -15,6 +15,8 @@ from trading.utils import get_kite
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
+from .utils import get_redis_connection
+redis_client = get_redis_connection()
 
 # try:
 #     # Establish a connection to Redis using the URL from settings
@@ -26,16 +28,16 @@ logger = logging.getLogger(__name__)
 #     logger.error(f"Data Worker: Could not connect to Redis: {e}")
 #     redis_client = None
 # FIX: New robust Redis connection logic
-try:
-    if settings.REDIS_URL.startswith('rediss://'):
-        redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
-    else:
-        redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
-    redis_client.ping()
-    logger.info("IV Scanner Worker: Successfully connected to Redis.")
-except Exception as e:
-    logger.error(f"IV Scanner Worker: Could not connect to Redis: {e}")
-    redis_client = None
+# try:
+#     if settings.REDIS_URL.startswith('rediss://'):
+#         redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+#     else:
+#         redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+#     redis_client.ping()
+#     logger.info("IV Scanner Worker: Successfully connected to Redis.")
+# except Exception as e:
+#     logger.error(f"IV Scanner Worker: Could not connect to Redis: {e}")
+#     redis_client = None
 
 class BarAggregator:
     """

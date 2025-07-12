@@ -16,17 +16,19 @@ from django.conf import settings
 
 # FIX: Initialize the logger for this specific file
 sim_logger = logging.getLogger(__name__)
+from .utils import get_redis_connection
+redis_client = get_redis_connection()
 
-try:
-    if settings.REDIS_URL.startswith('rediss://'):
-        redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
-    else:
-        redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
-    redis_client.ping()
-    sim_logger.info("Simulation: Successfully connected to Redis.")
-except Exception as e:
-    sim_logger.error(f"Simulation: Could not connect to Redis: {e}")
-    redis_client = None
+# try:
+#     if settings.REDIS_URL.startswith('rediss://'):
+#         redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+#     else:
+#         redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+#     redis_client.ping()
+#     sim_logger.info("Simulation: Successfully connected to Redis.")
+# except Exception as e:
+#     sim_logger.error(f"Simulation: Could not connect to Redis: {e}")
+#     redis_client = None
 sim_state = {
     "lock": threading.Lock(),
     "running": False,

@@ -51,8 +51,33 @@ from django.conf import settings
 from kiteconnect import KiteConnect
 from .models import Account
 import calendar
+import ssl
+import redis
+import logging
+def get_redis_connection():
+    """
+    Establishes a connection to Redis, handling SSL for Heroku.
+    This is the single source of truth for Redis connections.
+    """
+    try:
+        if settings.REDIS_URL.startswith('rediss://'):
+            # Use an explicit SSL context for Heroku Redis
+            context = ssl.create_default_context()
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
 
-
+            # The from_url method in modern redis-py can take an ssl_context
+            # but a more compatible way is to pass connection_kwargs.
+            # Let's try the most robust way by parsing the URL and adding the context.
+            pool = redis.ConnectionPool.from_url(settings.REDIS_URL, ssl_context=context, decode_responses=True)
+            return redis.Redis(connection_pool=pool)
+        else:
+            # For local development (redis://)
+            return redis.from_url(settings.REDIS_URL, decode_responses=True)
+    except Exception as e:
+        # Log the error but return None so the app can handle the failed connection
+        logging.error(f"Failed to create Redis connection: {e}")
+        return None
 def is_market_open():
     """Checks if the Indian stock market is open."""
     ist = pytz.timezone('Asia/Kolkata')

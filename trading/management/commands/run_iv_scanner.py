@@ -17,6 +17,8 @@ from kiteconnect import KiteConnect
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
+from .utils import get_redis_connection
+redis_client = get_redis_connection()
 
 # try:
 #     redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
@@ -26,16 +28,16 @@ logger = logging.getLogger(__name__)
 #     logger.error(f"IV Scanner Worker: Could not connect to Redis: {e}")
 #     redis_client = None
 # FIX: New robust Redis connection logic
-try:
-    if settings.REDIS_URL.startswith('rediss://'):
-        redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
-    else:
-        redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
-    redis_client.ping()
-    logger.info("IV Scanner Worker: Successfully connected to Redis.")
-except Exception as e:
-    logger.error(f"IV Scanner Worker: Could not connect to Redis: {e}")
-    redis_client = None
+# try:
+#     if settings.REDIS_URL.startswith('rediss://'):
+#         redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+#     else:
+#         redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+#     redis_client.ping()
+#     logger.info("IV Scanner Worker: Successfully connected to Redis.")
+# except Exception as e:
+#     logger.error(f"IV Scanner Worker: Could not connect to Redis: {e}")
+#     redis_client = None
 
 def run_iv_scan(kite):
     """Performs a full scan for IV and Spot-Future spread, then saves results to Redis."""

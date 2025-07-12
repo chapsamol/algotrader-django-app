@@ -30,10 +30,12 @@ from django.http import JsonResponse
 from .forms import AlgoTradingSettingsForm
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
 from .utils import get_last_thursday_of_month, implied_volatility, is_market_open
+from .utils import get_redis_connection
 
 
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
+redis_client = get_redis_connection()
 
 # try:
 #     redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
@@ -42,15 +44,15 @@ order_logger = logging.getLogger('trading.views')
 #     logger.error(f"Could not connect to Redis on startup: {e}")
 #     redis_client = None
 
-try:
-    if settings.REDIS_URL.startswith('rediss://'):
-        redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
-    else:
-        redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
-    redis_client.ping()
-except Exception as e:
-    logger.error(f"Views: Could not connect to Redis: {e}")
-    redis_client = None
+# try:
+#     if settings.REDIS_URL.startswith('rediss://'):
+#         redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+#     else:
+#         redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+#     redis_client.ping()
+# except Exception as e:
+#     logger.error(f"Views: Could not connect to Redis: {e}")
+#     redis_client = None
 
 def is_superuser(user):
     return user.is_superuser
