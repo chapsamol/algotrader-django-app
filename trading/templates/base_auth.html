@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>{% block title %}{% endblock %} - AlgoTrader</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color-start: #1e202b;
+            --bg-color-end: #2a2d3e;
+            --card-color: #2c2f48;
+            --text-color: #ffffff;
+            --text-secondary: #a9b3c1;
+            --primary-color: #0d6efd;
+            --primary-hover: #0b5ed7;
+        }
+        body {
+            font-family: 'Roboto', sans-serif;
+            background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 1rem;
+        }
+        .auth-container {
+            background-color: var(--card-color);
+            padding: 40px;
+            border-radius: 12px;
+            width: 100%;
+            max-width: 400px;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1), 0 4px 6px -2px rgba(0,0,0,0.05);
+            box-sizing: border-box;
+        }
+        h2 { text-align: center; font-size: 1.875rem; font-weight: 600; margin-top: 0; margin-bottom: 24px; }
+        form p { margin-bottom: 16px; }
+        form label { display: block; margin-bottom: 8px; font-weight: 500; color: var(--text-secondary); }
+        form input, form select { width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #4B5563; background-color: #374151; color: var(--text-color); box-sizing: border-box; font-size: 1rem; }
+        .btn { width: 100%; padding: 12px; border: none; border-radius: 8px; background-color: var(--primary-color); color: white; font-weight: 600; font-size: 1rem; cursor: pointer; transition: background-color 0.2s; margin-top: 16px; text-decoration: none; display: inline-block; box-sizing: border-box; text-align: center; }
+        .btn:hover { background-color: var(--primary-hover); }
+        .link { display: block; text-align: center; margin-top: 24px; color: var(--text-secondary); }
+        .link a { color: var(--primary-color); text-decoration: none; font-weight: 500; }
+        .link a:hover { text-decoration: underline; }
+        .errorlist { list-style-type: none; padding: 0; color: #dc3545; margin-bottom: 1rem; }
+    </style>
+</head>
+<body>
+    <div class="auth-container">
+        {% block content %}{% endblock %}
+    </div>
+</body>
+</html>

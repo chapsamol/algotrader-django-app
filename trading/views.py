@@ -78,7 +78,7 @@ def signup_view(request):
             return redirect('dashboard')
     else:
         form = UserCreationForm()
-    return render(request, 'trading/signup.html', {'form': form})
+    return render(request, 'registration/signup.html', {'form': form})
 
 
 def login_view(request):
@@ -92,7 +92,7 @@ def login_view(request):
             return redirect('dashboard')
     else:
         form = AuthenticationForm()
-    return render(request, 'trading/login.html', {'form': form})
+    return render(request, 'registration/login.html', {'form': form})
 
 
 def logout_view(request):
@@ -112,7 +112,7 @@ def forgot_password_step1(request):
                 form.add_error('username', 'No user found with that username.')
     else:
         form = ForgotPasswordStep1Form()
-    return render(request, 'trading/registration/password_reset_step1.html', {'form': form})
+    return render(request, 'registration/password_reset_step1.html', {'form': form})
 
 
 def forgot_password_step2(request, user_id):
@@ -132,11 +132,11 @@ def forgot_password_step2(request, user_id):
         'form': form,
         'secret_question': account.get_secret_question_display()
     }
-    return render(request, 'trading/registration/password_reset_step2.html', context)
+    return render(request, 'registration/password_reset_step2.html', context)
 
 
 def password_reset_done(request):
-    return render(request, 'trading/registration/password_reset_done.html')
+    return render(request, 'registration/password_reset_done.html')
 @login_required
 def dashboard(request):
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
