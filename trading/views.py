@@ -35,24 +35,15 @@ from .utils import get_redis_connection
 
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
-redis_client = get_redis_connection()
+# redis_client = get_redis_connection()
 
-# try:
-#     redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
-#     redis_client.ping()
-# except (redis.exceptions.ConnectionError, AttributeError) as e:
-#     logger.error(f"Could not connect to Redis on startup: {e}")
-#     redis_client = None
+try:
+    redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+    redis_client.ping()
+except (redis.exceptions.ConnectionError, AttributeError) as e:
+    logger.error(f"Could not connect to Redis on startup: {e}")
+    redis_client = None
 
-# try:
-#     if settings.REDIS_URL.startswith('rediss://'):
-#         redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
-#     else:
-#         redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
-#     redis_client.ping()
-# except Exception as e:
-#     logger.error(f"Views: Could not connect to Redis: {e}")
-#     redis_client = None
 
 def is_superuser(user):
     return user.is_superuser
@@ -104,119 +95,6 @@ def logout_view(request):
     logout(request)
     return redirect('login')
 
-# def get_dashboard_data(request):
-#     """API endpoint to fetch live dashboard data from Redis."""
-#     data = {
-#         'top_gainers': [],
-#         'top_losers': [],
-#         'top_sectors': [],
-#         'bottom_sectors': [],
-#         'is_ws_running': False,
-#     }
-#
-#     try:
-#         if redis_client:
-#             data['is_ws_running'] = redis_client.get('websocket_status') == 'running'
-#
-#             top_gainers_raw = redis_client.get('top_gainers')
-#             top_losers_raw = redis_client.get('top_losers')
-#             top_sectors_raw = redis_client.get('top_sectors')
-#             bottom_sectors_raw = redis_client.get('bottom_sectors')
-#
-#             data['top_gainers'] = json.loads(top_gainers_raw) if top_gainers_raw else []
-#             data['top_losers'] = json.loads(top_losers_raw) if top_losers_raw else []
-#             data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
-#             data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
-#     except Exception as e:
-#         logger.error(f"API Error fetching dashboard data: {e}")
-#
-#     return JsonResponse(data)
-# @login_required
-# def dashboard(request):
-#     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
-#     primary_account = accounts.first()
-#
-#     top_gainers, top_losers, top_sectors, bottom_sectors = [], [], [], []
-#     is_ws_running = False
-#
-#     try:
-#         if redis_client:
-#             is_ws_running = redis_client.get('websocket_status') == 'running'
-#             initial_data_loaded = redis_client.get('initial_data_loaded') == 'true'
-#
-#             if initial_data_loaded:
-#                 top_gainers_raw = redis_client.get('top_gainers')
-#                 top_losers_raw = redis_client.get('top_losers')
-#                 top_sectors_raw = redis_client.get('top_sectors')
-#                 bottom_sectors_raw = redis_client.get('bottom_sectors')
-#
-#                 top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
-#                 top_losers = json.loads(top_losers_raw) if top_losers_raw else []
-#                 top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
-#                 bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
-#     except redis.exceptions.ConnectionError as e:
-#         logger.error(f"Could not connect to Redis in dashboard view: {e}")
-#     except Exception as e:
-#         logger.error(f"Error processing data from Redis in dashboard view: {e}")
-#
-#     if not is_ws_running and not (top_gainers or top_losers):
-#         top_gainers = [
-#             {'symbol': 'INFY', 'change': 2.5, 'ltp': 1650.25, 'sector': 'NIFTY IT', 'day_high': 1660},
-#             {'symbol': 'M&M', 'change': 3.1, 'ltp': 2450.80, 'sector': 'NIFTY AUTO', 'day_high': 2460},
-#         ]
-#         top_losers = [
-#             {'symbol': 'HINDUNILVR', 'change': -1.2, 'ltp': 2450.10, 'sector': 'NIFTY FMCG', 'day_low': 2440},
-#             {'symbol': 'TATASTEEL', 'change': -2.2, 'ltp': 178.40, 'sector': 'NIFTY METAL', 'day_low': 178},
-#         ]
-#
-#     open_trades_qs = Trade.objects.filter(account__user=request.user, status='OPEN')
-#     grouped_trades = {}
-#     for trade in open_trades_qs:
-#         if trade.trade_group_id not in grouped_trades:
-#             grouped_trades[trade.trade_group_id] = []
-#         grouped_trades[trade.trade_group_id].append(trade)
-#
-#     sim_trades = SimulationTrade.objects.filter(user=request.user)
-#     total_pnl = sum(t.pnl for t in sim_trades.filter(status='CLOSED'))
-#     wins = sim_trades.filter(status='CLOSED', pnl__gt=0).count()
-#     losses = sim_trades.filter(status='CLOSED', pnl__lte=0).count()
-#
-#     is_on_trial = False
-#     has_active_subscription = False
-#     if primary_account and not request.user.is_superuser:
-#         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
-#         if not has_used_key and primary_account.is_subscription_active:
-#             is_on_trial = True
-#         elif has_used_key and primary_account.is_subscription_active:
-#             has_active_subscription = True
-#     algotrades = AlgoTrade.objects.all().order_by('-entry_time')
-#
-#     algotrading_settings_form = None
-#     if request.user.is_superuser:
-#         primary_account = Account.objects.filter(user=request.user, is_master=True).first()
-#         if primary_account:
-#             algotrading_settings_form = AlgoTradingSettingsForm(instance=primary_account)
-#     context = {
-#         'accounts': accounts,
-#         'primary_account': primary_account,
-#         'top_gainers': top_gainers,
-#         'top_losers': top_losers,
-#         'top_sectors': top_sectors,
-#         'bottom_sectors': bottom_sectors,
-#         'is_ws_running': is_ws_running,
-#         'sim_running': simulation.sim_state.get('running', False),
-#         'market_open': is_market_open(),
-#         'is_on_trial': is_on_trial,
-#         'has_active_subscription': has_active_subscription,
-#         'simulation_summary': {
-#             'total_pnl': total_pnl,
-#             'wins': wins,
-#             'losses': losses,
-#         },
-#         'algotrades': algotrades,
-#         'algotrading_settings_form': algotrading_settings_form,
-#     }
-#     return render(request, 'trading/dashboard.html', context)
 
 @login_required
 def dashboard(request):
@@ -390,31 +268,6 @@ def subscription_view(request):
         'qr_code_url': qr_code_url,
     })
 
-
-# @login_required
-# @user_passes_test(is_superuser)
-# def upload_qr_code(request):
-#     if request.method == 'POST':
-#         form = QRCodeUploadForm(request.POST, request.FILES)
-#         if form.is_valid():
-#             qr_file = request.FILES['qr_code_image']
-#
-#             static_dir = os.path.join(settings.BASE_DIR, 'static/images')
-#             os.makedirs(static_dir, exist_ok=True)
-#             fs = FileSystemStorage(location=static_dir)
-#
-#             if fs.exists('upi_qr.png'):
-#                 fs.delete('upi_qr.png')
-#             fs.save('upi_qr.png', qr_file)
-#
-#             if not settings.DEBUG:
-#                 try:
-#                     call_command('collectstatic', '--noinput')
-#                     messages.success(request, "QR Code updated successfully.")
-#                 except Exception as e:
-#                     messages.error(request, f"Error running collectstatic: {e}")
-#     return redirect('subscription')
-#
 @login_required
 def volatility_scanner(request):
     context = {
