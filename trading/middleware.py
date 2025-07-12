@@ -16,7 +16,8 @@ class SubscriptionCheckMiddleware:
             '/accounts/',  # Allows login, logout, and all password reset pages
             '/signup/',
             '/subscription/',
-            '/admin/'
+            '/admin/',
+            '/logout/',
         ]
 
         # Check if the current path starts with any of the allowed prefixes
