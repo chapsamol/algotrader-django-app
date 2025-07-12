@@ -38,7 +38,7 @@ order_logger = logging.getLogger('trading.views')
 # redis_client = get_redis_connection()
 
 try:
-    redis_client = redis.from_url(settings.REDIS_URL, decode_responses=True)
+    redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE,decode_responses=True)
     redis_client.ping()
 except (redis.exceptions.ConnectionError, AttributeError) as e:
     logger.error(f"Could not connect to Redis on startup: {e}")
