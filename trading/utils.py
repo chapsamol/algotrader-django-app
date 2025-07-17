@@ -10,21 +10,38 @@ import calendar
 import ssl
 import redis
 import logging
+import os
 logger = logging.getLogger(__name__)
 def get_redis_connection():
     """
-    Establishes a connection to Redis, handling SSL for Heroku.
-    This is the single source of truth for Redis connections.
+    Establishes a connection to Redis, handling SSL for Heroku and gracefully
+    failing on a local machine without Redis installed.
     """
     try:
-        if settings.REDIS_URL.startswith('rediss://'):
-            # FIX: Use the correct parameter for disabling SSL verification
-            return redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
+        # The 'DYNO' env var is a reliable way to detect Heroku's runtime environment.
+        # It won't be present when you run 'python manage.py' locally.
+        if 'DYNO' in os.environ:
+            # This block runs ONLY on Heroku
+            url = settings.REDIS_URL
+            return redis.from_url(url, ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
         else:
-            # For local development (redis://)
-            return redis.from_url(settings.REDIS_URL, decode_responses=True)
+            # This block runs ONLY on your local machine.
+            # It will connect to your local Redis instance or fail gracefully.
+            local_url = 'redis://localhost:6379'
+            r = redis.from_url(local_url, decode_responses=True)
+            r.ping() # Check if the local connection is successful
+            logger.info("Successfully connected to local Redis.")
+            return r
+
+    except redis.exceptions.ConnectionError as e:
+        # This error is EXPECTED on your local machine if Redis is not installed.
+        # We log it as a warning and return None, which allows commands like
+        # 'makemigrations' to run successfully without crashing the whole process.
+        logger.warning(f"Could not connect to Redis. This is expected if Redis is not running locally. Error: {e}")
+        return None
     except Exception as e:
-        logger.error(f"Failed to create Redis connection: {e}")
+        # Catch any other unexpected errors.
+        logger.error(f"An unexpected error occurred while connecting to Redis: {e}")
         return None
 def is_market_open():
     """Checks if the Indian stock market is open."""
