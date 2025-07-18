@@ -37,6 +37,7 @@ urlpatterns = [
     path('password_reset/<int:user_id>/', views.forgot_password_step2, name='password_reset_step2'),
     path('password_reset/done/', views.password_reset_done, name='password_reset_done'),
     path('place_order/single_option/', views.place_single_option_sell, name='place_single_option_sell'),
+    path('api/volatility_scanner_data/', views.get_volatility_scanner_data, name='get_volatility_scanner_data'),
 
     # New URL
 
