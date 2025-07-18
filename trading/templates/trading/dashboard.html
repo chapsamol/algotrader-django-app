@@ -291,7 +291,13 @@
                 <div id="top-falling-sectors"></div>
             </div>
         </div>
-
+         <!-- open positions -->
+        <div class="card">
+            <h3 class="card-header">Open Positions</h3>
+            <div class="table-container" id="open-positions-container">
+                <!-- Open positions table will be rendered here -->
+            </div>
+        </div>
         <!-- Trading Accounts -->
         <div class="card" style="margin-top: 2rem;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -356,12 +362,7 @@
             </div>
             {% endfor %}
         </div>
-        <div class="card">
-            <h3 class="card-header">Open Positions</h3>
-            <div class="table-container" id="open-positions-container">
-                <!-- Open positions table will be rendered here -->
-            </div>
-        </div>
+        
         {% if user.is_superuser %}
         <div class="card">
             <h3 class="card-header">Algotrading Settings</h3>
@@ -465,6 +466,43 @@
                     hideMiniChart();
                 }
             });
+            function checkAlerts(stocks, type) {
+                            if (!stocks) return;
+                            stocks.forEach(stock => {
+                                const el = document.querySelector(`[data-symbol="${stock.symbol}"]`);
+                                if (!el) return;
+
+                                const bellIcon = el.querySelector('.icon');
+                                const ltp = stock.ltp;
+                                const alertKey = `alerted_${stock.symbol}_${type}`;
+
+                                if (type === 'gainer') {
+                                    const high = stock.day_high;
+                                    if (ltp >= high * 0.998) {
+                                        if (!sessionStorage.getItem(alertKey)) {
+                                            bellIcon.classList.add('vibrating');
+                                            playSound(highSynth, 'C5', 5);
+                                            sessionStorage.setItem(alertKey, 'true');
+                                        }
+                                    } else {
+                                        sessionStorage.removeItem(alertKey);
+                                        bellIcon.classList.remove('vibrating');
+                                    }
+                                } else if (type === 'loser') {
+                                    const low = stock.day_low;
+                                    if (ltp <= low * 1.002) {
+                                        if (!sessionStorage.getItem(alertKey)) {
+                                            bellIcon.classList.add('vibrating');
+                                            playSound(lowSynth, 'C3', 5);
+                                            sessionStorage.setItem(alertKey, 'true');
+                                        }
+                                    } else {
+                                        sessionStorage.removeItem(alertKey);
+                                        bellIcon.classList.remove('vibrating');
+                                    }
+                                }
+                            });
+                        }
 
             function renderStockList(containerId, items, type) {
                 const container = document.getElementById(containerId);
