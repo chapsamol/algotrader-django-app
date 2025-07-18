@@ -356,7 +356,12 @@
             </div>
             {% endfor %}
         </div>
-
+        <div class="card">
+            <h3 class="card-header">Open Positions</h3>
+            <div class="table-container" id="open-positions-container">
+                <!-- Open positions table will be rendered here -->
+            </div>
+        </div>
         {% if user.is_superuser %}
         <div class="card">
             <h3 class="card-header">Algotrading Settings</h3>
@@ -387,12 +392,7 @@
         </div>
         {% endif %}
 
-        <div class="card">
-            <h3 class="card-header">Open Positions</h3>
-            <div class="table-container" id="open-positions-container">
-                <!-- Open positions table will be rendered here -->
-            </div>
-        </div>
+        
 
     </main>
     
