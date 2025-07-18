@@ -432,33 +432,71 @@ def subscription_view(request):
 @login_required
 def volatility_scanner(request):
     context = {
-        'iv_results': [],
         'unwinding_results': [],
-        'highest_oi_results': [],
-        'highest_oi_change_results': []
+        'top_stocks_details': []
     }
     try:
         if redis_client:
-            iv_results_raw = redis_client.get('iv_scanner_results')
             unwinding_results_raw = redis_client.get('unwinding_scanner_results')
-            highest_oi_raw = redis_client.get('highest_oi_results')
-            highest_oi_change_raw = redis_client.get('highest_oi_change_results')
-
-            context['iv_results'] = json.loads(iv_results_raw) if iv_results_raw else []
+            top_stocks_details_raw = redis_client.get('top_spread_stocks_details')
+            
             context['unwinding_results'] = json.loads(unwinding_results_raw) if unwinding_results_raw else []
-            context['highest_oi_results'] = json.loads(highest_oi_raw) if highest_oi_raw else []
-            context['highest_oi_change_results'] = json.loads(highest_oi_change_raw) if highest_oi_change_raw else []
-
-            if not any([iv_results_raw, unwinding_results_raw, highest_oi_raw, highest_oi_change_raw]):
-                messages.info(request, "The scanner is running. Results will appear here shortly.")
-        else:
-            messages.error(request, "Could not connect to the data server.")
-
+            context['top_stocks_details'] = json.loads(top_stocks_details_raw) if top_stocks_details_raw else []
     except Exception as e:
         messages.error(request, f"An error occurred while fetching scanner data: {e}")
-        logger.error(f"Error fetching scanner data from Redis: {e}")
-
     return render(request, 'trading/volatility_scanner.html', context)
+@login_required
+def place_single_option_sell(request):
+    if request.method == 'POST':
+        symbol = request.POST.get('symbol')
+        try:
+            strike = float(request.POST.get('strike'))
+        except (ValueError, TypeError):
+            messages.error(request, "Invalid strike price provided.")
+            return redirect('volatility_scanner')
+            
+        option_type = request.POST.get('option_type')
+        lots = int(request.POST.get('lots', 1))
+
+        primary_account = Account.objects.filter(user=request.user, is_master=True).first()
+        if not primary_account or not primary_account.access_token:
+            messages.error(request, "Your primary account is not connected.")
+            return redirect('volatility_scanner')
+
+        kite = get_kite(primary_account)
+        trade_group_id = uuid.uuid4().hex
+        order_logger.info(f"SINGLE OPTION SELL: Initiating for {symbol} {strike} {option_type}")
+
+        try:
+            instruments = kite.instruments("NFO")
+            expiry = get_last_thursday_of_month(datetime.now().year, datetime.now().month)
+            
+            instrument = next((inst for inst in instruments if inst['name'] == symbol and inst['strike'] == strike and inst['instrument_type'] == option_type and inst['expiry'] == expiry), None)
+            if not instrument:
+                raise Exception(f"Could not find {option_type} instrument for {symbol} at strike {strike}.")
+
+            order_id = kite.place_order(
+                variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
+                tradingsymbol=instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL,
+                quantity=lots * instrument['lot_size'],
+                product=kite.PRODUCT_NRML,
+                order_type=kite.ORDER_TYPE_MARKET
+            )
+            order_logger.info(f"SINGLE OPTION SELL: Placed order for {instrument['tradingsymbol']}, Order ID: {order_id}")
+            Trade.objects.create(
+                account=primary_account, symbol=instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL, trade_type='OPTION',
+                quantity=lots * instrument['lot_size'], status='PENDING_ENTRY',
+                entry_order_id=order_id, trade_group_id=trade_group_id
+            )
+            messages.success(request, f"Sell order for {instrument['tradingsymbol']} placed successfully!")
+        except Exception as e:
+            messages.error(request, f"Error placing order: {e}")
+            order_logger.error(f"SINGLE OPTION SELL FAILED: {e}", exc_info=True)
+            return redirect('volatility_scanner')
+
+    return redirect('dashboard')
 
 
 @login_required

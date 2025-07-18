@@ -1,95 +1,204 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Volatility & Spread Scanner</title>
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Volatility Strategy Dashboard - AlgoTrader</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@1.4.0"></script>
     <style>
         :root {
-            --bg-color-start: #1e202b;
-            --bg-color-end: #2a2d3e;
-            --card-color: #2c2f48;
-            --border-color: rgba(255, 255, 255, 0.1);
-            --text-color: #ffffff;
-            --text-secondary: #a9b3c1;
-            --primary-color: #0d6efd;
-            --highlight-color: #ffc107;
-            --green-color: #28a745;
-            --red-color: #dc3545;
+            --bg-color: #111827;
+            --card-color: #1F2937;
+            --border-color: #374151;
+            --text-color: #F9FAFB;
+            --text-secondary: #9CA3AF;
+            --primary-color: #3B82F6;
+            --green-color: #10B981;
+            --red-color: #EF4444;
+            --highlight-color: #f59e0b;
         }
         body {
-            font-family: 'Roboto', sans-serif;
-            background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
             color: var(--text-color);
             margin: 0;
         }
-        .container { max-width: 1200px; margin: auto; padding: 1rem; }
         .header {
-            background-color: rgba(0,0,0,0.2);
-            padding: 1rem 1.5rem;
+            background-color: var(--card-color);
+            padding: 1rem 2rem;
             display: flex;
             justify-content: space-between;
             align-items: center;
             border-bottom: 1px solid var(--border-color);
         }
         .header h1 { font-size: 1.5rem; margin: 0; }
+        .main-content { padding: 2rem; max-width: 1400px; margin: auto; }
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(450px, 1fr));
+            gap: 2rem;
+        }
         .card {
             background-color: var(--card-color);
             border-radius: 12px;
             padding: 1.5rem;
             border: 1px solid var(--border-color);
-            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
-            margin-bottom: 2rem;
         }
         .card-header {
-            font-size: 1.25rem;
-            font-weight: 700;
+            font-size: 1.5rem;
+            font-weight: 600;
             margin-bottom: 1.5rem;
-            padding-bottom: 1rem;
-            border-bottom: 1px solid var(--border-color);
-            text-align: center;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
-        .table-container {
-            overflow-x: auto;
+        .spot-price { font-size: 2rem; font-weight: 700; color: var(--primary-color); }
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-bottom: 2rem;
         }
-        table {
-            width: 100%;
-            border-collapse: collapse;
+        .stat-item { text-align: center; }
+        .stat-item h4 { margin: 0 0 0.5rem 0; color: var(--text-secondary); font-weight: 500; }
+        .stat-item p { margin: 0; font-size: 1.25rem; font-weight: 600; }
+        .strategy-card {
+            margin-top: 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid var(--border-color);
         }
-        th, td {
-            padding: 12px 15px;
-            text-align: left;
-            border-bottom: 1px solid var(--border-color);
+        .strategy-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 1.1rem;
+            font-weight: 500;
+            margin-bottom: 0.5rem;
         }
-        th {
-            background-color: #374151;
-            font-weight: 700;
+        .strategy-info {
+            color: var(--text-secondary);
+            margin-bottom: 1rem;
         }
-        tbody tr:hover {
-            background-color: rgba(255,255,255,0.05);
+        .actions {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            align-items: center;
         }
-        .positive-spread {
-            color: var(--green-color);
-            font-weight: 700;
+        .btn {
+            background-color: var(--red-color);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
         }
-        .negative-spread {
-            color: var(--red-color);
-            font-weight: 700;
-        }
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border-color); }
+        th { background-color: #374151; font-weight: 700; }
+        tbody tr:hover { background-color: rgba(255,255,255,0.05); }
+        .positive-spread { color: var(--green-color); }
+        .negative-spread { color: var(--red-color); }
     </style>
 </head>
 <body>
     <div class="header">
-        <h1>Volatility & Spread Scanner</h1>
-        <a href="{% url 'dashboard' %}" style="color: var(--primary-color); text-decoration: none;">&larr; Back to Dashboard</a>
+        <h1>Volatility Strategy Dashboard</h1>
+        <a href="{% url 'dashboard' %}" style="color: var(--primary-color); text-decoration: none;">&larr; Back to Main Dashboard</a>
     </div>
 
-    <main class="container">
-        <div class="card">
-            <h2 class="card-header">Spot vs. Future Spread Analysis</h2>
-            <div class="table-container">
+    <main class="main-content">
+        <div class="card mb-8">
+            <h2 class="card-header" style="justify-content: center; border: none;">Top Spot vs. Future Spreads</h2>
+            <div class="table-container" id="unwinding-results-container">
+                <!-- Data will be rendered here by JavaScript -->
+            </div>
+        </div>
+
+        <div class="grid-container" id="top-stocks-details-container">
+            <!-- Data will be rendered here by JavaScript -->
+        </div>
+    </main>
+
+    <script>
+        let chartInstances = {};
+
+        function createVolatilityChart(ctx, data) {
+            const chartId = ctx.canvas.id;
+            if (chartInstances[chartId]) {
+                chartInstances[chartId].destroy();
+            }
+
+            const spot = data.spot;
+            const sd1_upper = data.sd1_upper;
+            const sd1_lower = data.sd1_lower;
+            const sd2_upper = data.sd2_upper;
+            const sd2_lower = data.sd2_lower;
+
+            const labels = [
+                sd2_lower.toFixed(0),
+                sd1_lower.toFixed(0),
+                spot.toFixed(0),
+                sd1_upper.toFixed(0),
+                sd2_upper.toFixed(0)
+            ];
+
+            const chartData = {
+                labels: labels,
+                datasets: [{
+                    label: 'Probability',
+                    data: [2.1, 13.6, 68.2, 13.6, 2.1],
+                    fill: true,
+                    borderColor: 'rgba(59, 130, 246, 0.8)',
+                    backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                    tension: 0.4,
+                    pointRadius: 0
+                }]
+            };
+
+            const annotations = {
+                spot_line: { type: 'line', scaleID: 'x', value: spot, borderColor: 'rgba(255, 255, 255, 0.5)', borderWidth: 2, borderDash: [5, 5], label: { content: 'Spot', enabled: true, position: 'start', yAdjust: -15, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd1_lower_line: { type: 'line', scaleID: 'x', value: sd1_lower, borderColor: 'rgba(239, 68, 68, 0.5)', borderWidth: 1, label: { content: '-1 SD', enabled: true, position: 'start', yAdjust: 15, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd1_upper_line: { type: 'line', scaleID: 'x', value: sd1_upper, borderColor: 'rgba(16, 185, 129, 0.5)', borderWidth: 1, label: { content: '+1 SD', enabled: true, position: 'start', yAdjust: 15, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd2_lower_line: { type: 'line', scaleID: 'x', value: sd2_lower, borderColor: 'rgba(239, 68, 68, 0.8)', borderWidth: 2, label: { content: '-2 SD', enabled: true, position: 'start', yAdjust: 30, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd2_upper_line: { type: 'line', scaleID: 'x', value: sd2_upper, borderColor: 'rgba(16, 185, 129, 0.8)', borderWidth: 2, label: { content: '+2 SD', enabled: true, position: 'start', yAdjust: 30, backgroundColor: 'rgba(0,0,0,0.6)' } },
+            };
+
+            chartInstances[chartId] = new Chart(ctx, {
+                type: 'line',
+                data: chartData,
+                options: {
+                    scales: {
+                        x: { 
+                            type: 'linear',
+                            ticks: { color: '#9CA3AF' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        },
+                        y: { 
+                            display: false,
+                            beginAtZero: true,
+                            max: 100
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        title: { display: false },
+                        annotation: { annotations: annotations }
+                    }
+                }
+            });
+        }
+
+        function renderUnwindingTable(results) {
+            const container = document.getElementById('unwinding-results-container');
+            if (!container) return;
+            let content = `
                 <table>
                     <thead>
                         <tr>
@@ -100,113 +209,116 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {% for result in unwinding_results %}
+            `;
+            if (results && results.length > 0) {
+                results.forEach(result => {
+                    const spreadClass = result.percentage_spread > 0 ? 'positive-spread' : 'negative-spread';
+                    content += `
                         <tr>
-                            <td>{{ result.stock }}</td>
-                            <td>₹{{ result.spot_price|floatformat:2 }}</td>
-                            <td>₹{{ result.future_price|floatformat:2 }}</td>
-                            <td class="{% if result.percentage_spread > 0 %}positive-spread{% else %}negative-spread{% endif %}">
-                                {{ result.percentage_spread|floatformat:2 }}%
-                            </td>
+                            <td>${result.stock}</td>
+                            <td>₹${result.spot_price.toFixed(2)}</td>
+                            <td>₹${result.future_price.toFixed(2)}</td>
+                            <td class="${spreadClass}" style="font-weight: 700;">${result.percentage_spread.toFixed(2)}%</td>
                         </tr>
-                        {% empty %}
-                        <tr><td colspan="4" style="text-align: center; padding: 2rem;">No unwinding/covering data found.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+                    `;
+                });
+            } else {
+                content += '<tr><td colspan="4" style="text-align: center; padding: 2rem;">No unwinding/covering data found.</td></tr>';
+            }
+            content += '</tbody></table>';
+            container.innerHTML = content;
+        }
 
-        <div class="card">
-            <h2 class="card-header">Highest Implied Volatility Options</h2>
-            <div class="table-container">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Stock</th>
-                            <th>Spot Price</th>
-                            <th>Highest IV Strike</th>
-                            <th>Type</th>
-                            <th>Option LTP</th>
-                            <th>Implied Volatility</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for result in iv_results %}
-                        <tr>
-                            <td>{{ result.stock }}</td>
-                            <td>₹{{ result.spot|floatformat:2 }}</td>
-                            <td>{{ result.strike|floatformat:2 }}</td>
-                            <td>{{ result.type }}</td>
-                            <td>₹{{ result.ltp|floatformat:2 }}</td>
-                            <td style="font-weight: 700; color: var(--highlight-color);">{{ result.iv|floatformat:2 }}%</td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="6" style="text-align: center; padding: 2rem;">No IV data found or an error occurred.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    <div class="card">
-            <h2 class="card-header">Highest Open Interest Concentration</h2>
-            <div class="table-container">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Stock</th>
-                            <th>Strike</th>
-                            <th>Type</th>
-                            <th>Open Interest</th>
-                            <th>Change in OI</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for result in highest_oi_results %}
-                        <tr>
-                            <td>{{ result.stock }}</td>
-                            <td>{{ result.strike|floatformat:2 }}</td>
-                            <td>{{ result.type }}</td>
-                            <td style="font-weight: 700;">{{ result.oi }}</td>
-                            <td class="{% if result.oi_change > 0 %}positive-spread{% else %}negative-spread{% endif %}">{{ result.oi_change }}</td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="5" style="text-align: center; padding: 2rem;">No data found.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+        function renderTopStocks(stockDetails) {
+            const container = document.getElementById('top-stocks-details-container');
+            if (!container) return;
+            let content = '';
+            if (stockDetails && stockDetails.length > 0) {
+                stockDetails.forEach((stock, index) => {
+                    content += `
+                        <div class="card">
+                            <div class="card-header">
+                                <span>${stock.stock}</span>
+                                <span class="spot-price">${stock.spot.toFixed(2)}</span>
+                            </div>
+                            <div class="stat-grid">
+                                <div class="stat-item"><h4>ATM IV</h4><p style="color: var(--highlight-color);">${stock.atm_iv.toFixed(2)}%</p></div>
+                                <div class="stat-item"><h4>Est. Monthly Move</h4><p>&plusmn; ${stock.monthly_move.toFixed(2)}</p></div>
+                            </div>
+                            <canvas id="chart-${index}"></canvas>
+                            <div class="card-header" style="margin-top: 2rem; font-size: 1.25rem;">Option Selling Strategies</div>
+                            
+                            <div class="strategy-card">
+                                <div class="strategy-title"><span>1st SD Strangle</span></div>
+                                <p class="strategy-info">Sell ${stock.sd1_put_strike.toFixed(0)} PE & ${stock.sd1_call_strike.toFixed(0)} CE</p>
+                                <div class="actions">
+                                    <form action="{% url 'place_single_option_sell' %}" method="post">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="symbol" value="${stock.stock}">
+                                        <input type="hidden" name="strike" value="${stock.sd1_call_strike}">
+                                        <input type="hidden" name="option_type" value="CE">
+                                        <button type="submit" class="btn">Sell Call</button>
+                                    </form>
+                                    <form action="{% url 'place_single_option_sell' %}" method="post">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="symbol" value="${stock.stock}">
+                                        <input type="hidden" name="strike" value="${stock.sd1_put_strike}">
+                                        <input type="hidden" name="option_type" value="PE">
+                                        <button type="submit" class="btn">Sell Put</button>
+                                    </form>
+                                </div>
+                            </div>
+                            <div class="strategy-card">
+                                <div class="strategy-title"><span>2nd SD Strangle</span></div>
+                                <p class="strategy-info">Sell ${stock.sd2_put_strike.toFixed(0)} PE & ${stock.sd2_call_strike.toFixed(0)} CE</p>
+                                <div class="actions">
+                                     <form action="{% url 'place_single_option_sell' %}" method="post">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="symbol" value="${stock.stock}">
+                                        <input type="hidden" name="strike" value="${stock.sd2_call_strike}">
+                                        <input type="hidden" name="option_type" value="CE">
+                                        <button type="submit" class="btn">Sell Call</button>
+                                    </form>
+                                    <form action="{% url 'place_single_option_sell' %}" method="post">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="symbol" value="${stock.stock}">
+                                        <input type="hidden" name="strike" value="${stock.sd2_put_strike}">
+                                        <input type="hidden" name="option_type" value="PE">
+                                        <button type="submit" class="btn">Sell Put</button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+            } else {
+                content = '<p class="col-span-2 text-center text-gray-400">Scanner is running. Top spread stock details will appear here soon.</p>';
+            }
+            container.innerHTML = content;
+            
+            if(stockDetails && stockDetails.length > 0) {
+                stockDetails.forEach((stockData, index) => {
+                    const ctx = document.getElementById(`chart-${index}`).getContext('2d');
+                    createVolatilityChart(ctx, stockData);
+                });
+            }
+        }
 
-        <div class="card">
-            <h2 class="card-header">Top Open Interest Gainers</h2>
-            <div class="table-container">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Stock</th>
-                            <th>Strike</th>
-                            <th>Type</th>
-                            <th>Change in OI</th>
-                            <th>Total OI</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for result in highest_oi_change_results %}
-                        <tr>
-                            <td>{{ result.stock }}</td>
-                            <td>{{ result.strike|floatformat:2 }}</td>
-                            <td>{{ result.type }}</td>
-                            <td class="{% if result.oi_change > 0 %}positive-spread{% else %}negative-spread{% endif %}" style="font-weight: 700;">{{ result.oi_change }}</td>
-                            <td>{{ result.oi }}</td>
-                        </tr>
-                        {% empty %}
-                        <tr><td colspan="5" style="text-align: center; padding: 2rem;">No data found.</td></tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-        </main>
+        async function updateScannerData() {
+            try {
+                const response = await fetch("{% url 'get_volatility_scanner_data' %}");
+                const data = await response.json();
+                renderUnwindingTable(data.unwinding_results);
+                renderTopStocks(data.top_stocks_details);
+            } catch (error) {
+                console.error("Failed to fetch scanner data:", error);
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            updateScannerData();
+            setInterval(updateScannerData, 10000); // Refresh every 10 seconds
+        });
+    </script>
 </body>
 </html>
