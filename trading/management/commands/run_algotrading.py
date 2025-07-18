@@ -1,6 +1,6 @@
 
 # # =============================================================================
-# # trading/management/commands/run_algotrading.py
+# # trading/management/commands/run_algotrading.py  model 1
 # # =============================================================================
 # import logging
 # import threading
@@ -316,7 +316,7 @@
 #             time.sleep(5)
 
 # =============================================================================
-# trading/management/commands/run_algotrading.py
+# trading/management/commands/run_algotrading.py  Model 2 
 # =============================================================================
 # import logging
 # import threading
@@ -641,6 +641,329 @@
 #             reconcile_exits(kite)
 #             time.sleep(5)
 # =============================================================================
+# trading/management/commands/run_algotrading.py Model 3 
+# =============================================================================
+# import logging
+# import threading
+# import time
+# import json
+# import redis
+# import ssl
+# import math
+# import pytz
+# from datetime import date, datetime, time as dt_time
+# from django.core.management.base import BaseCommand
+# from django.contrib.auth.models import User
+# from trading.models import Account, AlgoTrade
+# from trading.utils import get_kite, get_redis_connection
+# from kiteconnect import KiteConnect
+# from django.conf import settings
+# from django.utils import timezone
+
+# logger = logging.getLogger(__name__)
+# redis_client = get_redis_connection()
+
+# # --- State management for persistent breakout monitoring ---
+# algo_state = {
+#     "lock": threading.Lock(), # A lock to prevent race conditions on trade placement
+#     "gainer_watchlist": {},
+#     "loser_watchlist": {},
+#     "daily_trades_placed": 0,
+#     "last_reset_date": None
+# }
+
+# def is_algotrading_window_open():
+#     """Checks if the current time is within the algotrading window (9:15 AM to 3:15 PM IST)."""
+#     ist = pytz.timezone('Asia/Kolkata')
+#     now = datetime.now(ist)
+#     sim_open = dt_time(9, 15)
+#     sim_close = dt_time(15, 15)
+#     return now.weekday() < 5 and sim_open <= now.time() <= sim_close
+
+# def daily_reset():
+#     """Resets the daily trade count and watchlists."""
+#     today = date.today()
+#     if algo_state.get('last_reset_date') != today:
+#         logger.info(f"ALGO: New day. Resetting daily counters and watchlists.")
+#         algo_state['daily_trades_placed'] = 0
+#         algo_state['gainer_watchlist'] = {}
+#         algo_state['loser_watchlist'] = {}
+#         algo_state['last_reset_date'] = today
+
+# def update_watchlist_staggered():
+#     """
+#     Runs once at the start of the day. Fetches the top 10 stocks and adds them
+#     to the watchlist one by one, every 5 seconds.
+#     """
+#     logger.info("ALGO: Starting staggered watchlist population...")
+#     try:
+#         # 1. Get initial lists of all potential candidates
+#         top_sectors_raw = redis_client.get('top_sectors')
+#         bottom_sectors_raw = redis_client.get('bottom_sectors')
+#         top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
+#         bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+
+#         top_gaining_sector_names = {s['symbol'] for s in top_sectors[:2]}
+#         top_falling_sector_names = {s['symbol'] for s in bottom_sectors[:2]}
+
+#         top_gainers_raw = redis_client.get('top_gainers')
+#         top_losers_raw = redis_client.get('top_losers')
+#         gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
+#         losers_list = json.loads(top_losers_raw) if top_losers_raw else []
+
+#         # 2. Filter them down to a final list of candidates
+#         gainer_candidates = [g for g in gainers_list if g.get('sector') in top_gaining_sector_names and g['change'] < 5.0][:20]
+#         loser_candidates = [l for l in losers_list if l.get('sector') in top_falling_sector_names and l['change'] > -5.0][:20]
+
+#         # 3. Add one candidate from each list to the watchlist every 5 seconds
+#         for i in range(10):
+#             if algo_state['daily_trades_placed'] >= 2:
+#                 logger.info("ALGO: Trade limit reached during watchlist population. Stopping.")
+#                 break
+
+#             if i < len(gainer_candidates):
+#                 gainer = gainer_candidates[i]
+#                 if gainer['symbol'] not in algo_state['gainer_watchlist']:
+#                     logger.info(f"ALGO: Adding {gainer['symbol']} to gainer watchlist (Rank {i+1}).")
+#                     algo_state['gainer_watchlist'][gainer['symbol']] = gainer
+            
+#             if i < len(loser_candidates):
+#                 loser = loser_candidates[i]
+#                 if loser['symbol'] not in algo_state['loser_watchlist']:
+#                     logger.info(f"ALGO: Adding {loser['symbol']} to loser watchlist (Rank {i+1}).")
+#                     algo_state['loser_watchlist'][loser['symbol']] = loser
+            
+#             time.sleep(5)
+
+#         logger.info("ALGO: Staggered watchlist population complete.")
+
+#     except Exception as e:
+#         logger.error(f"ALGO: Error during staggered watchlist update: {e}")
+
+# def check_for_breakouts(account, kite, ticks, instrument_map):
+#     """Checks incoming ticks for breakouts on any stock in the watchlists."""
+#     for tick in ticks:
+#         instrument_token = str(tick.get('instrument_token'))
+#         if not instrument_token: continue
+        
+#         tick_symbol = instrument_map.get(instrument_token, {}).get('symbol')
+#         if not tick_symbol: continue
+
+#         # Check gainer watchlist
+#         if tick_symbol in algo_state['gainer_watchlist']:
+#             stock_to_watch = algo_state['gainer_watchlist'][tick_symbol]
+#             if tick['last_price'] >= stock_to_watch['day_high']:
+#                 # Use a lock to ensure thread-safe trade placement
+#                 with algo_state['lock']:
+#                     if algo_state['daily_trades_placed'] < 2:
+#                         today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
+#                         if not today_trades.filter(symbol=tick_symbol).exists():
+#                             logger.info(f"ALGO: BREAKOUT DETECTED for {tick_symbol}. Placing BUY order.")
+#                             place_algo_trade(account, kite, stock_to_watch, 'BUY')
+#                             algo_state['daily_trades_placed'] += 1
+#                             del algo_state['gainer_watchlist'][tick_symbol]
+
+#         # Check loser watchlist
+#         if tick_symbol in algo_state['loser_watchlist']:
+#             stock_to_watch = algo_state['loser_watchlist'][tick_symbol]
+#             if tick['last_price'] <= stock_to_watch['day_low']:
+#                 with algo_state['lock']:
+#                     if algo_state['daily_trades_placed'] < 2:
+#                         today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
+#                         if not today_trades.filter(symbol=tick_symbol).exists():
+#                             logger.info(f"ALGO: BREAKDOWN DETECTED for {tick_symbol}. Placing SELL order.")
+#                             place_algo_trade(account, kite, stock_to_watch, 'SELL')
+#                             algo_state['daily_trades_placed'] += 1
+#                             del algo_state['loser_watchlist'][tick_symbol]
+
+# def place_algo_trade(account, kite, stock, transaction_type):
+#     try:
+#         symbol = stock['symbol']
+#         ltp = stock['ltp']
+#         quantity = math.floor(account.algotrading_capital / ltp)
+#         if quantity == 0:
+#             logger.warning(f"Insufficient capital for 1 share of {symbol}")
+#             return
+
+#         order_id = kite.place_order(
+#             variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
+#             tradingsymbol=symbol, transaction_type=transaction_type,
+#             quantity=quantity, product=kite.PRODUCT_MIS,
+#             order_type=kite.ORDER_TYPE_MARKET,
+#         )
+#         AlgoTrade.objects.create(
+#             symbol=symbol, transaction_type=transaction_type,
+#             entry_price=ltp, quantity=quantity, entry_order_id=order_id,
+#             status='PENDING_ENTRY'
+#         )
+#         logger.info(f"ALGO ENTRY PLACED for {symbol}")
+#     except Exception as e:
+#         logger.error(f"Failed ALGO ENTRY for {stock['symbol']}: {e}")
+
+
+# def reconcile_entries(kite):
+#     pending_entries = AlgoTrade.objects.filter(status='PENDING_ENTRY')
+#     for trade in pending_entries:
+#         try:
+#             order_history = kite.order_history(trade.entry_order_id)
+#             if not order_history: continue
+#             last_order = order_history[-1]
+#             if last_order['status'] == 'COMPLETE':
+#                 trade.status = 'OPEN'
+#                 trade.entry_price = last_order['average_price']
+#                 trade.high_water_mark = trade.entry_price
+#                 trade.low_water_mark = trade.entry_price
+#                 trade.save()
+#                 logger.info(f"ALGO ENTRY RECONCILED for {trade.symbol}")
+#             elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+#                 trade.status = 'FAILED'
+#                 trade.save()
+#                 logger.error(f"Entry order for {trade.symbol} failed: {last_order.get('status_message', 'Unknown')}")
+#         except Exception as e:
+#             logger.error(f"Reconcile error for entry {trade.symbol}: {e}")
+
+
+# def monitor_trades(account, kite, ticks, instrument_map):
+#     open_trades = AlgoTrade.objects.filter(status='OPEN')
+#     if not open_trades: return
+
+#     for tick in ticks:
+#         instrument_token = str(tick.get('instrument_token'))
+#         if not instrument_token: continue
+
+#         tick_symbol = instrument_map.get(instrument_token, {}).get('symbol')
+#         if not tick_symbol: continue
+
+#         trade = open_trades.filter(symbol=tick_symbol).first()
+#         if not trade: continue
+
+#         stock_ltp = tick['last_price']
+
+#         if trade.transaction_type == 'BUY':
+#             trade.high_water_mark = max(trade.high_water_mark, stock_ltp)
+#         else:
+#             trade.low_water_mark = min(trade.low_water_mark, stock_ltp)
+#         trade.save()
+
+#         should_exit = False
+#         if trade.transaction_type == 'BUY':
+#             target = trade.entry_price * (1 + account.algotrading_target_percentage / 100)
+#             stop_loss = trade.entry_price * (1 - account.algotrading_stoploss_percentage / 100)
+#             trailing_sl = trade.high_water_mark * (1 - account.algotrading_trailing_stoploss_percentage / 100)
+#             if stock_ltp >= target or stock_ltp <= stop_loss or stock_ltp <= trailing_sl:
+#                 should_exit = True
+#         else:
+#             target = trade.entry_price * (1 - account.algotrading_target_percentage / 100)
+#             stop_loss = trade.entry_price * (1 + account.algotrading_stoploss_percentage / 100)
+#             trailing_sl = trade.low_water_mark * (1 + account.algotrading_trailing_stoploss_percentage / 100)
+#             if stock_ltp <= target or stock_ltp >= stop_loss or stock_ltp >= trailing_sl:
+#                 should_exit = True
+
+#         if should_exit:
+#             exit_trade(trade, kite)
+
+
+# def exit_trade(trade, kite):
+#     lock_key = f"exit_lock_{trade.id}"
+#     if redis_client.set(lock_key, 'locked', nx=True, ex=60):
+#         try:
+#             exit_transaction_type = 'SELL' if trade.transaction_type == 'BUY' else 'BUY'
+#             order_id = kite.place_order(
+#                 variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
+#                 tradingsymbol=trade.symbol, transaction_type=exit_transaction_type,
+#                 quantity=trade.quantity, product=kite.PRODUCT_MIS,
+#                 order_type=kite.ORDER_TYPE_MARKET
+#             )
+#             trade.status = 'PENDING_EXIT'
+#             trade.exit_order_id = order_id
+#             trade.save()
+#             logger.info(f"ALGO EXIT PLACED for {trade.symbol}")
+#         except Exception as e:
+#             logger.error(f"Failed ALGO EXIT for {trade.symbol}: {e}")
+#             redis_client.delete(lock_key)
+
+
+# def reconcile_exits(kite):
+#     pending_exits = AlgoTrade.objects.filter(status='PENDING_EXIT')
+#     for trade in pending_exits:
+#         try:
+#             order_history = kite.order_history(trade.exit_order_id)
+#             if not order_history: continue
+#             last_order = order_history[-1]
+#             if last_order['status'] == 'COMPLETE':
+#                 trade.status = 'CLOSED'
+#                 trade.exit_price = last_order['average_price']
+#                 trade.exit_time = timezone.now()
+#                 trade.pnl = (
+#                                     trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (
+#                                                                                                                                            trade.entry_price - trade.exit_price) * trade.quantity
+#                 trade.save()
+#                 logger.info(f"ALGO EXIT RECONCILED for {trade.symbol}")
+#                 redis_client.delete(f"exit_lock_{trade.id}")
+#             elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+#                 logger.warning(f"Exit order for {trade.symbol} failed. Reverting to OPEN.")
+#                 trade.status = 'OPEN'
+#                 trade.exit_order_id = None
+#                 trade.save()
+#                 redis_client.delete(f"exit_lock_{trade.id}")
+#         except Exception as e:
+#             logger.error(f"Reconcile error for {trade.symbol}: {e}")
+
+
+# def tick_listener(account, kite):
+#     """Listens for real-time ticks to monitor for entries and exits."""
+#     if not redis_client: return
+#     pubsub = redis_client.pubsub()
+#     pubsub.subscribe('ticks_channel')
+#     logger.info("Listening for real-time ticks for algo entries and exits...")
+
+#     instrument_map_raw = redis_client.get('instrument_map')
+#     instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+
+#     for message in pubsub.listen():
+#         if message['type'] == 'message' and is_algotrading_window_open():
+#             ticks = json.loads(message['data'])
+#             check_for_breakouts(account, kite, ticks, instrument_map)
+#             monitor_trades(account, kite, ticks, instrument_map)
+
+
+# class Command(BaseCommand):
+#     help = 'Starts the Algotrading Engine'
+
+#     def handle(self, *args, **options):
+#         self.stdout.write("Starting Algotrading Engine...")
+
+#         superuser = User.objects.filter(is_superuser=True).first()
+#         if not superuser:
+#             self.stdout.write(self.style.ERROR("No superuser found."))
+#             return
+
+#         account = Account.objects.filter(user=superuser, is_master=True).first()
+#         if not account or not account.access_token:
+#             self.stdout.write(self.style.WARNING("Superuser master account not connected."))
+#             return
+
+#         kite = get_kite(account)
+
+#         daily_reset()
+
+#         # The watchlist update is now a one-time, staggered process at the start
+#         watchlist_update_thread = threading.Thread(target=update_watchlist_staggered, daemon=True)
+#         tick_listener_thread = threading.Thread(target=tick_listener, args=(account, kite), daemon=True)
+
+#         watchlist_update_thread.start()
+#         tick_listener_thread.start()
+
+#         self.stdout.write(self.style.SUCCESS("Algotrading listeners are running."))
+
+#         while True:
+#             reconcile_entries(kite)
+#             reconcile_exits(kite)
+#             time.sleep(5)
+# =============================================================================
+# trading/management/commands/run_algotrading.py Model 4
+# =============================================================================
+# =============================================================================
 # trading/management/commands/run_algotrading.py
 # =============================================================================
 import logging
@@ -697,26 +1020,18 @@ def update_watchlist_staggered():
     """
     logger.info("ALGO: Starting staggered watchlist population...")
     try:
-        # 1. Get initial lists of all potential candidates
-        top_sectors_raw = redis_client.get('top_sectors')
-        bottom_sectors_raw = redis_client.get('bottom_sectors')
-        top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
-        bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
-
-        top_gaining_sector_names = {s['symbol'] for s in top_sectors[:2]}
-        top_falling_sector_names = {s['symbol'] for s in bottom_sectors[:2]}
-
+        # 1. Fetch Stock Data
         top_gainers_raw = redis_client.get('top_gainers')
         top_losers_raw = redis_client.get('top_losers')
         gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
         losers_list = json.loads(top_losers_raw) if top_losers_raw else []
 
         # 2. Filter them down to a final list of candidates
-        gainer_candidates = [g for g in gainers_list if g.get('sector') in top_gaining_sector_names and g['change'] < 5.0][:20]
-        loser_candidates = [l for l in losers_list if l.get('sector') in top_falling_sector_names and l['change'] > -5.0][:20]
+        gainer_candidates = [g for g in gainers_list if g['change'] < 5.0][:5]
+        loser_candidates = [l for l in losers_list if l['change'] > -5.0][:5]
 
         # 3. Add one candidate from each list to the watchlist every 5 seconds
-        for i in range(10):
+        for i in range(5):
             if algo_state['daily_trades_placed'] >= 2:
                 logger.info("ALGO: Trade limit reached during watchlist population. Stopping.")
                 break
@@ -749,32 +1064,30 @@ def check_for_breakouts(account, kite, ticks, instrument_map):
         tick_symbol = instrument_map.get(instrument_token, {}).get('symbol')
         if not tick_symbol: continue
 
-        # Check gainer watchlist
-        if tick_symbol in algo_state['gainer_watchlist']:
-            stock_to_watch = algo_state['gainer_watchlist'][tick_symbol]
-            if tick['last_price'] >= stock_to_watch['day_high']:
-                # Use a lock to ensure thread-safe trade placement
-                with algo_state['lock']:
-                    if algo_state['daily_trades_placed'] < 2:
-                        today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
-                        if not today_trades.filter(symbol=tick_symbol).exists():
-                            logger.info(f"ALGO: BREAKOUT DETECTED for {tick_symbol}. Placing BUY order.")
-                            place_algo_trade(account, kite, stock_to_watch, 'BUY')
-                            algo_state['daily_trades_placed'] += 1
-                            del algo_state['gainer_watchlist'][tick_symbol]
+        # Use a lock to ensure thread-safe trade placement
+        with algo_state['lock']:
+            if algo_state['daily_trades_placed'] >= 2:
+                return
 
-        # Check loser watchlist
-        if tick_symbol in algo_state['loser_watchlist']:
-            stock_to_watch = algo_state['loser_watchlist'][tick_symbol]
-            if tick['last_price'] <= stock_to_watch['day_low']:
-                with algo_state['lock']:
-                    if algo_state['daily_trades_placed'] < 2:
-                        today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
-                        if not today_trades.filter(symbol=tick_symbol).exists():
-                            logger.info(f"ALGO: BREAKDOWN DETECTED for {tick_symbol}. Placing SELL order.")
-                            place_algo_trade(account, kite, stock_to_watch, 'SELL')
-                            algo_state['daily_trades_placed'] += 1
-                            del algo_state['loser_watchlist'][tick_symbol]
+            today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
+            
+            # Check gainer watchlist
+            if tick_symbol in algo_state['gainer_watchlist'] and not today_trades.filter(symbol=tick_symbol).exists():
+                stock_to_watch = algo_state['gainer_watchlist'][tick_symbol]
+                if tick['last_price'] >= stock_to_watch['day_high']:
+                    logger.info(f"ALGO: BREAKOUT DETECTED for {tick_symbol}. Placing BUY order.")
+                    place_algo_trade(account, kite, stock_to_watch, 'BUY')
+                    algo_state['daily_trades_placed'] += 1
+                    del algo_state['gainer_watchlist'][tick_symbol]
+
+            # Check loser watchlist
+            if tick_symbol in algo_state['loser_watchlist'] and not today_trades.filter(symbol=tick_symbol).exists():
+                stock_to_watch = algo_state['loser_watchlist'][tick_symbol]
+                if tick['last_price'] <= stock_to_watch['day_low']:
+                    logger.info(f"ALGO: BREAKDOWN DETECTED for {tick_symbol}. Placing SELL order.")
+                    place_algo_trade(account, kite, stock_to_watch, 'SELL')
+                    algo_state['daily_trades_placed'] += 1
+                    del algo_state['loser_watchlist'][tick_symbol]
 
 def place_algo_trade(account, kite, stock, transaction_type):
     try:
@@ -782,7 +1095,7 @@ def place_algo_trade(account, kite, stock, transaction_type):
         ltp = stock['ltp']
         quantity = math.floor(account.algotrading_capital / ltp)
         if quantity == 0:
-            logger.warning(f"Insufficient capital for 1 share of {symbol}")
+            logger.warning(f"ALGO: Insufficient capital for 1 share of {symbol}")
             return
 
         order_id = kite.place_order(
@@ -796,9 +1109,9 @@ def place_algo_trade(account, kite, stock, transaction_type):
             entry_price=ltp, quantity=quantity, entry_order_id=order_id,
             status='PENDING_ENTRY'
         )
-        logger.info(f"ALGO ENTRY PLACED for {symbol}")
+        logger.info(f"ALGO: ENTRY PLACED for {symbol}")
     except Exception as e:
-        logger.error(f"Failed ALGO ENTRY for {stock['symbol']}: {e}")
+        logger.error(f"ALGO: Failed ENTRY for {stock['symbol']}: {e}")
 
 
 def reconcile_entries(kite):
@@ -814,13 +1127,13 @@ def reconcile_entries(kite):
                 trade.high_water_mark = trade.entry_price
                 trade.low_water_mark = trade.entry_price
                 trade.save()
-                logger.info(f"ALGO ENTRY RECONCILED for {trade.symbol}")
+                logger.info(f"ALGO: ENTRY RECONCILED for {trade.symbol}")
             elif last_order['status'] in ['REJECTED', 'CANCELLED']:
                 trade.status = 'FAILED'
                 trade.save()
-                logger.error(f"Entry order for {trade.symbol} failed: {last_order.get('status_message', 'Unknown')}")
+                logger.error(f"ALGO: Entry order for {trade.symbol} failed: {last_order.get('status_message', 'Unknown')}")
         except Exception as e:
-            logger.error(f"Reconcile error for entry {trade.symbol}: {e}")
+            logger.error(f"ALGO: Reconcile error for entry {trade.symbol}: {e}")
 
 
 def monitor_trades(account, kite, ticks, instrument_map):
@@ -877,9 +1190,9 @@ def exit_trade(trade, kite):
             trade.status = 'PENDING_EXIT'
             trade.exit_order_id = order_id
             trade.save()
-            logger.info(f"ALGO EXIT PLACED for {trade.symbol}")
+            logger.info(f"ALGO: EXIT PLACED for {trade.symbol}")
         except Exception as e:
-            logger.error(f"Failed ALGO EXIT for {trade.symbol}: {e}")
+            logger.error(f"ALGO: Failed EXIT for {trade.symbol}: {e}")
             redis_client.delete(lock_key)
 
 
@@ -898,16 +1211,16 @@ def reconcile_exits(kite):
                                     trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (
                                                                                                                                            trade.entry_price - trade.exit_price) * trade.quantity
                 trade.save()
-                logger.info(f"ALGO EXIT RECONCILED for {trade.symbol}")
+                logger.info(f"ALGO: EXIT RECONCILED for {trade.symbol}")
                 redis_client.delete(f"exit_lock_{trade.id}")
             elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                logger.warning(f"Exit order for {trade.symbol} failed. Reverting to OPEN.")
+                logger.warning(f"ALGO: Exit order for {trade.symbol} failed. Reverting to OPEN.")
                 trade.status = 'OPEN'
                 trade.exit_order_id = None
                 trade.save()
                 redis_client.delete(f"exit_lock_{trade.id}")
         except Exception as e:
-            logger.error(f"Reconcile error for {trade.symbol}: {e}")
+            logger.error(f"ALGO: Reconcile error for exit {trade.symbol}: {e}")
 
 
 def tick_listener(account, kite):
@@ -915,7 +1228,7 @@ def tick_listener(account, kite):
     if not redis_client: return
     pubsub = redis_client.pubsub()
     pubsub.subscribe('ticks_channel')
-    logger.info("Listening for real-time ticks for algo entries and exits...")
+    logger.info("ALGO: Listening for real-time ticks...")
 
     instrument_map_raw = redis_client.get('instrument_map')
     instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
