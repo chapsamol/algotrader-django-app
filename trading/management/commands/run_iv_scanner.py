@@ -41,7 +41,6 @@ def run_scanner(kite):
 
         unwinding_results = []
         
-        # --- Stage 1: Get all Spot vs Future Spreads ---
         for stock_symbol in fno_stocks:
             stock_quote = spot_quotes.get(f"NSE:{stock_symbol}")
             if not stock_quote or stock_quote['last_price'] == 0: continue
@@ -58,9 +57,7 @@ def run_scanner(kite):
                 })
         
         sorted_unwinding = sorted(unwinding_results, key=lambda x: x['abs_percentage_spread'], reverse=True)
-        redis_client.set('unwinding_scanner_results', json.dumps(sorted_unwinding[:10]))
         
-        # --- Stage 2: Deep Analysis on Top 2 Stocks ---
         top_2_stocks_details = []
         for result in sorted_unwinding[:2]:
             try:
@@ -98,6 +95,8 @@ def run_scanner(kite):
                 sd1_lower = S - monthly_move
                 sd2_upper = S + (2 * monthly_move)
                 sd2_lower = S - (2 * monthly_move)
+                sd3_upper = S + (3 * monthly_move)
+                sd3_lower = S - (3 * monthly_move)
 
                 step = get_strike_step(S)
 
@@ -105,6 +104,7 @@ def run_scanner(kite):
                     'stock': stock_symbol, 'spot': S, 'atm_iv': avg_iv * 100, 'monthly_move': monthly_move,
                     'sd1_upper': sd1_upper, 'sd1_lower': sd1_lower,
                     'sd2_upper': sd2_upper, 'sd2_lower': sd2_lower,
+                    'sd3_upper': sd3_upper, 'sd3_lower': sd3_lower,
                     'sd1_call_strike': math.ceil(sd1_upper / step) * step,
                     'sd1_put_strike': math.floor(sd1_lower / step) * step,
                     'sd2_call_strike': math.ceil(sd2_upper / step) * step,
@@ -114,13 +114,19 @@ def run_scanner(kite):
             except Exception as e:
                 logger.error(f"IV Scanner: Failed deep analysis for {result.get('stock', 'Unknown')}. Error: {e}")
                 continue
-
-        redis_client.set('top_spread_stocks_details', json.dumps(top_2_stocks_details))
+        
+        # Create a final data package with a timestamp
+        final_data = {
+            'unwinding_results': sorted_unwinding[:10],
+            'top_stocks_details': top_2_stocks_details,
+            'last_updated': datetime.now().isoformat()
+        }
+        redis_client.set('volatility_scanner_data', json.dumps(final_data))
+        
         logger.info(f"IV & Spread Scanner Worker: Scan complete in {time.time() - scan_start_time:.2f} seconds.")
 
     except Exception as e:
         logger.error(f"IV Scanner Worker: Error during scan: {e}", exc_info=True)
-
 
 class Command(BaseCommand):
     help = 'Starts the background worker for calculating Implied Volatility and Spot-Future spreads.'

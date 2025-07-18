@@ -438,19 +438,18 @@ def get_volatility_scanner_data(request):
     """API endpoint to fetch the latest pre-calculated scanner results from Redis."""
     data = {
         'unwinding_results': [],
-        'top_stocks_details': []
+        'top_stocks_details': [],
+        'last_updated': None
     }
     try:
         if redis_client:
-            unwinding_results_raw = redis_client.get('unwinding_scanner_results')
-            top_stocks_details_raw = redis_client.get('top_spread_stocks_details')
-            
-            data['unwinding_results'] = json.loads(unwinding_results_raw) if unwinding_results_raw else []
-            data['top_stocks_details'] = json.loads(top_stocks_details_raw) if top_stocks_details_raw else []
+            scanner_data_raw = redis_client.get('volatility_scanner_data')
+            if scanner_data_raw:
+                data = json.loads(scanner_data_raw)
     except Exception as e:
         logger.error(f"API Error fetching volatility scanner data from Redis: {e}")
 
-    return JsonResponse(data)    
+    return JsonResponse(data)
 @login_required
 def place_single_option_sell(request):
     if request.method == 'POST':
