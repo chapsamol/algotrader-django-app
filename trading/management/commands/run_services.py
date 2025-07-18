@@ -1,13 +1,19 @@
+# =============================================================================
+# trading/management/commands/run_services.py
+# =============================================================================
+import logging
+import threading
+import time
 from django.core.management.base import BaseCommand
 from django.contrib.auth.models import User
-from trading import websockets, simulation
 from trading.models import Account
-import time
-import threading
+from trading.utils import get_kite
+from trading import websockets, simulation
 
+logger = logging.getLogger(__name__)
 
 class Command(BaseCommand):
-    help = 'Starts the Kite Connect WebSocket and Simulation clients'
+    help = 'Starts the core background services (WebSockets and Simulation).'
 
     def handle(self, *args, **options):
         self.stdout.write("Searching for superuser's master account to start services...")
@@ -25,7 +31,8 @@ class Command(BaseCommand):
             # Start WebSocket in a separate thread
             ws_thread = threading.Thread(
                 target=websockets.start_websocket_thread,
-                args=(master_account.api_key, master_account.access_token),
+                # FIX: Pass the entire master_account object, not just the keys
+                args=(master_account,),
                 daemon=True
             )
             ws_thread.start()
