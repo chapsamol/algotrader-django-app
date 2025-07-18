@@ -431,7 +431,12 @@ def subscription_view(request):
 
 @login_required
 def volatility_scanner(request):
-    context = {
+    """Renders the static shell of the volatility scanner page."""
+    return render(request, 'trading/volatility_scanner.html')
+@login_required
+def get_volatility_scanner_data(request):
+    """API endpoint to fetch the latest pre-calculated scanner results from Redis."""
+    data = {
         'unwinding_results': [],
         'top_stocks_details': []
     }
@@ -440,11 +445,12 @@ def volatility_scanner(request):
             unwinding_results_raw = redis_client.get('unwinding_scanner_results')
             top_stocks_details_raw = redis_client.get('top_spread_stocks_details')
             
-            context['unwinding_results'] = json.loads(unwinding_results_raw) if unwinding_results_raw else []
-            context['top_stocks_details'] = json.loads(top_stocks_details_raw) if top_stocks_details_raw else []
+            data['unwinding_results'] = json.loads(unwinding_results_raw) if unwinding_results_raw else []
+            data['top_stocks_details'] = json.loads(top_stocks_details_raw) if top_stocks_details_raw else []
     except Exception as e:
-        messages.error(request, f"An error occurred while fetching scanner data: {e}")
-    return render(request, 'trading/volatility_scanner.html', context)
+        logger.error(f"API Error fetching volatility scanner data from Redis: {e}")
+
+    return JsonResponse(data)    
 @login_required
 def place_single_option_sell(request):
     if request.method == 'POST':
@@ -475,15 +481,24 @@ def place_single_option_sell(request):
             if not instrument:
                 raise Exception(f"Could not find {option_type} instrument for {symbol} at strike {strike}.")
 
+            # Fetch the quote to get the bid price for a limit order
+            instrument_name_for_quote = f"NFO:{instrument['tradingsymbol']}"
+            quote = kite.quote(instrument_name_for_quote)
+            bid_price = quote[instrument_name_for_quote]['depth']['buy'][0]['price']
+
+            if bid_price == 0:
+                raise Exception("Option is illiquid (no buyers). Cannot place order.")
+
             order_id = kite.place_order(
                 variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
                 tradingsymbol=instrument['tradingsymbol'],
                 transaction_type=kite.TRANSACTION_TYPE_SELL,
                 quantity=lots * instrument['lot_size'],
                 product=kite.PRODUCT_NRML,
-                order_type=kite.ORDER_TYPE_MARKET
+                order_type=kite.ORDER_TYPE_LIMIT,
+                price=bid_price
             )
-            order_logger.info(f"SINGLE OPTION SELL: Placed order for {instrument['tradingsymbol']}, Order ID: {order_id}")
+            order_logger.info(f"SINGLE OPTION SELL: Placed LIMIT order for {instrument['tradingsymbol']} @ {bid_price}, Order ID: {order_id}")
             Trade.objects.create(
                 account=primary_account, symbol=instrument['tradingsymbol'],
                 transaction_type=kite.TRANSACTION_TYPE_SELL, trade_type='OPTION',
