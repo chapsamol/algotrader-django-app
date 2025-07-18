@@ -8,6 +8,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/feather-icons"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <!-- TradingView Widget Script -->
+    <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
     <style>
         :root {
             --bg-color-start: #1e202b;
@@ -18,7 +20,7 @@
             --text-secondary: #a9b3c1;
             --primary-color: #0d6efd;
             --primary-hover: #0b5ed7;
-            --green-color: #198754;
+            --green-color: #28a745;
             --red-color: #dc3545;
             --orange-color: #fd7e14;
             --blue-color: #0dcaf0;
@@ -40,7 +42,7 @@
             border-bottom: 1px solid var(--border-color);
             position: sticky;
             top: 0;
-            z-index: 100;
+            z-index: 1000;
         }
         .header h1 {
             font-size: 1.5rem;
@@ -205,17 +207,24 @@
         .account-settings-form input[type="text"] {
             width: 150px;
         }
-        .message-box {
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            background-color: var(--red-color);
-            color: white;
-            padding: 1rem;
-            border-radius: 8px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-            z-index: 1000;
+        .positive-pnl { color: var(--green-color); }
+        .negative-pnl { color: var(--red-color); }
+        .symbol-hover {
+            cursor: pointer;
+            color: var(--highlight-color);
+            font-weight: 700;
+        }
+        #tv-tooltip {
+            position: absolute;
             display: none;
+            z-index: 1000;
+            width: 360px;
+            height: 240px;
+            background: var(--card-color);
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+            border-radius: 8px;
+            overflow: hidden;
         }
         @keyframes vibrate {
             0% { transform: translate(0); }
@@ -235,8 +244,8 @@
     <div class="header">
         <h1>AlgoTrader</h1>
         <div class="user-info">
-            <a href="{% url 'volatility_scanner' %}" class="btn btn-primary">IV Scanner</a> <!-- NEW LINK -->
             <a href="{% url 'academy' %}" class="btn btn-primary">Trading Academy</a>
+            <a href="{% url 'volatility_scanner' %}" class="btn btn-primary">Scanners</a>
             <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Volatility Dashboard</a>
             <span>{{ user.username }}</span>
             <form action="{% url 'logout' %}" method="post">
@@ -249,6 +258,7 @@
     </div>
 
     <main class="main-content">
+        <!-- Subscription Banners -->
         {% if is_on_trial %}
         <div class="card" style="background-color: var(--primary-color); text-align: center; margin-bottom: 2rem;">
             <h3 style="margin: 0 0 0.5rem 0;">Your 1-Day Trial is Active!</h3>
@@ -262,6 +272,7 @@
         </div>
         {% endif %}
 
+        <!-- Market Data Grid -->
         <div class="grid-container">
             <div class="card">
                 <h3 class="card-header" style="color: #4ade80;">Top Gaining Stocks</h3>
@@ -280,48 +291,8 @@
                 <div id="top-falling-sectors"></div>
             </div>
         </div>
-        <div class="card">
-            <h3 class="card-header">Open Positions</h3>
-            <div class="table-container" id="open-positions-container">
 
-            </div>
-        </div>
-
-        <div class="grid-container" style="margin-top: 2rem;">
-            <div class="card">
-                <h3 class="card-header">15s Bullish Marubozu</h3>
-                <div id="marubozu_gainers_15s"></div>
-            </div>
-            <div class="card">
-                <h3 class="card-header">15s Bearish Marubozu</h3>
-                <div id="marubozu_losers_15s"></div>
-            </div>
-            <div class="card">
-                <h3 class="card-header">30s Bullish Marubozu</h3>
-                <div id="marubozu_gainers_30s"></div>
-            </div>
-            <div class="card">
-                <h3 class="card-header">30s Bearish Marubozu</h3>
-                <div id="marubozu_losers_30s"></div>
-            </div>
-            <div class="card">
-                <h3 class="card-header">1m Bullish Marubozu</h3>
-                <div id="marubozu_gainers_1m"></div>
-            </div>
-            <div class="card">
-                <h3 class="card-header">1m Bearish Marubozu</h3>
-                <div id="marubozu_losers_1m"></div>
-            </div>
-            <div class="card">
-                <h3 class="card-header">3m Retest (Red &rarr; Green)</h3>
-                <div id="retest_rg"></div>
-            </div>
-            <div class="card">
-                <h3 class="card-header">3m Breakdown (Green &rarr; Red)</h3>
-                <div id="retest_gr"></div>
-            </div>
-        </div>
-
+        <!-- Trading Accounts -->
         <div class="card" style="margin-top: 2rem;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <h3 class="card-header" style="border: none; margin: 0;">Trading Accounts</h3>
@@ -331,7 +302,7 @@
             <div class="stock-card">
                  <div class="stock-title">
                     <span>{{ account.account_name }} {% if account.is_master and user.is_superuser %}(Master){% endif %}</span>
-                    <span class="{% if account.access_token %}gainer{% else %}loser{% endif %}">
+                    <span class="{% if account.access_token %}positive-pnl{% else %}negative-pnl{% endif %}">
                         {% if account.access_token %}Connected{% else %}Not Connected{% endif %}
                     </span>
                 </div>
@@ -397,52 +368,14 @@
         </div>
         <div class="card">
             <h3 class="card-header">Algorithmic Trades</h3>
-            <div class="table-container">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>Symbol</th>
-                            <th>Type</th>
-                            <th>Entry Price</th>
-                            <th>Status</th>
-                            <th>PNL</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    {% for trade in algotrades %}
-                    <tr>
-                        <td>{{ trade.symbol }}</td>
-                        <td>{{ trade.transaction_type }}</td>
-                        <td>{{ trade.entry_price }}</td>
-                        <td>{{ trade.status }}</td>
-                        <td>{{ trade.pnl|floatformat:2 }}</td>
-                    </tr>
-                    {% empty %}
-                    <tr><td colspan="5" class="empty-state">No algorithmic trades yet.</td></tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
+            <div class="table-container" id="algotrades-table-container">
+                <!-- Algotrades table will be rendered here -->
             </div>
         </div>
         <div class="card">
             <h3 class="card-header">Trade Simulation</h3>
-            <div class="stock-card">
-                 <div class="stock-title">
-                    <span>Status: <span class="{% if sim_running %}gainer{% else %}loser{% endif %}">{% if sim_running %}Running{% else %}Stopped{% endif %}</span></span>
-                    <div class="actions">
-                        {% if not sim_running %}
-                            <a href="{% url 'start_simulation' %}" class="btn btn-primary"><i data-feather="play" class="icon"></i> Start Sim</a>
-                        {% else %}
-                            <a href="{% url 'stop_simulation' %}" class="btn btn-secondary"><i data-feather="stop-circle" class="icon"></i> Stop Sim</a>
-                        {% endif %}
-                    </div>
-                </div>
-                <p class="stock-info">
-                    Total P&L: <span class="{% if simulation_summary.total_pnl > 0 %}gainer{% else %}loser{% endif %}">₹{{ simulation_summary.total_pnl|floatformat:2 }}</span> |
-                    Wins: <span class="gainer">{{ simulation_summary.wins }}</span> |
-                    Losses: <span class="loser">{{ simulation_summary.losses }}</span>
-                </p>
-                <a href="{% url 'export_simulation_csv' %}" class="btn btn-secondary"><i data-feather="download" class="icon"></i> Export CSV</a>
+            <div id="simulation-summary-card">
+                <!-- Simulation summary will be rendered here -->
             </div>
         </div>
         <div class="card">
@@ -454,12 +387,21 @@
         </div>
         {% endif %}
 
+        <div class="card">
+            <h3 class="card-header">Open Positions</h3>
+            <div class="table-container" id="open-positions-container">
+                <!-- Open positions table will be rendered here -->
+            </div>
+        </div>
 
     </main>
+    
+    <!-- TradingView Tooltip Container -->
+    <div id="tv-tooltip"></div>
 
     <script>
         feather.replace();
-
+        
         document.addEventListener('DOMContentLoaded', function() {
             const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
             const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
@@ -468,8 +410,61 @@
                 Tone.start();
             }, { once: true });
 
-            function playSound(synth, note, times) { /* ... same as before ... */ }
-            function checkAlerts() { /* ... same as before ... */ }
+            let currentChartSymbol = null;
+            let tvWidget = null;
+            const tooltip = document.getElementById('tv-tooltip');
+
+            function showMiniChart(symbol, x, y) {
+                tooltip.style.left = (x + 20) + 'px';
+                tooltip.style.top = (y + 20) + 'px';
+                tooltip.style.display = 'block';
+
+                if (symbol !== currentChartSymbol) {
+                    if (tvWidget) {
+                        tvWidget.remove();
+                        tvWidget = null;
+                    }
+                    tvWidget = new TradingView.widget({
+                        "container_id": "tv-tooltip",
+                        "width": 360,
+                        "height": 240,
+                        "symbol": symbol,
+                        "interval": "60",
+                        "timezone": "Asia/Kolkata",
+                        "theme": "dark",
+                        "style": "1",
+                        "toolbar_bg": "#f1f3f6",
+                        "enable_publishing": false,
+                        "hide_side_toolbar": true,
+                        "hide_top_toolbar": true,
+                        "allow_symbol_change": false,
+                        "save_image": false,
+                    });
+                    currentChartSymbol = symbol;
+                }
+            }
+
+            function hideMiniChart() {
+                tooltip.style.display = 'none';
+                if (tvWidget) {
+                    tvWidget.remove();
+                    tvWidget = null;
+                }
+                currentChartSymbol = null;
+            }
+
+            document.querySelector('.main-content').addEventListener('mouseover', function(e) {
+                if (e.target.classList.contains('symbol-hover')) {
+                    const sym = e.target.dataset.symbol;
+                    showMiniChart(sym, e.pageX, e.pageY);
+                }
+            });
+
+            document.querySelector('.main-content').addEventListener('mouseout', function(e) {
+                if (e.target.classList.contains('symbol-hover')) {
+                    hideMiniChart();
+                }
+            });
 
             function renderStockList(containerId, items, type) {
                 const container = document.getElementById(containerId);
@@ -477,15 +472,18 @@
                 let content = '';
                 if (items && items.length > 0) {
                     items.forEach(stock => {
-                        const changeColor = type === 'gainer' ? '#4ade80' : 'var(--red-color)';
+                        const changeColor = type === 'gainer' ? 'var(--green-color)' : 'var(--red-color)';
                         const changePrefix = type === 'gainer' ? '+' : '';
                         const highLowText = type === 'gainer' ? `Day High: ${stock.day_high}` : `Day Low: ${stock.day_low}`;
-
+                        
                         content += `
                             <div class="stock-card" data-symbol="${stock.symbol}" data-ltp="${stock.ltp}" data-${type === 'gainer' ? 'high' : 'low'}="${stock.day_high || stock.day_low}" data-type="${type}">
                                 <div class="stock-title">
                                     <div>
-                                        <span class="symbol"><i data-feather="bell" class="icon"></i> ${stock.symbol}</span>
+                                        <span class="symbol">
+                                            <i data-feather="bell" class="icon"></i>
+                                            <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>
+                                        </span>
                                         <span class="sector">${stock.sector}</span>
                                     </div>
                                     <span style="color: ${changeColor};">${changePrefix}${stock.change.toFixed(2)}%</span>
@@ -525,14 +523,14 @@
                 let content = '';
                 if (items && items.length > 0) {
                     items.forEach(sector => {
-                        const changeColor = type === 'gainer' ? '#4ade80' : 'var(--red-color)';
+                        const changeColor = type === 'gainer' ? 'var(--green-color)' : 'var(--red-color)';
                         const changePrefix = type === 'gainer' ? '+' : '';
                         const highLowText = type === 'gainer' ? `Day High: ${sector.day_high}` : `Day Low: ${sector.day_low}`;
-
+                        
                         content += `
-                            <div class="list-item" data-symbol="${sector.name}" data-ltp="${sector.ltp}" data-${type === 'gainer' ? 'high' : 'low'}="${sector.day_high || sector.day_low}" data-type="${type}">
+                            <div class="list-item" data-symbol="${sector.symbol}" data-ltp="${sector.ltp}" data-${type === 'gainer' ? 'high' : 'low'}="${sector.day_high || sector.day_low}" data-type="${type}">
                                 <div>
-                                    <span class="name"><i data-feather="bell" class="icon"></i> ${sector.name}</span>
+                                    <span class="name"><i data-feather="bell" class="icon"></i> ${sector.symbol}</span>
                                     <small style="color: var(--text-secondary);">LTP: ${sector.ltp.toFixed(2)} | ${highLowText}</small>
                                 </div>
                                 <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
@@ -545,42 +543,10 @@
                 container.innerHTML = content;
             }
 
-            function renderScannerList(containerId, items, type) {
-                const container = document.getElementById(containerId);
-                if (!container) return;
-                let content = '';
-                if (items && items.length > 0) {
-                    items.forEach(stock => {
-                        const btnClass = type === 'gainer' ? 'btn-buy' : 'btn-sell';
-                        const transactionType = type === 'gainer' ? 'BUY' : 'SELL';
-
-                        content += `
-                            <div class="stock-card">
-                                <div class="stock-title">
-                                    <span class="symbol">${stock.symbol}</span>
-                                    <span style="color: var(--text-secondary); font-size: 0.9rem;">LTP: ₹${stock.ltp}</span>
-                                </div>
-                                <p class="stock-info" style="margin-bottom: 0.5rem;">${stock.message}</p>
-                                <div class="actions">
-                                    <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="symbol" value="${stock.symbol}">
-                                        <input type="hidden" name="transaction_type" value="${transactionType}">
-                                        <button type="submit" class="btn ${btnClass}"><i data-feather="zap" class="icon"></i>Trade</button>
-                                    </form>
-                                </div>
-                            </div>
-                        `;
-                    });
-                } else {
-                    content = '<p class="empty-state" style="padding: 0.5rem;">No signals.</p>';
-                }
-                container.innerHTML = content;
-            }
-function renderOpenPositions(grouped_trades) {
+            function renderOpenPositions(grouped_trades) {
                 const container = document.getElementById('open-positions-container');
                 if (!container) return;
-
+                
                 let content = `
                     <table>
                         <thead>
@@ -593,7 +559,8 @@ function renderOpenPositions(grouped_trades) {
                                 <th>Action</th>
                             </tr>
                         </thead>
-                        <tbody> `;
+                        <tbody>
+                `;
 
                 if (Object.keys(grouped_trades).length > 0) {
                     for (const groupId in grouped_trades) {
@@ -620,10 +587,11 @@ function renderOpenPositions(grouped_trades) {
                 } else {
                     content += '<tr><td colspan="6" class="empty-state">You have no open positions.</td></tr>';
                 }
-
+                
                 content += '</tbody></table>';
                 container.innerHTML = content;
             }
+
             async function updateDashboardData() {
                 try {
                     const response = await fetch("{% url 'get_dashboard_data' %}");
@@ -633,16 +601,9 @@ function renderOpenPositions(grouped_trades) {
                     renderStockList('top-losing-stocks', data.top_losers, 'loser');
                     renderSectorList('top-gaining-sectors', data.top_sectors, 'gainer');
                     renderSectorList('top-falling-sectors', data.bottom_sectors, 'loser');
-
-                    renderScannerList('marubozu_gainers_15s', data.marubozu_gainers_15s, 'gainer');
-                    renderScannerList('marubozu_losers_15s', data.marubozu_losers_15s, 'loser');
-                    renderScannerList('marubozu_gainers_30s', data.marubozu_gainers_30s, 'gainer');
-                    renderScannerList('marubozu_losers_30s', data.marubozu_losers_30s, 'loser');
-                    renderScannerList('marubozu_gainers_1m', data.marubozu_gainers_1m, 'gainer');
-                    renderScannerList('marubozu_losers_1m', data.marubozu_losers_1m, 'loser');
-                    renderScannerList('retest_rg', data.retest_rg, 'gainer');
-                    renderScannerList('retest_gr', data.retest_gr, 'loser');
-
+                    
+                    renderOpenPositions(data.grouped_trades);
+                    
                     feather.replace();
                     checkAlerts();
 
