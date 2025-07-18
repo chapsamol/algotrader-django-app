@@ -378,8 +378,8 @@
 #                 top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
 #                 bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
 
-#                 top_gaining_sector_names = {s['name'] for s in top_sectors[:2]}
-#                 top_falling_sector_names = {s['name'] for s in bottom_sectors[:2]}
+#                 top_gaining_sector_names = {s['symbol'] for s in top_sectors[:2]}
+#                 top_falling_sector_names = {s['symbol'] for s in bottom_sectors[:2]}
 
 #                 if not top_gaining_sector_names and not top_falling_sector_names:
 #                     time.sleep(5)
@@ -703,8 +703,8 @@ def update_watchlist_staggered():
         top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
         bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
 
-        top_gaining_sector_names = {s['name'] for s in top_sectors[:2]}
-        top_falling_sector_names = {s['name'] for s in bottom_sectors[:2]}
+        top_gaining_sector_names = {s['symbol'] for s in top_sectors[:2]}
+        top_falling_sector_names = {s['symbol'] for s in bottom_sectors[:2]}
 
         top_gainers_raw = redis_client.get('top_gainers')
         top_losers_raw = redis_client.get('top_losers')
