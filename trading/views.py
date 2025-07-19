@@ -15,7 +15,7 @@ from . import simulation
 from kiteconnect import KiteConnect
 import requests
 import math
-from datetime import datetime, timedelta, time as dt_time
+from datetime import datetime, timedelta,date, time as dt_time
 from django.utils import timezone
 import pytz
 import uuid
