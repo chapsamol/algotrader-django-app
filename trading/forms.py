@@ -58,7 +58,7 @@ class CustomSignupForm(UserCreationForm):
             del self.fields['username']
 
         # FIX: Use self.order_fields() to reorder the fields
-        self.order_fields([
+        self.field_order([
             'email', 'password', 'password2',
             'secret_question', 'secret_answer'
         ])
