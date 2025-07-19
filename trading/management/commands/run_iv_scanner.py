@@ -40,24 +40,30 @@ def run_scanner(kite):
         future_quotes = kite.quote(futures_to_quote) if futures_to_quote else {}
 
         unwinding_results = []
+        market_is_open = is_market_open()
         
+        # --- Stage 1: Get all Spot vs Future Spreads ---
         for stock_symbol in fno_stocks:
             stock_quote = spot_quotes.get(f"NSE:{stock_symbol}")
-            if not stock_quote or stock_quote['last_price'] == 0: continue
-            S = stock_quote['last_price']
+            if not stock_quote: continue
+            
+            S = stock_quote['last_price'] if market_is_open else stock_quote['ohlc']['close']
+            if S == 0: continue
             
             future_instrument_name = f"NFO:{stock_symbol}{future_month_str}FUT"
             future_quote = future_quotes.get(future_instrument_name)
-            if future_quote and future_quote['last_price'] > 0:
-                future_price = future_quote['last_price']
-                percentage_spread = ((future_price - S) / S) * 100
-                unwinding_results.append({
-                    'stock': stock_symbol, 'spot_price': S, 'future_price': future_price,
-                    'percentage_spread': percentage_spread, 'abs_percentage_spread': abs(percentage_spread)
-                })
+            if future_quote:
+                future_price = future_quote['last_price'] if market_is_open else future_quote['ohlc']['close']
+                if future_price > 0:
+                    percentage_spread = ((future_price - S) / S) * 100
+                    unwinding_results.append({
+                        'stock': stock_symbol, 'spot_price': S, 'future_price': future_price,
+                        'percentage_spread': percentage_spread, 'abs_percentage_spread': abs(percentage_spread)
+                    })
         
         sorted_unwinding = sorted(unwinding_results, key=lambda x: x['abs_percentage_spread'], reverse=True)
         
+        # --- Stage 2: Deep Analysis on Top 2 Stocks ---
         top_2_stocks_details = []
         for result in sorted_unwinding[:2]:
             try:
@@ -79,12 +85,17 @@ def run_scanner(kite):
                 call_quote = atm_quotes.get(f"NFO:{atm_call_instrument['tradingsymbol']}")
                 put_quote = atm_quotes.get(f"NFO:{atm_put_instrument['tradingsymbol']}")
 
-                if not call_quote or not put_quote or call_quote['last_price'] == 0 or put_quote['last_price'] == 0: continue
+                if not call_quote or not put_quote: continue
+                
+                call_price = call_quote['last_price'] if market_is_open else call_quote['ohlc']['close']
+                put_price = put_quote['last_price'] if market_is_open else put_quote['ohlc']['close']
+
+                if call_price == 0 or put_price == 0: continue
 
                 t = (datetime.combine(expiry_date, dt_time(15, 30)) - datetime.now()).total_seconds() / (365 * 24 * 60 * 60)
                 
-                iv_call = implied_volatility(call_quote['last_price'], S, atm_strike, t, 0.07, 'c')
-                iv_put = implied_volatility(put_quote['last_price'], S, atm_strike, t, 0.07, 'p')
+                iv_call = implied_volatility(call_price, S, atm_strike, t, 0.07, 'c')
+                iv_put = implied_volatility(put_price, S, atm_strike, t, 0.07, 'p')
 
                 if not iv_call or not iv_put: continue
                 
@@ -115,7 +126,6 @@ def run_scanner(kite):
                 logger.error(f"IV Scanner: Failed deep analysis for {result.get('stock', 'Unknown')}. Error: {e}")
                 continue
         
-        # Create a final data package with a timestamp
         final_data = {
             'unwinding_results': sorted_unwinding[:10],
             'top_stocks_details': top_2_stocks_details,

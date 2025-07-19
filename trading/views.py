@@ -312,6 +312,7 @@ def subscription_view(request):
 def volatility_scanner(request):
     """Renders the static shell of the volatility scanner page."""
     return render(request, 'trading/volatility_scanner.html')
+    
 @login_required
 def get_volatility_scanner_data(request):
     """API endpoint to fetch the latest pre-calculated scanner results from Redis."""
