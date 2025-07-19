@@ -22,7 +22,7 @@ from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
 from django.core.management import call_command
 from django.contrib.staticfiles.storage import staticfiles_storage
-
+from django.utils import timezone # <-- FIX: This import was missing
 from kiteconnect import KiteConnect
 
 from .forms import (
