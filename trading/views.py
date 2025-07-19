@@ -312,7 +312,7 @@ def subscription_view(request):
 def volatility_scanner(request):
     """Renders the static shell of the volatility scanner page."""
     return render(request, 'trading/volatility_scanner.html')
-    
+
 @login_required
 def get_volatility_scanner_data(request):
     """API endpoint to fetch the latest pre-calculated scanner results from Redis."""
@@ -909,7 +909,8 @@ def volatility_dashboard(request):
             return render(request, 'trading/volatility_dashboard.html', context)
 
         kite = get_kite(superuser_account)
-
+        
+        nfo_instruments = kite.instruments("NFO")
         quotes = kite.quote(["NSE:NIFTY 50", "NSE:NIFTY BANK", "NSE:INDIA VIX"])
 
         nifty_spot = quotes["NSE:NIFTY 50"]['last_price']
@@ -917,45 +918,83 @@ def volatility_dashboard(request):
         india_vix = quotes["NSE:INDIA VIX"]['last_price']
 
         adjusted_vix = max(india_vix, 16.0)
-
         daily_volatility_pct = adjusted_vix / math.sqrt(252)
         weekly_volatility_pct = adjusted_vix / math.sqrt(52)
         monthly_volatility_pct = adjusted_vix / math.sqrt(12)
-
-        # Nifty calculations
-        nifty_weekly_move = (nifty_spot * weekly_volatility_pct) / 100
+        
+        # --- Nifty calculations ---
+        nifty_weekly_expiry = min(inst['expiry'] for inst in nfo_instruments if inst['name'] == 'NIFTY' and inst['expiry'] >= date.today())
+        nifty_weekly_move = (nifty_spot * (weekly_volatility_pct / 100))
+        
+        nifty_sd1_upper = nifty_spot + nifty_weekly_move
+        nifty_sd1_lower = nifty_spot - nifty_weekly_move
         nifty_sd2_upper = nifty_spot + (2 * nifty_weekly_move)
         nifty_sd2_lower = nifty_spot - (2 * nifty_weekly_move)
         nifty_sd3_upper = nifty_spot + (3 * nifty_weekly_move)
         nifty_sd3_lower = nifty_spot - (3 * nifty_weekly_move)
 
+        nifty_call_strike_1sd = math.ceil(nifty_sd1_upper / 50) * 50
+        nifty_put_strike_1sd = math.floor(nifty_sd1_lower / 50) * 50
+        nifty_call_strike_2sd = math.ceil(nifty_sd2_upper / 50) * 50
+        nifty_put_strike_2sd = math.floor(nifty_sd2_lower / 50) * 50
+
+        nifty_instruments_to_fetch = [
+            next((inst for inst in nfo_instruments if inst['name'] == 'NIFTY' and inst['strike'] == s and inst['instrument_type'] == t and inst['expiry'] == nifty_weekly_expiry), None)
+            for s, t in [(nifty_call_strike_1sd, 'CE'), (nifty_put_strike_1sd, 'PE'), (nifty_call_strike_2sd, 'CE'), (nifty_put_strike_2sd, 'PE')]
+        ]
+        
+        nifty_premiums = kite.ltp([f"NFO:{inst['tradingsymbol']}" for inst in nifty_instruments_to_fetch if inst])
+
         nifty_data = {
-            'spot': nifty_spot,
-            'daily_vol': daily_volatility_pct,
-            'weekly_vol': weekly_volatility_pct,
-            'monthly_vol': monthly_volatility_pct,
-            'sd2_upper': nifty_sd2_upper,
-            'sd2_lower': nifty_sd2_lower,
-            'sd3_upper': nifty_sd3_upper,
-            'sd3_lower': nifty_sd3_lower,
-            'sd2_call_strike': math.ceil(nifty_sd2_upper / 50) * 50,
-            'sd2_put_strike': math.floor(nifty_sd2_lower / 50) * 50,
+            'spot': nifty_spot, 'daily_vol': daily_volatility_pct,
+            'weekly_vol': weekly_volatility_pct, 'monthly_vol': monthly_volatility_pct,
+            'sd1_upper': nifty_sd1_upper, 'sd1_lower': nifty_sd1_lower,
+            'sd2_upper': nifty_sd2_upper, 'sd2_lower': nifty_sd2_lower,
+            'sd3_upper': nifty_sd3_upper, 'sd3_lower': nifty_sd3_lower,
+            'sd1_call_strike': nifty_call_strike_1sd, 'sd1_put_strike': nifty_put_strike_1sd,
+            'sd2_call_strike': nifty_call_strike_2sd, 'sd2_put_strike': nifty_put_strike_2sd,
+            'sd1_call_ltp': nifty_premiums.get(f"NFO:{nifty_instruments_to_fetch[0]['tradingsymbol']}", {}).get('last_price', 0) if nifty_instruments_to_fetch[0] else 0,
+            'sd1_put_ltp': nifty_premiums.get(f"NFO:{nifty_instruments_to_fetch[1]['tradingsymbol']}", {}).get('last_price', 0) if nifty_instruments_to_fetch[1] else 0,
+            'sd2_call_ltp': nifty_premiums.get(f"NFO:{nifty_instruments_to_fetch[2]['tradingsymbol']}", {}).get('last_price', 0) if nifty_instruments_to_fetch[2] else 0,
+            'sd2_put_ltp': nifty_premiums.get(f"NFO:{nifty_instruments_to_fetch[3]['tradingsymbol']}", {}).get('last_price', 0) if nifty_instruments_to_fetch[3] else 0,
         }
 
-        # Bank Nifty calculations
-        banknifty_monthly_move = (banknifty_spot * monthly_volatility_pct) / 100
+        # --- Bank Nifty calculations ---
+        banknifty_monthly_expiry = get_last_thursday_of_month(datetime.now().year, datetime.now().month)
+        banknifty_monthly_move = (banknifty_spot * (monthly_volatility_pct / 100))
+        banknifty_sd1_upper = banknifty_spot + banknifty_monthly_move
+        banknifty_sd1_lower = banknifty_spot - banknifty_monthly_move
         banknifty_sd2_upper = banknifty_spot + (2 * banknifty_monthly_move)
         banknifty_sd2_lower = banknifty_spot - (2 * banknifty_monthly_move)
+        banknifty_sd3_upper = banknifty_spot + (3 * banknifty_monthly_move)
+        banknifty_sd3_lower = banknifty_spot - (3 * banknifty_monthly_move)
+        
+        banknifty_call_strike_1sd = math.ceil(banknifty_sd1_upper / 100) * 100
+        banknifty_put_strike_1sd = math.floor(banknifty_sd1_lower / 100) * 100
+        banknifty_call_strike_2sd = math.ceil(banknifty_sd2_upper / 100) * 100
+        banknifty_put_strike_2sd = math.floor(banknifty_sd2_lower / 100) * 100
+        
+        banknifty_instruments_to_fetch = [
+            next((inst for inst in nfo_instruments if inst['name'] == 'BANKNIFTY' and inst['strike'] == s and inst['instrument_type'] == t and inst['expiry'] == banknifty_monthly_expiry), None)
+            for s, t in [(banknifty_call_strike_1sd, 'CE'), (banknifty_put_strike_1sd, 'PE'), (banknifty_call_strike_2sd, 'CE'), (banknifty_put_strike_2sd, 'PE')]
+        ]
+        
+        banknifty_premiums = {}
+        if any(banknifty_instruments_to_fetch):
+            banknifty_premiums = kite.ltp([f"NFO:{inst['tradingsymbol']}" for inst in banknifty_instruments_to_fetch if inst])
 
         banknifty_data = {
-            'spot': banknifty_spot,
-            'daily_vol': daily_volatility_pct,
-            'weekly_vol': weekly_volatility_pct,
-            'monthly_vol': monthly_volatility_pct,
-            'sd2_upper': banknifty_sd2_upper,
-            'sd2_lower': banknifty_sd2_lower,
-            'sd2_call_strike': math.ceil(banknifty_sd2_upper / 100) * 100,
-            'sd2_put_strike': math.floor(banknifty_sd2_lower / 100) * 100,
+            'spot': banknifty_spot, 'daily_vol': daily_volatility_pct,
+            'weekly_vol': weekly_volatility_pct, 'monthly_vol': monthly_volatility_pct,
+            'sd1_upper': banknifty_sd1_upper, 'sd1_lower': banknifty_sd1_lower,
+            'sd2_upper': banknifty_sd2_upper, 'sd2_lower': banknifty_sd2_lower,
+            'sd3_upper': banknifty_sd3_upper, 'sd3_lower': banknifty_sd3_lower,
+            'sd1_call_strike': banknifty_call_strike_1sd, 'sd1_put_strike': banknifty_put_strike_1sd,
+            'sd2_call_strike': banknifty_call_strike_2sd, 'sd2_put_strike': banknifty_put_strike_2sd,
+            'sd1_call_ltp': banknifty_premiums.get(f"NFO:{banknifty_instruments_to_fetch[0]['tradingsymbol']}", {}).get('last_price', 0) if banknifty_instruments_to_fetch[0] else 0,
+            'sd1_put_ltp': banknifty_premiums.get(f"NFO:{banknifty_instruments_to_fetch[1]['tradingsymbol']}", {}).get('last_price', 0) if banknifty_instruments_to_fetch[1] else 0,
+            'sd2_call_ltp': banknifty_premiums.get(f"NFO:{banknifty_instruments_to_fetch[2]['tradingsymbol']}", {}).get('last_price', 0) if banknifty_instruments_to_fetch[2] else 0,
+            'sd2_put_ltp': banknifty_premiums.get(f"NFO:{banknifty_instruments_to_fetch[3]['tradingsymbol']}", {}).get('last_price', 0) if banknifty_instruments_to_fetch[3] else 0,
         }
 
         context = {
@@ -967,6 +1006,7 @@ def volatility_dashboard(request):
 
     except Exception as e:
         messages.error(request, f"Could not fetch volatility data: {e}")
+        logger.error(f"Volatility Dashboard Error: {e}", exc_info=True)
 
     return render(request, 'trading/volatility_dashboard.html', context)
 

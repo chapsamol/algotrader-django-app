@@ -1,13 +1,14 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Volatility Dashboard - AlgoTrader</title>
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@1.4.0"></script>
+    <title>Volatility Dashboard - AlgoTrader</title>
+    <link rel="preconnect" href="[https://fonts.googleapis.com](https://fonts.googleapis.com)">
+    <link rel="preconnect" href="[https://fonts.gstatic.com](https://fonts.gstatic.com)" crossorigin>
+    <link href="[https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap](https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap)" rel="stylesheet">
+    <script src="[https://cdn.jsdelivr.net/npm/chart.js](https://cdn.jsdelivr.net/npm/chart.js)"></script>
+    <script src="[https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@1.4.0](https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@1.4.0)"></script>
     <style>
         :root {
             --bg-color: #111827;
@@ -37,7 +38,7 @@
         .main-content { padding: 2rem; }
         .grid-container {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
             gap: 2rem;
         }
         .card {
@@ -64,17 +65,12 @@
         .stat-item { text-align: center; }
         .stat-item h4 { margin: 0 0 0.5rem 0; color: var(--text-secondary); font-weight: 500; }
         .stat-item p { margin: 0; font-size: 1.25rem; font-weight: 600; }
-        .stock-card {
+        .strategy-card {
             margin-top: 1.5rem;
             padding-top: 1.5rem;
             border-top: 1px solid var(--border-color);
         }
-        .stock-card:first-of-type {
-            margin-top: 0;
-            padding-top: 0;
-            border-top: none;
-        }
-        .stock-title {
+        .strategy-title {
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -82,13 +78,13 @@
             font-weight: 500;
             margin-bottom: 0.5rem;
         }
-        .stock-info {
+        .strategy-info {
             color: var(--text-secondary);
             margin-bottom: 1rem;
         }
         .actions {
             display: flex;
-            gap: 0.5rem;
+            gap: 1rem;
             flex-wrap: wrap;
             align-items: center;
         }
@@ -107,6 +103,7 @@
             color: white;
             padding: 8px;
             border-radius: 4px;
+            width: 60px;
         }
         .btn-sell {
             background-color: var(--red-color);
@@ -146,15 +143,29 @@
                 </div>
                 <canvas id="niftyChart"></canvas>
                 <div class="card-header" style="margin-top: 2rem;">Option Selling Strategies</div>
-                <div class="stock-card">
-                    <div class="stock-title"><span>2nd SD Short Strangle</span></div>
-                    <p class="stock-info">Sell {{ nifty.sd2_lower|floatformat:0 }} PE & {{ nifty.sd2_upper|floatformat:0 }} CE</p>
+                <div class="strategy-card">
+                    <div class="strategy-title"><span>1st SD Short Strangle</span></div>
+                    <p class="strategy-info">Sell {{ nifty.sd1_put_strike|floatformat:0 }} PE & {{ nifty.sd1_call_strike|floatformat:0 }} CE</p>
+                    <p>Total Premium: <span style="color: var(--green-color); font-weight: bold;">₹{{ nifty.sd1_call_ltp|add:nifty.sd1_put_ltp|floatformat:2 }}</span></p>
                     <form action="{% url 'place_basket_order' %}" method="post" class="actions">
                         {% csrf_token %}
                         <input type="hidden" name="instrument_name" value="NIFTY">
-                        <input type="hidden" name="call_strike" value="{{ nifty.sd2_upper }}">
-                        <input type="hidden" name="put_strike" value="{{ nifty.sd2_lower }}">
-                        <div class="form-group"><label for="nifty_lots">Lots:</label><input type="number" name="lots" id="nifty_lots" value="1" min="1" style="width: 60px;"></div>
+                        <input type="hidden" name="call_strike" value="{{ nifty.sd1_call_strike }}">
+                        <input type="hidden" name="put_strike" value="{{ nifty.sd1_put_strike }}">
+                        <div class="form-group"><label for="nifty_lots_1sd">Lots:</label><input type="number" name="lots" id="nifty_lots_1sd" value="1" min="1"></div>
+                        <button type="submit" class="btn-sell">Place Basket</button>
+                    </form>
+                </div>
+                <div class="strategy-card">
+                    <div class="strategy-title"><span>2nd SD Short Strangle</span></div>
+                    <p class="strategy-info">Sell {{ nifty.sd2_put_strike|floatformat:0 }} PE & {{ nifty.sd2_call_strike|floatformat:0 }} CE</p>
+                     <p>Total Premium: <span style="color: var(--green-color); font-weight: bold;">₹{{ nifty.sd2_call_ltp|add:nifty.sd2_put_ltp|floatformat:2 }}</span></p>
+                    <form action="{% url 'place_basket_order' %}" method="post" class="actions">
+                        {% csrf_token %}
+                        <input type="hidden" name="instrument_name" value="NIFTY">
+                        <input type="hidden" name="call_strike" value="{{ nifty.sd2_call_strike }}">
+                        <input type="hidden" name="put_strike" value="{{ nifty.sd2_put_strike }}">
+                        <div class="form-group"><label for="nifty_lots_2sd">Lots:</label><input type="number" name="lots" id="nifty_lots_2sd" value="1" min="1"></div>
                         <button type="submit" class="btn-sell">Place Basket</button>
                     </form>
                 </div>
@@ -174,15 +185,29 @@
                 </div>
                 <canvas id="bankNiftyChart"></canvas>
                 <div class="card-header" style="margin-top: 2rem;">Option Selling Strategies</div>
-                <div class="stock-card">
-                    <div class="stock-title"><span>2nd SD Short Strangle</span></div>
-                    <p class="stock-info">Sell {{ banknifty.sd2_lower|floatformat:0 }} PE & {{ banknifty.sd2_upper|floatformat:0 }} CE</p>
+                 <div class="strategy-card">
+                    <div class="strategy-title"><span>1st SD Short Strangle</span></div>
+                    <p class="strategy-info">Sell {{ banknifty.sd1_put_strike|floatformat:0 }} PE & {{ banknifty.sd1_call_strike|floatformat:0 }} CE</p>
+                    <p>Total Premium: <span style="color: var(--green-color); font-weight: bold;">₹{{ banknifty.sd1_call_ltp|add:banknifty.sd1_put_ltp|floatformat:2 }}</span></p>
                     <form action="{% url 'place_basket_order' %}" method="post" class="actions">
                         {% csrf_token %}
                         <input type="hidden" name="instrument_name" value="BANKNIFTY">
-                        <input type="hidden" name="call_strike" value="{{ banknifty.sd2_upper }}">
-                        <input type="hidden" name="put_strike" value="{{ banknifty.sd2_lower }}">
-                        <div class="form-group"><label for="banknifty_lots">Lots:</label><input type="number" name="lots" id="banknifty_lots" value="1" min="1" style="width: 60px;"></div>
+                        <input type="hidden" name="call_strike" value="{{ banknifty.sd1_call_strike }}">
+                        <input type="hidden" name="put_strike" value="{{ banknifty.sd1_put_strike }}">
+                        <div class="form-group"><label for="banknifty_lots_1sd">Lots:</label><input type="number" name="lots" id="banknifty_lots_1sd" value="1" min="1"></div>
+                        <button type="submit" class="btn-sell">Place Basket</button>
+                    </form>
+                </div>
+                <div class="strategy-card">
+                    <div class="strategy-title"><span>2nd SD Short Strangle</span></div>
+                    <p class="strategy-info">Sell {{ banknifty.sd2_put_strike|floatformat:0 }} PE & {{ banknifty.sd2_call_strike|floatformat:0 }} CE</p>
+                    <p>Total Premium: <span style="color: var(--green-color); font-weight: bold;">₹{{ banknifty.sd2_call_ltp|add:banknifty.sd2_put_ltp|floatformat:2 }}</span></p>
+                    <form action="{% url 'place_basket_order' %}" method="post" class="actions">
+                        {% csrf_token %}
+                        <input type="hidden" name="instrument_name" value="BANKNIFTY">
+                        <input type="hidden" name="call_strike" value="{{ banknifty.sd2_call_strike }}">
+                        <input type="hidden" name="put_strike" value="{{ banknifty.sd2_put_strike }}">
+                        <div class="form-group"><label for="banknifty_lots_2sd">Lots:</label><input type="number" name="lots" id="banknifty_lots_2sd" value="1" min="1"></div>
                         <button type="submit" class="btn-sell">Place Basket</button>
                     </form>
                 </div>
@@ -192,44 +217,63 @@
     </main>
 
     <script>
-        function createVolatilityChart(ctx, data, title, sd2_upper, sd2_lower, sd3_upper, sd3_lower) {
+        function createVolatilityChart(ctx, data, title) {
+            const spot = data.spot;
+            const sd1_upper = data.sd1_upper;
+            const sd1_lower = data.sd1_lower;
+            const sd2_upper = data.sd2_upper;
+            const sd2_lower = data.sd2_lower;
+            const sd3_upper = data.sd3_upper;
+            const sd3_lower = data.sd3_lower;
+
             const labels = [
-                sd3_lower ? sd3_lower.toFixed(0) : '',
+                sd3_lower.toFixed(0),
                 sd2_lower.toFixed(0),
-                data.spot.toFixed(0),
+                sd1_lower.toFixed(0),
+                spot.toFixed(0),
+                sd1_upper.toFixed(0),
                 sd2_upper.toFixed(0),
-                sd3_upper ? sd3_upper.toFixed(0) : ''
-            ].filter(Boolean);
+                sd3_upper.toFixed(0)
+            ];
 
             const chartData = {
                 labels: labels,
                 datasets: [{
-                    label: 'Expected Range',
-                    data: sd3_lower ? [1, 15, 25, 15, 1] : [1, 15, 1],
+                    label: 'Probability',
+                    data: [2.1, 13.6, 34.1, 34.1, 13.6, 2.1], // Simplified normal distribution
                     fill: true,
                     borderColor: 'rgba(59, 130, 246, 0.8)',
                     backgroundColor: 'rgba(59, 130, 246, 0.2)',
-                    tension: 0.4
+                    tension: 0.4,
+                    pointRadius: 0
                 }]
             };
 
             const annotations = {
-                sd2_lower: { type: 'line', xMin: sd2_lower, xMax: sd2_lower, borderColor: 'rgba(239, 68, 68, 0.7)', borderWidth: 2, label: { content: '-2 SD', enabled: true, position: 'start' } },
-                sd2_upper: { type: 'line', xMin: sd2_upper, xMax: sd2_upper, borderColor: 'rgba(16, 185, 129, 0.7)', borderWidth: 2, label: { content: '+2 SD', enabled: true, position: 'start' } },
+                spot_line: { type: 'line', scaleID: 'x', value: spot, borderColor: 'rgba(255, 255, 255, 0.5)', borderWidth: 2, borderDash: [5, 5], label: { content: 'Spot', enabled: true, position: 'start', yAdjust: -15, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd1_lower_line: { type: 'line', scaleID: 'x', value: sd1_lower, borderColor: 'rgba(239, 68, 68, 0.5)', borderWidth: 1, label: { content: '-1 SD', enabled: true, position: 'start', yAdjust: 15, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd1_upper_line: { type: 'line', scaleID: 'x', value: sd1_upper, borderColor: 'rgba(16, 185, 129, 0.5)', borderWidth: 1, label: { content: '+1 SD', enabled: true, position: 'start', yAdjust: 15, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd2_lower_line: { type: 'line', scaleID: 'x', value: sd2_lower, borderColor: 'rgba(239, 68, 68, 0.8)', borderWidth: 2, label: { content: '-2 SD', enabled: true, position: 'start', yAdjust: 30, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd2_upper_line: { type: 'line', scaleID: 'x', value: sd2_upper, borderColor: 'rgba(16, 185, 129, 0.8)', borderWidth: 2, label: { content: '+2 SD', enabled: true, position: 'start', yAdjust: 30, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd3_lower_line: { type: 'line', scaleID: 'x', value: sd3_lower, borderColor: 'rgba(239, 68, 68, 0.4)', borderWidth: 2, borderDash: [6, 6], label: { content: '-3 SD', enabled: true, position: 'start', yAdjust: 45, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd3_upper_line: { type: 'line', scaleID: 'x', value: sd3_upper, borderColor: 'rgba(16, 185, 129, 0.4)', borderWidth: 2, borderDash: [6, 6], label: { content: '+3 SD', enabled: true, position: 'start', yAdjust: 45, backgroundColor: 'rgba(0,0,0,0.6)' } },
             };
-
-            if (sd3_lower && sd3_upper) {
-                annotations.sd3_lower = { type: 'line', xMin: sd3_lower, xMax: sd3_lower, borderColor: 'rgba(239, 68, 68, 0.4)', borderWidth: 2, borderDash: [6, 6], label: { content: '-3 SD', enabled: true, position: 'start' } };
-                annotations.sd3_upper = { type: 'line', xMin: sd3_upper, xMax: sd3_upper, borderColor: 'rgba(16, 185, 129, 0.4)', borderWidth: 2, borderDash: [6, 6], label: { content: '+3 SD', enabled: true, position: 'start' } };
-            }
 
             new Chart(ctx, {
                 type: 'line',
                 data: chartData,
                 options: {
                     scales: {
-                        x: { ticks: { color: '#9CA3AF' } },
-                        y: { display: false }
+                        x: { 
+                            type: 'linear',
+                            ticks: { color: '#9CA3AF' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        },
+                        y: { 
+                            display: false,
+                            beginAtZero: true,
+                            max: 100
+                        }
                     },
                     plugins: {
                         legend: { display: false },
@@ -242,12 +286,12 @@
 
         {% if nifty %}
         const niftyCtx = document.getElementById('niftyChart').getContext('2d');
-        createVolatilityChart(niftyCtx, {{ nifty|safe }}, 'Nifty Weekly Volatility Range', {{ nifty.sd2_upper }}, {{ nifty.sd2_lower }}, {{ nifty.sd3_upper }}, {{ nifty.sd3_lower }});
+        createVolatilityChart(niftyCtx, {{ nifty|safe }}, 'Nifty Weekly Volatility Range');
         {% endif %}
 
         {% if banknifty %}
         const bankNiftyCtx = document.getElementById('bankNiftyChart').getContext('2d');
-        createVolatilityChart(bankNiftyCtx, {{ banknifty|safe }}, 'Bank Nifty Monthly Volatility Range', {{ banknifty.sd2_upper }}, {{ banknifty.sd2_lower }});
+        createVolatilityChart(bankNiftyCtx, {{ banknifty|safe }}, 'Bank Nifty Monthly Volatility Range');
         {% endif %}
     </script>
 </body>
