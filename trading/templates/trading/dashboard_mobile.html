@@ -133,31 +133,36 @@
     </style>
 </head>
 <body>
-
-    <div class="header">
+<div class="header">
         <h1>AlgoTrader</h1>
         <div class="user-info">
-            <a href="{% url 'logout' %}" class="btn btn-secondary">Logout</a>
+            <a href="{% url 'volatility_scanner' %}" class="btn btn-primary">Scanners</a>
+            <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Vol</a>
+            <form action="{% url 'logout' %}" method="post">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary">
+                    <i data-feather="log-out" class="feather"></i>
+                </button>
+            </form>
         </div>
     </div>
-
     <main class="main-content">
         <!-- Market Data Grid -->
         <div class="grid-container">
-            <div class="card">
-                <h3 class="card-header text-gainer">Top Gainers</h3>
+            <div class="card col-span-2">
+                <h3 class="card-header" style="color: var(--green-color);">Top Gaining Stocks</h3>
                 <div id="top-gaining-stocks"></div>
             </div>
-            <div class="card">
-                <h3 class="card-header text-loser">Top Losers</h3>
+            <div class="card col-span-2">
+                <h3 class="card-header" style="color: var(--red-color);">Top Losing Stocks</h3>
                 <div id="top-losing-stocks"></div>
             </div>
-            <div class="card">
-                <h3 class="card-header text-gainer">Top Sectors</h3>
+            <div class="card col-span-2">
+                <h3 class="card-header" style="color: var(--green-color);">Top Gaining Sectors</h3>
                 <div id="top-gaining-sectors"></div>
             </div>
-            <div class="card">
-                <h3 class="card-header text-loser">Top Sectors</h3>
+            <div class="card col-span-2">
+                <h3 class="card-header" style="color: var(--red-color);">Top Falling Sectors</h3>
                 <div id="top-falling-sectors"></div>
             </div>
         </div>
@@ -289,9 +294,7 @@
         document.addEventListener('DOMContentLoaded', function() {
             const alertSynth = new Tone.FMSynth().toDestination();
 
-            document.body.addEventListener('click', () => {
-                Tone.start();
-            }, { once: true });
+            document.body.addEventListener('click', () => { Tone.start(); }, { once: true });
 
             function playSound(note) {
                 alertSynth.triggerAttackRelease(note, '8n');
@@ -341,7 +344,10 @@
                         content += `
                             <div class="stock-card" data-symbol="${stock.symbol}">
                                 <div class="stock-title">
-                                    <span class="symbol"><i data-feather="bell" class="icon"></i> ${stock.symbol}</span>
+                                    <div>
+                                        <span class="symbol"><i data-feather="bell" class="icon"></i> ${stock.symbol}</span>
+                                        <span class="sector">${stock.sector}</span>
+                                    </div>
                                     <span style="color: ${changeColor};">${changePrefix}${stock.change.toFixed(2)}%</span>
                                 </div>
                                 <p class="stock-info">LTP: ₹${stock.ltp}</p>
@@ -354,12 +360,17 @@
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
                                         <button type="submit" class="btn btn-buy">${type === 'gainer' ? 'Call' : 'Put'}</button>
                                     </form>
+                                     <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
+                                        <button type="submit" class="btn btn-telegram">Alert</button>
+                                    </form>
+                                    <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary">Chart</a>
                                 </div>
                             </div>
                         `;
                     });
                 } else {
-                    content = '<p class="empty-state" style="font-size: 0.7rem;">No data.</p>';
+                    content = '<p class="empty-state" style="font-size: 0.8rem;">No data yet.</p>';
                 }
                 container.innerHTML = content;
             }
