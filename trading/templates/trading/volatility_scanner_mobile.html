@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Volatility Scanner - AlgoTrader</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@1.4.0"></script>
+    <style>
+        :root {
+            --bg-color: #111827;
+            --card-color: #1F2937;
+            --border-color: #374151;
+            --text-color: #F9FAFB;
+            --text-secondary: #9CA3AF;
+            --primary-color: #3B82F6;
+            --green-color: #10B981;
+            --red-color: #EF4444;
+            --highlight-color: #f59e0b;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            font-size: 14px;
+        }
+        .header {
+            background-color: var(--card-color);
+            padding: 0.75rem 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .header h1 { font-size: 1.1rem; margin: 0; white-space: nowrap; }
+        .main-content { padding: 1rem; }
+        .card {
+            background-color: var(--card-color);
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .card-header {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 8px 10px; font-size: 0.8rem; text-align: left; border-bottom: 1px solid var(--border-color); }
+        th { background-color: #374151; }
+        .spot-price { font-size: 1.5rem; font-weight: 700; color: var(--primary-color); }
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .stat-item { text-align: center; }
+        .stat-item h4 { margin: 0 0 0.25rem 0; color: var(--text-secondary); font-weight: 500; font-size: 0.7rem; }
+        .stat-item p { margin: 0; font-size: 1rem; font-weight: 600; }
+        .strategy-card { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border-color); }
+        .strategy-title { font-size: 1rem; font-weight: 500; margin-bottom: 0.5rem; }
+        .strategy-info { color: var(--text-secondary); margin-bottom: 0.75rem; font-size: 0.8rem; }
+        .actions { display: flex; gap: 0.5rem; }
+        .btn {
+            background-color: var(--red-color);
+            color: white;
+            padding: 6px 10px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 0.8rem;
+        }
+        .positive-spread { color: var(--green-color); }
+        .negative-spread { color: var(--red-color); }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Volatility Scanner</h1>
+        <div id="last-updated" style="font-size: 0.7rem; color: var(--text-secondary);"></div>
+        <a href="{% url 'dashboard' %}" style="color: var(--primary-color); text-decoration: none; font-size: 0.8rem;">&larr; Dashboard</a>
+    </div>
+
+    <main class="main-content">
+        <div class="card">
+            <h2 class="card-header">Top Spot vs. Future Spreads</h2>
+            <div class="table-container" id="unwinding-results-container">
+                <p style="color: var(--text-secondary); text-align: center; padding: 1rem;">Loading...</p>
+            </div>
+        </div>
+
+        <div id="top-stocks-details-container">
+            <!-- Detailed stock cards will stack vertically here -->
+        </div>
+    </main>
+
+    <script>
+        let chartInstances = {};
+
+        function createVolatilityChart(ctx, data) {
+            const chartId = ctx.canvas.id;
+            if (chartInstances[chartId]) {
+                chartInstances[chartId].destroy();
+            }
+
+            if (!data || !data.spot) {
+                console.error("Incomplete data for chart:", data);
+                return;
+            }
+            
+            const spot = data.spot;
+            const sd1_upper = data.sd1_upper;
+            const sd1_lower = data.sd1_lower;
+            const sd2_upper = data.sd2_upper;
+            const sd2_lower = data.sd2_lower;
+
+            const labels = [sd2_lower.toFixed(0), sd1_lower.toFixed(0), spot.toFixed(0), sd1_upper.toFixed(0), sd2_upper.toFixed(0)];
+
+            const chartData = {
+                labels: labels,
+                datasets: [{
+                    label: 'Probability',
+                    data: [2.1, 13.6, 68.2, 13.6, 2.1],
+                    fill: true,
+                    borderColor: 'rgba(59, 130, 246, 0.8)',
+                    backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                    tension: 0.4,
+                    pointRadius: 0
+                }]
+            };
+
+            const annotations = {
+                spot_line: { type: 'line', scaleID: 'x', value: spot, borderColor: 'rgba(255, 255, 255, 0.5)', borderWidth: 1, borderDash: [3, 3], label: { content: 'Spot', enabled: true, position: 'start', yAdjust: -10, font: {size: 10} } },
+                sd1_lower_line: { type: 'line', scaleID: 'x', value: sd1_lower, borderColor: 'rgba(239, 68, 68, 0.5)', borderWidth: 1, label: { content: '-1 SD', enabled: true, position: 'start', yAdjust: 10, font: {size: 10} } },
+                sd1_upper_line: { type: 'line', scaleID: 'x', value: sd1_upper, borderColor: 'rgba(16, 185, 129, 0.5)', borderWidth: 1, label: { content: '+1 SD', enabled: true, position: 'start', yAdjust: 10, font: {size: 10} } },
+                sd2_lower_line: { type: 'line', scaleID: 'x', value: sd2_lower, borderColor: 'rgba(239, 68, 68, 0.8)', borderWidth: 1, label: { content: '-2 SD', enabled: true, position: 'start', yAdjust: 20, font: {size: 10} } },
+                sd2_upper_line: { type: 'line', scaleID: 'x', value: sd2_upper, borderColor: 'rgba(16, 185, 129, 0.8)', borderWidth: 1, label: { content: '+2 SD', enabled: true, position: 'start', yAdjust: 20, font: {size: 10} } },
+            };
+
+            chartInstances[chartId] = new Chart(ctx, {
+                type: 'line',
+                data: chartData,
+                options: {
+                    scales: {
+                        x: { type: 'linear', ticks: { color: '#9CA3AF', font: {size: 10} }, grid: { color: 'rgba(255, 255, 255, 0.1)' } },
+                        y: { display: false, beginAtZero: true, max: 100 }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        title: { display: false },
+                        annotation: { annotations: annotations }
+                    }
+                }
+            });
+        }
+
+        function renderUnwindingTable(results) {
+            const container = document.getElementById('unwinding-results-container');
+            if (!container) return;
+            let content = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Stock</th>
+                            <th>Spot</th>
+                            <th>Future</th>
+                            <th>Spread</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            if (results && results.length > 0) {
+                results.forEach(result => {
+                    const spreadClass = result.percentage_spread > 0 ? 'positive-spread' : 'negative-spread';
+                    content += `
+                        <tr>
+                            <td>${result.stock}</td>
+                            <td>${result.spot_price.toFixed(2)}</td>
+                            <td>${result.future_price.toFixed(2)}</td>
+                            <td class="${spreadClass}" style="font-weight: 700;">${result.percentage_spread.toFixed(2)}%</td>
+                        </tr>
+                    `;
+                });
+            } else {
+                content += '<tr><td colspan="4" style="text-align: center; padding: 1rem;">No data found.</td></tr>';
+            }
+            content += '</tbody></table>';
+            container.innerHTML = content;
+        }
+
+        function renderTopStocks(stockDetails) {
+            const container = document.getElementById('top-stocks-details-container');
+            if (!container) return;
+            let content = '';
+            if (stockDetails && stockDetails.length > 0) {
+                stockDetails.forEach((stock, index) => {
+                    content += `
+                        <div class="card">
+                            <div class="card-header">
+                                <span>${stock.stock}</span>
+                                <span class="spot-price">${stock.spot.toFixed(2)}</span>
+                            </div>
+                            <div class="stat-grid">
+                                <div class="stat-item"><h4>ATM IV</h4><p style="color: var(--highlight-color);">${stock.atm_iv.toFixed(2)}%</p></div>
+                                <div class="stat-item"><h4>Est. Monthly Move</h4><p>&plusmn; ${stock.monthly_move.toFixed(2)}</p></div>
+                            </div>
+                            <canvas id="chart-${index}"></canvas>
+                            <div class="strategy-card">
+                                <div class="strategy-title">1st SD Strangle</div>
+                                <p class="strategy-info">Sell ${stock.sd1_put_strike.toFixed(0)} PE & ${stock.sd1_call_strike.toFixed(0)} CE</p>
+                                <div class="actions">
+                                    <form action="{% url 'place_single_option_sell' %}" method="post"> {% csrf_token %} <input type="hidden" name="symbol" value="${stock.stock}"> <input type="hidden" name="strike" value="${stock.sd1_call_strike}"> <input type="hidden" name="option_type" value="CE"> <button type="submit" class="btn">Sell Call</button> </form>
+                                    <form action="{% url 'place_single_option_sell' %}" method="post"> {% csrf_token %} <input type="hidden" name="symbol" value="${stock.stock}"> <input type="hidden" name="strike" value="${stock.sd1_put_strike}"> <input type="hidden" name="option_type" value="PE"> <button type="submit" class="btn">Sell Put</button> </form>
+                                </div>
+                            </div>
+                            <div class="strategy-card">
+                                <div class="strategy-title">2nd SD Strangle</div>
+                                <p class="strategy-info">Sell ${stock.sd2_put_strike.toFixed(0)} PE & ${stock.sd2_call_strike.toFixed(0)} CE</p>
+                                <div class="actions">
+                                     <form action="{% url 'place_single_option_sell' %}" method="post"> {% csrf_token %} <input type="hidden" name="symbol" value="${stock.stock}"> <input type="hidden" name="strike" value="${stock.sd2_call_strike}"> <input type="hidden" name="option_type" value="CE"> <button type="submit" class="btn">Sell Call</button> </form>
+                                    <form action="{% url 'place_single_option_sell' %}" method="post"> {% csrf_token %} <input type="hidden" name="symbol" value="${stock.stock}"> <input type="hidden" name="strike" value="${stock.sd2_put_strike}"> <input type="hidden" name="option_type" value="PE"> <button type="submit" class="btn">Sell Put</button> </form>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+            } else {
+                content = '<p style="text-align: center; color: var(--text-secondary); padding: 1rem;">Scanner is running. Top spread stock details will appear here soon.</p>';
+            }
+            container.innerHTML = content;
+            
+            if(stockDetails && stockDetails.length > 0) {
+                stockDetails.forEach((stockData, index) => {
+                    try {
+                        const ctx = document.getElementById(`chart-${index}`).getContext('2d');
+                        createVolatilityChart(ctx, stockData);
+                    } catch (e) {
+                        console.error(`Failed to create chart for ${stockData.stock}:`, e);
+                    }
+                });
+            }
+        }
+
+        async function updateScannerData() {
+            try {
+                const response = await fetch("{% url 'get_volatility_scanner_data' %}");
+                const data = await response.json();
+                
+                renderUnwindingTable(data.unwinding_results);
+                renderTopStocks(data.top_stocks_details);
+
+                const lastUpdatedEl = document.getElementById('last-updated');
+                if (data.last_updated) {
+                    const d = new Date(data.last_updated);
+                    lastUpdatedEl.textContent = `Last Updated: ${d.toLocaleTimeString()}`;
+                } else {
+                    lastUpdatedEl.textContent = 'Updating...';
+                }
+
+            } catch (error) {
+                console.error("Failed to fetch scanner data:", error);
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            updateScannerData();
+            setInterval(updateScannerData, 10000);
+        });
+    </script>
+</body>
+</html>

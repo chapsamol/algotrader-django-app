@@ -147,6 +147,8 @@ def password_reset_done(request):
 
 @login_required
 def dashboard(request):
+    user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
+    is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
     primary_account = accounts.first()
     
@@ -173,7 +175,12 @@ def dashboard(request):
         'has_active_subscription': has_active_subscription,
         'algotrading_settings_form': algotrading_settings_form,
     }
-    return render(request, 'trading/dashboard.html', context)
+    if is_mobile:
+        logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
+        return render(request, 'trading/dashboard_mobile.html', context)
+    else:
+        logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
+        return render(request, 'trading/dashboard.html', context)
 
 # New views for the legal pages
 def privacy_policy_view(request):
@@ -313,8 +320,17 @@ def subscription_view(request):
 
 @login_required
 def volatility_scanner(request):
-    """Renders the static shell of the volatility scanner page."""
-    return render(request, 'trading/volatility_scanner.html')
+    """
+    Renders the correct volatility scanner template based on device.
+    Data is loaded via AJAX.
+    """
+    user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
+    is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
+    
+    if is_mobile:
+        return render(request, 'trading/volatility_scanner_mobile.html')
+    else:
+        return render(request, 'trading/volatility_scanner.html')
 
 @login_required
 def get_volatility_scanner_data(request):
@@ -1013,12 +1029,17 @@ def volatility_dashboard(request):
             'adjusted_vix': adjusted_vix,
             'custom_vix': custom_vix or adjusted_vix
         }
-
+        # Device Detection Logic
+        user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
+        is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
+        
+        template_name = 'trading/volatility_dashboard_mobile.html' if is_mobile else 'trading/volatility_dashboard.html'
+        
+        return render(request, template_name, context)
     except Exception as e:
         messages.error(request, f"Could not fetch volatility data: {e}")
         logger.error(f"Volatility Dashboard Error: {e}", exc_info=True)
-
-    return render(request, 'trading/volatility_dashboard.html', context)
+        return render(request, 'trading/volatility_dashboard.html', context)
 
 @login_required
 def academy_view(request):

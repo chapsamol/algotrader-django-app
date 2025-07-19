@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Volatility Dashboard - AlgoTrader</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@1.4.0"></script>
+    <style>
+        :root {
+            --bg-color: #111827;
+            --card-color: #1F2937;
+            --border-color: #374151;
+            --text-color: #F9FAFB;
+            --text-secondary: #9CA3AF;
+            --primary-color: #3B82F6;
+            --green-color: #10B981;
+            --red-color: #EF4444;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            font-size: 14px; /* Base font size for mobile */
+        }
+        .header {
+            background-color: var(--card-color);
+            padding: 0.75rem 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .header h1 { font-size: 1.1rem; margin: 0; }
+        .main-content { padding: 1rem; }
+        .card {
+            background-color: var(--card-color);
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 1.5rem;
+        }
+        .card-header {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .spot-price { font-size: 1.5rem; font-weight: 700; color: var(--primary-color); }
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+        }
+        .stat-item { text-align: center; }
+        .stat-item h4 { margin: 0 0 0.25rem 0; color: var(--text-secondary); font-weight: 500; font-size: 0.7rem; }
+        .stat-item p { margin: 0; font-size: 1rem; font-weight: 600; }
+        .strategy-card {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid var(--border-color);
+        }
+        .strategy-title { font-size: 1rem; font-weight: 500; margin-bottom: 0.5rem; }
+        .strategy-info { color: var(--text-secondary); margin-bottom: 0.5rem; font-size: 0.8rem; }
+        .actions { display: flex; gap: 0.5rem; align-items: center; }
+        .form-group input { width: 50px; padding: 6px; background-color: var(--border-color); border: 1px solid var(--border-color); color: white; border-radius: 4px; }
+        .btn-sell {
+            background-color: var(--red-color);
+            color: white;
+            padding: 6px 10px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 0.8rem;
+        }
+        .vix-slider-container {
+            margin-top: 1rem;
+        }
+        .vix-slider-container label {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+        .vix-slider-container input[type="range"] {
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Volatility Dashboard</h1>
+        <a href="{% url 'dashboard' %}" style="color: var(--primary-color); text-decoration: none; font-size: 0.8rem;">&larr; Dashboard</a>
+    </div>
+
+    <main class="main-content">
+        <div class="card">
+            <h3 class="card-header" style="justify-content: center; font-size: 1rem;">India VIX</h3>
+            <p style="font-size: 2rem; font-weight: 700; margin:0; text-align: center;">{{ india_vix|floatformat:2 }}</p>
+            <div class="vix-slider-container">
+                <label for="vix-slider">Adjust VIX for Calculation: <span id="vix-value">{{ custom_vix|floatformat:2 }}</span></label>
+                <input type="range" id="vix-slider" min="10" max="50" value="{{ custom_vix }}" step="0.1">
+            </div>
+        </div>
+
+        {% if nifty %}
+        <div class="card">
+            <div class="card-header">
+                <span>Nifty 50</span>
+                <span class="spot-price">{{ nifty.spot|floatformat:2 }}</span>
+            </div>
+            <div class="stat-grid">
+                <div class="stat-item"><h4>Daily Vol</h4><p>{{ nifty.daily_vol|floatformat:2 }}%</p></div>
+                <div class="stat-item"><h4>Weekly Vol</h4><p>{{ nifty.weekly_vol|floatformat:2 }}%</p></div>
+                <div class="stat-item"><h4>Monthly Vol</h4><p>{{ nifty.monthly_vol|floatformat:2 }}%</p></div>
+            </div>
+            <canvas id="niftyChart"></canvas>
+            <div class="strategy-card">
+                <div class="strategy-title">1st SD Strangle</div>
+                <p class="strategy-info">Sell {{ nifty.sd1_put_strike|floatformat:0 }} PE & {{ nifty.sd1_call_strike|floatformat:0 }} CE</p>
+                <p>Total Premium: <span style="color: var(--green-color); font-weight: bold;">₹{{ nifty.sd1_call_ltp|add:nifty.sd1_put_ltp|floatformat:2 }}</span></p>
+                <form action="{% url 'place_basket_order' %}" method="post" class="actions">
+                    {% csrf_token %}
+                    <input type="hidden" name="instrument_name" value="NIFTY">
+                    <input type="hidden" name="call_strike" value="{{ nifty.sd1_call_strike }}">
+                    <input type="hidden" name="put_strike" value="{{ nifty.sd1_put_strike }}">
+                    <div class="form-group"><input type="number" name="lots" value="1" min="1"></div>
+                    <button type="submit" class="btn-sell">Place Basket</button>
+                </form>
+            </div>
+            <div class="strategy-card">
+                <div class="strategy-title">2nd SD Strangle</div>
+                <p class="strategy-info">Sell {{ nifty.sd2_put_strike|floatformat:0 }} PE & {{ nifty.sd2_call_strike|floatformat:0 }} CE</p>
+                 <p>Total Premium: <span style="color: var(--green-color); font-weight: bold;">₹{{ nifty.sd2_call_ltp|add:nifty.sd2_put_ltp|floatformat:2 }}</span></p>
+                <form action="{% url 'place_basket_order' %}" method="post" class="actions">
+                    {% csrf_token %}
+                    <input type="hidden" name="instrument_name" value="NIFTY">
+                    <input type="hidden" name="call_strike" value="{{ nifty.sd2_call_strike }}">
+                    <input type="hidden" name="put_strike" value="{{ nifty.sd2_put_strike }}">
+                    <div class="form-group"><input type="number" name="lots" value="1" min="1"></div>
+                    <button type="submit" class="btn-sell">Place Basket</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if banknifty %}
+        <div class="card">
+            <div class="card-header">
+                <span>Bank Nifty</span>
+                <span class="spot-price">{{ banknifty.spot|floatformat:2 }}</span>
+            </div>
+            <div class="stat-grid">
+                <div class="stat-item"><h4>Daily Vol</h4><p>{{ banknifty.daily_vol|floatformat:2 }}%</p></div>
+                <div class="stat-item"><h4>Weekly Vol</h4><p>{{ banknifty.weekly_vol|floatformat:2 }}%</p></div>
+                <div class="stat-item"><h4>Monthly Vol</h4><p>{{ banknifty.monthly_vol|floatformat:2 }}%</p></div>
+            </div>
+            <canvas id="bankNiftyChart"></canvas>
+            <div class="strategy-card">
+                <div class="strategy-title">1st SD Strangle</div>
+                <p class="strategy-info">Sell {{ banknifty.sd1_put_strike|floatformat:0 }} PE & {{ banknifty.sd1_call_strike|floatformat:0 }} CE</p>
+                <p>Total Premium: <span style="color: var(--green-color); font-weight: bold;">₹{{ banknifty.sd1_call_ltp|add:banknifty.sd1_put_ltp|floatformat:2 }}</span></p>
+                <form action="{% url 'place_basket_order' %}" method="post" class="actions">
+                    {% csrf_token %}
+                    <input type="hidden" name="instrument_name" value="BANKNIFTY">
+                    <input type="hidden" name="call_strike" value="{{ banknifty.sd1_call_strike }}">
+                    <input type="hidden" name="put_strike" value="{{ banknifty.sd1_put_strike }}">
+                    <div class="form-group"><input type="number" name="lots" value="1" min="1"></div>
+                    <button type="submit" class="btn-sell">Place Basket</button>
+                </form>
+            </div>
+            <div class="strategy-card">
+                <div class="strategy-title">2nd SD Strangle</div>
+                <p class="strategy-info">Sell {{ banknifty.sd2_put_strike|floatformat:0 }} PE & {{ banknifty.sd2_call_strike|floatformat:0 }} CE</p>
+                <p>Total Premium: <span style="color: var(--green-color); font-weight: bold;">₹{{ banknifty.sd2_call_ltp|add:banknifty.sd2_put_ltp|floatformat:2 }}</span></p>
+                <form action="{% url 'place_basket_order' %}" method="post" class="actions">
+                    {% csrf_token %}
+                    <input type="hidden" name="instrument_name" value="BANKNIFTY">
+                    <input type="hidden" name="call_strike" value="{{ banknifty.sd2_call_strike }}">
+                    <input type="hidden" name="put_strike" value="{{ banknifty.sd2_put_strike }}">
+                    <div class="form-group"><input type="number" name="lots" value="1" min="1"></div>
+                    <button type="submit" class="btn-sell">Place Basket</button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+    </main>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const vixSlider = document.getElementById('vix-slider');
+            const vixValue = document.getElementById('vix-value');
+
+            vixSlider.addEventListener('input', function() {
+                vixValue.textContent = parseFloat(this.value).toFixed(2);
+            });
+
+            vixSlider.addEventListener('change', function() {
+                window.location.href = `{% url 'volatility_dashboard' %}?custom_vix=${this.value}`;
+            });
+
+            function createVolatilityChart(ctx, data, title) {
+                const spot = data.spot;
+                const sd1_upper = data.sd1_upper;
+                const sd1_lower = data.sd1_lower;
+                const sd2_upper = data.sd2_upper;
+                const sd2_lower = data.sd2_lower;
+                const sd3_upper = data.sd3_upper;
+                const sd3_lower = data.sd3_lower;
+
+                const labels = [
+                    sd3_lower.toFixed(0), sd2_lower.toFixed(0), sd1_lower.toFixed(0),
+                    spot.toFixed(0),
+                    sd1_upper.toFixed(0), sd2_upper.toFixed(0), sd3_upper.toFixed(0)
+                ];
+
+                const chartData = {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Probability',
+                        data: [0.1, 2.1, 13.6, 68.2, 13.6, 2.1, 0.1],
+                        fill: true,
+                        borderColor: 'rgba(59, 130, 246, 0.8)',
+                        backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                        tension: 0.4,
+                        pointRadius: 0
+                    }]
+                };
+
+                const annotations = {
+                    spot_line: { type: 'line', scaleID: 'x', value: spot, borderColor: 'rgba(255, 255, 255, 0.5)', borderWidth: 1, borderDash: [3, 3], label: { content: 'Spot', enabled: true, position: 'start', yAdjust: -10, backgroundColor: 'rgba(0,0,0,0.6)', font: {size: 10} } },
+                    sd1_lower_line: { type: 'line', scaleID: 'x', value: sd1_lower, borderColor: 'rgba(239, 68, 68, 0.5)', borderWidth: 1, label: { content: '-1 SD', enabled: true, position: 'start', yAdjust: 10, backgroundColor: 'rgba(0,0,0,0.6)', font: {size: 10} } },
+                    sd1_upper_line: { type: 'line', scaleID: 'x', value: sd1_upper, borderColor: 'rgba(16, 185, 129, 0.5)', borderWidth: 1, label: { content: '+1 SD', enabled: true, position: 'start', yAdjust: 10, backgroundColor: 'rgba(0,0,0,0.6)', font: {size: 10} } },
+                    sd2_lower_line: { type: 'line', scaleID: 'x', value: sd2_lower, borderColor: 'rgba(239, 68, 68, 0.8)', borderWidth: 1, label: { content: '-2 SD', enabled: true, position: 'start', yAdjust: 20, backgroundColor: 'rgba(0,0,0,0.6)', font: {size: 10} } },
+                    sd2_upper_line: { type: 'line', scaleID: 'x', value: sd2_upper, borderColor: 'rgba(16, 185, 129, 0.8)', borderWidth: 1, label: { content: '+2 SD', enabled: true, position: 'start', yAdjust: 20, backgroundColor: 'rgba(0,0,0,0.6)', font: {size: 10} } },
+                };
+
+                new Chart(ctx, {
+                    type: 'line',
+                    data: chartData,
+                    options: {
+                        scales: {
+                            x: { 
+                                type: 'linear',
+                                ticks: { color: '#9CA3AF', font: {size: 10} },
+                                grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                            },
+                            y: { 
+                                display: false,
+                                beginAtZero: true,
+                                max: 100
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            title: { display: true, text: title, color: '#F9FAFB', font: { size: 14 } },
+                            annotation: { annotations: annotations }
+                        }
+                    }
+                });
+            }
+
+            {% if nifty %}
+            const niftyCtx = document.getElementById('niftyChart').getContext('2d');
+            createVolatilityChart(niftyCtx, {{ nifty|safe }}, 'Nifty Weekly Volatility Range');
+            {% endif %}
+
+            {% if banknifty %}
+            const bankNiftyCtx = document.getElementById('bankNiftyChart').getContext('2d');
+            createVolatilityChart(bankNiftyCtx, {{ banknifty|safe }}, 'Bank Nifty Monthly Volatility Range');
+            {% endif %}
+        });
+    </script>
+</body>
+</html>
