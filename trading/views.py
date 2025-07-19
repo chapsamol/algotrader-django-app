@@ -1,43 +1,46 @@
 import json
 import redis
-import ssl
+import ssl 
 import logging
-from django.conf import settings
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.forms import UserCreationForm, AuthenticationForm
-from django.contrib.auth import login, logout
-from django.contrib.auth.decorators import login_required, user_passes_test
-from django.http import HttpResponse, JsonResponse
-from .forms import AccountForm, TradingSettingsForm, LicenseKeyForm
-from .models import Account, Trade, SimulationTrade, LicenseKey
-from .utils import is_market_open, get_kite, get_strike_step, send_telegram_message, round_to_tick
-from . import simulation
-from kiteconnect import KiteConnect
-import requests
 import math
-from datetime import datetime, timedelta,date, time as dt_time
-from django.utils import timezone
+import time
+import calendar
+from datetime import datetime, timedelta, date, time as dt_time
 import pytz
 import uuid
-import time
 import csv
 import os
+
+from django.conf import settings
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth import login, logout
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.contrib.auth.models import User
+from django.http import HttpResponse, JsonResponse
 from django.core.files.storage import FileSystemStorage
 from django.contrib import messages
 from django.core.management import call_command
 from django.contrib.staticfiles.storage import staticfiles_storage
-from django.http import JsonResponse
-from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
-from .utils import get_last_thursday_of_month, implied_volatility, is_market_open
-from .utils import get_redis_connection
-from .forms import AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm
-from .forms  import  CustomSignupForm, ForgotPasswordStep1Form, ForgotPasswordStep2Form,CustomAuthenticationForm
-from django.contrib.auth.models import User
 
+from kiteconnect import KiteConnect
+
+from .forms import (
+    AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm, 
+    CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordStep2Form
+)
+from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
+from .utils import (
+    is_market_open, get_kite, get_strike_step, send_telegram_message, 
+    round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection
+)
+from . import simulation
 
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
+
 redis_client = get_redis_connection()
+
 
 # try:
 #     redis_client = redis.from_url(settings.REDIS_URL, ssl_cert_reqs=ssl.CERT_NONE,decode_responses=True)
@@ -917,7 +920,13 @@ def volatility_dashboard(request):
         banknifty_spot = quotes["NSE:NIFTY BANK"]['last_price']
         india_vix = quotes["NSE:INDIA VIX"]['last_price']
 
-        adjusted_vix = max(india_vix, 16.0)
+        # Use custom VIX from slider if provided, otherwise use adjusted live VIX
+        custom_vix = request.GET.get('custom_vix')
+        if custom_vix:
+            adjusted_vix = float(custom_vix)
+        else:
+            adjusted_vix = max(india_vix, 16.0)
+
         daily_volatility_pct = adjusted_vix / math.sqrt(252)
         weekly_volatility_pct = adjusted_vix / math.sqrt(52)
         monthly_volatility_pct = adjusted_vix / math.sqrt(12)
@@ -1002,6 +1011,7 @@ def volatility_dashboard(request):
             'banknifty': banknifty_data,
             'india_vix': india_vix,
             'adjusted_vix': adjusted_vix,
+            'custom_vix': custom_vix or adjusted_vix
         }
 
     except Exception as e:
@@ -1014,60 +1024,97 @@ def volatility_dashboard(request):
 def academy_view(request):
     """Renders the academy page."""
     return render(request, 'trading/academy.html')
+
 @login_required
 def place_basket_order(request):
+    # 1. Check if the market is open before proceeding
+    if not is_market_open():
+        messages.error(request, "Market is closed. Basket orders can only be placed during market hours.")
+        return redirect('volatility_dashboard')
+
     if request.method == 'POST':
         instrument_name = request.POST.get('instrument_name')
         lots = int(request.POST.get('lots', 1))
         call_strike = float(request.POST.get('call_strike'))
         put_strike = float(request.POST.get('put_strike'))
 
-        primary_account = Account.objects.filter(user=request.user).first()
+        primary_account = Account.objects.filter(user=request.user, is_master=True).first()
         if not primary_account or not primary_account.access_token:
             messages.error(request, "Your primary account is not connected.")
             return redirect('volatility_dashboard')
 
         kite = get_kite(primary_account)
         trade_group_id = uuid.uuid4().hex
+        order_logger.info(f"BASKET ORDER: Initiating for {instrument_name} with group ID {trade_group_id}")
 
         try:
             instruments = kite.instruments("NFO")
+            today = date.today()
 
-            call_options = [inst for inst in instruments if
-                            inst['name'] == instrument_name and inst['strike'] == call_strike and inst[
-                                'instrument_type'] == 'CE' and inst['expiry'] > datetime.now().date()]
-            call_options.sort(key=lambda x: x['expiry'])
-            call_to_sell = call_options[0]
+            # 2. Use correct expiry logic for each index
+            if instrument_name == 'NIFTY':
+                expiry = min(inst['expiry'] for inst in instruments if inst['name'] == 'NIFTY' and inst['expiry'] >= today)
+            elif instrument_name == 'BANKNIFTY':
+                expiry = get_last_thursday_of_month(today.year, today.month)
+            else:
+                raise Exception(f"Unsupported instrument for basket order: {instrument_name}")
+            
+            order_logger.info(f"BASKET ORDER: Determined expiry for {instrument_name} as {expiry}")
 
-            put_options = [inst for inst in instruments if
-                           inst['name'] == instrument_name and inst['strike'] == put_strike and inst[
-                               'instrument_type'] == 'PE' and inst['expiry'] > datetime.now().date()]
-            put_options.sort(key=lambda x: x['expiry'])
-            put_to_sell = put_options[0]
+            call_instrument = next((inst for inst in instruments if inst['name'] == instrument_name and inst['strike'] == call_strike and inst['instrument_type'] == 'CE' and inst['expiry'] == expiry), None)
+            put_instrument = next((inst for inst in instruments if inst['name'] == instrument_name and inst['strike'] == put_strike and inst['instrument_type'] == 'PE' and inst['expiry'] == expiry), None)
+            
+            if not call_instrument or not put_instrument:
+                raise Exception("Could not find one or both instruments for the basket.")
 
-            call_order_id = kite.place_order(variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
-                                             tradingsymbol=call_to_sell['tradingsymbol'],
-                                             transaction_type=kite.TRANSACTION_TYPE_SELL,
-                                             quantity=lots * call_to_sell['lot_size'], product=kite.PRODUCT_MIS,
-                                             order_type=kite.ORDER_TYPE_MARKET)
-            Trade.objects.create(account=primary_account, symbol=call_to_sell['tradingsymbol'],
-                                 transaction_type=kite.TRANSACTION_TYPE_SELL, trade_type='OPTION',
-                                 quantity=lots * call_to_sell['lot_size'], status='PENDING_ENTRY',
-                                 entry_order_id=call_order_id, trade_group_id=trade_group_id)
+            # 3. Place Call Order as NRML
+            call_order_id = kite.place_order(
+                variety=kite.VARIETY_REGULAR, 
+                exchange=kite.EXCHANGE_NFO,
+                tradingsymbol=call_instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL,
+                quantity=lots * call_instrument['lot_size'], 
+                product=kite.PRODUCT_NRML, # Use NRML for overnight positions
+                order_type=kite.ORDER_TYPE_MARKET
+            )
+            order_logger.info(f"BASKET ORDER: Placed SELL order for {call_instrument['tradingsymbol']}, Order ID: {call_order_id}")
+            Trade.objects.create(
+                account=primary_account, 
+                symbol=call_instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL, 
+                trade_type='OPTION',
+                quantity=lots * call_instrument['lot_size'], 
+                status='PENDING_ENTRY',
+                entry_order_id=call_order_id, 
+                trade_group_id=trade_group_id
+            )
 
-            put_order_id = kite.place_order(variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
-                                            tradingsymbol=put_to_sell['tradingsymbol'],
-                                            transaction_type=kite.TRANSACTION_TYPE_SELL,
-                                            quantity=lots * put_to_sell['lot_size'], product=kite.PRODUCT_MIS,
-                                            order_type=kite.ORDER_TYPE_MARKET)
-            Trade.objects.create(account=primary_account, symbol=put_to_sell['tradingsymbol'],
-                                 transaction_type=kite.TRANSACTION_TYPE_SELL, trade_type='OPTION',
-                                 quantity=lots * put_to_sell['lot_size'], status='PENDING_ENTRY',
-                                 entry_order_id=put_order_id, trade_group_id=trade_group_id)
+            # 4. Place Put Order as NRML
+            put_order_id = kite.place_order(
+                variety=kite.VARIETY_REGULAR, 
+                exchange=kite.EXCHANGE_NFO,
+                tradingsymbol=put_instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL,
+                quantity=lots * put_instrument['lot_size'], 
+                product=kite.PRODUCT_NRML, # Use NRML for overnight positions
+                order_type=kite.ORDER_TYPE_MARKET
+            )
+            order_logger.info(f"BASKET ORDER: Placed SELL order for {put_instrument['tradingsymbol']}, Order ID: {put_order_id}")
+            Trade.objects.create(
+                account=primary_account, 
+                symbol=put_instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL, 
+                trade_type='OPTION',
+                quantity=lots * put_instrument['lot_size'], 
+                status='PENDING_ENTRY',
+                entry_order_id=put_order_id, 
+                trade_group_id=trade_group_id
+            )
 
             messages.success(request, f"Basket order for {instrument_name} placed successfully!")
         except Exception as e:
             messages.error(request, f"Error placing basket order: {e}")
+            order_logger.error(f"BASKET ORDER FAILED: {e}", exc_info=True)
             return redirect('volatility_dashboard')
 
     return redirect('dashboard')
