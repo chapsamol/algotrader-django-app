@@ -234,7 +234,7 @@
             100% { transform: translate(0); }
         }
         .vibrating {
-            animation: vibrate 5s linear infinite;
+            animation: vibrate 0.3s linear infinite;
             color: #ffc107;
         }
         /* New Styles for Disclaimer Modal */
@@ -474,16 +474,13 @@
         feather.replace();
         
         document.addEventListener('DOMContentLoaded', function() {
-            // Use a more noticeable synth for alerts
-            const alertSynth = new Tone.FMSynth({
-                harmonicity: 3,
-                modulationIndex: 10,
-                envelope: { attack: 0.01, decay: 0.2, release: 0.5 },
-            }).toDestination();
+           const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+            const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
 
             document.body.addEventListener('click', () => {
                 Tone.start();
             }, { once: true });
+
 
             function playSound(note) {
                 alertSynth.triggerAttackRelease(note, '8n');
