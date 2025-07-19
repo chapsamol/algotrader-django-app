@@ -140,10 +140,17 @@
 
     <!-- Footer -->
     <footer class="bg-gray-900 border-t border-gray-800">
-        <div class="container mx-auto px-6 py-4 text-center text-gray-500">
-            <p>&copy; 2025 AlgoTrader. All Rights Reserved.</p>
+        <div class="container mx-auto px-6 py-8">
+            <div class="flex justify-center space-x-6 mb-4">
+                <a href="{% url 'privacy_policy' %}" class="text-gray-400 hover:text-white transition">Privacy Policy</a>
+                <a href="{% url 'terms_and_conditions' %}" class="text-gray-400 hover:text-white transition">Terms & Conditions</a>
+            </div>
+            <div class="text-center text-gray-500">
+                <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
+            </div>
         </div>
     </footer>
+
 
     <script>
         feather.replace();
