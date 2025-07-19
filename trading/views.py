@@ -52,11 +52,13 @@ def is_superuser(user):
 
 
 def home(request):
+    """
+    If the user is authenticated, redirect them to the dashboard.
+    Otherwise, show them the new landing page.
+    """
     if request.user.is_authenticated:
         return redirect('dashboard')
-    return redirect('login')
-
-
+    return render(request, 'trading/landing_page.html')
 def signup_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
