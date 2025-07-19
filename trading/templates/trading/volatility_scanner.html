@@ -180,7 +180,39 @@
                 options: { scales: { x: { type: 'linear', ticks: { color: '#9CA3AF' }, grid: { color: 'rgba(255, 255, 255, 0.1)' } }, y: { display: false, beginAtZero: true, max: 100 } }, plugins: { legend: { display: false }, title: { display: false }, annotation: { annotations: annotations } } }
             });
         }
-
+        function renderUnwindingTable(results) {
+            const container = document.getElementById('unwinding-results-container');
+            if (!container) return;
+            let content = `
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Stock</th>
+                            <th>Spot</th>
+                            <th>Future</th>
+                            <th>Spread</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            if (results && results.length > 0) {
+                results.forEach(result => {
+                    const spreadClass = result.percentage_spread > 0 ? 'positive-spread' : 'negative-spread';
+                    content += `
+                        <tr>
+                            <td>${result.stock}</td>
+                            <td>${result.spot_price.toFixed(2)}</td>
+                            <td>${result.future_price.toFixed(2)}</td>
+                            <td class="${spreadClass}" style="font-weight: 700;">${result.percentage_spread.toFixed(2)}%</td>
+                        </tr>
+                    `;
+                });
+            } else {
+                content += '<tr><td colspan="4" style="text-align: center; padding: 1rem;">No data found.</td></tr>';
+            }
+            content += '</tbody></table>';
+            container.innerHTML = content;
+        }
         function renderTopStocks(stockDetails) {
             const container = document.getElementById('top-stocks-details-container');
             if (!container) return;
