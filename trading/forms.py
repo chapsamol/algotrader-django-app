@@ -43,30 +43,31 @@ class CustomSignupForm(UserCreationForm):
     A custom form for user signup that uses email as the username,
     removes password restrictions, and includes a secret question.
     """
-    email = forms.EmailField(required=True, label="Email Address", help_text="This will be your username.")
-    secret_question = forms.ChoiceField(choices=SECRET_QUESTION_CHOICES, required=True)
+    secret_question = forms.ChoiceField(choices=Account.SECRET_QUESTION_CHOICES, required=True)
     secret_answer = forms.CharField(widget=forms.TextInput, required=True, label="Your Answer")
 
     class Meta(UserCreationForm.Meta):
         model = User
-        fields = ("email",)
+        fields = ("username",)
+        field_classes = {'username': forms.EmailField}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # The default form has a 'username' field. We remove it and use 'email' instead.
-        if 'username' in self.fields:
-            del self.fields['username']
-
-        # FIX: Use self.order_fields() to reorder the fields
-        self.field_order([
-            'email', 'password', 'password2',
-            'secret_question', 'secret_answer'
-        ])
+        self.fields['username'].label = "Email Address"
+        self.fields['username'].help_text = "This will be your username."
+        
+        # FIX: Use self.field_order to set the display order correctly
+        self.field_order = [
+            'username',
+            'password',
+            'password2',
+            'secret_question',
+            'secret_answer'
+        ]
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        user.username = self.cleaned_data["email"]
-        user.email = self.cleaned_data["email"]
+        user.email = self.cleaned_data["username"]
         if commit:
             user.save()
         return user
