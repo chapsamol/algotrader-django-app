@@ -21,8 +21,8 @@
             --red-color: #dc3545;
             --orange-color: #fd7e14;
             --blue-color: #0dcaf0;
-            --highlight-color: #ffc107;
         }
+        * { box-sizing: border-box; }
         body {
             font-family: 'Roboto', sans-serif;
             background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
@@ -125,25 +125,47 @@
         .list-item .name { font-weight: 500; }
         .list-item .change { font-weight: 700; }
         
+        /* --- FIX: Mobile-First Styles for Disclaimer Modal --- */
         .modal-overlay {
             position: fixed; top: 0; left: 0; right: 0; bottom: 0;
             background-color: rgba(0, 0, 0, 0.7);
             display: flex; justify-content: center; align-items: center;
             z-index: 2000; opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0.3s;
+            padding: 1rem;
         }
         .modal-overlay.active { opacity: 1; visibility: visible; }
         .modal-content {
-            background-color: var(--card-color); padding: 2rem; border-radius: 12px;
-            width: 90%; max-width: 500px; box-shadow: 0 10px 25px rgba(0,0,0,0.3);
-            position: relative; transform: scale(0.95); transition: transform 0.3s;
+            background-color: var(--card-color);
+            padding: 1.5rem; /* Smaller padding for mobile */
+            border-radius: 12px;
+            width: 100%;
+            max-width: 400px; /* Smaller max-width for mobile */
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            position: relative;
+            transform: scale(0.95);
+            transition: transform 0.3s;
         }
         .modal-overlay.active .modal-content { transform: scale(1); }
         .modal-close-btn {
-            position: absolute; top: 1rem; right: 1rem;
+            position: absolute; top: 0.75rem; right: 0.75rem;
             background: none; border: none; color: var(--text-secondary); cursor: pointer;
         }
-        .modal-title { font-size: 1.5rem; font-weight: 700; margin-top: 0; margin-bottom: 1rem; color: var(--highlight-color); }
-        .modal-body p { color: var(--text-secondary); line-height: 1.6; }
+        .modal-title {
+            font-size: 1.25rem; /* Smaller title for mobile */
+            font-weight: 700;
+            margin-top: 0;
+            margin-bottom: 1rem;
+            color: var(--highlight-color);
+        }
+        .modal-body p {
+            color: var(--text-secondary);
+            line-height: 1.6;
+            font-size: 0.9rem; /* Smaller text for mobile */
+            margin-bottom: 1rem;
+        }
+        .modal-body p:last-child {
+            margin-bottom: 0;
+        }
         .vibrating { animation: vibrate 0.3s linear infinite; color: #ffc107; }
         @keyframes vibrate {
             0% { transform: translate(0); } 25% { transform: translate(1px, -1px); }
@@ -401,6 +423,10 @@
                                      <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
                                         <button type="submit" class="btn btn-telegram">Opt Alert</button>
+                                    </form>
+                                     <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
+                                        <button type="submit" class="btn btn-telegram">Cash Alert</button>
                                     </form>
                                     <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary">Chart</a>
                                 </div>
