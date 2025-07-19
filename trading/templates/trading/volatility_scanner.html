@@ -110,9 +110,7 @@
 <body>
     <div class="header">
         <h1>Volatility Strategy Dashboard</h1>
-        <div id="last-updated" style="font-size: 0.8rem; color: var(--text-secondary);">
-            <!-- Timestamp will be rendered here -->
-        </div>
+        <div id="last-updated" style="font-size: 0.8rem; color: var(--text-secondary);"></div>
         <a href="{% url 'dashboard' %}" style="color: var(--primary-color); text-decoration: none;">&larr; Back to Main Dashboard</a>
     </div>
 
@@ -129,12 +127,58 @@
         let chartInstances = {};
 
         function createVolatilityChart(ctx, data) {
-            // ... (this function is the same, but we add checks)
-            if (!data || !data.spot || !data.sd1_upper || !data.sd1_lower || !data.sd2_upper || !data.sd2_lower || !data.sd3_upper || !data.sd3_lower) {
+            const chartId = ctx.canvas.id;
+            if (chartInstances[chartId]) {
+                chartInstances[chartId].destroy();
+            }
+
+            if (!data || !data.spot) {
                 console.error("Incomplete data for chart:", data);
                 return;
             }
-            // ... (rest of the chart creation logic)
+            
+            const spot = data.spot;
+            const sd1_upper = data.sd1_upper;
+            const sd1_lower = data.sd1_lower;
+            const sd2_upper = data.sd2_upper;
+            const sd2_lower = data.sd2_lower;
+            const sd3_upper = data.sd3_upper;
+            const sd3_lower = data.sd3_lower;
+
+            const labels = [
+                sd3_lower.toFixed(0), sd2_lower.toFixed(0), sd1_lower.toFixed(0),
+                spot.toFixed(0),
+                sd1_upper.toFixed(0), sd2_upper.toFixed(0), sd3_upper.toFixed(0)
+            ];
+
+            const chartData = {
+                labels: labels,
+                datasets: [{
+                    label: 'Probability',
+                    data: [2.1, 13.6, 34.1, 34.1, 13.6, 2.1],
+                    fill: true,
+                    borderColor: 'rgba(59, 130, 246, 0.8)',
+                    backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                    tension: 0.4,
+                    pointRadius: 0
+                }]
+            };
+
+            const annotations = {
+                spot_line: { type: 'line', scaleID: 'x', value: spot, borderColor: 'rgba(255, 255, 255, 0.5)', borderWidth: 2, borderDash: [5, 5], label: { content: 'Spot', enabled: true, position: 'start', yAdjust: -15, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd1_lower_line: { type: 'line', scaleID: 'x', value: sd1_lower, borderColor: 'rgba(239, 68, 68, 0.5)', borderWidth: 1, label: { content: '-1 SD', enabled: true, position: 'start', yAdjust: 15, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd1_upper_line: { type: 'line', scaleID: 'x', value: sd1_upper, borderColor: 'rgba(16, 185, 129, 0.5)', borderWidth: 1, label: { content: '+1 SD', enabled: true, position: 'start', yAdjust: 15, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd2_lower_line: { type: 'line', scaleID: 'x', value: sd2_lower, borderColor: 'rgba(239, 68, 68, 0.8)', borderWidth: 2, label: { content: '-2 SD', enabled: true, position: 'start', yAdjust: 30, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd2_upper_line: { type: 'line', scaleID: 'x', value: sd2_upper, borderColor: 'rgba(16, 185, 129, 0.8)', borderWidth: 2, label: { content: '+2 SD', enabled: true, position: 'start', yAdjust: 30, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd3_lower_line: { type: 'line', scaleID: 'x', value: sd3_lower, borderColor: 'rgba(239, 68, 68, 0.4)', borderWidth: 2, borderDash: [6, 6], label: { content: '-3 SD', enabled: true, position: 'start', yAdjust: 45, backgroundColor: 'rgba(0,0,0,0.6)' } },
+                sd3_upper_line: { type: 'line', scaleID: 'x', value: sd3_upper, borderColor: 'rgba(16, 185, 129, 0.4)', borderWidth: 2, borderDash: [6, 6], label: { content: '+3 SD', enabled: true, position: 'start', yAdjust: 45, backgroundColor: 'rgba(0,0,0,0.6)' } },
+            };
+
+            chartInstances[chartId] = new Chart(ctx, {
+                type: 'line',
+                data: chartData,
+                options: { scales: { x: { type: 'linear', ticks: { color: '#9CA3AF' }, grid: { color: 'rgba(255, 255, 255, 0.1)' } }, y: { display: false, beginAtZero: true, max: 100 } }, plugins: { legend: { display: false }, title: { display: false }, annotation: { annotations: annotations } } }
+            });
         }
 
         function renderTopStocks(stockDetails) {
@@ -154,7 +198,23 @@
                                 <div class="stat-item"><h4>Est. Monthly Move</h4><p>&plusmn; ${stock.monthly_move.toFixed(2)}</p></div>
                             </div>
                             <canvas id="chart-${index}"></canvas>
-                            <!-- ... (rest of the card HTML) ... -->
+                            <div class="card-header" style="margin-top: 2rem; font-size: 1.25rem;">Option Selling Strategies</div>
+                            <div class="strategy-card">
+                                <div class="strategy-title"><span>1st SD Strangle</span></div>
+                                <p class="strategy-info">Sell ${stock.sd1_put_strike.toFixed(0)} PE & ${stock.sd1_call_strike.toFixed(0)} CE</p>
+                                <div class="actions">
+                                    <form action="{% url 'place_single_option_sell' %}" method="post"> {% csrf_token %} <input type="hidden" name="symbol" value="${stock.stock}"> <input type="hidden" name="strike" value="${stock.sd1_call_strike}"> <input type="hidden" name="option_type" value="CE"> <button type="submit" class="btn">Sell Call</button> </form>
+                                    <form action="{% url 'place_single_option_sell' %}" method="post"> {% csrf_token %} <input type="hidden" name="symbol" value="${stock.stock}"> <input type="hidden" name="strike" value="${stock.sd1_put_strike}"> <input type="hidden" name="option_type" value="PE"> <button type="submit" class="btn">Sell Put</button> </form>
+                                </div>
+                            </div>
+                            <div class="strategy-card">
+                                <div class="strategy-title"><span>2nd SD Strangle</span></div>
+                                <p class="strategy-info">Sell ${stock.sd2_put_strike.toFixed(0)} PE & ${stock.sd2_call_strike.toFixed(0)} CE</p>
+                                <div class="actions">
+                                     <form action="{% url 'place_single_option_sell' %}" method="post"> {% csrf_token %} <input type="hidden" name="symbol" value="${stock.stock}"> <input type="hidden" name="strike" value="${stock.sd2_call_strike}"> <input type="hidden" name="option_type" value="CE"> <button type="submit" class="btn">Sell Call</button> </form>
+                                    <form action="{% url 'place_single_option_sell' %}" method="post"> {% csrf_token %} <input type="hidden" name="symbol" value="${stock.stock}"> <input type="hidden" name="strike" value="${stock.sd2_put_strike}"> <input type="hidden" name="option_type" value="PE"> <button type="submit" class="btn">Sell Put</button> </form>
+                                </div>
+                            </div>
                         </div>
                     `;
                 });
@@ -165,8 +225,12 @@
             
             if(stockDetails && stockDetails.length > 0) {
                 stockDetails.forEach((stockData, index) => {
-                    const ctx = document.getElementById(`chart-${index}`).getContext('2d');
-                    createVolatilityChart(ctx, stockData);
+                    try {
+                        const ctx = document.getElementById(`chart-${index}`).getContext('2d');
+                        createVolatilityChart(ctx, stockData);
+                    } catch (e) {
+                        console.error(`Failed to create chart for ${stockData.stock}:`, e);
+                    }
                 });
             }
         }
