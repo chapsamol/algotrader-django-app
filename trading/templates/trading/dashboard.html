@@ -237,6 +237,63 @@
             animation: vibrate 0.3s linear infinite;
             color: #ffc107;
         }
+        /* New Styles for Disclaimer Modal */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s, visibility 0.3s;
+        }
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+        .modal-content {
+            background-color: var(--card-color);
+            padding: 2rem;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 500px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            position: relative;
+            transform: scale(0.95);
+            transition: transform 0.3s;
+        }
+        .modal-overlay.active .modal-content {
+            transform: scale(1);
+        }
+        .modal-close-btn {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: none;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+        }
+        .modal-close-btn:hover {
+            color: var(--text-color);
+        }
+        .modal-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-top: 0;
+            margin-bottom: 1rem;
+            color: var(--highlight-color);
+        }
+        .modal-body p {
+            color: var(--text-secondary);
+            line-height: 1.6;
+        }
     </style>
 </head>
 <body>
@@ -396,7 +453,20 @@
         
 
     </main>
-    
+    <div id="disclaimer-modal" class="modal-overlay">
+        <div class="modal-content">
+            <button id="close-disclaimer-btn" class="modal-close-btn">
+                <i data-feather="x" class="w-6 h-6"></i>
+            </button>
+            <h2 class="modal-title">Disclaimer</h2>
+            <div class="modal-body">
+                <p>All content, tools, and scanner reslts provided on this platform are for <strong>educational and informational purposes only.</strong></p>
+                <p>We are <strong>not SEBI Registered Investment Advisors.</strong> The information provided does not constitute financial, investment, or trading advice. You are solely responsible for all trading and investment decisions you make.</p>
+                <p>By using this platform, you acknowledge that you have read and understood this disclaimer.</p>
+            </div>
+        </div>
+    </div>
+
     <!-- TradingView Tooltip Container -->
     <div id="tv-tooltip"></div>
 
@@ -653,6 +723,34 @@
             // Initial call and interval
             updateDashboardData();
             setInterval(updateDashboardData, 5000);
+        });
+        document.addEventListener('DOMContentLoaded', function() {
+            // ... (All other existing JavaScript logic remains here) ...
+
+            // New Disclaimer Logic
+            const disclaimerModal = document.getElementById('disclaimer-modal');
+            const closeDisclaimerBtn = document.getElementById('close-disclaimer-btn');
+            
+            // Check if the disclaimer has been shown in this session
+            if (!sessionStorage.getItem('disclaimerShown')) {
+                // If not, show the modal
+                disclaimerModal.classList.add('active');
+                feather.replace(); // Re-run feather icons for the close button
+                
+                // Set a flag so it doesn't show again on page refresh
+                sessionStorage.setItem('disclaimerShown', 'true');
+            }
+
+            closeDisclaimerBtn.addEventListener('click', () => {
+                disclaimerModal.classList.remove('active');
+            });
+            
+            // Also close if user clicks the overlay background
+            disclaimerModal.addEventListener('click', (e) => {
+                if (e.target === disclaimerModal) {
+                    disclaimerModal.classList.remove('active');
+                }
+            });
         });
     </script>
 </body>
