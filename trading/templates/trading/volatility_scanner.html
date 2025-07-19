@@ -115,12 +115,16 @@
     </div>
 
     <main class="main-content">
-        <div class="card mb-8">
+        <div class="card" style="margin-bottom: 2rem;">
             <h2 class="card-header" style="justify-content: center; border: none;">Top Spot vs. Future Spreads</h2>
-            <div class="table-container" id="unwinding-results-container"></div>
+            <div class="table-container" id="unwinding-results-container">
+                <p style="text-align: center; color: var(--text-secondary); padding: 1rem;">Loading data...</p>
+            </div>
         </div>
 
-        <div class="grid-container" id="top-stocks-details-container"></div>
+        <div class="grid-container" id="top-stocks-details-container">
+            <p style="text-align: center; color: var(--text-secondary); padding: 1rem;">Waiting for scanner results...</p>
+        </div>
     </main>
 
     <script>
@@ -132,7 +136,7 @@
                 chartInstances[chartId].destroy();
             }
 
-            if (!data || !data.spot) {
+            if (!data || !data.spot || !data.sd1_upper || !data.sd1_lower || !data.sd2_upper || !data.sd2_lower || !data.sd3_upper || !data.sd3_lower) {
                 console.error("Incomplete data for chart:", data);
                 return;
             }
@@ -170,16 +174,25 @@
                 sd1_upper_line: { type: 'line', scaleID: 'x', value: sd1_upper, borderColor: 'rgba(16, 185, 129, 0.5)', borderWidth: 1, label: { content: '+1 SD', enabled: true, position: 'start', yAdjust: 15, backgroundColor: 'rgba(0,0,0,0.6)' } },
                 sd2_lower_line: { type: 'line', scaleID: 'x', value: sd2_lower, borderColor: 'rgba(239, 68, 68, 0.8)', borderWidth: 2, label: { content: '-2 SD', enabled: true, position: 'start', yAdjust: 30, backgroundColor: 'rgba(0,0,0,0.6)' } },
                 sd2_upper_line: { type: 'line', scaleID: 'x', value: sd2_upper, borderColor: 'rgba(16, 185, 129, 0.8)', borderWidth: 2, label: { content: '+2 SD', enabled: true, position: 'start', yAdjust: 30, backgroundColor: 'rgba(0,0,0,0.6)' } },
-                sd3_lower_line: { type: 'line', scaleID: 'x', value: sd3_lower, borderColor: 'rgba(239, 68, 68, 0.4)', borderWidth: 2, borderDash: [6, 6], label: { content: '-3 SD', enabled: true, position: 'start', yAdjust: 45, backgroundColor: 'rgba(0,0,0,0.6)' } },
-                sd3_upper_line: { type: 'line', scaleID: 'x', value: sd3_upper, borderColor: 'rgba(16, 185, 129, 0.4)', borderWidth: 2, borderDash: [6, 6], label: { content: '+3 SD', enabled: true, position: 'start', yAdjust: 45, backgroundColor: 'rgba(0,0,0,0.6)' } },
             };
 
             chartInstances[chartId] = new Chart(ctx, {
                 type: 'line',
                 data: chartData,
-                options: { scales: { x: { type: 'linear', ticks: { color: '#9CA3AF' }, grid: { color: 'rgba(255, 255, 255, 0.1)' } }, y: { display: false, beginAtZero: true, max: 100 } }, plugins: { legend: { display: false }, title: { display: false }, annotation: { annotations: annotations } } }
+                options: {
+                    scales: {
+                        x: { type: 'linear', ticks: { color: '#9CA3AF' }, grid: { color: 'rgba(255, 255, 255, 0.1)' } },
+                        y: { display: false, beginAtZero: true, max: 100 }
+                    },
+                    plugins: {
+                        legend: { display: false },
+                        title: { display: false },
+                        annotation: { annotations: annotations }
+                    }
+                }
             });
         }
+
         function renderUnwindingTable(results) {
             const container = document.getElementById('unwinding-results-container');
             if (!container) return;
@@ -188,9 +201,9 @@
                     <thead>
                         <tr>
                             <th>Stock</th>
-                            <th>Spot</th>
-                            <th>Future</th>
-                            <th>Spread</th>
+                            <th>Spot Price</th>
+                            <th>Future Price</th>
+                            <th>Spread (%)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -201,18 +214,19 @@
                     content += `
                         <tr>
                             <td>${result.stock}</td>
-                            <td>${result.spot_price.toFixed(2)}</td>
-                            <td>${result.future_price.toFixed(2)}</td>
+                            <td>₹${result.spot_price.toFixed(2)}</td>
+                            <td>₹${result.future_price.toFixed(2)}</td>
                             <td class="${spreadClass}" style="font-weight: 700;">${result.percentage_spread.toFixed(2)}%</td>
                         </tr>
                     `;
                 });
             } else {
-                content += '<tr><td colspan="4" style="text-align: center; padding: 1rem;">No data found.</td></tr>';
+                content += '<tr><td colspan="4" style="text-align: center; padding: 2rem;">No unwinding/covering data found.</td></tr>';
             }
             content += '</tbody></table>';
             container.innerHTML = content;
         }
+
         function renderTopStocks(stockDetails) {
             const container = document.getElementById('top-stocks-details-container');
             if (!container) return;
@@ -251,7 +265,7 @@
                     `;
                 });
             } else {
-                content = '<p class="col-span-2 text-center text-gray-400">Scanner is running. Top spread stock details will appear here soon.</p>';
+                content = '<p style="grid-column: 1 / -1; text-align: center; color: var(--text-secondary); padding: 1rem;">Scanner is running. Top spread stock details will appear here soon.</p>';
             }
             container.innerHTML = content;
             
