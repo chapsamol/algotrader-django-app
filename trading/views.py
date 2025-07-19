@@ -140,43 +140,7 @@ def forgot_password_step2(request, user_id):
 
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
-# @login_required
-# def dashboard(request):
-#     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
-#     primary_account = accounts.first()
 
-#     open_trades_qs = Trade.objects.filter(account__user=request.user, status='OPEN')
-#     grouped_trades = {}
-#     for trade in open_trades_qs:
-#         if trade.trade_group_id not in grouped_trades:
-#             grouped_trades[trade.trade_group_id] = []
-#         grouped_trades[trade.trade_group_id].append(trade)
-
-#     is_on_trial = False
-#     has_active_subscription = False
-#     if primary_account and not request.user.is_superuser:
-#         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
-#         if not has_used_key and primary_account.is_subscription_active:
-#             is_on_trial = True
-#         elif has_used_key and primary_account.is_subscription_active:
-#             has_active_subscription = True
-
-#     algotrading_settings_form = None
-#     if request.user.is_superuser:
-#         master_account = Account.objects.filter(user=request.user, is_master=True).first()
-#         if master_account:
-#             algotrading_settings_form = AlgoTradingSettingsForm(instance=master_account)
-
-#     context = {
-#         'accounts': accounts,
-#         'primary_account': primary_account,
-#         'grouped_trades': grouped_trades,
-#         'market_open': is_market_open(),
-#         'is_on_trial': is_on_trial,
-#         'has_active_subscription': has_active_subscription,
-#         'algotrading_settings_form': algotrading_settings_form,
-#     }
-#     return render(request, 'trading/dashboard.html', context)
 
 @login_required
 def dashboard(request):
@@ -208,101 +172,14 @@ def dashboard(request):
     }
     return render(request, 'trading/dashboard.html', context)
 
+# New views for the legal pages
+def privacy_policy_view(request):
+    """Renders the privacy policy page."""
+    return render(request, 'trading/privacy_policy.html')
 
-
-# def get_dashboard_data(request):
-#     """API endpoint to fetch all live dashboard data from Redis."""
-#     data = {
-#         'top_gainers': [], 'top_losers': [],
-#         'top_sectors': [], 'bottom_sectors': [],
-#         'marubozu_gainers_15s': [], 'marubozu_losers_15s': [],
-#         'marubozu_gainers_30s': [], 'marubozu_losers_30s': [],
-#         'marubozu_gainers_1m': [], 'marubozu_losers_1m': [],
-#         'retest_rg': [], 'retest_gr': [], 'retest_rr': [],
-#         'is_ws_running': False,
-#         'grouped_trades': {},
-#         'simulation_summary': {'total_pnl': 0, 'wins': 0, 'losses': 0},
-#         'algotrades': []
-#     }
-
-#     try:
-#         if redis_client:
-#             data['is_ws_running'] = redis_client.get('websocket_status') == 'running'
-#             instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
-#             live_data = json.loads(redis_client.get('live_data') or '{}')
-
-#             top_gainers_raw = redis_client.get('top_gainers')
-#             top_losers_raw = redis_client.get('top_losers')
-#             top_sectors_raw = redis_client.get('top_sectors')
-#             bottom_sectors_raw = redis_client.get('bottom_sectors')
-
-#             data['top_gainers'] = json.loads(top_gainers_raw) if top_gainers_raw else []
-#             data['top_losers'] = json.loads(top_losers_raw) if top_losers_raw else []
-#             data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
-#             data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
-
-#             scan_keys = [
-#                 'marubozu_bullish_15s', 'marubozu_bearish_15s',
-#                 'marubozu_bullish_30s', 'marubozu_bearish_30s',
-#                 'marubozu_bullish_1m', 'marubozu_bearish_1m',
-#                 'retest_rg', 'retest_gr', 'retest_rr'
-#             ]
-#             instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
-
-#             for key in scan_keys:
-#                 raw_results = redis_client.hgetall(f"scan_results:{key}")
-#                 results = []
-#                 for token, data_str in raw_results.items():
-#                     res_data = json.loads(data_str)
-#                     res_data['symbol'] = instrument_map.get(token, {}).get('symbol', 'N/A')
-#                     results.append(res_data)
-
-#                 template_key = key.replace('marubozu_bullish', 'marubozu_gainers').replace('marubozu_bearish',
-#                                                                                            'marubozu_losers')
-#                 data[template_key] = sorted(results, key=lambda x: x.get('ltp', 0), reverse=True)[:5]
-
-#     except Exception as e:
-#         logger.error(f"API Error fetching Redis data: {e}")
-
-#     if request.user.is_authenticated:
-#         open_trades_qs = Trade.objects.filter(account__user=request.user, status='OPEN')
-#         grouped_trades = {}
-#         for trade in open_trades_qs:
-#             group_id = trade.trade_group_id
-#             if group_id not in grouped_trades:
-#                 # grouped_trades[group_id] = []
-#                 grouped_trades[group_id] = {'trades': [], 'pnl': 0}
-#                 # Find the token and then the live price from Redis
-#             token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
-#             ltp = live_data.get(token, {}).get('ltp', trade.entry_price)
-#             pnl=0
-#             if ltp and trade.entry_price:
-#                 if trade.transaction_type == 'BUY':
-#                     pnl = (ltp - trade.entry_price) * trade.quantity
-#                 else:  # SELL
-#                     pnl = (trade.entry_price - ltp) * trade.quantity
-
-#             grouped_trades[group_id]['trades'].append({
-#                 'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
-#                 'quantity': trade.quantity, 'entry_price': trade.entry_price
-#             })
-#             grouped_trades[group_id]['pnl'] += pnl
-
-#         data['grouped_trades'] = grouped_trades
-
-#         if request.user.is_superuser:
-#             sim_trades = SimulationTrade.objects.filter(user=request.user)
-#             data['simulation_summary'] = {
-#                 'total_pnl': sum(t.pnl for t in sim_trades.filter(status='CLOSED')),
-#                 'wins': sim_trades.filter(status='CLOSED', pnl__gt=0).count(),
-#                 'losses': sim_trades.filter(status='CLOSED', pnl__lte=0).count()
-#             }
-#             algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
-#             data['algotrades'] = list(
-#                 algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
-
-#     return JsonResponse(data)
-
+def terms_and_conditions_view(request):
+    """Renders the terms and conditions page."""
+    return render(request, 'trading/terms_and_conditions.html')
 def get_dashboard_data(request):
     """API endpoint to fetch all live dashboard data from Redis and the database."""
     data = {

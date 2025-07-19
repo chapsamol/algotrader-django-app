@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy Policy - AlgoTrader</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #111827; color: #F9FAFB; }
+        .prose { color: #D1D5DB; }
+        .prose h1 { color: #FFFFFF; }
+        .prose h2 { color: #E5E7EB; }
+        .prose a { color: #60A5FA; }
+    </style>
+</head>
+<body class="antialiased">
+    <div class="container mx-auto max-w-3xl px-6 py-12">
+        <div class="prose prose-invert lg:prose-xl">
+            <h1>Privacy Policy</h1>
+            <p class="text-gray-400">Last updated: July 19, 2025</p>
+
+            <p>AlgoTrader ("us", "we", or "our") operates the clicktrade.live website (the "Service"). This page informs you of our policies regarding the collection, use, and disclosure of personal data when you use our Service and the choices you have associated with that data.</p>
+
+            <h2>1. Information Collection and Use</h2>
+            <p>We collect several different types of information for various purposes to provide and improve our Service to you.</p>
+            <ul>
+                <li><strong>Personal Data:</strong> While using our Service, we may ask you to provide us with certain personally identifiable information, including your email address (used as your username) and a secret question/answer for password recovery.</li>
+                <li><strong>Broker API Credentials:</strong> To connect to your demat account, you must provide API keys and other credentials. These are stored securely and are used solely to execute trades on your behalf as instructed by you through the platform. We never share these keys.</li>
+            </ul>
+
+            <h2>2. Use of Data</h2>
+            <p>We use the collected data for various purposes:</p>
+            <ul>
+                <li>To provide and maintain our Service</li>
+                <li>To manage your account and subscription</li>
+                <li>To provide customer support</li>
+                <li>To ensure the security of our platform</li>
+            </ul>
+
+            <h2>3. Security of Data</h2>
+            <p>The security of your data is important to us. We use industry-standard practices, such as hashing for passwords and secret answers, to protect your information. However, remember that no method of transmission over the Internet or method of electronic storage is 100% secure.</p>
+            
+            <a href="{% url 'home' %}" class="text-blue-400 hover:underline mt-8 inline-block">&larr; Back to Home</a>
+        </div>
+    </div>
+</body>
+</html>
