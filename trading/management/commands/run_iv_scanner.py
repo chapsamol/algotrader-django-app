@@ -19,7 +19,7 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 
-def run_scanner(kite):
+def run_iv_scan(kite):
     if not redis_client:
         logger.error("IV Scanner Worker: No Redis connection. Aborting scan.")
         return
