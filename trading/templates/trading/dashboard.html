@@ -234,7 +234,7 @@
             100% { transform: translate(0); }
         }
         .vibrating {
-            animation: vibrate 0.3s linear infinite;
+            animation: vibrate 5s linear infinite;
             color: #ffc107;
         }
         /* New Styles for Disclaimer Modal */
@@ -468,74 +468,30 @@
     </div>
 
     <!-- TradingView Tooltip Container -->
-    <div id="tv-tooltip"></div>
+  
 
     <script>
         feather.replace();
         
         document.addEventListener('DOMContentLoaded', function() {
-            const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-            const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+            // Use a more noticeable synth for alerts
+            const alertSynth = new Tone.FMSynth({
+                harmonicity: 3,
+                modulationIndex: 10,
+                envelope: { attack: 0.01, decay: 0.2, release: 0.5 },
+            }).toDestination();
 
             document.body.addEventListener('click', () => {
                 Tone.start();
             }, { once: true });
 
-            let currentChartSymbol = null;
-            let tvWidget = null;
-            const tooltip = document.getElementById('tv-tooltip');
-
-            function showMiniChart(symbol, x, y) {
-                tooltip.style.left = (x + 20) + 'px';
-                tooltip.style.top = (y + 20) + 'px';
-                tooltip.style.display = 'block';
-
-                if (symbol !== currentChartSymbol) {
-                    if (tvWidget) {
-                        tvWidget.remove();
-                        tvWidget = null;
-                    }
-                    tvWidget = new TradingView.widget({
-                        "container_id": "tv-tooltip",
-                        "width": 360,
-                        "height": 240,
-                        "symbol": symbol,
-                        "interval": "60",
-                        "timezone": "Asia/Kolkata",
-                        "theme": "dark",
-                        "style": "1",
-                        "toolbar_bg": "#f1f3f6",
-                        "enable_publishing": false,
-                        "hide_side_toolbar": true,
-                        "hide_top_toolbar": true,
-                        "allow_symbol_change": false,
-                        "save_image": false,
-                    });
-                    currentChartSymbol = symbol;
+            function playSound(note) {
+                alertSynth.triggerAttackRelease(note, '8n');
+                // Trigger phone vibration if available
+                if (window.navigator && window.navigator.vibrate) {
+                    window.navigator.vibrate(500); // Vibrate for 500ms
                 }
             }
-
-            function hideMiniChart() {
-                tooltip.style.display = 'none';
-                if (tvWidget) {
-                    tvWidget.remove();
-                    tvWidget = null;
-                }
-                currentChartSymbol = null;
-            }
-
-            document.querySelector('.main-content').addEventListener('mouseover', function(e) {
-                if (e.target.classList.contains('symbol-hover')) {
-                    const sym = e.target.dataset.symbol;
-                    showMiniChart(sym, e.pageX, e.pageY);
-                }
-            });
-
-            document.querySelector('.main-content').addEventListener('mouseout', function(e) {
-                if (e.target.classList.contains('symbol-hover')) {
-                    hideMiniChart();
-                }
-            });
             function checkAlerts(stocks, type) {
                             if (!stocks) return;
                             stocks.forEach(stock => {
