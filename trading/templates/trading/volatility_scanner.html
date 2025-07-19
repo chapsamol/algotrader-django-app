@@ -149,17 +149,19 @@
             const sd3_upper = data.sd3_upper;
             const sd3_lower = data.sd3_lower;
 
-            const labels = [
-                sd3_lower.toFixed(0), sd2_lower.toFixed(0), sd1_lower.toFixed(0),
-                spot.toFixed(0),
-                sd1_upper.toFixed(0), sd2_upper.toFixed(0), sd3_upper.toFixed(0)
-            ];
-
+            // FIX: Use (x, y) coordinate pairs for the dataset
             const chartData = {
-                labels: labels,
                 datasets: [{
                     label: 'Probability',
-                    data: [2.1, 13.6, 34.1, 34.1, 13.6, 2.1],
+                    data: [
+                        {x: sd3_lower, y: 0.1},
+                        {x: sd2_lower, y: 2.1},
+                        {x: sd1_lower, y: 13.6},
+                        {x: spot, y: 34.1},
+                        {x: sd1_upper, y: 13.6},
+                        {x: sd2_upper, y: 2.1},
+                        {x: sd3_upper, y: 0.1}
+                    ],
                     fill: true,
                     borderColor: 'rgba(59, 130, 246, 0.8)',
                     backgroundColor: 'rgba(59, 130, 246, 0.2)',
@@ -181,8 +183,16 @@
                 data: chartData,
                 options: {
                     scales: {
-                        x: { type: 'linear', ticks: { color: '#9CA3AF' }, grid: { color: 'rgba(255, 255, 255, 0.1)' } },
-                        y: { display: false, beginAtZero: true, max: 100 }
+                        x: { 
+                            type: 'linear',
+                            ticks: { color: '#9CA3AF' },
+                            grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                        },
+                        y: { 
+                            display: false,
+                            beginAtZero: true,
+                            max: 40 // Adjust max for better curve shape
+                        }
                     },
                     plugins: {
                         legend: { display: false },
