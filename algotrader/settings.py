@@ -1,23 +1,33 @@
+# =============================================================================
 # algotrader/settings.py
-
+# =============================================================================
 import os
 import dj_database_url
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'your-super-secret-key' # Replace with a real secret key
+# FIX: Load the SECRET_KEY from environment variables for security.
+# Your key is safe in Heroku's Config Vars and your local .env file.
+SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-default-key-for-local-dev')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = False
+# FIX: Set DEBUG mode based on an environment variable.
+# This will be 'False' on Heroku by default.
+DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 
-# Configure ALLOWED_HOSTS for your Heroku app and custom domain
-ALLOWED_HOSTS = ['amol-algo-trader-2025-a47d0fcd03a4.herokuapp.com', 'clicktrade.live', 'www.clicktrade.live']
+# FIX: A more robust way to handle allowed hosts for both local and production.
+ALLOWED_HOSTS = []
+HEROKU_APP_NAME = os.environ.get('HEROKU_APP_NAME')
+if HEROKU_APP_NAME:
+    ALLOWED_HOSTS.append(f"{HEROKU_APP_NAME}.herokuapp.com")
+    ALLOWED_HOSTS.append('clicktrade.live')
+    ALLOWED_HOSTS.append('www.clicktrade.live')
+else:
+    # Allow local development hosts if not on Heroku
+    ALLOWED_HOSTS.extend(['localhost', '127.0.0.1'])
 
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
 # Application definition
-
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -61,6 +71,7 @@ TEMPLATES = [
 WSGI_APPLICATION = 'algotrader.wsgi.application'
 
 # Database
+# This configuration correctly uses SQLite locally and PostgreSQL on Heroku.
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -72,17 +83,10 @@ if 'DATABASE_URL' in os.environ:
 
 # Redis Configuration
 REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
-# FIX: Append SSL verification setting for Heroku Redis
-# if REDIS_URL.startswith('rediss://'):
-#     REDIS_URL += '?ssl_cert_reqs=none'
 
 # Password validation
-AUTH_PASSWORD_VALIDATORS = [
-    # {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
-    # {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
-    # {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
-    # {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
-]
+# As requested, this is empty to allow simple passwords.
+AUTH_PASSWORD_VALIDATORS = []
 
 # Internationalization
 LANGUAGE_CODE = 'en-us'
@@ -92,15 +96,17 @@ USE_L10N = True
 USE_TZ = True
 
 # Static files (CSS, JavaScript, Images)
+# This configuration is correct for Heroku deployment.
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 STATICFILES_DIRS = [os.path.join(BASE_DIR, 'static')]
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
-
+# Login/Logout URLs
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
+
 # Telegram Settings (Superuser defaults)
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
 TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '')
