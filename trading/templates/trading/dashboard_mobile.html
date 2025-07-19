@@ -39,7 +39,7 @@
             border-bottom: 1px solid var(--border-color);
         }
         .header h1 {
-            font-size: 1.5rem; /* Bigger title */
+            font-size: 1.5rem;
             font-weight: 700;
             margin: 0;
         }
@@ -57,7 +57,7 @@
             margin-bottom: 1.5rem;
         }
         .card-header {
-            font-size: 1.25rem; /* Bigger card headers */
+            font-size: 1.25rem;
             font-weight: 600;
             padding-bottom: 0.75rem;
             margin-bottom: 0.75rem;
@@ -67,7 +67,7 @@
             display: inline-flex;
             align-items: center;
             gap: 0.25rem;
-            padding: 8px 12px; /* Bigger buttons */
+            padding: 8px 12px;
             font-size: 0.9rem; 
             border-radius: 6px;
             border: none;
@@ -84,7 +84,6 @@
         .btn-telegram { background-color: var(--blue-color); }
         .btn-square-off { background-color: var(--orange-color); }
         
-        /* 2-Column Grid for Stock Cards */
         .stock-grid {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -99,11 +98,12 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 0.9rem;
+            font-size: 1rem;
             font-weight: 500;
             margin-bottom: 0.25rem;
         }
-        .stock-title .symbol { font-weight: 700; }
+        .stock-title .symbol { font-weight: 700; display: flex; align-items: center; gap: 0.25rem; }
+        .stock-title .sector { font-size: 0.75rem; color: var(--text-secondary); }
         .stock-info { font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.75rem; }
         .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
         .actions .btn { padding: 4px 8px; font-size: 0.7rem; }
@@ -125,7 +125,6 @@
         .list-item .name { font-weight: 500; }
         .list-item .change { font-weight: 700; }
         
-        /* Disclaimer Modal Styles */
         .modal-overlay {
             position: fixed; top: 0; left: 0; right: 0; bottom: 0;
             background-color: rgba(0, 0, 0, 0.7);
@@ -145,6 +144,12 @@
         }
         .modal-title { font-size: 1.5rem; font-weight: 700; margin-top: 0; margin-bottom: 1rem; color: var(--highlight-color); }
         .modal-body p { color: var(--text-secondary); line-height: 1.6; }
+        .vibrating { animation: vibrate 0.3s linear infinite; color: #ffc107; }
+        @keyframes vibrate {
+            0% { transform: translate(0); } 25% { transform: translate(1px, -1px); }
+            50% { transform: translate(0); } 75% { transform: translate(-1px, 1px); }
+            100% { transform: translate(0); }
+        }
     </style>
 </head>
 <body>
@@ -318,10 +323,13 @@
     </main>
     
     <script>
-        feather.replace();
+       feather.replace();
         
         document.addEventListener('DOMContentLoaded', function() {
-            const alertSynth = new Tone.FMSynth().toDestination();
+            const alertSynth = new Tone.FMSynth({
+                harmonicity: 3, modulationIndex: 10,
+                envelope: { attack: 0.01, decay: 0.2, release: 0.5 },
+            }).toDestination();
 
             document.body.addEventListener('click', () => { Tone.start(); }, { once: true });
 
@@ -356,7 +364,7 @@
                         }
                     } else {
                         sessionStorage.removeItem(alertKey);
-                        bellIcon.classList.remove('vibrating');
+                        if (bellIcon) bellIcon.classList.remove('vibrating');
                     }
                 });
             }
@@ -374,7 +382,10 @@
                         content += `
                             <div class="stock-card" data-symbol="${stock.symbol}">
                                 <div class="stock-title">
-                                    <span class="symbol">${index + 1}. ${stock.symbol}</span>
+                                    <div>
+                                        <span class="symbol"><i data-feather="bell" class="icon"></i> ${index + 1}. ${stock.symbol}</span>
+                                        <span class="sector">${stock.sector}</span>
+                                    </div>
                                     <span style="color: ${changeColor};">${changePrefix}${stock.change.toFixed(2)}%</span>
                                 </div>
                                 <p class="stock-info">LTP: ₹${stock.ltp} | ${highLowText}</p>
@@ -389,7 +400,7 @@
                                     </form>
                                      <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                        <button type="submit" class="btn btn-telegram">Alert</button>
+                                        <button type="submit" class="btn btn-telegram">Opt Alert</button>
                                     </form>
                                     <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary">Chart</a>
                                 </div>
@@ -471,7 +482,27 @@
                     console.error("Failed to fetch dashboard data:", error);
                 }
             }
+            
+            // Disclaimer Modal Logic
+            const disclaimerModal = document.getElementById('disclaimer-modal');
+            const closeDisclaimerBtn = document.getElementById('close-disclaimer-btn');
+            
+            if (!sessionStorage.getItem('disclaimerShown')) {
+                disclaimerModal.classList.add('active');
+                feather.replace();
+                sessionStorage.setItem('disclaimerShown', 'true');
+            }
 
+            closeDisclaimerBtn.addEventListener('click', () => {
+                disclaimerModal.classList.remove('active');
+            });
+            disclaimerModal.addEventListener('click', (e) => {
+                if (e.target === disclaimerModal) {
+                    disclaimerModal.classList.remove('active');
+                }
+            });
+
+            // Initial call and interval
             updateDashboardData();
             setInterval(updateDashboardData, 5000);
         });
