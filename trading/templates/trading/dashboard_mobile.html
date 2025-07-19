@@ -21,75 +21,60 @@
             --red-color: #dc3545;
             --orange-color: #fd7e14;
             --blue-color: #0dcaf0;
-            --highlight-color: #ffc107;
         }
         body {
             font-family: 'Roboto', sans-serif;
             background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
             color: var(--text-color);
             margin: 0;
-            min-height: 100vh;
-            font-size: 12px; /* Smaller base font for mobile */
+            font-size: 14px;
         }
         .header {
-            background-color: rgba(0,0,0,0.2);
-            padding: 0.5rem 1rem;
+            background-color: rgba(0,0,0,0.3);
+            padding: 0.75rem 1rem;
             display: flex;
             justify-content: space-between;
             align-items: center;
             border-bottom: 1px solid var(--border-color);
         }
         .header h1 {
-            font-size: 1.1rem;
+            font-size: 1.5rem; /* Bigger title */
             font-weight: 700;
-            white-space: nowrap;
+        }
+        .header .nav-links {
+            display: flex;
+            gap: 0.75rem;
         }
         .main-content {
-            padding: 0.5rem;
-        }
-        .grid-container {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr); /* 4 columns on all screen sizes */
-            gap: 0.5rem;
-            margin-bottom: 1rem;
+            padding: 1rem;
         }
         .card {
             background-color: var(--card-color);
             border-radius: 8px;
-            padding: 0.75rem;
-            border: 1px solid var(--border-color);
-            margin-bottom: 1rem;
+            padding: 1rem;
+            margin-bottom: 1.5rem;
         }
         .card-header {
-            font-size: 0.8rem;
-            font-weight: 700;
-            padding-bottom: 0.5rem;
-            margin-bottom: 0.5rem;
+            font-size: 1.25rem; /* Bigger card headers */
+            font-weight: 600;
+            padding-bottom: 0.75rem;
+            margin-bottom: 0.75rem;
             border-bottom: 1px solid var(--border-color);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
         }
-        .text-gainer { color: var(--green-color); }
-        .text-loser { color: var(--red-color); }
         .btn {
             display: inline-flex;
             align-items: center;
             gap: 0.25rem;
-            padding: 4px 6px;
-            font-size: 0.7rem; 
-            border-radius: 4px;
+            padding: 6px 10px;
+            font-size: 0.8rem; 
+            border-radius: 6px;
             border: none;
             cursor: pointer;
             font-weight: 500;
             color: white;
             text-decoration: none;
-            transition: background-color 0.2s;
         }
-        .btn .feather {
-            width: 10px;
-            height: 10px;
-        }
+        .btn .feather { width: 12px; height: 12px; }
         .btn-primary { background-color: var(--primary-color); }
         .btn-secondary { background-color: var(--border-color); }
         .btn-buy { background-color: var(--green-color); }
@@ -97,47 +82,47 @@
         .btn-telegram { background-color: var(--blue-color); }
         .btn-square-off { background-color: var(--orange-color); }
         .stock-card {
-            padding: 0.5rem;
-            margin-bottom: 0.5rem;
-            border-radius: 6px;
-            background-color: rgba(255,255,255,0.05);
+            padding-bottom: 0.75rem;
+            margin-bottom: 0.75rem;
+            border-bottom: 1px solid var(--border-color);
         }
+        .stock-card:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
         .stock-title {
-            font-size: 0.85rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 1rem;
+            font-weight: 500;
             margin-bottom: 0.25rem;
         }
-        .stock-info {
-            font-size: 0.7rem;
-            margin-bottom: 0.5rem;
-            color: var(--text-secondary);
-        }
-        .actions {
-            display: flex;
-            gap: 0.25rem;
-            flex-wrap: wrap;
-        }
+        .stock-title .symbol { font-weight: 700; }
+        .stock-title .sector { font-size: 0.75rem; color: var(--text-secondary); }
+        .stock-info { font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.75rem; }
+        .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
         .table-container { overflow-x: auto; }
         table { width: 100%; }
-        th, td { padding: 6px 8px; font-size: 0.75rem; }
+        th, td { padding: 8px; font-size: 0.8rem; }
         .positive-pnl { color: var(--green-color); }
         .negative-pnl { color: var(--red-color); }
-        .vibrating {
-            animation: vibrate 0.3s linear infinite;
-            color: #ffc107;
+        .list-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid var(--border-color);
         }
-        @keyframes vibrate {
-            0% { transform: translate(0); } 25% { transform: translate(1px, -1px); }
-            50% { transform: translate(0); } 75% { transform: translate(-1px, 1px); }
-            100% { transform: translate(0); }
-        }
+        .list-item:last-child { border-bottom: none; }
+        .list-item .name { font-weight: 500; }
+        .list-item .change { font-weight: 700; }
     </style>
 </head>
 <body>
-<div class="header">
+
+    <div class="header">
         <h1>AlgoTrader</h1>
-        <div class="user-info">
+        <div class="nav-links">
             <a href="{% url 'volatility_scanner' %}" class="btn btn-primary">Scanners</a>
-            <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Vol</a>
+            <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Volatility</a>
             <form action="{% url 'logout' %}" method="post">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-secondary">
@@ -146,25 +131,26 @@
             </form>
         </div>
     </div>
+
     <main class="main-content">
-        <!-- Market Data Grid -->
-        <div class="grid-container">
-            <div class="card col-span-2">
-                <h3 class="card-header" style="color: var(--green-color);">Top Gaining Stocks</h3>
-                <div id="top-gaining-stocks"></div>
-            </div>
-            <div class="card col-span-2">
-                <h3 class="card-header" style="color: var(--red-color);">Top Losing Stocks</h3>
-                <div id="top-losing-stocks"></div>
-            </div>
-            <div class="card col-span-2">
-                <h3 class="card-header" style="color: var(--green-color);">Top Gaining Sectors</h3>
-                <div id="top-gaining-sectors"></div>
-            </div>
-            <div class="card col-span-2">
-                <h3 class="card-header" style="color: var(--red-color);">Top Falling Sectors</h3>
-                <div id="top-falling-sectors"></div>
-            </div>
+        <!-- All cards now stack vertically in a single column -->
+        <div class="card">
+            <h3 class="card-header" style="color: var(--green-color);">Top Gaining Stocks</h3>
+            <div id="top-gaining-stocks"></div>
+        </div>
+        <div class="card">
+            <h3 class="card-header" style="color: var(--red-color);">Top Losing Stocks</h3>
+            <div id="top-losing-stocks"></div>
+        </div>
+        <div class="card">
+            <h3 class="card-header" style="color: var(--green-color);">Top Gaining Sectors</h3>
+            <div id="top-gaining-sectors"></div>
+            <div id="top-gainers-in-sector-card"></div>
+        </div>
+        <div class="card">
+            <h3 class="card-header" style="color: var(--red-color);">Top Falling Sectors</h3>
+            <div id="top-falling-sectors"></div>
+            <div id="top-losers-in-sector-card"></div>
         </div>
 
         <!-- Open Positions -->
