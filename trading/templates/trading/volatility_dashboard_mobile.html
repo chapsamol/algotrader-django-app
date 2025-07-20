@@ -191,6 +191,9 @@
         {% endif %}
     </main>
 
+    {{ nifty|json_script:"nifty-data" }}
+    {{ banknifty|json_script:"banknifty-data" }}
+
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const vixSlider = document.getElementById('vix-slider');
@@ -265,15 +268,20 @@
                 });
             }
 
-            {% if nifty %}
-            const niftyCtx = document.getElementById('niftyChart').getContext('2d');
-            createVolatilityChart(niftyCtx, {{ nifty|safe }}, 'Nifty Weekly Volatility Range');
-            {% endif %}
+            // FIX: Parse the data from the json_script tags
+            const niftyDataElement = document.getElementById('nifty-data');
+            if (niftyDataElement) {
+                const niftyData = JSON.parse(niftyDataElement.textContent);
+                const niftyCtx = document.getElementById('niftyChart').getContext('2d');
+                createVolatilityChart(niftyCtx, niftyData, 'Nifty Weekly Volatility Range');
+            }
 
-            {% if banknifty %}
-            const bankNiftyCtx = document.getElementById('bankNiftyChart').getContext('2d');
-            createVolatilityChart(bankNiftyCtx, {{ banknifty|safe }}, 'Bank Nifty Monthly Volatility Range');
-            {% endif %}
+            const bankNiftyDataElement = document.getElementById('banknifty-data');
+            if (bankNiftyDataElement) {
+                const bankNiftyData = JSON.parse(bankNiftyDataElement.textContent);
+                const bankNiftyCtx = document.getElementById('bankNiftyChart').getContext('2d');
+                createVolatilityChart(bankNiftyCtx, bankNiftyData, 'Bank Nifty Monthly Volatility Range');
+            }
         });
     </script>
 </body>
