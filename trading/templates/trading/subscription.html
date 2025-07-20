@@ -3,60 +3,340 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Subscription - AlgoTrader</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/feather-icons"></script>
     <style>
         :root {
-            --bg-color-start: #1e202b;
-            --bg-color-end: #2a2d3e;
-            --card-color: #2c2f48;
-            --border-color: rgba(255, 255, 255, 0.1);
-            --text-color: #ffffff;
-            --text-secondary: #a9b3c1;
-            --primary-color: #0d6efd;
-            --primary-hover: #0b5ed7;
+            --bg-color-start: #0f172a;
+            --bg-color-end: #1e293b;
+            --card-color: #1f2a44;
+            --border-color: rgba(255, 255, 255, 0.15);
+            --text-color: #f8fafc;
+            --text-secondary: #d1d5db;
+            --primary-color: #3b82f6;
+            --primary-hover: #2563eb;
+            --green-color: #22c55e;
+            --red-color: #ef4444;
+            --purple-color: #8b5cf6;
+            --highlight-color: #facc15;
+            --shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            --transition: all 0.2s ease;
         }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
         body {
-            font-family: 'Roboto', sans-serif;
+            font-family: 'Inter', sans-serif;
             background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
             color: var(--text-color);
-            margin: 0;
             min-height: 100vh;
+            font-size: 14px;
+            line-height: 1.5;
+            overscroll-behavior: none;
         }
+
         .header {
-            background-color: rgba(0,0,0,0.2);
-            padding: 1rem 1.5rem;
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 1rem 2rem;
             display: flex;
             justify-content: space-between;
             align-items: center;
             border-bottom: 1px solid var(--border-color);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
         }
-        .header h1 { font-size: 1.5rem; margin: 0; }
-        .header .user-info { display: flex; align-items: center; gap: 1rem; }
-        .container { max-width: 900px; width: 100%; padding: 1rem; margin: auto; }
-        .card { background-color: var(--card-color); border-radius: 12px; padding: 2rem; border: 1px solid var(--border-color); margin-bottom: 2rem; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.3); }
-        h2 { font-size: 2rem; font-weight: 700; margin-bottom: 1rem; }
-        .plans-container { display: grid; grid-template-columns: 1fr; gap: 1.5rem; margin: 2rem 0; }
-        @media (min-width: 768px) { .plans-container { grid-template-columns: 1fr 1fr; } }
-        .plan-card { background: rgba(255,255,255,0.05); padding: 2rem; border-radius: 12px; border: 1px solid var(--border-color); }
-        .plan-card h3 { font-size: 1.5rem; color: var(--primary-color); margin-top: 0; }
-        .plan-card .price { font-size: 2.5rem; font-weight: 700; margin: 1rem 0; }
-        .btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 10px 20px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; transition: all 0.2s; color: white; text-decoration: none; background-color: var(--primary-color); }
-        .btn:hover { background-color: var(--primary-hover); }
-        .btn-secondary { background-color: var(--border-color); }
-        .btn-secondary:hover { background-color: #4B5563; }
-        .license-form input { width: 100%; max-width: 300px; padding: 12px; border-radius: 6px; border: 1px solid var(--border-color); background-color: var(--bg-color-start); color: var(--text-color); box-sizing: border-box; margin-bottom: 1rem; font-size: 1rem; }
-        .error-message { color: #dc3545; margin-top: 1rem; }
-        .upi-details { margin-top: 1.5rem; display: flex; justify-content: center; gap: 2rem; flex-wrap: wrap; }
-        .upi-item { background: var(--bg-start); padding: 1rem 1.5rem; border-radius: 8px; display: flex; align-items: center; gap: 1rem; }
-        .upi-item h4 { margin: 0 0 0.5rem 0; color: var(--text-secondary); }
-        .upi-item p { font-size: 1.25rem; font-weight: 600; margin: 0; }
-        .btn-copy { background-color: var(--border-color); padding: 6px 10px; }
-        .btn-copy:hover { background-color: #4B5563; }
+
+        .header h1 {
+            font-size: 1.75rem;
+            font-weight: 700;
+            margin: 0;
+        }
+
+        .header .user-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .container {
+            max-width: 1200px;
+            width: 100%;
+            padding: 2rem;
+            margin: 0 auto;
+        }
+
+        .card {
+            background-color: var(--card-color);
+            border-radius: 10px;
+            padding: 1.5rem;
+            border: 1px solid var(--border-color);
+            box-shadow: var(--shadow);
+            margin-bottom: 1.5rem;
+            text-align: center;
+        }
+
+        h2 {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            color: var(--highlight-color);
+        }
+
+        .plans-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1rem;
+            margin: 2rem 0;
+        }
+
+        .plan-card {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 1.5rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            transition: var(--transition);
+        }
+
+        .plan-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+        }
+
+        .plan-card h3 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: var(--primary-color);
+            margin: 0 0 0.75rem 0;
+        }
+
+        .plan-card .price {
+            font-size: 2.25rem;
+            font-weight: 700;
+            margin: 0.75rem 0;
+            color: var(--text-color);
+        }
+
+        .plan-card .price small {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+
+        .plan-card p {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-bottom: 1rem;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.6rem 1.2rem;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 0.9rem;
+            color: white;
+            text-decoration: none;
+            transition: var(--transition);
+            box-shadow: var(--shadow);
+        }
+
+        .btn:hover {
+            transform: translateY(-1px);
+            opacity: 0.95;
+        }
+
+        .btn .icon {
+            width: 16px;
+            height: 16px;
+        }
+
+        .btn-primary {
+            background-color: var(--primary-color);
+        }
+
+        .btn-primary:hover {
+            background-color: var(--primary-hover);
+        }
+
+        .btn-secondary {
+            background-color: #4b5563;
+        }
+
+        .btn-secondary:hover {
+            background-color: #6b7280;
+        }
+
+        .btn-copy {
+            background-color: var(--border-color);
+            padding: 0.4rem 0.8rem;
+        }
+
+        .btn-copy:hover {
+            background-color: #4b5563;
+        }
+
+        .license-form {
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        .license-form input {
+            width: 100%;
+            max-width: 400px;
+            padding: 0.6rem;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background-color: rgba(255, 255, 255, 0.05);
+            color: var(--text-color);
+            font-size: 0.9rem;
+            margin-bottom: 1rem;
+        }
+
+        .license-form input:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+        }
+
+        .error-message {
+            color: var(--red-color);
+            font-size: 0.9rem;
+            margin-top: 0.5rem;
+        }
+
+        .upi-details {
+            margin-top: 1.5rem;
+            display: flex;
+            justify-content: center;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+        }
+
+        .upi-item {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 1rem;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            min-width: 220px;
+        }
+
+        .upi-item h4 {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin: 0 0 0.4rem 0;
+            font-weight: 500;
+        }
+
+        .upi-item p {
+            font-size: 1rem;
+            font-weight: 600;
+            margin: 0;
+            color: var(--text-color);
+        }
+
+        .qr-code-container {
+            margin-top: 1.5rem;
+        }
+
+        .qr-code-container img {
+            width: 180px;
+            height: 180px;
+            border-radius: 8px;
+            background: white;
+            padding: 8px;
+            box-shadow: var(--shadow);
+        }
+
+        .payment-info p {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin: 1rem 0;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 1rem;
+            }
+
+            .header {
+                padding: 0.75rem 1rem;
+            }
+
+            .header h1 {
+                font-size: 1.5rem;
+            }
+
+            .card {
+                padding: 1rem;
+            }
+
+            h2 {
+                font-size: 1.75rem;
+            }
+
+            .plan-card {
+                padding: 1rem;
+            }
+
+            .plan-card .price {
+                font-size: 2rem;
+            }
+
+            .btn {
+                padding: 0.5rem 1rem;
+                font-size: 0.85rem;
+            }
+
+            .license-form input {
+                max-width: 100%;
+            }
+
+            .upi-details {
+                gap: 1rem;
+            }
+
+            .upi-item {
+                min-width: 100%;
+            }
+
+            .qr-code-container img {
+                width: 150px;
+                height: 150px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .header h1 {
+                font-size: 1.25rem;
+            }
+
+            .btn {
+                padding: 0.4rem 0.8rem;
+                font-size: 0.8rem;
+            }
+
+            .plan-card h3 {
+                font-size: 1.25rem;
+            }
+
+            .plan-card .price {
+                font-size: 1.75rem;
+            }
+        }
     </style>
 </head>
 <body>
@@ -64,12 +344,10 @@
         <h1>AlgoTrader</h1>
         <div class="user-info">
             {% if user.is_authenticated %}
-                <a href="{% url 'dashboard' %}" class="btn btn-secondary">Dashboard</a>
+                <a href="{% url 'dashboard' %}" class="btn btn-secondary"><i data-feather="grid" class="icon"></i> Dashboard</a>
                 <form action="{% url 'logout' %}" method="post">
                     {% csrf_token %}
-                    <button type="submit" class="btn btn-secondary">
-                        <i data-feather="log-out" class="icon"></i> Logout
-                    </button>
+                    <button type="submit" class="btn btn-secondary"><i data-feather="log-out" class="icon"></i> Logout</button>
                 </form>
             {% endif %}
         </div>
@@ -77,20 +355,24 @@
 
     <div class="container">
         <div class="card">
-            <h2>Subscription Required</h2>
-            <p style="color: var(--text-secondary);">Your trial has expired or your subscription is inactive. Please choose a plan to continue.</p>
+            <h2>Choose Your Subscription</h2>
+            <p style="color: var(--text-secondary); font-size: 0.9rem;">Your trial has expired or your subscription is inactive. Select a plan to unlock all AlgoTrader features.</p>
             <div class="plans-container">
                 <div class="plan-card">
                     <h3>Monthly</h3>
                     <p class="price">₹1500 <small>+ GST</small></p>
+                    <p>Flexible plan for short-term trading.</p>
+                    <button class="btn btn-primary" disabled>Select Plan</button>
                 </div>
                 <div class="plan-card">
                     <h3>Quarterly</h3>
                     <p class="price">₹3000 <small>+ GST</small></p>
+                    <p>Cost-effective plan for committed traders.</p>
+                    <button class="btn btn-primary" disabled>Select Plan</button>
                 </div>
             </div>
             <div class="payment-info">
-                <p>Please make the payment via UPI to the following ID:</p>
+                <p>Please make the payment via UPI using the details below:</p>
                 <div class="upi-details">
                     <div class="upi-item">
                         <div>
@@ -98,7 +380,7 @@
                             <p id="upi-id">charpe.amol193@oksbi</p>
                         </div>
                         <button class="btn btn-copy" id="copy-upi-id-btn" title="Copy UPI ID">
-                            <i data-feather="copy"></i>
+                            <i data-feather="copy" class="icon"></i>
                         </button>
                     </div>
                     <div class="upi-item">
@@ -106,37 +388,41 @@
                             <h4>UPI Number</h4>
                             <p id="upi-number">7749995311</p>
                         </div>
-                         <button class="btn btn-copy" id="copy-upi-number-btn" title="Copy UPI Number">
-                            <i data-feather="copy"></i>
+                        <button class="btn btn-copy" id="copy-upi-number-btn" title="Copy UPI Number">
+                            <i data-feather="copy" class="icon"></i>
                         </button>
                     </div>
                 </div>
-                {% if qr_code_url %}
-                <p style="margin-top: 1.5rem;">Or scan the QR code below:</p>
-                <img src="{{ qr_code_url }}" alt="UPI QR Code" style="width: 200px; height: 200px; border-radius: 8px; background: white; padding: 10px;">
-                {% else %}
-                <p style="margin-top: 1.5rem; color: #a9b3c1;">QR code is not available at the moment. Please use UPI ID or Number.</p>
-                {% endif %}
-                 <p style="margin-top: 1.5rem;">After payment, please contact us on WhatsApp to get your license key.</p>
+                <div class="qr-code-container">
+                    {% if qr_code_url %}
+                    <p style="margin: 1rem 0;">Or scan the QR code below:</p>
+                    <img src="{{ qr_code_url }}" alt="UPI QR Code">
+                    {% else %}
+                    <p style="margin: 1rem 0; color: var(--text-secondary);">QR code is not available at the moment. Please use UPI ID or Number.</p>
+                    {% endif %}
+                </div>
+                <p style="margin-top: 1rem;">After payment, contact us on WhatsApp to receive your license key.</p>
             </div>
         </div>
 
         <div class="card license-form">
             <h3>Activate License</h3>
-            <p style="color: var(--text-secondary);">After payment, you will receive a license key. Enter it below to activate your subscription.</p>
+            <p style="color: var(--text-secondary); font-size: 0.9rem;">Enter your license key below to activate your subscription.</p>
             <form method="post" name="activate_license">
                 {% csrf_token %}
                 <input type="hidden" name="activate_license" value="true">
                 {{ license_form.license_key }}
-                <button type="submit" class="btn">Activate</button>
+                <button type="submit" class="btn btn-primary">Activate</button>
             </form>
             {% if message %}
                 <p class="error-message">{{ message }}</p>
             {% endif %}
         </div>
     </div>
+
     <script>
         feather.replace();
+
         function setupCopyButton(buttonId, textId) {
             const copyBtn = document.getElementById(buttonId);
             if (copyBtn) {
@@ -144,22 +430,20 @@
                     e.preventDefault();
                     const textToCopy = document.getElementById(textId).innerText;
 
-                    const tempInput = document.createElement('textarea');
-                    tempInput.value = textToCopy;
-                    document.body.appendChild(tempInput);
-                    tempInput.select();
-                    document.execCommand('copy');
-                    document.body.removeChild(tempInput);
-
-                    copyBtn.innerHTML = '<i data-feather="check"></i>';
-                    feather.replace();
-                    setTimeout(() => {
-                        copyBtn.innerHTML = '<i data-feather="copy"></i>';
+                    navigator.clipboard.writeText(textToCopy).then(() => {
+                        copyBtn.innerHTML = '<i data-feather="check" class="icon"></i>';
                         feather.replace();
-                    }, 2000);
+                        setTimeout(() => {
+                            copyBtn.innerHTML = '<i data-feather="copy" class="icon"></i>';
+                            feather.replace();
+                        }, 2000);
+                    }).catch(err => {
+                        console.error('Failed to copy: ', err);
+                    });
                 });
             }
         }
+
         setupCopyButton('copy-upi-id-btn', 'upi-id');
         setupCopyButton('copy-upi-number-btn', 'upi-number');
     </script>
