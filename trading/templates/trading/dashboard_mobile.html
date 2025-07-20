@@ -10,18 +10,19 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
     <style>
         :root {
-            --bg-color-start: #1a1c2b;
-            --bg-color-end: #25273a;
-            --card-color: #2e314a;
-            --border-color: rgba(255, 255, 255, 0.15);
-            --text-color: #f5f6ff;
-            --text-secondary: #b0b8cc;
-            --primary-color: #3b82f6;
-            --green-color: #22c55e;
+            --bg-color-start: #141625;
+            --bg-color-end: #1f2a44;
+            --card-color: #252b4a;
+            --border-color: rgba(255, 255, 255, 0.2);
+            --text-color: #f8fafc;
+            --text-secondary: #c3c9e0;
+            --primary-color: #2563eb;
+            --green-color: #10b981;
             --red-color: #ef4444;
-            --orange-color: #f97316;
-            --blue-color: #06b6d4;
-            --shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            --orange-color: #f59e0b;
+            --blue-color: #3b82f6;
+            --purple-color: #7c3aed;
+            --shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
             --transition: all 0.3s ease;
         }
 
@@ -42,7 +43,7 @@
         }
 
         .header {
-            background-color: rgba(0, 0, 0, 0.4);
+            background-color: rgba(0, 0, 0, 0.5);
             padding: 1rem;
             display: flex;
             justify-content: space-between;
@@ -137,17 +138,26 @@
             background-color: var(--orange-color);
         }
 
+        .btn-purple {
+            background-color: var(--purple-color);
+        }
+
         .stock-grid {
-            display: grid;
-            grid-template-columns: 1fr;
+            display: flex;
+            overflow-x: auto;
             gap: 0.75rem;
+            padding-bottom: 0.5rem;
+            -webkit-overflow-scrolling: touch;
+            scroll-snap-type: x mandatory;
         }
 
         .stock-card {
+            flex: 0 0 280px;
             padding: 0.75rem;
             border-radius: 10px;
             background-color: rgba(255, 255, 255, 0.05);
             transition: var(--transition);
+            scroll-snap-align: start;
         }
 
         .stock-card:hover {
@@ -358,13 +368,17 @@
                 padding: 0.4rem 0.6rem;
                 font-size: 0.75rem;
             }
+
+            .stock-card {
+                flex: 0 0 240px;
+            }
         }
     </style>
 </head>
 <body>
     <div class="header">
         <h1>AlgoTrader</h1>
-        <div class="nav-links">
+        <div class="navinks">
             <a href="{% url 'academy' %}" class="btn btn-primary">Academy</a>
             <a href="{% url 'volatility_scanner' %}" class="btn btn-primary">Scanners</a>
             <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Volatility</a>
@@ -379,7 +393,7 @@
 
     <main class="main-content">
         {% if is_on_trial %}
-        <div class="card" style="background-color: var(--primary-color); text-align: center;">
+        <div class="card" style="background-color: var(--purple-color); text-align: center;">
             <h3 style="margin: 0 0 0.5rem 0; font-size: 1.1rem;">Your 1-Day Trial is Active!</h3>
             <p style="color: var(--text-color); margin: 0 0 1rem 0; font-size: 0.85rem;">Upgrade to unlock all features.</p>
             <a href="{% url 'subscription' %}" class="btn btn-secondary">View Plans</a>
@@ -593,7 +607,7 @@
                                     </form>
                                     <form action="{% url 'place_order_option' %}" method="post" style="display: inline;">
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                        <button type="submit" class="btn btn-buy">${type === 'gainer' ? 'Call' : 'Put'}</button>
+                                        <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-purple'}">${type === 'gainer' ? 'Call' : 'Put'}</button>
                                     </form>
                                     <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
