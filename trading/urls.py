@@ -41,7 +41,7 @@ urlpatterns = [
     # New URLs for the legal pages
     path('privacy-policy/', views.privacy_policy_view, name='privacy_policy'),
     path('terms-and-conditions/', views.terms_and_conditions_view, name='terms_and_conditions'),
-
-    # New URL
+    path('documentation/user-guide/', views.user_guide_view, name='user_guide'),
+    path('documentation/api-setup/', views.api_setup_guide_view, name='api_setup_guide'),
 
 ]

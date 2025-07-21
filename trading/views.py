@@ -1045,7 +1045,13 @@ def volatility_dashboard(request):
 def academy_view(request):
     """Renders the academy page."""
     return render(request, 'trading/academy.html')
+def user_guide_view(request):
+    """Renders the user guide documentation page."""
+    return render(request, 'trading/documentation/user_guide.html')
 
+def api_setup_guide_view(request):
+    """Renders the API setup guide documentation page."""
+    return render(request, 'trading/documentation/api_setup_guide.html')
 @login_required
 def place_basket_order(request):
     # 1. Check if the market is open before proceeding

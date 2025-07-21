@@ -1,7 +1,10 @@
+# =============================================================================
+# trading/middleware.py
+# =============================================================================
 from django.shortcuts import redirect
 from django.contrib.auth import logout
 from .models import Account
-
+from django.urls import reverse
 
 class SubscriptionCheckMiddleware:
     def __init__(self, get_response):
@@ -9,41 +12,49 @@ class SubscriptionCheckMiddleware:
 
     def __call__(self, request):
         path = request.path_info
-
+        
         # Define allowed URL prefixes directly as strings.
         # This is more robust and avoids the NoReverseMatch error at startup.
         allowed_prefixes = [
-            '/accounts/',  # Allows login, logout, and all password reset pages
+            '/login/',
+            '/logout/',
             '/signup/',
             '/subscription/',
             '/admin/',
-            '/logout/',
+            '/callback/', # Allow the broker login callback
+            '/password_reset/', # Allows all password reset URLs
         ]
 
-        # Check if the current path starts with any of the allowed prefixes
-        is_allowed = any(path.startswith(prefix) for prefix in allowed_prefixes)
-
-        if is_allowed:
+        # Check if the current path is the home page or starts with any of the allowed prefixes
+        if path == '/' or any(path.startswith(prefix) for prefix in allowed_prefixes):
             return self.get_response(request)
 
-        # If the user is authenticated, check their subscription status
-        if request.user.is_authenticated:
-            # Superusers always have access
-            if request.user.is_superuser:
-                return self.get_response(request)
+        # If the user is not authenticated, the @login_required decorator will handle it.
+        # We only proceed if they are authenticated.
+        if not request.user.is_authenticated:
+            return self.get_response(request)
 
-            try:
-                # For regular users, find their account
-                user_account = Account.objects.get(user=request.user)
-                if not user_account.is_subscription_active:
-                    # If their subscription is expired, send them to the subscription page.
-                    return redirect('subscription')
-            except Account.DoesNotExist:
+        # Superusers always have access
+        if request.user.is_superuser:
+            return self.get_response(request)
+
+        try:
+            # FIX: Use .filter().order_by('-is_master').first() instead of .get() 
+            # to handle multiple accounts and prioritize the master account for checks.
+            user_account = Account.objects.filter(user=request.user).order_by('-is_master').first()
+
+            if not user_account:
                 # This is an edge case. If the user is logged in but has no account,
                 # log them out to prevent a redirect loop.
                 logout(request)
                 return redirect('login')
 
-        # If the user is not authenticated and the path is not allowed,
-        # Django's @login_required decorator on the view will handle the redirect to login.
+            if not user_account.is_subscription_active:
+                # If their subscription is expired, send them to the subscription page.
+                return redirect('subscription')
+        except Exception:
+            # If any other unexpected error occurs, log the user out as a safety measure.
+            logout(request)
+            return redirect('login')
+        
         return self.get_response(request)

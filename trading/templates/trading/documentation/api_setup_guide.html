@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Setup Guide - AlgoTrader</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827;
+            color: #D1D5DB;
+        }
+        .prose h1, .prose h2, .prose h3 { color: #F9FAFB; border-bottom-color: #374151; }
+        .prose strong { color: #FBBF24; }
+        .prose a { color: #60A5FA; }
+        .prose code { color: #F9FAFB; background-color: #374151; padding: 0.2em 0.4em; border-radius: 0.25rem; font-weight: 600; }
+        .prose blockquote { border-left-color: #EF4444; background-color: rgba(239, 68, 68, 0.1); padding: 1rem; }
+    </style>
+</head>
+<body class="antialiased">
+    <div class="max-w-4xl mx-auto px-6 py-12">
+        <div class="prose prose-invert lg:prose-xl">
+            <a href="{% url 'dashboard' %}" class="no-underline text-blue-400 hover:underline mb-8 block">&larr; Back to Dashboard</a>
+            <h1>API Setup Guide: Connecting Your Zerodha Account</h1>
+            <p class="lead">To use the live trading features of the AlgoTrader platform, you must first connect your Zerodha demat account. This is a one-time setup process that involves creating a developer "app" within your Kite Connect account.</p>
+
+            <hr class="my-8">
+
+            <h3>Step 1: Activate Your Kite Connect Developer Account</h3>
+            <ol>
+                <li>Go to the Kite Connect developer portal: <a href="https://developers.kite.trade/" target="_blank">https://developers.kite.trade/</a></li>
+                <li>Log in with your normal Zerodha trading credentials.</li>
+                <li>If you have not already, you will need to subscribe to the Kite Connect API. There is a monthly fee for this service charged by Zerodha.</li>
+            </ol>
+
+            <h3>Step 2: Create a New App</h3>
+            <ol>
+                <li>Once you are logged in to the Kite Connect dashboard, click on <strong>"Create new app"</strong>.</li>
+                <li>Fill out the form as follows:
+                    <ul>
+                        <li><strong>App name:</strong> You can name it anything you like (e.g., <code>AlgoTrader App</code>).</li>
+                        <li><strong>Client ID:</strong> This must be your <strong>Zerodha Client ID</strong> (e.g., <code>AB1234</code>).</li>
+                        <li><strong>Redirect URL:</strong> This is the most important step. You must copy and paste the following URL exactly: <br> <code>https://www.clicktrade.live/callback/</code></li>
+                        <li><strong>Description:</strong> You can write a short description, like "App for connecting to the AlgoTrader platform."</li>
+                    </ul>
+                </li>
+                <li>Click the <strong>"Create"</strong> button.</li>
+            </ol>
+
+            <h3>Step 3: Find Your API Credentials</h3>
+            <p>After you create the app, you will be taken to a page that shows your app's details. This page contains two very important pieces of information:</p>
+            <ul>
+                <li><strong>API key</strong></li>
+                <li><strong>API secret</strong></li>
+            </ul>
+            <p>You will need to copy these two keys.</p>
+
+            <h3>Step 4: Add Your Credentials to the AlgoTrader Platform</h3>
+            <ol>
+                <li>Log in to your AlgoTrader account.</li>
+                <li>On the main dashboard, find the <strong>"Trading Accounts"</strong> section.</li>
+                <li>Click the <strong>"Add Account"</strong> button (or "Edit" if you are updating an existing account).</li>
+                <li>Fill in the form:
+                    <ul>
+                        <li><strong>Account Name:</strong> Give your account a nickname (e.g., "My Main Account").</li>
+                        <li><strong>Broker:</strong> Select "Zerodha".</li>
+                        <li><strong>API Key:</strong> Paste the <code>API key</code> you copied from the Kite Connect dashboard.</li>
+                        <li><strong>API Secret:</strong> Paste the <code>API secret</code> you copied from the Kite Connect dashboard.</li>
+                    </ul>
+                </li>
+                <li>Click <strong>"Save"</strong>.</li>
+            </ol>
+
+            <h3>Step 5: The Daily Login (CRITICAL)</h3>
+            <blockquote>
+                <p>For security reasons, the connection to your Zerodha account expires every day. You <strong>must</strong> perform a quick login every morning to generate a fresh <code>access_token</code>.</p>
+                <p><strong>You must do this every trading day between 8:00 AM and 9:00 AM IST.</strong></p>
+            </blockquote>
+            <ol>
+                <li>On your AlgoTrader dashboard, find your account in the "Trading Accounts" section.</li>
+                <li>Click the blue <strong>"Login"</strong> button.</li>
+                <li>You will be redirected to the Zerodha login page. Log in with your normal Zerodha password and PIN.</li>
+                <li>After you log in, you will be automatically redirected back to the AlgoTrader dashboard.</li>
+            </ol>
+            <p>Your account will now show a <strong>"Connected"</strong> status. You are now ready to place live trades for the day.</p>
+        </div>
+    </div>
+</body>
+</html>

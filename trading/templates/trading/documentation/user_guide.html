@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>User Guide - AlgoTrader</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827;
+            color: #D1D5DB;
+        }
+        .prose h1, .prose h2, .prose h3 { color: #F9FAFB; border-bottom-color: #374151; }
+        .prose strong { color: #FBBF24; }
+        .prose a { color: #60A5FA; }
+        .prose code { color: #F9FAFB; background-color: #374151; padding: 0.2em 0.4em; border-radius: 0.25rem; }
+    </style>
+</head>
+<body class="antialiased">
+    <div class="max-w-4xl mx-auto px-6 py-12">
+        <div class="prose prose-invert lg:prose-xl">
+            <a href="{% url 'dashboard' %}" class="no-underline text-blue-400 hover:underline mb-8 block">&larr; Back to Dashboard</a>
+            <h1>Welcome to AlgoTrader</h1>
+            <p class="lead">This guide will walk you through all the powerful features of the AlgoTrader platform. Our goal is to provide you with the real-time data and professional-grade tools you need to make faster, more informed trading decisions.</p>
+
+            <hr class="my-8">
+
+            <h2>1. The Main Dashboard: Your Market Overview</h2>
+            <p>The dashboard is your central hub for monitoring the market in real-time. All data on this page updates automatically every 5 seconds.</p>
+            <ul>
+                <li><strong>Top Gaining & Losing Stocks:</strong> These cards show the top 10 momentum stocks. Each card includes Live Price (LTP), Day High/Low, and action buttons for instant trading (Cash & Options) or sending Telegram alerts.</li>
+                <li><strong>Top Gaining & Falling Sectors:</strong> Identify the dominant market trend for the day by watching the performance of the main Nifty sectoral indices.</li>
+                <li><strong>Real-time Alerts:</strong> A bell icon next to each stock will light up, vibrate, and play a sound the moment its live price breaks its day's high or low.</li>
+                <li><strong>Open Positions:</strong> This table shows all your open trades placed through the platform, with a real-time calculation of your Profit & Loss (P&L).</li>
+            </ul>
+
+            <h2>2. The Scanners Page: Find Your Edge</h2>
+            <p>Our Scanners page provides advanced, real-time analysis to help you find specific trading opportunities.</p>
+            <h3>Volatility Strategy Dashboard</h3>
+            <p>This powerful tool is designed for option sellers. It performs a two-stage analysis:</p>
+            <ol>
+                <li>It first scans all F&O stocks to find the ones with the largest price difference between their Spot and Future contracts.</li>
+                <li>For the top 2 stocks from that scan, it calculates the at-the-money (ATM) Implied Volatility (IV) and plots a Normal Distribution Chart visualizing the expected monthly price range.</li>
+                <li>Finally, it provides separate "Sell Call" and "Sell Put" buttons for the 1st and 2nd standard deviation strikes, allowing you to instantly deploy high-probability strangle strategies.</li>
+            </ol>
+
+            <h2>3. The Volatility Dashboard: Master the Indices</h2>
+            <p>This page is dedicated to analyzing Nifty and Bank Nifty for option selling strategies.</p>
+            <ul>
+                <li><strong>Live Data & Interactive VIX:</strong> See live spot prices and use the slider to adjust the volatility input to see how different VIX scenarios would affect the expected price ranges.</li>
+                <li><strong>Normal Distribution Chart:</strong> A bell curve chart visually represents the expected weekly (Nifty) or monthly (Bank Nifty) range, with the 1st, 2nd, and 3rd standard deviation levels clearly marked.</li>
+                <li><strong>Basket Orders:</strong> Place both legs of a pre-calculated short strangle (the call and the put) simultaneously with a single click. These are placed as `NRML` orders, suitable for overnight holding.</li>
+            </ul>
+
+            <h2>4. The Trading Academy</h2>
+            <p>Visit our Academy page to learn more about the comprehensive stock market training program offered by our NISM-certified mentor, Amol Charpe. The page details the full curriculum and provides information on our different pricing plans.</p>
+        </div>
+    </div>
+</body>
+</html>
