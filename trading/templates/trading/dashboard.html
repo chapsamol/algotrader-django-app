@@ -420,6 +420,28 @@
             animation: vibrate 0.3s linear infinite;
             color: var(--highlight-color);
         }
+        .dropdown {
+            position: relative;
+            display: inline-block;
+        }
+        .dropdown-content {
+            display: none;
+            position: absolute;
+            background-color: var(--card-color);
+            min-width: 160px;
+            box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.2);
+            z-index: 1;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+        .dropdown-content a {
+            color: var(--text-secondary);
+            padding: 12px 16px;
+            text-decoration: none;
+            display: block;
+        }
+        .dropdown-content a:hover { background-color: rgba(255,255,255,0.1); }
+        .dropdown:hover .dropdown-content { display: block; }
 
         @keyframes vibrate {
             0% { transform: translate(0); }
@@ -471,6 +493,14 @@
             <a href="{% url 'academy' %}" class="btn btn-primary"><i data-feather="book" class="icon"></i> Trading Academy</a>
             <a href="{% url 'volatility_scanner' %}" class="btn btn-primary"><i data-feather="search" class="icon"></i> Scanners</a>
             <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary"><i data-feather="activity" class="icon"></i> Volatility Dashboard</a>
+            <!-- New Documentation Dropdown -->
+            <div class="dropdown">
+                <button class="btn btn-secondary">Help</button>
+                <div class="dropdown-content">
+                    <a href="{% url 'user_guide' %}">User Guide</a>
+                    <a href="{% url 'api_setup_guide' %}">API Setup</a>
+                </div>
+            </div>
             <span>{{ user.username }}</span>
             <form action="{% url 'logout' %}" method="post">
                 {% csrf_token %}
