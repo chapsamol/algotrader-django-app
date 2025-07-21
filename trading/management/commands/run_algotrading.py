@@ -986,14 +986,13 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 
-# --- State management with separate buy/sell counters ---
+# --- State management for persistent breakout monitoring ---
 algo_state = {
-    "lock": threading.Lock(),
+    "lock": threading.Lock(), # A lock to prevent race conditions on trade placement
     "gainer_watchlist": {},
     "loser_watchlist": {},
-    "buy_trades_placed": 0,
-    "sell_trades_placed": 0,
     "last_reset_date": None
+    # Removed the unreliable in-memory trade counters
 }
 
 def is_algotrading_window_open():
@@ -1005,54 +1004,40 @@ def is_algotrading_window_open():
     return now.weekday() < 5 and sim_open <= now.time() <= sim_close
 
 def daily_reset():
-    """Resets the daily trade count and watchlists."""
+    """Resets the daily watchlists."""
     today = date.today()
     if algo_state.get('last_reset_date') != today:
-        logger.info(f"ALGO: New day. Resetting daily counters and watchlists.")
-        algo_state['buy_trades_placed'] = 0
-        algo_state['sell_trades_placed'] = 0
+        logger.info(f"ALGO: New day. Resetting watchlists.")
         algo_state['gainer_watchlist'] = {}
         algo_state['loser_watchlist'] = {}
         algo_state['last_reset_date'] = today
 
-def update_watchlist_staggered():
-    """
-    Runs once at the start of the day. Fetches top stocks and adds them
-    to the watchlist one by one, every 5 seconds, respecting buy/sell limits.
-    """
-    logger.info("ALGO: Starting staggered watchlist population...")
-    try:
-        top_gainers_raw = redis_client.get('top_gainers')
-        top_losers_raw = redis_client.get('top_losers')
-        gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
-        losers_list = json.loads(top_losers_raw) if top_losers_raw else []
+def update_watchlist():
+    """Continuously fetches top stocks and adds any new candidates to the watchlists."""
+    while True:
+        try:
+            # The trade limit is now checked directly in the breakout function
+            top_gainers_raw = redis_client.get('top_gainers')
+            top_losers_raw = redis_client.get('top_losers')
+            gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
+            losers_list = json.loads(top_losers_raw) if top_losers_raw else []
 
-        gainer_candidates = [g for g in gainers_list if g['change'] < 5.0][:10]
-        loser_candidates = [l for l in losers_list if l['change'] > -5.0][:10]
+            filtered_gainers = [g for g in gainers_list if g['change'] < 5.0]
+            filtered_losers = [l for l in losers_list if l['change'] > -5.0]
 
-        for i in range(10):
-            total_trades = algo_state['buy_trades_placed'] + algo_state['sell_trades_placed']
-            if total_trades >= 4:
-                logger.info("ALGO: Total trade limit reached during watchlist population. Stopping.")
-                break
-
-            if i < len(gainer_candidates) and algo_state['buy_trades_placed'] < 2:
-                gainer = gainer_candidates[i]
+            for gainer in filtered_gainers[:10]:
                 if gainer['symbol'] not in algo_state['gainer_watchlist']:
-                    logger.info(f"ALGO: Adding {gainer['symbol']} to gainer watchlist (Rank {i+1}).")
+                    logger.info(f"ALGO: Adding {gainer['symbol']} to gainer watchlist.")
                     algo_state['gainer_watchlist'][gainer['symbol']] = gainer
             
-            if i < len(loser_candidates) and algo_state['sell_trades_placed'] < 2:
-                loser = loser_candidates[i]
+            for loser in filtered_losers[:10]:
                 if loser['symbol'] not in algo_state['loser_watchlist']:
-                    logger.info(f"ALGO: Adding {loser['symbol']} to loser watchlist (Rank {i+1}).")
+                    logger.info(f"ALGO: Adding {loser['symbol']} to loser watchlist.")
                     algo_state['loser_watchlist'][loser['symbol']] = loser
-            
-            time.sleep(5)
-
-        logger.info("ALGO: Staggered watchlist population complete.")
-    except Exception as e:
-        logger.error(f"ALGO: Error during staggered watchlist update: {e}")
+        except Exception as e:
+            logger.error(f"ALGO: Error updating watchlists: {e}")
+        
+        time.sleep(15)
 
 def check_for_breakouts(account, kite, ticks, instrument_map):
     """Checks incoming ticks for breakouts on any stock in the watchlists."""
@@ -1064,33 +1049,34 @@ def check_for_breakouts(account, kite, ticks, instrument_map):
         if not tick_symbol: continue
 
         with algo_state['lock']:
-            total_trades = algo_state['buy_trades_placed'] + algo_state['sell_trades_placed']
-            if total_trades >= 4:
+            # Get the current, accurate trade counts directly from the database
+            today_trades = AlgoTrade.objects.filter(entry_time__date=date.today())
+            buy_trades_placed = today_trades.filter(transaction_type='BUY').count()
+            sell_trades_placed = today_trades.filter(transaction_type='SELL').count()
+            
+            if (buy_trades_placed + sell_trades_placed) >= 4:
                 if algo_state['gainer_watchlist'] or algo_state['loser_watchlist']:
                     algo_state['gainer_watchlist'] = {}
                     algo_state['loser_watchlist'] = {}
                 return
 
-            today_traded_symbols = set(AlgoTrade.objects.filter(entry_time__date=date.today()).values_list('symbol', flat=True))
+            today_traded_symbols = {trade.symbol for trade in today_trades}
             
             # Check gainer watchlist for a BUY trade
-            if tick_symbol in algo_state['gainer_watchlist'] and algo_state['buy_trades_placed'] < 2 and tick_symbol not in today_traded_symbols:
+            if tick_symbol in algo_state['gainer_watchlist'] and buy_trades_placed < 2 and tick_symbol not in today_traded_symbols:
                 stock_to_watch = algo_state['gainer_watchlist'][tick_symbol]
                 if tick['last_price'] >= stock_to_watch['day_high']:
                     logger.info(f"ALGO: BREAKOUT DETECTED for {tick_symbol}. Placing BUY order.")
                     place_algo_trade(account, kite, stock_to_watch, 'BUY')
-                    algo_state['buy_trades_placed'] += 1
                     del algo_state['gainer_watchlist'][tick_symbol]
 
             # Check loser watchlist for a SELL trade
-            if tick_symbol in algo_state['loser_watchlist'] and algo_state['sell_trades_placed'] < 2 and tick_symbol not in today_traded_symbols:
+            if tick_symbol in algo_state['loser_watchlist'] and sell_trades_placed < 2 and tick_symbol not in today_traded_symbols:
                 stock_to_watch = algo_state['loser_watchlist'][tick_symbol]
                 if tick['last_price'] <= stock_to_watch['day_low']:
                     logger.info(f"ALGO: BREAKDOWN DETECTED for {tick_symbol}. Placing SELL order.")
                     place_algo_trade(account, kite, stock_to_watch, 'SELL')
-                    algo_state['sell_trades_placed'] += 1
                     del algo_state['loser_watchlist'][tick_symbol]
-
 def place_algo_trade(account, kite, stock, transaction_type):
     try:
         symbol = stock['symbol']
