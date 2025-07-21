@@ -1012,7 +1012,7 @@ def daily_reset():
         algo_state['loser_watchlist'] = {}
         algo_state['last_reset_date'] = today
 
-def update_watchlist():
+def update_watchlist_staggered():
     """Continuously fetches top stocks and adds any new candidates to the watchlists."""
     while True:
         try:
