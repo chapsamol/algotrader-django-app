@@ -43,5 +43,7 @@ urlpatterns = [
     path('terms-and-conditions/', views.terms_and_conditions_view, name='terms_and_conditions'),
     path('documentation/user-guide/', views.user_guide_view, name='user_guide'),
     path('documentation/api-setup/', views.api_setup_guide_view, name='api_setup_guide'),
+    path('backtester/', views.backtester_view, name='backtester'),
+    path('api/backtester_data/', views.get_backtester_data, name='get_backtester_data'),
 
 ]

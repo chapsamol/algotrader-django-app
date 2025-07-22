@@ -1053,6 +1053,29 @@ def api_setup_guide_view(request):
     """Renders the API setup guide documentation page."""
     return render(request, 'trading/documentation/api_setup_guide.html')
 @login_required
+def backtester_view(request):
+    """Renders the static shell of the backtester page."""
+    return render(request, 'trading/backtester.html')
+
+@login_required
+def get_backtester_data(request):
+    """API endpoint to fetch the latest backtester results from Redis."""
+    data = {
+        'top_gainers': [],
+        'top_losers': []
+    }
+    try:
+        if redis_client:
+            gainers_raw = redis_client.get('backtest_top_gainers')
+            losers_raw = redis_client.get('backtest_top_losers')
+            
+            data['top_gainers'] = json.loads(gainers_raw) if gainers_raw else []
+            data['top_losers'] = json.loads(losers_raw) if losers_raw else []
+    except Exception as e:
+        logger.error(f"API Error fetching backtester data from Redis: {e}")
+
+    return JsonResponse(data)
+@login_required
 def place_basket_order(request):
     # 1. Check if the market is open before proceeding
     if not is_market_open():

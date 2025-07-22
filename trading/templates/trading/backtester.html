@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monthly Performance Backtester - AlgoTrader</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #111827;
+            --card-color: #1F2937;
+            --border-color: #374151;
+            --text-color: #F9FAFB;
+            --text-secondary: #9CA3AF;
+            --primary-color: #3B82F6;
+            --green-color: #10B981;
+            --red-color: #EF4444;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+        }
+        .header {
+            background-color: var(--card-color);
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .header h1 { font-size: 1.5rem; margin: 0; }
+        .main-content { padding: 2rem; max-width: 1200px; margin: auto; }
+        .grid-container {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2rem;
+        }
+        @media (min-width: 1024px) {
+            .grid-container { grid-template-columns: 1fr 1fr; }
+        }
+        .card {
+            background-color: var(--card-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            border: 1px solid var(--border-color);
+        }
+        .card-header {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border-color); }
+        th { background-color: #374151; font-weight: 700; }
+        tbody tr:hover { background-color: rgba(255,255,255,0.05); }
+        .positive { color: var(--green-color); font-weight: 700; }
+        .negative { color: var(--red-color); font-weight: 700; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Monthly Performance Backtester</h1>
+        <a href="{% url 'dashboard' %}" style="color: var(--primary-color); text-decoration: none;">&larr; Back to Dashboard</a>
+    </div>
+
+    <main class="main-content">
+        <div class="grid-container">
+            <div class="card">
+                <h2 class="card-header" style="color: var(--green-color);">Top 10 Monthly Gainers</h2>
+                <div class="table-container">
+                    <table id="gainers-table">
+                        <thead>
+                            <tr>
+                                <th>Rank</th>
+                                <th>Symbol</th>
+                                <th>Start Price</th>
+                                <th>End Price</th>
+                                <th>Change (%)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Data will be rendered here by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card">
+                <h2 class="card-header" style="color: var(--red-color);">Top 10 Monthly Losers</h2>
+                <div class="table-container">
+                    <table id="losers-table">
+                        <thead>
+                            <tr>
+                                <th>Rank</th>
+                                <th>Symbol</th>
+                                <th>Start Price</th>
+                                <th>End Price</th>
+                                <th>Change (%)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <!-- Data will be rendered here by JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        function renderTable(tableId, data, type) {
+            const tableBody = document.querySelector(`#${tableId} tbody`);
+            if (!tableBody) return;
+            let content = '';
+            if (data && data.length > 0) {
+                data.forEach((item, index) => {
+                    const changeClass = type === 'gainer' ? 'positive' : 'negative';
+                    content += `
+                        <tr>
+                            <td>${index + 1}</td>
+                            <td>${item.symbol}</td>
+                            <td>₹${item.start_price.toFixed(2)}</td>
+                            <td>₹${item.end_price.toFixed(2)}</td>
+                            <td class="${changeClass}">${item.percent_change.toFixed(2)}%</td>
+                        </tr>
+                    `;
+                });
+            } else {
+                content = '<tr><td colspan="5" style="text-align: center; padding: 2rem;">No data found. Run the backtester command to generate results.</td></tr>';
+            }
+            tableBody.innerHTML = content;
+        }
+
+        async function updateBacktesterData() {
+            try {
+                const response = await fetch("{% url 'get_backtester_data' %}");
+                const data = await response.json();
+                renderTable('gainers-table', data.top_gainers, 'gainer');
+                renderTable('losers-table', data.top_losers, 'loser');
+            } catch (error) {
+                console.error("Failed to fetch backtester data:", error);
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            updateBacktesterData();
+        });
+    </script>
+</body>
+</html>
