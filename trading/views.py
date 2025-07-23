@@ -1076,6 +1076,48 @@ def get_backtester_data(request):
 
     return JsonResponse(data)
 @login_required
+def run_backtester_view(request):
+    """Creates a job for the backtester and adds it to the Redis queue."""
+    if request.method == 'POST':
+        job_type = request.POST.get('job_type')
+        job_id = uuid.uuid4().hex
+        
+        job_data = {
+            'job_id': job_id,
+            'type': job_type,
+            'user_id': request.user.id
+        }
+
+        if job_type == 'fno_performance':
+            job_data['duration'] = int(request.POST.get('duration', 30))
+            messages.success(request, f"F&O performance scan for last {job_data['duration']} days has been submitted.")
+        elif job_type == 'nifty50_intraday':
+            request.session['nifty50_job_id'] = job_id
+            messages.success(request, f"Nifty 50 backtest job has been submitted. The results will be available for download shortly.")
+        
+        redis_client.lpush('backtest_jobs', json.dumps(job_data))
+    
+    return redirect('backtester')
+
+@login_required
+def download_backtest_csv(request, job_id):
+    """Downloads the completed backtest CSV from Redis."""
+    result_key = f"backtest_result:{job_id}"
+    csv_data = redis_client.get(result_key)
+    
+    if not csv_data:
+        messages.error(request, "Job not found or has expired. Please run the backtest again.")
+        return redirect('backtester')
+        
+    if csv_data.startswith("Error:"):
+        messages.error(request, f"The backtest job failed: {csv_data}")
+        return redirect('backtester')
+
+    response = HttpResponse(csv_data, content_type='text/csv')
+    response['Content-Disposition'] = f'attachment; filename="nifty50_backtest_{job_id[:8]}.csv"'
+    return response
+
+@login_required
 def place_basket_order(request):
     # 1. Check if the market is open before proceeding
     if not is_market_open():

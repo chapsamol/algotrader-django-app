@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Monthly Performance Backtester - AlgoTrader</title>
+    <title>Performance Backtester - AlgoTrader</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -62,53 +62,100 @@
         tbody tr:hover { background-color: rgba(255,255,255,0.05); }
         .positive { color: var(--green-color); font-weight: 700; }
         .negative { color: var(--red-color); font-weight: 700; }
+        .btn {
+            display: inline-block;
+            background-color: var(--primary-color);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 6px;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .btn.disabled {
+            background-color: #374151;
+            cursor: not-allowed;
+        }
     </style>
 </head>
 <body>
     <div class="header">
-        <h1>Monthly Performance Backtester</h1>
+        <h1>Performance Backtester</h1>
         <a href="{% url 'dashboard' %}" style="color: var(--primary-color); text-decoration: none;">&larr; Back to Dashboard</a>
     </div>
 
     <main class="main-content">
-        <div class="grid-container">
-            <div class="card">
-                <h2 class="card-header" style="color: var(--green-color);">Top 10 Monthly Gainers</h2>
-                <div class="table-container">
-                    <table id="gainers-table">
-                        <thead>
-                            <tr>
-                                <th>Rank</th>
-                                <th>Symbol</th>
-                                <th>Start Price</th>
-                                <th>End Price</th>
-                                <th>Change (%)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <!-- Data will be rendered here by JavaScript -->
-                        </tbody>
-                    </table>
+        <div class="card" style="margin-bottom: 2rem;">
+            <h2 class="card-header">F&O Stock Performance</h2>
+            <form action="{% url 'run_backtester' %}" method="post" style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
+                {% csrf_token %}
+                <input type="hidden" name="job_type" value="fno_performance">
+                <select name="duration" style="background-color: var(--border-color); padding: 8px; border-radius: 4px;">
+                    <option value="7">Last 1 Week</option>
+                    <option value="14">Last 2 Weeks</option>
+                    <option value="15">Last 15 Days</option>
+                    <option value="30" selected>Last 1 Month</option>
+                </select>
+                <button type="submit" class="btn">Run Scan</button>
+            </form>
+            <div class="grid-container">
+                <div>
+                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--green-color);">Top 10 Gainers</h3>
+                    <div class="table-container">
+                        <table id="gainers-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Symbol</th>
+                                    <th>Start Price</th>
+                                    <th>End Price</th>
+                                    <th>Change (%)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <!-- Data will be rendered here by JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div>
+                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--red-color);">Top 10 Losers</h3>
+                    <div class="table-container">
+                        <table id="losers-table">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Symbol</th>
+                                    <th>Start Price</th>
+                                    <th>End Price</th>
+                                    <th>Change (%)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <!-- Data will be rendered here by JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
-            <div class="card">
-                <h2 class="card-header" style="color: var(--red-color);">Top 10 Monthly Losers</h2>
-                <div class="table-container">
-                    <table id="losers-table">
-                        <thead>
-                            <tr>
-                                <th>Rank</th>
-                                <th>Symbol</th>
-                                <th>Start Price</th>
-                                <th>End Price</th>
-                                <th>Change (%)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <!-- Data will be rendered here by JavaScript -->
-                        </tbody>
-                    </table>
-                </div>
+        </div>
+        
+        <div class="card">
+            <h2 class="card-header">Nifty 50 Intraday Momentum Backtest</h2>
+            <p style="color: var(--text-secondary); margin-bottom: 1rem;">
+                This tool analyzes the last 2 months of 5-minute candle data for all Nifty 50 stocks. It identifies the top gainer and top loser for every 5-minute interval throughout the trading day.
+            </p>
+            <div id="nifty50-backtester-controls">
+                <form action="{% url 'run_backtester' %}" method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="job_type" value="nifty50_intraday">
+                    <button type="submit" class="btn" id="export-btn">Generate & Export CSV</button>
+                </form>
+            </div>
+            <div id="job-status" style="margin-top: 1rem; color: var(--text-secondary);">
+                {% if request.session.nifty50_job_id %}
+                <p>Previous job found. Click to download if ready:</p>
+                <a href="{% url 'download_backtest_csv' request.session.nifty50_job_id %}" class="btn" style="background-color: var(--green-color);">Download Result for Job {{ request.session.nifty50_job_id|slice:":8" }}</a>
+                {% endif %}
             </div>
         </div>
     </main>
@@ -132,7 +179,7 @@
                     `;
                 });
             } else {
-                content = '<tr><td colspan="5" style="text-align: center; padding: 2rem;">No data found. Run the backtester command to generate results.</td></tr>';
+                content = '<tr><td colspan="5" style="text-align: center; padding: 2rem;">No data found. Run the scan to generate results.</td></tr>';
             }
             tableBody.innerHTML = content;
         }
@@ -150,6 +197,12 @@
 
         document.addEventListener('DOMContentLoaded', function() {
             updateBacktesterData();
+            
+            const exportBtn = document.getElementById('export-btn');
+            exportBtn.addEventListener('click', function() {
+                exportBtn.classList.add('disabled');
+                exportBtn.textContent = 'Generating... Please wait (this can take up to a minute)';
+            });
         });
     </script>
 </body>
