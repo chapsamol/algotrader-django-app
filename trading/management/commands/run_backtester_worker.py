@@ -6,7 +6,7 @@ import pandas as pd
 from datetime import datetime, date, timedelta
 from io import StringIO
 import csv
-
+import pandas as pd
 from django.core.management.base import BaseCommand
 from django.conf import settings
 from trading.models import Account
