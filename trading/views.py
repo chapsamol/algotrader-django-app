@@ -1052,9 +1052,13 @@ def user_guide_view(request):
 def api_setup_guide_view(request):
     """Renders the API setup guide documentation page."""
     return render(request, 'trading/documentation/api_setup_guide.html')
+    
 @login_required
 def backtester_view(request):
     """Renders the static shell of the backtester page."""
+    # Clear any old job IDs from the session when the page is loaded fresh
+    if 'nifty50_job_id' in request.session and 'run_nifty50_backtester' not in request.path:
+         del request.session['nifty50_job_id']
     return render(request, 'trading/backtester.html')
 
 @login_required
@@ -1091,36 +1095,21 @@ def run_backtester_view(request):
         if job_type == 'fno_performance':
             job_data['duration'] = int(request.POST.get('duration', 30))
             messages.success(request, f"F&O performance scan for last {job_data['duration']} days has been submitted.")
-        elif job_type == 'nifty50_intraday':
-            request.session['nifty50_job_id'] = job_id
-            messages.success(request, f"Nifty 50 backtest job has been submitted. The results will be available for download shortly.")
+            redis_client.lpush('backtest_jobs', json.dumps(job_data))
         
-        redis_client.lpush('backtest_jobs', json.dumps(job_data))
+        elif job_type == 'nifty50_intraday':
+            # FIX: Immediately set an initial status to prevent the "not_found" race condition
+            initial_status = {"status": "Pending...", "progress": 0}
+            redis_client.set(f"backtest_status:{job_id}", json.dumps(initial_status), ex=3600)
+            
+            # Add the job to the queue for the worker to pick up
+            redis_client.lpush('backtest_jobs', json.dumps(job_data))
+            
+            # Store the job ID in the user's session to check status on the next page load
+            request.session['nifty50_job_id'] = job_id
+            messages.info(request, f"Nifty 50 backtest job has been submitted. Please wait for processing...")
     
     return redirect('backtester')
-
-@login_required
-def download_backtest_csv(request, job_id):
-    """Downloads the completed backtest CSV from Redis."""
-    result_key = f"backtest_result:{job_id}"
-    status_key = f"backtest_status:{job_id}"
-    
-    status_raw = redis_client.get(status_key)
-    status_data = json.loads(status_raw) if status_raw else {}
-
-    if status_data.get('status') != 'Complete':
-        messages.error(request, "Job is not yet complete or has failed. Please wait or run again.")
-        return redirect('backtester')
-
-    csv_data = redis_client.get(result_key)
-    
-    if not csv_data:
-        messages.error(request, "Job result not found or has expired. Please run the backtest again.")
-        return redirect('backtester')
-
-    response = HttpResponse(csv_data, content_type='text/csv')
-    response['Content-Disposition'] = f'attachment; filename="nifty50_backtest_{job_id[:8]}.csv"'
-    return response
 
 @login_required
 def get_backtest_job_status(request, job_id):
@@ -1134,6 +1123,25 @@ def get_backtest_job_status(request, job_id):
     except Exception as e:
         logger.error(f"API Error fetching job status for {job_id}: {e}")
     return JsonResponse(data)
+
+@login_required
+def download_backtest_csv(request, job_id):
+    """Downloads the completed backtest CSV from Redis."""
+    result_key = f"backtest_result:{job_id}"
+    csv_data = redis_client.get(result_key)
+    
+    if not csv_data:
+        messages.error(request, "Job not found or has expired. Please run the backtest again.")
+        return redirect('backtester')
+        
+    if csv_data.startswith("Error:"):
+        messages.error(request, f"The backtest job failed: {csv_data}")
+        return redirect('backtester')
+
+    response = HttpResponse(csv_data, content_type='text/csv')
+    response['Content-Disposition'] = f'attachment; filename="nifty50_backtest_{job_id[:8]}.csv"'
+    return response
+
 @login_required
 def place_basket_order(request):
     # 1. Check if the market is open before proceeding

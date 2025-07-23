@@ -4,9 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Performance Backtester - AlgoTrader</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="[https://fonts.googleapis.com](https://fonts.googleapis.com)">
+    <link rel="preconnect" href="[https://fonts.gstatic.com](https://fonts.gstatic.com)" crossorigin>
+    <link href="[https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap](https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap)" rel="stylesheet">
     <style>
         :root {
             --bg-color: #111827;
@@ -70,10 +70,12 @@
             border-radius: 6px;
             text-decoration: none;
             font-weight: 500;
+            transition: background-color 0.2s;
         }
         .btn.disabled {
             background-color: #374151;
             cursor: not-allowed;
+            opacity: 0.7;
         }
         .progress-bar-container {
             width: 100%;
@@ -97,6 +99,7 @@
     </div>
 
     <main class="main-content">
+        <!-- F&O Backtester Card -->
         <div class="card" style="margin-bottom: 2rem;">
             <h2 class="card-header">F&O Stock Performance</h2>
             <form action="{% url 'run_backtester' %}" method="post" style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
@@ -115,18 +118,8 @@
                     <h3 class="card-header" style="font-size: 1.1rem; color: var(--green-color);">Top 10 Gainers</h3>
                     <div class="table-container">
                         <table id="gainers-table">
-                            <thead>
-                                <tr>
-                                    <th>Rank</th>
-                                    <th>Symbol</th>
-                                    <th>Start Price</th>
-                                    <th>End Price</th>
-                                    <th>Change (%)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <!-- Data will be rendered here by JavaScript -->
-                            </tbody>
+                            <thead><tr><th>Rank</th><th>Symbol</th><th>Start Price</th><th>End Price</th><th>Change (%)</th></tr></thead>
+                            <tbody></tbody>
                         </table>
                     </div>
                 </div>
@@ -134,18 +127,8 @@
                     <h3 class="card-header" style="font-size: 1.1rem; color: var(--red-color);">Top 10 Losers</h3>
                     <div class="table-container">
                         <table id="losers-table">
-                            <thead>
-                                <tr>
-                                    <th>Rank</th>
-                                    <th>Symbol</th>
-                                    <th>Start Price</th>
-                                    <th>End Price</th>
-                                    <th>Change (%)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <!-- Data will be rendered here by JavaScript -->
-                            </tbody>
+                            <thead><tr><th>Rank</th><th>Symbol</th><th>Start Price</th><th>End Price</th><th>Change (%)</th></tr></thead>
+                            <tbody></tbody>
                         </table>
                     </div>
                 </div>
@@ -159,7 +142,7 @@
                 <strong>Estimated time: ~45-60 seconds.</strong>
             </p>
             <div id="nifty50-backtester-controls">
-                <form action="{% url 'run_backtester' %}" method="post">
+                <form action="{% url 'run_backtester' %}" method="post" id="nifty50-form">
                     {% csrf_token %}
                     <input type="hidden" name="job_type" value="nifty50_intraday">
                     <button type="submit" class="btn" id="export-btn">Start New Backtest</button>
@@ -216,6 +199,14 @@
             const jobStatusText = document.getElementById('job-status-text');
             const jobProgressBar = document.getElementById('job-progress-bar');
             const nifty50Controls = document.getElementById('nifty50-backtester-controls');
+            const exportBtn = document.getElementById('export-btn');
+
+            if(exportBtn) {
+                document.getElementById('nifty50-form').addEventListener('submit', function() {
+                    exportBtn.classList.add('disabled');
+                    exportBtn.textContent = 'Submitting Job...';
+                });
+            }
             
             let jobCheckInterval = null;
             const currentJobId = "{{ request.session.nifty50_job_id }}";
@@ -227,11 +218,17 @@
                 }
 
                 jobStatusContainer.style.display = 'block';
+                nifty50Controls.style.display = 'none'; // Hide the start button
                 
                 try {
                     const response = await fetch(`/api/backtest_status/${jobId}/`);
                     const data = await response.json();
 
+                    if (data.status === 'not_found' && !jobStatusText.textContent) {
+                        jobStatusText.textContent = 'Waiting for job to start...';
+                        return;
+                    }
+                    
                     jobStatusText.textContent = `Status: ${data.status}`;
                     jobProgressBar.style.width = `${data.progress}%`;
 
@@ -240,10 +237,12 @@
                         nifty50Controls.innerHTML = 
                             `<a href="/backtester/download/${jobId}/" class="btn" style="background-color: var(--green-color);">Download Result</a>
                              <a href="{% url 'backtester' %}" class="btn">Run New Backtest</a>`;
+                        nifty50Controls.style.display = 'flex';
                         if(jobCheckInterval) clearInterval(jobCheckInterval);
                     } else if (data.status.startsWith('Error')) {
                         jobStatusText.innerHTML = `<p style="color: var(--red-color);">Job Failed: ${data.status}</p>`;
                         nifty50Controls.innerHTML = `<a href="{% url 'backtester' %}" class="btn">Try Again</a>`;
+                        nifty50Controls.style.display = 'flex';
                         if(jobCheckInterval) clearInterval(jobCheckInterval);
                     }
                 } catch (error) {
@@ -253,6 +252,7 @@
             }
             
             if (currentJobId) {
+                checkJobStatus(currentJobId); // Initial check
                 jobCheckInterval = setInterval(() => checkJobStatus(currentJobId), 3000);
             }
         });
