@@ -92,27 +92,26 @@ def run_nifty50_intraday_backtest(kite, job_id):
         }
 
         to_date = date.today()
-        from_date = to_date - timedelta(days=80) # Fetch a bit more to ensure we get ~60 trading days
+        from_date = to_date - timedelta(days=80)
 
         total_stocks = len(nifty50_map)
         logger.info(f"BACKTESTER: Fetching & processing 2 months of 5-min data for {total_stocks} stocks.")
         
-        # This dictionary will store the results in a memory-efficient way
-        # Structure: { 'timestamp': { 'gainer': (symbol, pct), 'loser': (symbol, pct) } }
         intraday_results = {}
 
         for i, (symbol, token) in enumerate(nifty50_map.items()):
             try:
-                progress = 5 + int((i / total_stocks) * 90) # Data processing is 90% of the job
-                update_job_status(job_id, f"Processing {symbol} ({i+1}/{total_stocks})...", progress)
+                # FIX: Provide live progress updates to the frontend
+                progress = 5 + int((i / total_stocks) * 90)
+                status_message = f"Processing {symbol} ({i+1}/{total_stocks})..."
+                update_job_status(job_id, status_message, progress)
+                logger.info(f"BACKTESTER: {status_message}")
                 
-                # Fetch data for ONE stock
                 records_5min = kite.historical_data(token, from_date, to_date, "5minute")
                 records_daily = kite.historical_data(token, from_date, to_date, "day")
                 
                 if not records_5min or not records_daily: continue
 
-                # Process ONE stock at a time to keep memory usage low
                 df_5min = pd.DataFrame(records_5min)
                 df_5min['date'] = pd.to_datetime(df_5min['date']).dt.tz_localize(None)
                 df_5min['day'] = df_5min['date'].dt.date
@@ -126,23 +125,19 @@ def run_nifty50_intraday_backtest(kite, job_id):
                 df_merged.dropna(subset=['prev_close'], inplace=True)
                 df_merged['pct_change'] = ((df_merged['close'] - df_merged['prev_close']) / df_merged['prev_close']) * 100
 
-                # Add this stock's performance to our main results dictionary
                 for index, row in df_merged.iterrows():
                     ts = row['date_x'].strftime('%Y-%m-%d %H:%M:%S')
                     pct = row['pct_change']
                     
                     if ts not in intraday_results:
-                        intraday_results[ts] = {
-                            'gainer': (symbol, pct),
-                            'loser': (symbol, pct)
-                        }
+                        intraday_results[ts] = {'gainer': (symbol, pct), 'loser': (symbol, pct)}
                     else:
                         if pct > intraday_results[ts]['gainer'][1]:
                             intraday_results[ts]['gainer'] = (symbol, pct)
                         if pct < intraday_results[ts]['loser'][1]:
                             intraday_results[ts]['loser'] = (symbol, pct)
                 
-                time.sleep(0.4) # Respect API rate limits
+                time.sleep(0.4)
             except Exception as e:
                 logger.warning(f"BACKTESTER: Could not process data for {symbol}: {e}")
                 continue
@@ -174,7 +169,6 @@ def run_nifty50_intraday_backtest(kite, job_id):
     except Exception as e:
         logger.error(f"BACKTESTER: Job {job_id} failed: {e}", exc_info=True)
         update_job_status(job_id, f"Error: {e}", -1)
-
 
 class Command(BaseCommand):
     help = 'Starts the Backtester Worker to process jobs from the Redis queue.'
