@@ -1103,19 +1103,25 @@ def run_backtester_view(request):
 def download_backtest_csv(request, job_id):
     """Downloads the completed backtest CSV from Redis."""
     result_key = f"backtest_result:{job_id}"
+    status_key = f"backtest_status:{job_id}"
+    
+    status_raw = redis_client.get(status_key)
+    status_data = json.loads(status_raw) if status_raw else {}
+
+    if status_data.get('status') != 'Complete':
+        messages.error(request, "Job is not yet complete or has failed. Please wait or run again.")
+        return redirect('backtester')
+
     csv_data = redis_client.get(result_key)
     
     if not csv_data:
-        messages.error(request, "Job not found or has expired. Please run the backtest again.")
-        return redirect('backtester')
-        
-    if csv_data.startswith("Error:"):
-        messages.error(request, f"The backtest job failed: {csv_data}")
+        messages.error(request, "Job result not found or has expired. Please run the backtest again.")
         return redirect('backtester')
 
     response = HttpResponse(csv_data, content_type='text/csv')
     response['Content-Disposition'] = f'attachment; filename="nifty50_backtest_{job_id[:8]}.csv"'
     return response
+
 @login_required
 def get_backtest_job_status(request, job_id):
     """API endpoint to fetch the live status of a backtest job."""

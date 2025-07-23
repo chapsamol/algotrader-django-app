@@ -80,10 +80,11 @@
             background-color: var(--border-color);
             border-radius: 4px;
             overflow: hidden;
+            height: 10px;
         }
         .progress-bar {
             width: 0%;
-            height: 10px;
+            height: 100%;
             background-color: var(--primary-color);
             transition: width 0.5s ease-in-out;
         }
@@ -161,7 +162,7 @@
                 <form action="{% url 'run_backtester' %}" method="post">
                     {% csrf_token %}
                     <input type="hidden" name="job_type" value="nifty50_intraday">
-                    <button type="submit" class="btn" id="export-btn">Generate & Export CSV</button>
+                    <button type="submit" class="btn" id="export-btn">Start New Backtest</button>
                 </form>
             </div>
             <div id="job-status-container" style="display: none; margin-top: 1rem;">
@@ -214,6 +215,7 @@
             const jobStatusContainer = document.getElementById('job-status-container');
             const jobStatusText = document.getElementById('job-status-text');
             const jobProgressBar = document.getElementById('job-progress-bar');
+            const nifty50Controls = document.getElementById('nifty50-backtester-controls');
             
             let jobCheckInterval = null;
             const currentJobId = "{{ request.session.nifty50_job_id }}";
@@ -235,15 +237,16 @@
 
                     if (data.status === 'Complete') {
                         jobStatusText.textContent = 'Backtest complete! Your download is ready.';
-                        document.getElementById('nifty50-backtester-controls').innerHTML = 
-                            `<a href="/backtester/download/${jobId}/" class="btn" style="background-color: var(--green-color);">Download Result</a>`;
+                        nifty50Controls.innerHTML = 
+                            `<a href="/backtester/download/${jobId}/" class="btn" style="background-color: var(--green-color);">Download Result</a>
+                             <a href="{% url 'backtester' %}" class="btn">Run New Backtest</a>`;
                         if(jobCheckInterval) clearInterval(jobCheckInterval);
                     } else if (data.status.startsWith('Error')) {
-                        jobStatusText.textContent = `Job Failed: ${data.status}`;
+                        jobStatusText.innerHTML = `<p style="color: var(--red-color);">Job Failed: ${data.status}</p>`;
+                        nifty50Controls.innerHTML = `<a href="{% url 'backtester' %}" class="btn">Try Again</a>`;
                         if(jobCheckInterval) clearInterval(jobCheckInterval);
                     }
                 } catch (error) {
-                    console.error("Failed to check job status:", error);
                     jobStatusText.textContent = 'Could not retrieve job status.';
                     if(jobCheckInterval) clearInterval(jobCheckInterval);
                 }

@@ -80,7 +80,7 @@ def run_nifty50_intraday_backtest(kite, job_id):
     """
     try:
         logger.info(f"BACKTESTER: Starting job {job_id} for Nifty 50 intraday scan.")
-        update_job_status(job_id, "Initializing...")
+        update_job_status(job_id, "Initializing...", 5)
         
         nse_instruments = kite.instruments("NSE")
         nifty50_map = {
@@ -98,11 +98,9 @@ def run_nifty50_intraday_backtest(kite, job_id):
         
         for i, (symbol, token) in enumerate(nifty50_map.items()):
             try:
-                if i % 5 == 0: # Log progress every 5 stocks
-                    progress = int((i / total_stocks) * 100)
-                    logger.info(f"BACKTESTER: Fetching data for {symbol} ({i+1}/{total_stocks})...")
-                    update_job_status(job_id, f"Fetching data for {symbol}...", progress)
-
+                progress = 5 + int((i / total_stocks) * 60) # Data fetching is ~60% of the job
+                update_job_status(job_id, f"Fetching data for {symbol} ({i+1}/{total_stocks})...", progress)
+                
                 records = kite.historical_data(token, from_date, to_date, "5minute")
                 for record in records:
                     record['symbol'] = symbol
@@ -116,18 +114,23 @@ def run_nifty50_intraday_backtest(kite, job_id):
             raise Exception("Could not fetch any historical data.")
 
         logger.info("BACKTESTER: All historical data fetched. Processing with Pandas...")
-        update_job_status(job_id, "Processing data...", 95)
+        update_job_status(job_id, "Aggregating data...", 70)
 
         df = pd.DataFrame(all_data)
         df['date'] = pd.to_datetime(df['date'])
         df.set_index('date', inplace=True)
         
+        update_job_status(job_id, "Calculating percentage changes...", 80)
         df['pct_change'] = df.groupby('symbol')['close'].pct_change() * 100
         df.dropna(inplace=True)
 
+        update_job_status(job_id, "Finding top gainers...", 90)
         top_gainers = df.loc[df.groupby(df.index)['pct_change'].idxmax()]
+        
+        update_job_status(job_id, "Finding top losers...", 95)
         top_losers = df.loc[df.groupby(df.index)['pct_change'].idxmin()]
 
+        update_job_status(job_id, "Generating CSV...", 98)
         output = StringIO()
         writer = csv.writer(output)
         writer.writerow(['Timestamp', 'Top Gainer', 'Gainer % Change', 'Top Loser', 'Loser % Change'])
@@ -148,7 +151,6 @@ def run_nifty50_intraday_backtest(kite, job_id):
     except Exception as e:
         logger.error(f"BACKTESTER: Job {job_id} failed: {e}", exc_info=True)
         update_job_status(job_id, f"Error: {e}", -1)
-
 
 class Command(BaseCommand):
     help = 'Starts the Backtester Worker to process jobs from the Redis queue.'
