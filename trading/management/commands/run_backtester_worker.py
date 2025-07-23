@@ -14,6 +14,10 @@ from trading.utils import get_kite, get_redis_connection
 
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
+def update_job_status(job_id, status, progress=0):
+    """Updates the status and progress of a job in Redis."""
+    status_data = {"status": status, "progress": progress}
+    redis_client.set(f"backtest_status:{job_id}", json.dumps(status_data), ex=3600)
 
 def run_fno_performance_backtest(kite, duration):
     """
@@ -76,6 +80,7 @@ def run_nifty50_intraday_backtest(kite, job_id):
     """
     try:
         logger.info(f"BACKTESTER: Starting job {job_id} for Nifty 50 intraday scan.")
+        update_job_status(job_id, "Initializing...")
         
         nse_instruments = kite.instruments("NSE")
         nifty50_map = {
@@ -88,19 +93,30 @@ def run_nifty50_intraday_backtest(kite, job_id):
         from_date = to_date - timedelta(days=80)
 
         all_data = []
-        for symbol, token in nifty50_map.items():
+        total_stocks = len(nifty50_map)
+        logger.info(f"BACKTESTER: Fetching 2 months of 5-min data for {total_stocks} stocks.")
+        
+        for i, (symbol, token) in enumerate(nifty50_map.items()):
             try:
+                if i % 5 == 0: # Log progress every 5 stocks
+                    progress = int((i / total_stocks) * 100)
+                    logger.info(f"BACKTESTER: Fetching data for {symbol} ({i+1}/{total_stocks})...")
+                    update_job_status(job_id, f"Fetching data for {symbol}...", progress)
+
                 records = kite.historical_data(token, from_date, to_date, "5minute")
                 for record in records:
                     record['symbol'] = symbol
                 all_data.extend(records)
-                time.sleep(0.3)
+                time.sleep(0.35)
             except Exception as e:
                 logger.warning(f"BACKTESTER: Could not fetch data for {symbol}: {e}")
                 continue
         
         if not all_data:
             raise Exception("Could not fetch any historical data.")
+
+        logger.info("BACKTESTER: All historical data fetched. Processing with Pandas...")
+        update_job_status(job_id, "Processing data...", 95)
 
         df = pd.DataFrame(all_data)
         df['date'] = pd.to_datetime(df['date'])
@@ -126,11 +142,12 @@ def run_nifty50_intraday_backtest(kite, job_id):
             ])
         
         redis_client.set(f"backtest_result:{job_id}", output.getvalue(), ex=3600)
+        update_job_status(job_id, "Complete", 100)
         logger.info(f"BACKTESTER: Job {job_id} complete. Results saved to Redis.")
 
     except Exception as e:
         logger.error(f"BACKTESTER: Job {job_id} failed: {e}", exc_info=True)
-        redis_client.set(f"backtest_result:{job_id}", f"Error: {e}", ex=3600)
+        update_job_status(job_id, f"Error: {e}", -1)
 
 
 class Command(BaseCommand):

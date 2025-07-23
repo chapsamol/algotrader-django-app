@@ -1116,7 +1116,18 @@ def download_backtest_csv(request, job_id):
     response = HttpResponse(csv_data, content_type='text/csv')
     response['Content-Disposition'] = f'attachment; filename="nifty50_backtest_{job_id[:8]}.csv"'
     return response
-
+@login_required
+def get_backtest_job_status(request, job_id):
+    """API endpoint to fetch the live status of a backtest job."""
+    data = {"status": "not_found", "progress": 0}
+    try:
+        if redis_client:
+            status_raw = redis_client.get(f"backtest_status:{job_id}")
+            if status_raw:
+                data = json.loads(status_raw)
+    except Exception as e:
+        logger.error(f"API Error fetching job status for {job_id}: {e}")
+    return JsonResponse(data)
 @login_required
 def place_basket_order(request):
     # 1. Check if the market is open before proceeding

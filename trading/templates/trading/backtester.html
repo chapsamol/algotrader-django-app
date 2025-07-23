@@ -75,6 +75,18 @@
             background-color: #374151;
             cursor: not-allowed;
         }
+        .progress-bar-container {
+            width: 100%;
+            background-color: var(--border-color);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .progress-bar {
+            width: 0%;
+            height: 10px;
+            background-color: var(--primary-color);
+            transition: width 0.5s ease-in-out;
+        }
     </style>
 </head>
 <body>
@@ -142,7 +154,8 @@
         <div class="card">
             <h2 class="card-header">Nifty 50 Intraday Momentum Backtest</h2>
             <p style="color: var(--text-secondary); margin-bottom: 1rem;">
-                This tool analyzes the last 2 months of 5-minute candle data for all Nifty 50 stocks. It identifies the top gainer and top loser for every 5-minute interval throughout the trading day.
+                This tool analyzes 2 months of 5-min data for all Nifty 50 stocks. 
+                <strong>Estimated time: ~45-60 seconds.</strong>
             </p>
             <div id="nifty50-backtester-controls">
                 <form action="{% url 'run_backtester' %}" method="post">
@@ -151,11 +164,11 @@
                     <button type="submit" class="btn" id="export-btn">Generate & Export CSV</button>
                 </form>
             </div>
-            <div id="job-status" style="margin-top: 1rem; color: var(--text-secondary);">
-                {% if request.session.nifty50_job_id %}
-                <p>Previous job found. Click to download if ready:</p>
-                <a href="{% url 'download_backtest_csv' request.session.nifty50_job_id %}" class="btn" style="background-color: var(--green-color);">Download Result for Job {{ request.session.nifty50_job_id|slice:":8" }}</a>
-                {% endif %}
+            <div id="job-status-container" style="display: none; margin-top: 1rem;">
+                <p id="job-status-text" style="color: var(--text-secondary); margin-bottom: 0.5rem;"></p>
+                <div class="progress-bar-container">
+                    <div id="job-progress-bar" class="progress-bar"></div>
+                </div>
             </div>
         </div>
     </main>
@@ -198,11 +211,47 @@
         document.addEventListener('DOMContentLoaded', function() {
             updateBacktesterData();
             
-            const exportBtn = document.getElementById('export-btn');
-            exportBtn.addEventListener('click', function() {
-                exportBtn.classList.add('disabled');
-                exportBtn.textContent = 'Generating... Please wait (this can take up to a minute)';
-            });
+            const jobStatusContainer = document.getElementById('job-status-container');
+            const jobStatusText = document.getElementById('job-status-text');
+            const jobProgressBar = document.getElementById('job-progress-bar');
+            
+            let jobCheckInterval = null;
+            const currentJobId = "{{ request.session.nifty50_job_id }}";
+
+            async function checkJobStatus(jobId) {
+                if (!jobId) {
+                    if(jobCheckInterval) clearInterval(jobCheckInterval);
+                    return;
+                }
+
+                jobStatusContainer.style.display = 'block';
+                
+                try {
+                    const response = await fetch(`/api/backtest_status/${jobId}/`);
+                    const data = await response.json();
+
+                    jobStatusText.textContent = `Status: ${data.status}`;
+                    jobProgressBar.style.width = `${data.progress}%`;
+
+                    if (data.status === 'Complete') {
+                        jobStatusText.textContent = 'Backtest complete! Your download is ready.';
+                        document.getElementById('nifty50-backtester-controls').innerHTML = 
+                            `<a href="/backtester/download/${jobId}/" class="btn" style="background-color: var(--green-color);">Download Result</a>`;
+                        if(jobCheckInterval) clearInterval(jobCheckInterval);
+                    } else if (data.status.startsWith('Error')) {
+                        jobStatusText.textContent = `Job Failed: ${data.status}`;
+                        if(jobCheckInterval) clearInterval(jobCheckInterval);
+                    }
+                } catch (error) {
+                    console.error("Failed to check job status:", error);
+                    jobStatusText.textContent = 'Could not retrieve job status.';
+                    if(jobCheckInterval) clearInterval(jobCheckInterval);
+                }
+            }
+            
+            if (currentJobId) {
+                jobCheckInterval = setInterval(() => checkJobStatus(currentJobId), 3000);
+            }
         });
     </script>
 </body>
