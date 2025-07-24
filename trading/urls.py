@@ -50,4 +50,6 @@ urlpatterns = [
     path('api/backtester_data/', views.get_backtester_data, name='get_backtester_data'),
     path('api/backtest_status/<str:job_id>/', views.get_backtest_job_status, name='get_backtest_job_status'),
     path('api/live_scanner_data/', views.get_live_scanner_data, name='get_live_scanner_data'),
+    path('update_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
+
 ]

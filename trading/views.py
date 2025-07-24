@@ -150,6 +150,11 @@ def dashboard(request):
     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
+    # Create a dictionary of forms, one for each account
+    account_forms = {
+        account.id: AlgoTradingSettingsForm(instance=account) for account in accounts
+    }
+    
     primary_account = accounts.first()
     
     is_on_trial = False
@@ -173,7 +178,6 @@ def dashboard(request):
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
-        'algotrading_settings_form': algotrading_settings_form,
     }
     if is_mobile:
         logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
@@ -263,15 +267,28 @@ def get_dashboard_data(request):
     return JsonResponse(data)
 
 
+# @login_required
+# @user_passes_test(is_superuser)
+# def update_algotrading_settings(request):
+#     if request.method == 'POST':
+#         account = Account.objects.get(user=request.user, is_master=True)
+#         form = AlgoTradingSettingsForm(request.POST, instance=account)
+#         if form.is_valid():
+#             form.save()
+#             messages.success(request, "Algotrading settings updated successfully.")
+#     return redirect('dashboard')
+
 @login_required
-@user_passes_test(is_superuser)
-def update_algotrading_settings(request):
+def update_user_algotrading_settings(request, account_id):
+    """Handles the form submission for user-specific algo settings."""
+    account = get_object_or_404(Account, id=account_id, user=request.user) # Ensures users can only edit their own accounts
     if request.method == 'POST':
-        account = Account.objects.get(user=request.user, is_master=True)
         form = AlgoTradingSettingsForm(request.POST, instance=account)
         if form.is_valid():
             form.save()
-            messages.success(request, "Algotrading settings updated successfully.")
+            messages.success(request, f"Algotrading settings for '{account.account_name}' have been updated.")
+        else:
+            messages.error(request, "There was an error updating your settings.")
     return redirect('dashboard')
 
 @login_required

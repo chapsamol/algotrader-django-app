@@ -20,7 +20,7 @@ class Account(models.Model):
     api_secret = models.CharField(max_length=100, blank=True)
     access_token = models.CharField(max_length=255, blank=True, null=True)
     is_master = models.BooleanField(default=False)
-
+    is_algotrading_active = models.BooleanField(default=False, help_text="Enable the automated trading bot for this account.")
     # General Trading Settings
     trade_capital = models.PositiveIntegerField(default=10000)
     option_lots = models.PositiveIntegerField(default=1)
@@ -38,7 +38,8 @@ class Account(models.Model):
     option_sl_percentage = models.FloatField(default=20.0)
 
     # New Algotrading Settings
-    algotrading_capital = models.PositiveIntegerField(default=10000)
+     # Algotrading Settings (now per-account)
+    algotrading_capital = models.PositiveIntegerField(default=10000, help_text="Capital per trade for this account's bot.")
     algotrading_target_percentage = models.FloatField(default=2.0)
     algotrading_stoploss_percentage = models.FloatField(default=1.0)
     algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
