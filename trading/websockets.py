@@ -239,7 +239,12 @@ from trading.utils import get_redis_connection, get_kite
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 
-
+# --- State for the new Live Scanner ---
+live_scanner_state = {
+    "gainers_of_the_day": [], # Will store a list of dicts
+    "losers_of_the_day": [],
+    "last_reset_date": None,
+}
 def json_datetime_serializer(obj):
     """JSON serializer for objects not serializable by default json code"""
     if isinstance(obj, (datetime, date)):
@@ -344,54 +349,70 @@ def process_data_for_dashboard():
 
 def process_data_for_live_scanner():
     """
-    A new, dedicated function to find the single top gainer and loser from Nifty 50 stocks.
+    Finds the top gainer/loser from Nifty 50 stocks and adds them to a persistent daily list.
     """
     while True:
-        time.sleep(1) # Run this scan every second for high responsiveness
+        time.sleep(1)
         if not redis_client: continue
         try:
+            # Daily reset logic
+            today = date.today()
+            if live_scanner_state["last_reset_date"] != today:
+                logger.info("LIVE SCANNER: New day. Resetting leaderboard.")
+                live_scanner_state["gainers_of_the_day"] = []
+                live_scanner_state["losers_of_the_day"] = []
+                live_scanner_state["last_reset_date"] = today
+
             live_data_raw = redis_client.get('live_data')
             if not live_data_raw: continue
 
             live_data = json.loads(live_data_raw)
             
-            # Filter for only Nifty 50 stocks
             nifty50_live_data = [data for data in live_data.values() if data['symbol'] in settings.NIFTY50_STOCKS]
             if not nifty50_live_data: continue
 
-            # Find the top gainer and loser from this filtered list
             top_gainer = max(nifty50_live_data, key=lambda x: x.get('change', -99))
             top_loser = min(nifty50_live_data, key=lambda x: x.get('change', 99))
             
             now_time = datetime.now().strftime('%H:%M:%S')
 
-            # Update gainer if it has changed
-            if live_scanner_state["current_gainer"] != top_gainer['symbol']:
-                live_scanner_state["current_gainer"] = top_gainer['symbol']
-                live_scanner_state["gainer_first_seen"] = now_time
+            # Check if the current top gainer is already on our daily list
+            if not any(g['symbol'] == top_gainer['symbol'] for g in live_scanner_state["gainers_of_the_day"]):
+                logger.info(f"LIVE SCANNER: New top gainer found: {top_gainer['symbol']}")
+                live_scanner_state["gainers_of_the_day"].append({
+                    'symbol': top_gainer['symbol'],
+                    'change': top_gainer['change'],
+                    'first_seen': now_time
+                })
             
-            # Update loser if it has changed
-            if live_scanner_state["current_loser"] != top_loser['symbol']:
-                live_scanner_state["current_loser"] = top_loser['symbol']
-                live_scanner_state["loser_first_seen"] = now_time
+            # Check if the current top loser is already on our daily list
+            if not any(l['symbol'] == top_loser['symbol'] for l in live_scanner_state["losers_of_the_day"]):
+                logger.info(f"LIVE SCANNER: New top loser found: {top_loser['symbol']}")
+                live_scanner_state["losers_of_the_day"].append({
+                    'symbol': top_loser['symbol'],
+                    'change': top_loser['change'],
+                    'first_seen': now_time
+                })
+
+            # Update the live data for existing entries
+            for gainer in live_scanner_state["gainers_of_the_day"]:
+                if gainer['symbol'] == top_gainer['symbol']:
+                    gainer['change'] = top_gainer['change']
+            
+            for loser in live_scanner_state["losers_of_the_day"]:
+                 if loser['symbol'] == top_loser['symbol']:
+                    loser['change'] = top_loser['change']
 
             # Prepare the final data packet for the frontend
             result = {
-                'gainer': {
-                    'symbol': top_gainer['symbol'],
-                    'change': top_gainer['change'],
-                    'first_seen': live_scanner_state["gainer_first_seen"]
-                },
-                'loser': {
-                    'symbol': top_loser['symbol'],
-                    'change': top_loser['change'],
-                    'first_seen': live_scanner_state["loser_first_seen"]
-                }
+                'gainers': sorted(live_scanner_state["gainers_of_the_day"], key=lambda x: x['first_seen']),
+                'losers': sorted(live_scanner_state["losers_of_the_day"], key=lambda x: x['first_seen'])
             }
             redis_client.set('live_scanner_results', json.dumps(result))
 
         except Exception as e:
             logger.error(f"Error in process_data_for_live_scanner: {e}")
+
 
 def on_ticks(ws, ticks):
     if not redis_client: return
