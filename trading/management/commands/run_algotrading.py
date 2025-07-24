@@ -1051,7 +1051,7 @@ def populate_short_watchlist():
 
 def populate_long_watchlist():
     """Waits until 9:15:13, then populates the gainer watchlist."""
-    if not wait_until(dt_time(9, 15, 13)): return
+    if not wait_until(dt_time(9, 15, 10)): return
 
     while not redis_client.get('top_gainers'):
         logger.info("ALGO: Waiting for initial top gainers data...")

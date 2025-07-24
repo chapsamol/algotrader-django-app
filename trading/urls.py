@@ -43,10 +43,10 @@ urlpatterns = [
     path('terms-and-conditions/', views.terms_and_conditions_view, name='terms_and_conditions'),
     path('documentation/user-guide/', views.user_guide_view, name='user_guide'),
     path('documentation/api-setup/', views.api_setup_guide_view, name='api_setup_guide'),
+     # Backtester URLs
     path('backtester/', views.backtester_view, name='backtester'),
-    path('api/backtester_data/', views.get_backtester_data, name='get_backtester_data'),
-     path('backtester/run/', views.run_backtester_view, name='run_backtester'),
+    path('backtester/run/', views.run_backtester_view, name='run_backtester'),
     path('backtester/download/<str:job_id>/', views.download_backtest_csv, name='download_backtest_csv'),
-     path('api/backtest_status/<str:job_id>/', views.get_backtest_job_status, name='get_backtest_job_status'),
-
+    path('api/backtester_data/', views.get_backtester_data, name='get_backtester_data'),
+    path('api/backtest_status/<str:job_id>/', views.get_backtest_job_status, name='get_backtest_job_status'),
 ]

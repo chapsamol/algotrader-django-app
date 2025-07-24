@@ -1,3 +1,6 @@
+# =============================================================================
+# trading/management/commands/run_backtester_worker.py
+# =============================================================================
 import logging
 import time
 import json
@@ -6,7 +9,7 @@ import pandas as pd
 from datetime import datetime, date, timedelta
 from io import StringIO
 import csv
-import pandas as pd
+
 from django.core.management.base import BaseCommand
 from django.conf import settings
 from trading.models import Account
@@ -14,17 +17,20 @@ from trading.utils import get_kite, get_redis_connection
 
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
+
 def update_job_status(job_id, status, progress=0):
     """Updates the status and progress of a job in Redis."""
     status_data = {"status": status, "progress": progress}
     redis_client.set(f"backtest_status:{job_id}", json.dumps(status_data), ex=3600)
 
-def run_fno_performance_backtest(kite, duration):
+def run_fno_performance_backtest(kite, job_id, duration):
     """
     Runs the performance backtest for all F&O stocks over a given duration.
     """
     try:
-        logger.info(f"BACKTESTER: Starting F&O performance scan for last {duration} days.")
+        logger.info(f"BACKTESTER: Starting job {job_id} for F&O performance scan (last {duration} days).")
+        update_job_status(job_id, f"Initializing F&O scan for last {duration} days...", 5)
+
         nfo_instruments = kite.instruments("NFO")
         fno_stocks = sorted(list(set(inst['name'] for inst in nfo_instruments if inst['instrument_type'] in ['CE', 'PE'])))
         
@@ -39,9 +45,13 @@ def run_fno_performance_backtest(kite, duration):
         from_date = to_date - timedelta(days=duration)
         
         results = []
+        total_stocks = len(instrument_tokens)
         
-        for symbol, token in instrument_tokens.items():
+        for i, (symbol, token) in enumerate(instrument_tokens.items()):
             try:
+                progress = 5 + int((i / total_stocks) * 90)
+                update_job_status(job_id, f"Fetching data for {symbol} ({i+1}/{total_stocks})...", progress)
+
                 records = kite.historical_data(token, from_date, to_date, "day")
                 if len(records) > 1:
                     start_price = records[0]['close']
@@ -61,23 +71,26 @@ def run_fno_performance_backtest(kite, duration):
             except Exception:
                 continue
         
+        update_job_status(job_id, "Finalizing results...", 98)
         sorted_results = sorted(results, key=lambda x: x['percent_change'], reverse=True)
         
         top_10_gainers = sorted_results[:10]
         top_10_losers = sorted(sorted_results, key=lambda x: x['percent_change'])[:10]
 
+        # Save results to dedicated keys for the frontend to fetch
         redis_client.set('backtest_top_gainers', json.dumps(top_10_gainers))
         redis_client.set('backtest_top_losers', json.dumps(top_10_losers))
-        logger.info(f"BACKTESTER: F&O performance scan complete.")
+        update_job_status(job_id, "Complete", 100)
+        logger.info(f"BACKTESTER: Job {job_id} (F&O performance) complete.")
 
     except Exception as e:
-        logger.error(f"BACKTESTER: F&O performance scan failed: {e}", exc_info=True)
+        logger.error(f"BACKTESTER: Job {job_id} (F&O performance) failed: {e}", exc_info=True)
+        update_job_status(job_id, f"Error: {e}", -1)
 
 
 def run_nifty50_intraday_backtest(kite, job_id):
     """
-    Performs the heavy data lifting for the Nifty 50 intraday backtest,
-    calculating 5-min % change based on the previous day's close using a
+    Performs the heavy data lifting for the Nifty 50 intraday backtest using a
     memory-efficient, chunked approach.
     """
     try:
@@ -101,11 +114,8 @@ def run_nifty50_intraday_backtest(kite, job_id):
 
         for i, (symbol, token) in enumerate(nifty50_map.items()):
             try:
-                # FIX: Provide live progress updates to the frontend
                 progress = 5 + int((i / total_stocks) * 90)
-                status_message = f"Processing {symbol} ({i+1}/{total_stocks})..."
-                update_job_status(job_id, status_message, progress)
-                logger.info(f"BACKTESTER: {status_message}")
+                update_job_status(job_id, f"Processing {symbol} ({i+1}/{total_stocks})...", progress)
                 
                 records_5min = kite.historical_data(token, from_date, to_date, "5minute")
                 records_daily = kite.historical_data(token, from_date, to_date, "day")
@@ -170,6 +180,7 @@ def run_nifty50_intraday_backtest(kite, job_id):
         logger.error(f"BACKTESTER: Job {job_id} failed: {e}", exc_info=True)
         update_job_status(job_id, f"Error: {e}", -1)
 
+
 class Command(BaseCommand):
     help = 'Starts the Backtester Worker to process jobs from the Redis queue.'
 
@@ -199,7 +210,7 @@ class Command(BaseCommand):
                         run_nifty50_intraday_backtest(kite, job_id)
                     elif job_type == 'fno_performance':
                         duration = job_data.get('duration', 30)
-                        # run_fno_performance_backtest(kite, duration) # This can be implemented similarly
+                        run_fno_performance_backtest(kite, job_id, duration)
                 
             except Exception as e:
                 self.stdout.write(self.style.ERROR(f"An error occurred in the worker loop: {e}"))

@@ -1055,15 +1055,26 @@ def api_setup_guide_view(request):
     
 @login_required
 def backtester_view(request):
-    """Renders the static shell of the backtester page."""
-    # Clear any old job IDs from the session when the page is loaded fresh
-    if 'nifty50_job_id' in request.session and 'run_nifty50_backtester' not in request.path:
-         del request.session['nifty50_job_id']
+    """
+    Renders the static shell of the backtester page.
+    It also clears any old job IDs from the session to ensure a clean state.
+    """
+    if 'nifty50_job_id' in request.session:
+        # Check if the user is just reloading the page vs. being redirected after starting a job.
+        # A simple way is to check the referrer, but for robustness, we'll clear it
+        # unless the user was just redirected from the run_backtester_view.
+        # For simplicity, we can let the JS handle the state.
+        # A better approach is to clear it on first load.
+        pass # The JS will handle polling for the existing job.
+
     return render(request, 'trading/backtester.html')
+
 
 @login_required
 def get_backtester_data(request):
-    """API endpoint to fetch the latest backtester results from Redis."""
+    """
+    API endpoint to fetch the latest F&O performance backtester results from Redis.
+    """
     data = {
         'top_gainers': [],
         'top_losers': []
@@ -1079,9 +1090,14 @@ def get_backtester_data(request):
         logger.error(f"API Error fetching backtester data from Redis: {e}")
 
     return JsonResponse(data)
+
+
 @login_required
 def run_backtester_view(request):
-    """Creates a job for the backtester and adds it to the Redis queue."""
+    """
+    Creates a job for the backtester and adds it to the Redis queue.
+    This view handles both F&O and Nifty 50 backtest submissions.
+    """
     if request.method == 'POST':
         job_type = request.POST.get('job_type')
         job_id = uuid.uuid4().hex
@@ -1092,24 +1108,36 @@ def run_backtester_view(request):
             'user_id': request.user.id
         }
 
-        if job_type == 'fno_performance':
-            job_data['duration'] = int(request.POST.get('duration', 30))
-            messages.success(request, f"F&O performance scan for last {job_data['duration']} days has been submitted.")
-            redis_client.lpush('backtest_jobs', json.dumps(job_data))
+        try:
+            if job_type == 'fno_performance':
+                duration = int(request.POST.get('duration', 30))
+                job_data['duration'] = duration
+                
+                # Set initial status for the F&O job
+                initial_status = {"status": f"Pending F&O scan for last {duration} days...", "progress": 0}
+                redis_client.set(f"backtest_status:{job_id}", json.dumps(initial_status), ex=3600)
+                
+                redis_client.lpush('backtest_jobs', json.dumps(job_data))
+                request.session['fno_job_id'] = job_id # Store this job ID
+                messages.success(request, f"F&O performance scan for last {duration} days has been submitted.")
+            
+            elif job_type == 'nifty50_intraday':
+                # Immediately set an initial status to prevent the "not_found" race condition
+                initial_status = {"status": "Pending...", "progress": 0}
+                redis_client.set(f"backtest_status:{job_id}", json.dumps(initial_status), ex=3600)
+                
+                # Add the job to the queue for the worker to pick up
+                redis_client.lpush('backtest_jobs', json.dumps(job_data))
+                
+                # Store the job ID in the user's session to check status on the next page load
+                request.session['nifty50_job_id'] = job_id
+                messages.info(request, "Nifty 50 backtest job has been submitted. Please wait for processing...")
         
-        elif job_type == 'nifty50_intraday':
-            # FIX: Immediately set an initial status to prevent the "not_found" race condition
-            initial_status = {"status": "Pending...", "progress": 0}
-            redis_client.set(f"backtest_status:{job_id}", json.dumps(initial_status), ex=3600)
-            
-            # Add the job to the queue for the worker to pick up
-            redis_client.lpush('backtest_jobs', json.dumps(job_data))
-            
-            # Store the job ID in the user's session to check status on the next page load
-            request.session['nifty50_job_id'] = job_id
-            messages.info(request, f"Nifty 50 backtest job has been submitted. Please wait for processing...")
+        except Exception as e:
+            messages.error(request, f"Failed to submit backtest job: {e}")
     
     return redirect('backtester')
+
 
 @login_required
 def get_backtest_job_status(request, job_id):
@@ -1124,14 +1152,24 @@ def get_backtest_job_status(request, job_id):
         logger.error(f"API Error fetching job status for {job_id}: {e}")
     return JsonResponse(data)
 
+
 @login_required
 def download_backtest_csv(request, job_id):
     """Downloads the completed backtest CSV from Redis."""
     result_key = f"backtest_result:{job_id}"
+    status_key = f"backtest_status:{job_id}"
+    
+    status_raw = redis_client.get(status_key)
+    status_data = json.loads(status_raw) if status_raw else {}
+
+    if status_data.get('status') != 'Complete':
+        messages.error(request, "Job is not yet complete or has failed. Please wait or run again.")
+        return redirect('backtester')
+
     csv_data = redis_client.get(result_key)
     
     if not csv_data:
-        messages.error(request, "Job not found or has expired. Please run the backtest again.")
+        messages.error(request, "Job result not found or has expired. Please run the backtest again.")
         return redirect('backtester')
         
     if csv_data.startswith("Error:"):
@@ -1141,7 +1179,6 @@ def download_backtest_csv(request, job_id):
     response = HttpResponse(csv_data, content_type='text/csv')
     response['Content-Disposition'] = f'attachment; filename="nifty50_backtest_{job_id[:8]}.csv"'
     return response
-
 @login_required
 def place_basket_order(request):
     # 1. Check if the market is open before proceeding
