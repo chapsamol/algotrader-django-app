@@ -4,7 +4,7 @@ from django.contrib.auth import views as auth_views
 
 urlpatterns = [
     path('', views.home, name='home'),
-    path('update_algotrading_settings/', views.update_algotrading_settings, name='update_algotrading_settings'),
+    # path('update_algotrading_settings/', views.update_algotrading_settings, name='update_algotrading_settings'),
     path('signup/', views.signup_view, name='signup'),
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),

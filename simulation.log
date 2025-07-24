@@ -19,3 +19,6 @@
 2025-07-16 17:56:20,997 - Websockets: Could not connect to Redis: AbstractConnection.__init__() got an unexpected keyword argument 'ssl_cert_reqs'
 2025-07-16 17:56:57,444 - Websockets: Could not connect to Redis: AbstractConnection.__init__() got an unexpected keyword argument 'ssl_cert_reqs'
 2025-07-22 16:08:50,607 - Websockets: Could not connect to Redis: AbstractConnection.__init__() got an unexpected keyword argument 'ssl_cert_reqs'
+2025-07-25 00:27:21,200 - Websockets: Could not connect to Redis: AbstractConnection.__init__() got an unexpected keyword argument 'ssl_cert_reqs'
+2025-07-25 00:30:09,074 - Websockets: Could not connect to Redis: AbstractConnection.__init__() got an unexpected keyword argument 'ssl_cert_reqs'
+2025-07-25 00:34:08,651 - Websockets: Could not connect to Redis: AbstractConnection.__init__() got an unexpected keyword argument 'ssl_cert_reqs'
