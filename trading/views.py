@@ -151,8 +151,10 @@ def dashboard(request):
     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
     # Create a dictionary of forms, one for each account
-    account_forms = {
-        account.id: AlgoTradingSettingsForm(instance=account) for account in accounts
+    # Create a dictionary of AlgoTradingSettingsForm instances, one for each account.
+    account_algo_forms = {
+        account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}") 
+        for account in accounts
     }
     
     primary_account = accounts.first()
@@ -174,6 +176,7 @@ def dashboard(request):
 
     context = {
         'accounts': accounts,
+        'account_algo_forms': account_algo_forms, # Pass the dictionary of forms
         'primary_account': primary_account,
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
