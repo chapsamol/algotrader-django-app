@@ -621,6 +621,7 @@
                         <button type="submit" class="btn btn-primary">Save Algo Settings</button>
             </form>
         </div>
+        {% if user.is_superuser %}
         <div class="card">
             <h3 class="card-header">Algorithmic Trades</h3>
             <div class="table-container" id="algotrades-table-container"></div>
