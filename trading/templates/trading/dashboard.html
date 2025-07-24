@@ -615,7 +615,7 @@
             <summary style="cursor: pointer; font-weight: 500; margin-bottom: 1rem;">Algotrading Settings for {{ account.account_name }}</summary>
             <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" class="account-settings-form" style="margin-top: 1rem;">
                 {% csrf_token %}
-                {{ account_algo_forms|get_item:account.id|as_p }}
+                {{ account_algo_forms|get_item:account.id.as_p }}
                 <button type="submit" class="btn btn-primary">Save Algo Settings</button>
             </form>
         </details>
