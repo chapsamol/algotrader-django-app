@@ -1180,6 +1180,18 @@ def download_backtest_csv(request, job_id):
     response['Content-Disposition'] = f'attachment; filename="nifty50_backtest_{job_id[:8]}.csv"'
     return response
 @login_required
+def get_live_scanner_data(request):
+    """API endpoint to fetch the latest live scanner results from Redis."""
+    data = {}
+    try:
+        if redis_client:
+            scanner_data_raw = redis_client.get('live_scanner_results')
+            if scanner_data_raw:
+                data = json.loads(scanner_data_raw)
+    except Exception as e:
+        logger.error(f"API Error fetching live scanner data from Redis: {e}")
+    return JsonResponse(data)
+@login_required
 def place_basket_order(request):
     # 1. Check if the market is open before proceeding
     if not is_market_open():

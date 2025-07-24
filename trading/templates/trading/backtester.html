@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Performance Backtester - AlgoTrader</title>
+    <title>Backtester & Live Scanner - AlgoTrader</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -94,11 +94,29 @@
 </head>
 <body>
     <div class="header">
-        <h1>Performance Backtester</h1>
+        <h1>Backtester & Live Scanner</h1>
         <a href="{% url 'dashboard' %}" style="color: var(--primary-color); text-decoration: none;">&larr; Back to Dashboard</a>
     </div>
 
     <main class="main-content">
+        <div class="card" style="margin-bottom: 2rem;">
+            <h2 class="card-header">Live Nifty 50 Momentum Scanner</h2>
+            <div class="grid-container">
+                <div id="live-gainer-card">
+                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--green-color);">Top Gainer</h3>
+                    <div id="live-gainer-content" style="text-align: center; padding: 1rem;">
+                        <p>--</p>
+                    </div>
+                </div>
+                <div id="live-loser-card">
+                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--red-color);">Top Loser</h3>
+                    <div id="live-loser-content" style="text-align: center; padding: 1rem;">
+                        <p>--</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="card" style="margin-bottom: 2rem;">
             <h2 class="card-header">F&O Stock Performance</h2>
             <form action="{% url 'run_backtester' %}" method="post" style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
@@ -190,9 +208,41 @@
                 console.error("Failed to fetch backtester data:", error);
             }
         }
+        
+        function renderLiveScanner(data) {
+            const gainerContainer = document.getElementById('live-gainer-content');
+            const loserContainer = document.getElementById('live-loser-content');
+
+            if (data.gainer) {
+                gainerContainer.innerHTML = `
+                    <p style="font-size: 1.5rem; font-weight: 700;">${data.gainer.symbol}</p>
+                    <p style="font-size: 2rem; font-weight: 700; color: var(--green-color);">+${data.gainer.change.toFixed(2)}%</p>
+                    <p style="font-size: 0.8rem; color: var(--text-secondary);">First Seen: ${data.gainer.first_seen}</p>
+                `;
+            }
+            if (data.loser) {
+                loserContainer.innerHTML = `
+                    <p style="font-size: 1.5rem; font-weight: 700;">${data.loser.symbol}</p>
+                    <p style="font-size: 2rem; font-weight: 700; color: var(--red-color);">${data.loser.change.toFixed(2)}%</p>
+                    <p style="font-size: 0.8rem; color: var(--text-secondary);">First Seen: ${data.loser.first_seen}</p>
+                `;
+            }
+        }
+
+        async function updateLiveData() {
+            try {
+                const response = await fetch("{% url 'get_live_scanner_data' %}");
+                const data = await response.json();
+                renderLiveScanner(data);
+            } catch (error) {
+                console.error("Failed to fetch live scanner data:", error);
+            }
+        }
 
         document.addEventListener('DOMContentLoaded', function() {
             updateBacktesterData();
+            updateLiveData();
+            setInterval(updateLiveData, 3000);
             
             const jobStatusContainer = document.getElementById('job-status-container');
             const jobStatusText = document.getElementById('job-status-text');
@@ -217,7 +267,7 @@
                 }
 
                 jobStatusContainer.style.display = 'block';
-                nifty50Controls.style.display = 'none'; // Hide the start button
+                nifty50Controls.style.display = 'none';
                 
                 try {
                     const response = await fetch(`/api/backtest_status/${jobId}/`);
@@ -251,7 +301,7 @@
             }
             
             if (currentJobId) {
-                checkJobStatus(currentJobId); // Initial check
+                checkJobStatus(currentJobId);
                 jobCheckInterval = setInterval(() => checkJobStatus(currentJobId), 3000);
             }
         });

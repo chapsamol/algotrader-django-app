@@ -342,6 +342,56 @@ def process_data_for_dashboard():
         except Exception as e:
             logger.error(f"Error in process_data_for_dashboard: {e}")
 
+def process_data_for_live_scanner():
+    """
+    A new, dedicated function to find the single top gainer and loser from Nifty 50 stocks.
+    """
+    while True:
+        time.sleep(1) # Run this scan every second for high responsiveness
+        if not redis_client: continue
+        try:
+            live_data_raw = redis_client.get('live_data')
+            if not live_data_raw: continue
+
+            live_data = json.loads(live_data_raw)
+            
+            # Filter for only Nifty 50 stocks
+            nifty50_live_data = [data for data in live_data.values() if data['symbol'] in settings.NIFTY50_STOCKS]
+            if not nifty50_live_data: continue
+
+            # Find the top gainer and loser from this filtered list
+            top_gainer = max(nifty50_live_data, key=lambda x: x.get('change', -99))
+            top_loser = min(nifty50_live_data, key=lambda x: x.get('change', 99))
+            
+            now_time = datetime.now().strftime('%H:%M:%S')
+
+            # Update gainer if it has changed
+            if live_scanner_state["current_gainer"] != top_gainer['symbol']:
+                live_scanner_state["current_gainer"] = top_gainer['symbol']
+                live_scanner_state["gainer_first_seen"] = now_time
+            
+            # Update loser if it has changed
+            if live_scanner_state["current_loser"] != top_loser['symbol']:
+                live_scanner_state["current_loser"] = top_loser['symbol']
+                live_scanner_state["loser_first_seen"] = now_time
+
+            # Prepare the final data packet for the frontend
+            result = {
+                'gainer': {
+                    'symbol': top_gainer['symbol'],
+                    'change': top_gainer['change'],
+                    'first_seen': live_scanner_state["gainer_first_seen"]
+                },
+                'loser': {
+                    'symbol': top_loser['symbol'],
+                    'change': top_loser['change'],
+                    'first_seen': live_scanner_state["loser_first_seen"]
+                }
+            }
+            redis_client.set('live_scanner_results', json.dumps(result))
+
+        except Exception as e:
+            logger.error(f"Error in process_data_for_live_scanner: {e}")
 
 def on_ticks(ws, ticks):
     if not redis_client: return
@@ -396,8 +446,10 @@ def start_websocket_thread(account):
     logger.info("Background WebSocket thread started.")
 
     dashboard_thread = threading.Thread(target=process_data_for_dashboard, daemon=True)
-    dashboard_thread.start()
+    live_scanner_thread = threading.Thread(target=process_data_for_live_scanner, daemon=True)
 
+    dashboard_thread.start()
+    live_scanner_thread.start()
     while True:
         try:
             logger.info("Preparing instruments for WebSocket...")

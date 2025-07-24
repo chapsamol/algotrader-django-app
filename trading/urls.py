@@ -49,4 +49,5 @@ urlpatterns = [
     path('backtester/download/<str:job_id>/', views.download_backtest_csv, name='download_backtest_csv'),
     path('api/backtester_data/', views.get_backtester_data, name='get_backtester_data'),
     path('api/backtest_status/<str:job_id>/', views.get_backtest_job_status, name='get_backtest_job_status'),
+    path('api/live_scanner_data/', views.get_live_scanner_data, name='get_live_scanner_data'),
 ]
