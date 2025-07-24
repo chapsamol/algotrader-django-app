@@ -24,6 +24,14 @@ redis_client = get_redis_connection()
 # --- Global state for managing all client threads ---
 running_client_threads = {}
 
+def is_algotrading_window_open():
+    """Checks if the current time is within the algotrading window (9:15 AM to 3:15 PM IST)."""
+    ist = pytz.timezone('Asia/Kolkata')
+    now = datetime.now(ist)
+    trade_open = dt_time(9, 15)
+    trade_close = dt_time(15, 15)
+    return now.weekday() < 5 and trade_open <= now.time() <= trade_close
+
 class TradingClient:
     """
     An object to manage the trading logic for a single client account.
