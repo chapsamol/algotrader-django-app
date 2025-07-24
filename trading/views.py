@@ -168,11 +168,11 @@ def dashboard(request):
         elif has_used_key and primary_account.is_subscription_active:
             has_active_subscription = True
     
-    algotrading_settings_form = None
-    if request.user.is_superuser:
-        master_account = Account.objects.filter(user=request.user, is_master=True).first()
-        if master_account:
-            algotrading_settings_form = AlgoTradingSettingsForm(instance=master_account)
+    # algotrading_settings_form = None
+    # if request.user.is_superuser:
+    #     master_account = Account.objects.filter(user=request.user, is_master=True).first()
+    #     if master_account:
+    #         algotrading_settings_form = AlgoTradingSettingsForm(instance=master_account)
 
     context = {
         'accounts': accounts,
