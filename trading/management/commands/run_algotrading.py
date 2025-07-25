@@ -288,21 +288,31 @@ class TradingClient:
 def master_tick_listener():
     """A single, master tick listener that distributes ticks to all active clients."""
     if not redis_client: return
-    pubsub = redis_client.pubsub()
-    pubsub.subscribe('ticks_channel')
-    logger.info("ALGO: Master Tick Listener started.")
+    
+    while True: # Main reconnect loop
+        try:
+            pubsub = redis_client.pubsub()
+            pubsub.subscribe('ticks_channel')
+            logger.info("ALGO: Master Tick Listener subscribed to Redis channel.")
 
-    instrument_map_raw = redis_client.get('instrument_map')
-    instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+            instrument_map_raw = redis_client.get('instrument_map')
+            instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
 
-    for message in pubsub.listen():
-        if message['type'] == 'message' and is_algotrading_window_open():
-            ticks = json.loads(message['data'])
-            
-            for account_id, client_data in list(running_client_threads.items()):
-                client_instance = client_data['instance']
-                client_instance.check_for_breakouts(ticks, instrument_map)
-                client_instance.monitor_trades(ticks, instrument_map)
+            for message in pubsub.listen():
+                if message['type'] == 'message' and is_algotrading_window_open():
+                    ticks = json.loads(message['data'])
+                    
+                    for account_id, client_data in list(running_client_threads.items()):
+                        client_instance = client_data['instance']
+                        client_instance.check_for_breakouts(ticks, instrument_map)
+                        client_instance.monitor_trades(ticks, instrument_map)
+        
+        except redis.exceptions.ConnectionError as e:
+            logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting in 5 seconds...")
+            time.sleep(5)
+        except Exception as e:
+            logger.error(f"ALGO: An unexpected error occurred in tick listener: {e}. Restarting in 10 seconds...")
+            time.sleep(10)
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant Algotrading Engine'
 
