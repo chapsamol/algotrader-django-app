@@ -124,22 +124,23 @@ class SimulationTrade(models.Model):
 
 
 class AlgoTrade(models.Model):
-    symbol = models.CharField(max_length=100)
-    transaction_type = models.CharField(max_length=4)  # BUY/SELL
+    """Represents a single trade executed by the algotrading engine."""
+    # FIX: Add the missing ForeignKey to the Account model
+    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name='algotrades', null=True)
+    
+    symbol = models.CharField(max_length=50)
+    transaction_type = models.CharField(max_length=4)  # 'BUY' or 'SELL'
+    quantity = models.PositiveIntegerField()
     entry_price = models.FloatField()
     exit_price = models.FloatField(null=True, blank=True)
-    entry_order_id = models.CharField(max_length=100)
-    exit_order_id = models.CharField(max_length=100, null=True, blank=True)
-    status = models.CharField(max_length=20)  # OPEN/PENDING_EXIT/CLOSED/FAILED
+    status = models.CharField(max_length=20, default='PENDING_ENTRY')  # PENDING_ENTRY, OPEN, PENDING_EXIT, CLOSED, FAILED
+    entry_order_id = models.CharField(max_length=50)
+    exit_order_id = models.CharField(max_length=50, null=True, blank=True)
     entry_time = models.DateTimeField(auto_now_add=True)
     exit_time = models.DateTimeField(null=True, blank=True)
-    pnl = models.FloatField(default=0)
-    quantity = models.IntegerField(default=0)
-
-    # For stock-based TSL
-    high_water_mark = models.FloatField(default=0)
-    low_water_mark = models.FloatField(default=0)
-
+    pnl = models.FloatField(default=0.0)
+    high_water_mark = models.FloatField(default=0.0)
+    low_water_mark = models.FloatField(default=0.0)
     # For index-based TSL
     index_symbol = models.CharField(max_length=100, null=True, blank=True)
     index_at_entry = models.FloatField(default=0)
@@ -147,4 +148,4 @@ class AlgoTrade(models.Model):
     index_low_water_mark = models.FloatField(default=0)
 
     def __str__(self):
-        return f"{self.transaction_type} {self.symbol} @ {self.entry_price}"
+        return f"{self.transaction_type} {self.quantity} {self.symbol} @ {self.entry_price}"
