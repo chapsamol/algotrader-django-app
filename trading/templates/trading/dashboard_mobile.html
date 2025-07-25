@@ -424,78 +424,81 @@
             <div class="table-container" id="open-positions-container"></div>
         </div>
 
-        <div class="card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
-                <h3 class="card-header" style="border: none; margin: 0;">Trading Accounts</h3>
-                <a href="{% url 'add_account' %}" class="btn btn-primary"><i data-feather="plus" class="feather"></i> Add Account</a>
-            </div>
-            {% for account in accounts %}
-            <div class="stock-card">
-                <div class="stock-title">
-                    <span>{{ account.account_name }}</span>
-                    <span class="{% if account.access_token %}positive-pnl{% else %}negative-pnl{% endif %}">
-                        {% if account.access_token %}Connected{% else %}Not Connected{% endif %}
-                    </span>
-                </div>
-                <form action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
-                    {% csrf_token %}
-                    <div class="form-group">
-                        <label>Capital</label>
-                        <input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1">
-                    </div>
-                    <div class="form-group">
-                        <label>Lots</label>
-                        <input type="number" name="option_lots" value="{{ account.option_lots }}" min="1">
-                    </div>
-                    <div class="form-group">
-                        <label>Strike %</label>
-                        <input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1" title="Option Strike Distance (%)">
-                    </div>
-                    <div class="form-group">
-                        <label>Bot Token</label>
-                        <input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}">
-                    </div>
-                    <div class="form-group">
-                        <label>Chat ID</label>
-                        <input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}">
-                    </div>
-                    <div class="form-group">
-                        <label>Cash Tgt %</label>
-                        <input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1">
-                    </div>
-                    <div class="form-group">
-                        <label>Cash SL %</label>
-                        <input type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1">
-                    </div>
-                    <div class="form-group">
-                        <label>Opt Tgt %</label>
-                        <input type="number" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1">
-                    </div>
-                    <div class="form-group">
-                        <label>Opt SL %</label>
-                        <input type="number" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1">
-                    </div>
-                    <div class="actions" style="margin-top: 0.75rem;">
-                        <button type="submit" class="btn btn-secondary"><i data-feather="save" class="feather"></i></button>
-                        <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in" class="feather"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
-                        <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit" class="feather"></i></a>
-                        {% if not account.is_master %}
-                        <a href="{% url 'delete_account' account.id %}" class="btn btn-sell"><i data-feather="trash" class="feather"></i></a>
-                        {% endif %}
-                    </div>
-                </form>
-            </div>
-            {% endfor %}
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+        <h3 class="card-header" style="border: none; margin: 0;">Trading Accounts</h3>
+        <a href="{% url 'add_account' %}" class="btn btn-primary"><i data-feather="plus" class="icon"></i> Add Account</a>
+    </div>
+    {% for account in accounts %}
+    <div class="stock-card">
+        <div class="stock-title">
+            <span>{{ account.account_name }} </span>
+            <span class="{% if account.access_token %}positive-pnl{% else %}negative-pnl{% endif %}">
+                {% if account.access_token %}Connected{% else %}Not Connected{% endif %}
+            </span>
         </div>
+        <form action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
+            {% csrf_token %}
+            <div class="form-group">
+                <label>Capital</label>
+                <input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1">
+            </div>
+            <div class="form-group">
+                <label>Lots</label>
+                <input type="number" name="option_lots" value="{{ account.option_lots }}" min="1">
+            </div>
+            <div class="form-group">
+                <label>Strike %</label>
+                <input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1" title="Option Strike Distance (%)">
+            </div>
+            <div class="form-group">
+                <label>Bot Token</label>
+                <input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}">
+            </div>
+            <div class="form-group">
+                <label>Chat ID</label>
+                <input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}">
+            </div>
+            <div class="form-group">
+                <label>Cash Tgt %</label>
+                <input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1">
+            </div>
+            <div class="form-group">
+                <label>Cash SL %</label>
+                <input type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1">
+            </div>
+            <div class="form-group">
+                <label>Opt Tgt %</label>
+                <input type="number" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1">
+            </div>
+            <div class="form-group">
+                <label>Opt SL %</label>
+                <input type="number" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1">
+            </div>
+            <div class="actions">
+                <button type="submit" class="btn btn-secondary"><i data-feather="save" class="icon"></i></button>
+                <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
+                <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit" class="icon"></i></a>
+                {% if not account.is_master %}
+                <a href="{% url 'delete_account' account.id %}" class="btn btn-sell"><i data-feather="trash" class="icon"></i></a>
+                {% endif %}
+            </div>
+        </form>
 
+        <!-- Moved Algotrading Settings form inside the loop -->
         <details>
-                    <summary style="cursor: pointer; font-weight: 500; margin-bottom: 1rem;">Algotrading Settings</summary>
-                    <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" class="account-settings-form" style="margin-top: 1rem;">
-                        {% csrf_token %}
-                        {{ account_algo_forms|get_item:account.id.as_p }}
-                        <button type="submit" class="btn btn-primary">Save Algo Settings</button>
-                    </form>
+            <summary style="cursor: pointer; font-weight: 500; margin-bottom: 1rem;">Algotrading Settings for {{ account.account_name }}</summary>
+            <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" class="account-settings-form" style="margin-top: 1rem;">
+                {% csrf_token %}
+                {% with form=account_algo_forms|get_item:account.id %}
+                            {{ form.as_p }}
+                {% endwith %}
+                <button type="submit" class="btn btn-primary">Save Algo Settings</button>
+            </form>
         </details>
+    </div>
+    {% endfor %}
+</div>
         {% if user.is_superuser %}
         <div class="card">
             <h3 class="card-header">Algorithmic Trades</h3>
