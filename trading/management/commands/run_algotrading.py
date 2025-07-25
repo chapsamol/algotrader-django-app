@@ -1,5 +1,5 @@
 # =============================================================================
-# trading/management/commands/run_algotrading.py (New Multi-Tenant Version)
+# trading/management/commands/run_algotrading.py
 # =============================================================================
 import logging
 import threading
@@ -43,17 +43,14 @@ class TradingClient:
         self.lock = threading.Lock()
         self.gainer_watchlist = {}
         self.loser_watchlist = {}
-        self.buy_trades_placed = 0
-        self.sell_trades_placed = 0
         self.last_reset_date = None
         self.is_running = True
+        # In-memory trade counters are removed for statelessness
 
     def daily_reset(self):
         today = date.today()
         if self.last_reset_date != today:
-            logger.info(f"ALGO ({self.account.user.username}): New day. Resetting counters.")
-            self.buy_trades_placed = 0
-            self.sell_trades_placed = 0
+            logger.info(f"ALGO ({self.account.user.username}): New day. Resetting watchlists.")
             self.gainer_watchlist = {}
             self.loser_watchlist = {}
             self.last_reset_date = today
@@ -67,45 +64,56 @@ class TradingClient:
                 return False
             if now.time() >= target_time:
                 return True
+            time.sleep(1)
         return False
 
     def populate_short_watchlist(self):
         if not self.wait_until(dt_time(9, 15, 0)): return
         
-        while not redis_client.get('top_losers'):
-            time.sleep(1)
-            if not self.is_running: return
-            
-        try:
-            top_losers_raw = redis_client.get('top_losers')
-            losers_list = json.loads(top_losers_raw) if top_losers_raw else []
-            loser_candidates = [l for l in losers_list if l['change'] > -5.0][:10]
-            
-            for loser in loser_candidates:
-                if loser['symbol'] not in self.loser_watchlist:
-                    self.loser_watchlist[loser['symbol']] = loser
-            logger.info(f"ALGO ({self.account.user.username}): Short watchlist populated with {len(self.loser_watchlist)} stocks.")
-        except Exception as e:
-            logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
+        while self.is_running:
+            try:
+                today_trades = AlgoTrade.objects.filter(account=self.account, entry_time__date=date.today())
+                sell_trades_placed = today_trades.filter(transaction_type='SELL').count()
+                if sell_trades_placed >= 2:
+                    self.loser_watchlist = {}
+                    time.sleep(60)
+                    continue
+
+                top_losers_raw = redis_client.get('top_losers')
+                losers_list = json.loads(top_losers_raw) if top_losers_raw else []
+                loser_candidates = [l for l in losers_list if l['change'] > -5.0][:10]
+                
+                for loser in loser_candidates:
+                    if loser['symbol'] not in self.loser_watchlist:
+                        self.loser_watchlist[loser['symbol']] = loser
+                time.sleep(15)
+            except Exception as e:
+                logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
+                time.sleep(30)
 
     def populate_long_watchlist(self):
         if not self.wait_until(dt_time(9, 15, 10)): return
 
-        while not redis_client.get('top_gainers'):
-            time.sleep(1)
-            if not self.is_running: return
+        while self.is_running:
+            try:
+                today_trades = AlgoTrade.objects.filter(account=self.account, entry_time__date=date.today())
+                buy_trades_placed = today_trades.filter(transaction_type='BUY').count()
+                if buy_trades_placed >= 2:
+                    self.gainer_watchlist = {}
+                    time.sleep(60)
+                    continue
 
-        try:
-            top_gainers_raw = redis_client.get('top_gainers')
-            gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
-            gainer_candidates = [g for g in gainers_list if g['change'] < 5.0][:10]
+                top_gainers_raw = redis_client.get('top_gainers')
+                gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
+                gainer_candidates = [g for g in gainers_list if g['change'] < 5.0][:10]
 
-            for gainer in gainer_candidates:
-                if gainer['symbol'] not in self.gainer_watchlist:
-                    self.gainer_watchlist[gainer['symbol']] = gainer
-            logger.info(f"ALGO ({self.account.user.username}): Long watchlist populated with {len(self.gainer_watchlist)} stocks.")
-        except Exception as e:
-            logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
+                for gainer in gainer_candidates:
+                    if gainer['symbol'] not in self.gainer_watchlist:
+                        self.gainer_watchlist[gainer['symbol']] = gainer
+                time.sleep(15)
+            except Exception as e:
+                logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
+                time.sleep(30)
 
     def check_for_breakouts(self, ticks, instrument_map):
         for tick in ticks:
@@ -116,24 +124,25 @@ class TradingClient:
             if not tick_symbol: continue
 
             with self.lock:
-                total_trades = self.buy_trades_placed + self.sell_trades_placed
-                if total_trades >= 4:
+                today_trades = AlgoTrade.objects.filter(account=self.account, entry_time__date=date.today())
+                buy_trades_placed = today_trades.filter(transaction_type='BUY').count()
+                sell_trades_placed = today_trades.filter(transaction_type='SELL').count()
+
+                if (buy_trades_placed + sell_trades_placed) >= 4:
                     return
 
-                today_traded_symbols = set(AlgoTrade.objects.filter(account=self.account, entry_time__date=date.today()).values_list('symbol', flat=True))
+                today_traded_symbols = {trade.symbol for trade in today_trades}
                 
-                if tick_symbol in self.gainer_watchlist and self.buy_trades_placed < 2 and tick_symbol not in today_traded_symbols:
+                if tick_symbol in self.gainer_watchlist and buy_trades_placed < 2 and tick_symbol not in today_traded_symbols:
                     stock_to_watch = self.gainer_watchlist[tick_symbol]
                     if tick['last_price'] >= stock_to_watch['day_high']:
                         self.place_algo_trade(stock_to_watch, 'BUY')
-                        self.buy_trades_placed += 1
                         del self.gainer_watchlist[tick_symbol]
 
-                if tick_symbol in self.loser_watchlist and self.sell_trades_placed < 2 and tick_symbol not in today_traded_symbols:
+                if tick_symbol in self.loser_watchlist and sell_trades_placed < 2 and tick_symbol not in today_traded_symbols:
                     stock_to_watch = self.loser_watchlist[tick_symbol]
                     if tick['last_price'] <= stock_to_watch['day_low']:
                         self.place_algo_trade(stock_to_watch, 'SELL')
-                        self.sell_trades_placed += 1
                         del self.loser_watchlist[tick_symbol]
 
     def place_algo_trade(self, stock, transaction_type):
@@ -153,7 +162,7 @@ class TradingClient:
                 order_type=self.kite.ORDER_TYPE_MARKET,
             )
             AlgoTrade.objects.create(
-                account=self.account, # Link the trade to the specific user account
+                account=self.account,
                 symbol=symbol, transaction_type=transaction_type,
                 entry_price=ltp, quantity=quantity, entry_order_id=order_id,
                 status='PENDING_ENTRY'
@@ -161,6 +170,7 @@ class TradingClient:
             logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}")
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}")
+
     def monitor_trades(self, ticks, instrument_map):
         """Monitors open trades for this specific client."""
         open_trades = AlgoTrade.objects.filter(account=self.account, status='OPEN')
@@ -224,23 +234,10 @@ class TradingClient:
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Failed EXIT for {trade.symbol}: {e}")
                 redis_client.delete(lock_key)
-    def run(self):
-        logger.info(f"ALGO: Starting trading thread for user {self.account.user.username}")
-        self.daily_reset()
-        
-        short_watchlist_thread = threading.Thread(target=self.populate_short_watchlist, daemon=True)
-        long_watchlist_thread = threading.Thread(target=self.populate_long_watchlist, daemon=True)
-        short_watchlist_thread.start()
-        long_watchlist_thread.start()
-        
-        while self.is_running:
-            self.reconcile_trades()
-            time.sleep(10) # Reconcile every 10 seconds
-        logger.info(f"ALGO: Stopping trading thread for user {self.account.user.username}")
-        
-        logger.info(f"ALGO: Stopping trading thread for user {self.account.user.username}")
+
     def reconcile_trades(self):
         """Reconciles all pending trades for this specific client."""
+        if not self.kite: return
         # Reconcile Entries
         pending_entries = AlgoTrade.objects.filter(account=self.account, status='PENDING_ENTRY')
         for trade in pending_entries:
@@ -284,6 +281,21 @@ class TradingClient:
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Reconcile error for exit {trade.symbol}: {e}")
 
+    def run(self):
+        """The main entry point for the client's trading thread."""
+        logger.info(f"ALGO: Starting trading thread for user {self.account.user.username}")
+        self.daily_reset()
+        
+        short_watchlist_thread = threading.Thread(target=self.populate_short_watchlist, daemon=True)
+        long_watchlist_thread = threading.Thread(target=self.populate_long_watchlist, daemon=True)
+        short_watchlist_thread.start()
+        long_watchlist_thread.start()
+        
+        while self.is_running:
+            self.reconcile_trades()
+            time.sleep(10)
+        
+        logger.info(f"ALGO: Stopping trading thread for user {self.account.user.username}")
 
 def master_tick_listener():
     """A single, master tick listener that distributes ticks to all active clients."""
@@ -313,17 +325,12 @@ def master_tick_listener():
         except Exception as e:
             logger.error(f"ALGO: An unexpected error occurred in tick listener: {e}. Restarting in 10 seconds...")
             time.sleep(10)
+
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant Algotrading Engine'
 
     def handle(self, *args, **options):
         self.stdout.write(self.style.SUCCESS("Starting Multi-Tenant Algotrading Engine..."))
-
-        master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
-        if not master_account or not master_account.access_token:
-            self.stdout.write(self.style.ERROR("Master account not connected. Cannot run services."))
-            return
-        kite = get_kite(master_account)
 
         master_tick_thread = threading.Thread(target=master_tick_listener, daemon=True)
         master_tick_thread.start()
@@ -351,8 +358,6 @@ class Command(BaseCommand):
                         'instance': client_instance
                     }
                     client_thread.start()
-
-            # reconcile_all_trades(kite)
 
             self.stdout.write(f"Currently managing {len(running_client_threads)} active client threads.")
             time.sleep(60)
