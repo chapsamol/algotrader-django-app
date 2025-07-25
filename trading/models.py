@@ -38,11 +38,40 @@ class Account(models.Model):
     option_sl_percentage = models.FloatField(default=20.0)
 
     # New Algotrading Settings
-     # Algotrading Settings (now per-account)
+    # Algotrading Settings (now per-account)
     algotrading_capital = models.PositiveIntegerField(default=10000, help_text="Capital per trade for this account's bot.")
     algotrading_target_percentage = models.FloatField(default=2.0)
     algotrading_stoploss_percentage = models.FloatField(default=1.0)
     algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
+    # Trade Limits
+    max_total_trades_per_day = models.PositiveIntegerField(default=4)
+    max_buy_trades_per_day = models.PositiveIntegerField(default=2)
+    max_sell_trades_per_day = models.PositiveIntegerField(default=2)
+
+    # Entry Filters
+    top_n_candidates = models.PositiveIntegerField(default=10, help_text="Number of top gainers/losers to consider.")
+    gainer_change_threshold = models.FloatField(default=5.0, help_text="Max % change for a stock to be considered a buy candidate.")
+    loser_change_threshold = models.FloatField(default=-5.0, help_text="Min % change for a stock to be considered a sell candidate.")
+    # Sector Filters
+    use_sector_filter = models.BooleanField(default=False, help_text="Only trade stocks from top-moving sectors.")
+    top_n_sectors = models.PositiveIntegerField(default=2, help_text="Number of top gaining/falling sectors to consider.")
+
+    # Timing
+    trading_start_time = models.TimeField(default=time(9, 15, 0))
+    trading_end_time = models.TimeField(default=time(15, 15, 0))
+    long_entry_start_time = models.TimeField(default=time(9, 15, 10))
+    short_entry_start_time = models.TimeField(default=time(9, 15, 0))
+     # Exit Strategy
+    use_index_exit = models.BooleanField(default=False, help_text="Exit trades based on index performance instead of stock performance.")
+    index_target_percentage = models.FloatField(default=1.0)
+    index_stoploss_percentage = models.FloatField(default=0.5)
+    index_trailing_stoploss_percentage = models.FloatField(default=0.3)
+
+    # Stock-based Exit (already exists, but now used as a fallback)
+    algotrading_target_percentage = models.FloatField(default=2.0)
+    algotrading_stoploss_percentage = models.FloatField(default=1.0)
+    algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
+
     # New fields for Secret Question password reset
     secret_question = models.CharField(max_length=255, choices=SECRET_QUESTION_CHOICES, blank=True, null=True)
     secret_answer = models.CharField(max_length=128, blank=True, null=True)  # Will store a hash
@@ -141,11 +170,11 @@ class AlgoTrade(models.Model):
     pnl = models.FloatField(default=0.0)
     high_water_mark = models.FloatField(default=0.0)
     low_water_mark = models.FloatField(default=0.0)
-    # For index-based TSL
-    index_symbol = models.CharField(max_length=100, null=True, blank=True)
-    index_at_entry = models.FloatField(default=0)
-    index_high_water_mark = models.FloatField(default=0)
-    index_low_water_mark = models.FloatField(default=0)
+    # New fields for index-based exits
+    index_symbol = models.CharField(max_length=50, null=True, blank=True)
+    index_at_entry = models.FloatField(null=True, blank=True)
+    index_high_water_mark = models.FloatField(null=True, blank=True)
+    index_low_water_mark = models.FloatField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.transaction_type} {self.quantity} {self.symbol} @ {self.entry_price}"

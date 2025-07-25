@@ -114,16 +114,34 @@ class AlgoTradingSettingsForm(forms.ModelForm):
     class Meta:
         model = Account
         fields = [
-            'algotrading_capital',
-            'algotrading_target_percentage',
-            'algotrading_stoploss_percentage',
-            'algotrading_trailing_stoploss_percentage',
+            'algotrading_capital', 'max_total_trades_per_day', 'max_buy_trades_per_day', 'max_sell_trades_per_day',
+            'top_n_candidates', 'gainer_change_threshold', 'loser_change_threshold',
+            'use_sector_filter', 'top_n_sectors',
+            'trading_start_time', 'trading_end_time', 'long_entry_start_time', 'short_entry_start_time',
+            'use_index_exit', 'index_target_percentage', 'index_stoploss_percentage', 'index_trailing_stoploss_percentage',
+            'algotrading_target_percentage', 'algotrading_stoploss_percentage', 'algotrading_trailing_stoploss_percentage',
         ]
+        widgets = {
+            'trading_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'trading_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'long_entry_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'short_entry_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+        }
+        # You can add more labels here if needed
         labels = {
-            'algotrading_capital': 'Per-Trade Capital (₹)',
-            'algotrading_target_percentage': 'Target (%)',
-            'algotrading_stoploss_percentage': 'Stop Loss (%)',
-            'algotrading_trailing_stoploss_percentage': 'Trailing Stop Loss (%)',
+            'algotrading_capital': 'Capital per Trade (₹)',
+            'top_n_candidates': 'Top N Stocks to Scan',
+            'gainer_change_threshold': 'Gainer Max % Change',
+            'loser_change_threshold': 'Loser Min % Change',
+            'use_sector_filter': 'Enable Sector Filter',
+            'top_n_sectors': 'Top N Sectors to Scan',
+            'use_index_exit': 'Enable Index-based Exit',
+            'index_target_percentage': 'Index Target (%)',
+            'index_stoploss_percentage': 'Index Stop Loss (%)',
+            'index_trailing_stoploss_percentage': 'Index Trailing SL (%)',
+            'algotrading_target_percentage': 'Stock Target (%)',
+            'algotrading_stoploss_percentage': 'Stock Stop Loss (%)',
+            'algotrading_trailing_stoploss_percentage': 'Stock Trailing SL (%)',
         }
 # class QRCodeUploadForm(forms.Form):
 #     qr_code_image = forms.ImageField(label="Upload UPI QR Code")
