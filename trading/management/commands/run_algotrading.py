@@ -342,7 +342,7 @@ class Command(BaseCommand):
                     }
                     client_thread.start()
 
-            reconcile_all_trades(kite)
+            # reconcile_all_trades(kite)
 
             self.stdout.write(f"Currently managing {len(running_client_threads)} active client threads.")
             time.sleep(60)
