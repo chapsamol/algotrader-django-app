@@ -234,9 +234,56 @@ class TradingClient:
         long_watchlist_thread.start()
         
         while self.is_running:
-            time.sleep(60)
+            self.reconcile_trades()
+            time.sleep(10) # Reconcile every 10 seconds
+        logger.info(f"ALGO: Stopping trading thread for user {self.account.user.username}")
         
         logger.info(f"ALGO: Stopping trading thread for user {self.account.user.username}")
+    def reconcile_trades(self):
+        """Reconciles all pending trades for this specific client."""
+        # Reconcile Entries
+        pending_entries = AlgoTrade.objects.filter(account=self.account, status='PENDING_ENTRY')
+        for trade in pending_entries:
+            try:
+                order_history = self.kite.order_history(trade.entry_order_id)
+                if not order_history: continue
+                last_order = order_history[-1]
+                if last_order['status'] == 'COMPLETE':
+                    trade.status = 'OPEN'
+                    trade.entry_price = last_order['average_price']
+                    trade.high_water_mark = trade.entry_price
+                    trade.low_water_mark = trade.entry_price
+                    trade.save()
+                    logger.info(f"ALGO ({self.account.user.username}): ENTRY RECONCILED for {trade.symbol}")
+                elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                    trade.status = 'FAILED'
+                    trade.save()
+                    logger.error(f"ALGO ({self.account.user.username}): Entry order for {trade.symbol} failed: {last_order.get('status_message', 'Unknown')}")
+            except Exception as e:
+                logger.error(f"ALGO ({self.account.user.username}): Reconcile error for entry {trade.symbol}: {e}")
+
+        # Reconcile Exits
+        pending_exits = AlgoTrade.objects.filter(account=self.account, status='PENDING_EXIT')
+        for trade in pending_exits:
+            try:
+                order_history = self.kite.order_history(trade.exit_order_id)
+                if not order_history: continue
+                last_order = order_history[-1]
+                if last_order['status'] == 'COMPLETE':
+                    trade.status = 'CLOSED'
+                    trade.exit_price = last_order['average_price']
+                    trade.exit_time = timezone.now()
+                    trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - trade.exit_price) * trade.quantity
+                    trade.save()
+                    logger.info(f"ALGO ({self.account.user.username}): EXIT RECONCILED for {trade.symbol}")
+                elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                    logger.warning(f"ALGO ({self.account.user.username}): Exit order for {trade.symbol} failed. Reverting to OPEN.")
+                    trade.status = 'OPEN'
+                    trade.exit_order_id = None
+                    trade.save()
+            except Exception as e:
+                logger.error(f"ALGO ({self.account.user.username}): Reconcile error for exit {trade.symbol}: {e}")
+
 
 def master_tick_listener():
     """A single, master tick listener that distributes ticks to all active clients."""
@@ -256,53 +303,6 @@ def master_tick_listener():
                 client_instance = client_data['instance']
                 client_instance.check_for_breakouts(ticks, instrument_map)
                 client_instance.monitor_trades(ticks, instrument_map)
-
-def reconcile_all_trades(kite):
-    """Centrally reconciles all pending trades for all users."""
-    # Reconcile Entries
-    pending_entries = AlgoTrade.objects.filter(status='PENDING_ENTRY')
-    for trade in pending_entries:
-        try:
-            order_history = kite.order_history(trade.entry_order_id)
-            if not order_history: continue
-            last_order = order_history[-1]
-            if last_order['status'] == 'COMPLETE':
-                trade.status = 'OPEN'
-                trade.entry_price = last_order['average_price']
-                trade.high_water_mark = trade.entry_price
-                trade.low_water_mark = trade.entry_price
-                trade.save()
-                logger.info(f"ALGO ({trade.account.user.username}): ENTRY RECONCILED for {trade.symbol}")
-            elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                trade.status = 'FAILED'
-                trade.save()
-                logger.error(f"ALGO ({trade.account.user.username}): Entry order for {trade.symbol} failed: {last_order.get('status_message', 'Unknown')}")
-        except Exception as e:
-            logger.error(f"ALGO ({trade.account.user.username}): Reconcile error for entry {trade.symbol}: {e}")
-
-    # Reconcile Exits
-    pending_exits = AlgoTrade.objects.filter(status='PENDING_EXIT')
-    for trade in pending_exits:
-        try:
-            order_history = kite.order_history(trade.exit_order_id)
-            if not order_history: continue
-            last_order = order_history[-1]
-            if last_order['status'] == 'COMPLETE':
-                trade.status = 'CLOSED'
-                trade.exit_price = last_order['average_price']
-                trade.exit_time = timezone.now()
-                trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - trade.exit_price) * trade.quantity
-                trade.save()
-                logger.info(f"ALGO ({trade.account.user.username}): EXIT RECONCILED for {trade.symbol}")
-            elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                logger.warning(f"ALGO ({trade.account.user.username}): Exit order for {trade.symbol} failed. Reverting to OPEN.")
-                trade.status = 'OPEN'
-                trade.exit_order_id = None
-                trade.save()
-        except Exception as e:
-            logger.error(f"ALGO ({trade.account.user.username}): Reconcile error for exit {trade.symbol}: {e}")
-
-
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant Algotrading Engine'
 
