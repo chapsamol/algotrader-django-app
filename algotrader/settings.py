@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     'trading',
     'django_otp',
     'django_otp.plugins.otp_totp',
+    'two_factor',  # Added for 2FA setup and login views
 ]
 
 MIDDLEWARE = [
