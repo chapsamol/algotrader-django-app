@@ -13,73 +13,53 @@ from django.urls import reverse
 from .models import Account, AlgoTrade, LicenseKey, Trade, SimulationTrade
 class TOTPDeviceAdmin(admin.ModelAdmin):
     """
-    Custom ModelAdmin for TOTP devices that generates a base32 key and
-    displays QR code/setup key on the change page after saving.
+    A custom ModelAdmin for TOTP devices that generates and displays a
+    Google Authenticator-compatible QR code on the 'add' page.
     """
-    add_form_template = 'admin/otp_totp/totpdevice/add_form.html'
-
-    def save_model(self, request, obj, form, change):
-        """
-        Save the TOTP device with a base32 key converted to hex for django_otp.
-        """
-        if not change:  # Only for new devices
-            # Generate a 20-byte random key and encode as base32
-            binary_key = secrets.token_bytes(20)
-            base32_key = base64lib.b32encode(binary_key).decode('utf-8').rstrip('=')
-            # Convert to hex for django_otp (40 chars)
-            hex_key = binary_key.hex()
-            obj.key = hex_key  # Store hex key for django_otp
-        obj.save()
-
-    def change_view(self, request, object_id, form_url='', extra_context=None):
-        extra_context = extra_context or {}
-        obj = self.get_object(request, object_id)
-        if obj and obj.user == request.user:
-            try:
-                # Convert hex key to base32 for QR code
-                binary_key = bytes.fromhex(obj.key)
-                base32_key = base64lib.b32encode(binary_key).decode('utf-8').rstrip('=')
-                qr_data = f'otpauth://totp/AlgoTrader:{request.user.username}?secret={base32_key}&issuer=AlgoTrader'
-                img = qrcode.make(qr_data)
-                buffered = BytesIO()
-                img.save(buffered, format="PNG")
-                img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
-                extra_context['qr_code_image'] = f'data:image/png;base64,{img_str}'
-                extra_context['secret_key'] = base32_key
-            except ValueError:
-                extra_context['error'] = "Invalid TOTP key format. Please delete this device and create a new one."
-        return super().change_view(request, object_id, form_url, extra_context)
+    add_template_name = 'admin/otp_totp/totpdevice/add_form.html'
+    
+    # Define which fields to display in the admin list
+    list_display = ('user', 'name', 'confirmed')
 
     def add_view(self, request, form_url='', extra_context=None):
         extra_context = extra_context or {}
-        if request.method == 'POST':
-            # Save the form and redirect to the change page
-            response = super().add_view(request, form_url, extra_context)
-            if isinstance(response, HttpResponseRedirect):
-                # Get the saved object's ID
-                obj = TOTPDevice.objects.filter(user=request.user).order_by('-id').first()
-                if obj:
-                    return HttpResponseRedirect(
-                        reverse('admin:otp_totp_totpdevice_change', args=(obj.id,))
-                    )
-            return response
-        else:
+        
+        # Generate a new device to get a random secret key
+        device = TOTPDevice()
+        
+        # FIX: Convert the hexadecimal key to a Base32 string for compatibility
+        try:
+            # The key is stored as hex, so we unhexlify it to get the raw bytes
+            raw_key = binascii.unhexlify(device.key)
+            # Then, encode the raw bytes into a Base32 string
+            base32_key = base64.b32encode(raw_key).decode('utf-8')
+        except Exception as e:
+            # Fallback in case of an error
+            base32_key = "ERROR_GENERATING_KEY"
+            print(f"Error converting key to Base32: {e}")
+
+        # Create the standard URI for the QR code
+        otpauth_url = f'otpauth://totp/AlgoTrader:{request.user.username}?secret={base32_key}&issuer=AlgoTrader'
+        img = qrcode.make(otpauth_url)
+        
+        # Convert the image to a base64 string to embed in the HTML
+        buffered = BytesIO()
+        img.save(buffered, format="PNG")
+        img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
+        
+        # Add the image data and the key to the context for the template
+        extra_context['qr_code_image'] = f'data:image/png;base64,{img_str}'
+        extra_context['secret_key'] = base32_key
+
+        # Pre-populate the form with the original hexadecimal key
+        if request.method == 'GET':
             request.POST = request.POST.copy()
             request.POST['user'] = request.user.id
             request.POST['name'] = "Default"
+            request.POST['key'] = device.key # Save the original hex key
             request.POST['confirmed'] = True
-            return super().add_view(request, form_url, extra_context)
-
-class CustomOTPAdminSite(OTPAdminSite):
-    """
-    Custom OTP admin site that allows superusers to log in without OTP
-    if no TOTP device is configured.
-    """
-    def has_permission(self, request):
-        if request.user.is_authenticated and request.user.is_superuser:
-            if not TOTPDevice.objects.filter(user=request.user).exists():
-                return True
-        return super().has_permission(request)
+        
+        return super().add_view(request, form_url, extra_context=extra_context)
 
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
