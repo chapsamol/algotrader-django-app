@@ -20,7 +20,7 @@ admin_site.register(AlgoTrade)
 admin_site.register(LicenseKey)
 admin_site.register(Trade)
 admin_site.register(SimulationTrade)
-
+admin_site.register(TOTPDevice)
 
 urlpatterns = [
     # The 'admin/' path now uses our new, smarter admin site which handles 2FA setup correctly
