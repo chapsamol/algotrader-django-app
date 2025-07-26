@@ -31,5 +31,5 @@ urlpatterns = [
     
     # Include all the URLs from your main 'trading' app
     path('', include('trading.urls')),
-    path('otp/', include('django_otp.urls')),  # Add this for 2FA setup routes
+     
 ]
