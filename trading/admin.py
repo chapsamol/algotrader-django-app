@@ -11,6 +11,13 @@ import binascii
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from .models import Account, AlgoTrade, LicenseKey, Trade, SimulationTrade
+from django.contrib import admin
+from django_otp.plugins.otp_totp.models import TOTPDevice
+import qrcode
+import base64
+from io import BytesIO
+import binascii
+
 class TOTPDeviceAdmin(admin.ModelAdmin):
     """
     A custom ModelAdmin for TOTP devices that generates and displays a
