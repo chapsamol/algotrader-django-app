@@ -8,7 +8,7 @@ from django.contrib.auth.models import User, Group
 # Import our new custom admin site
 from trading.admin import CustomOTPAdminSite
 from trading.models import Account, AlgoTrade, LicenseKey, Trade, SimulationTrade
-
+from django_otp.plugins.otp_totp.models import TOTPDevice
 # Instantiate our custom admin site
 admin_site = CustomOTPAdminSite(name='CustomOTPAdmin')
 
