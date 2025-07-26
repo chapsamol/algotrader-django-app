@@ -1,0 +1,12 @@
+<h2>Setup Two-Factor Authentication</h2>
+{% if error %}
+    <p style="color: red;">{{ error }}</p>
+{% endif %}
+<p>Scan this QR Code with Google Authenticator or Authy:</p>
+<img src="data:image/png;base64,{{ qr }}" alt="QR Code">
+<form method="post">
+    {% csrf_token %}
+    <label>Enter OTP from your app:</label>
+    <input type="text" name="token" required>
+    <button type="submit">Verify</button>
+</form>

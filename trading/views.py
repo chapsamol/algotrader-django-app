@@ -24,6 +24,12 @@ from django.core.management import call_command
 from django.contrib.staticfiles.storage import staticfiles_storage
 from django.utils import timezone # <-- FIX: This import was missing
 from kiteconnect import KiteConnect
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import render, redirect
+import qrcode
+import base64
+from io import BytesIO
 
 from .forms import (
     AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm, 
@@ -1092,7 +1098,45 @@ def backtester_view(request):
         pass # The JS will handle polling for the existing job.
 
     return render(request, 'trading/backtester.html')
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import render, redirect
+import qrcode
+import base64
+from io import BytesIO
 
+@login_required
+def setup_2fa(request):
+    user = request.user
+
+    # If already registered
+    if TOTPDevice.objects.filter(user=user, confirmed=True).exists():
+        return redirect('home')  # or admin or dashboard
+
+    # Create device if not exists
+    device, created = TOTPDevice.objects.get_or_create(user=user, name='default')
+    device.confirmed = False
+    device.save()
+
+    # Generate TOTP URI
+    otp_uri = device.config_url
+
+    # Create QR code
+    img = qrcode.make(otp_uri)
+    buf = BytesIO()
+    img.save(buf, format='PNG')
+    qr_image = base64.b64encode(buf.getvalue()).decode()
+
+    if request.method == 'POST':
+        token = request.POST.get('token')
+        if device.verify_token(token):
+            device.confirmed = True
+            device.save()
+            return redirect('admin:index')  # Now OTP will work
+        else:
+            return render(request, 'trading/setup_2fa.html', {'qr': qr_image, 'error': 'Invalid OTP token'})
+
+    return render(request, 'trading/setup_2fa.html', {'qr': qr_image})
 
 @login_required
 def get_backtester_data(request):
