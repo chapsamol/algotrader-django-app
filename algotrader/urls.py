@@ -1,29 +1,23 @@
+
 # =============================================================================
 # algotrader/urls.py (Updated)
 # =============================================================================
 from django.contrib import admin
 from django.urls import path, include
-from django.contrib.auth.models import User, Group
 
-from trading.admin import CustomOTPAdminSite, TOTPDeviceAdmin
-from trading.models import Account, AlgoTrade, LicenseKey, Trade, SimulationTrade
-from django_otp.plugins.otp_totp.models import TOTPDevice
-
-admin_site = CustomOTPAdminSite(name='CustomOTPAdmin')
-
-admin_site.register(User)
-admin_site.register(Group)
-admin_site.register(Account)
-admin_site.register(AlgoTrade)
-admin_site.register(LicenseKey)
-admin_site.register(Trade)
-admin_site.register(SimulationTrade)
-admin_site.register(TOTPDevice, TOTPDeviceAdmin) # Use the custom admin for devices
+# This single line is all that's needed to enable the 2FA admin login.
+# We do not need a custom admin site.
+from django_otp.admin import OTPAdminSite
+admin.site.__class__ = OTPAdminSite
 
 urlpatterns = [
-    path('admin/', admin_site.urls),
+    # The 'admin/' path now correctly uses the default OTP-aware login
+    path('admin/', admin.site.urls),
+    
+    # Include all the URLs from your main 'trading' app
     path('', include('trading.urls')),
 ]
+
 
 
 # if settings.DEBUG:
