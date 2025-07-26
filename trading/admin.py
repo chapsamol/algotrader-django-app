@@ -13,22 +13,22 @@ from django.urls import reverse
 from .models import Account, AlgoTrade, LicenseKey, Trade, SimulationTrade
 class TOTPDeviceAdmin(admin.ModelAdmin):
     """
-    Custom ModelAdmin for TOTP devices that saves the key in base32 and
+    Custom ModelAdmin for TOTP devices that generates a base32 key and
     displays QR code/setup key on the change page after saving.
     """
-    add_template_name = 'admin/otp_totp/totpdevice/add_form.html'
+    add_form_template = 'admin/otp_totp/totpdevice/add_form.html'
 
     def save_model(self, request, obj, form, change):
         """
-        Save the TOTP device with a base32-encoded key.
+        Save the TOTP device with a base32 key converted to hex for django_otp.
         """
         if not change:  # Only for new devices
-            # Generate a random hexadecimal key and convert to base32
-            hex_key = TOTPDevice().generate_key()  # Generates 20-byte hex key
-            binary_key = binascii.unhexlify(hex_key)
+            # Generate a 20-byte random key and encode as base32
+            binary_key = secrets.token_bytes(20)
             base32_key = base64lib.b32encode(binary_key).decode('utf-8').rstrip('=')
-            obj.key = hex_key  # Save hex key for django_otp compatibility
-            obj.base32_key = base32_key  # Store base32 for QR code/display
+            # Convert to hex for django_otp (40 chars)
+            hex_key = binary_key.hex()
+            obj.key = hex_key  # Store hex key for django_otp
         obj.save()
 
     def change_view(self, request, object_id, form_url='', extra_context=None):
@@ -36,8 +36,9 @@ class TOTPDeviceAdmin(admin.ModelAdmin):
         obj = self.get_object(request, object_id)
         if obj and obj.user == request.user:
             try:
-                # Use the base32 key for QR code
-                base32_key = base64lib.b32encode(binascii.unhexlify(obj.key)).decode('utf-8').rstrip('=')
+                # Convert hex key to base32 for QR code
+                binary_key = bytes.fromhex(obj.key)
+                base32_key = base64lib.b32encode(binary_key).decode('utf-8').rstrip('=')
                 qr_data = f'otpauth://totp/AlgoTrader:{request.user.username}?secret={base32_key}&issuer=AlgoTrader'
                 img = qrcode.make(qr_data)
                 buffered = BytesIO()
@@ -45,7 +46,7 @@ class TOTPDeviceAdmin(admin.ModelAdmin):
                 img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
                 extra_context['qr_code_image'] = f'data:image/png;base64,{img_str}'
                 extra_context['secret_key'] = base32_key
-            except binascii.Error:
+            except ValueError:
                 extra_context['error'] = "Invalid TOTP key format. Please delete this device and create a new one."
         return super().change_view(request, object_id, form_url, extra_context)
 
