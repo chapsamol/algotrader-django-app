@@ -11,7 +11,7 @@ import binascii
 import base64   # Avoid conflict with base64 import
 class TOTPDeviceAdmin(admin.ModelAdmin):
     
-    add_template_name = 'admin/otp_totp/totpdevice/change_form.html'
+    add_template_name = 'admin/otp_totp/totpdevice/add_form.html'
     
     # Define which fields to display in the admin list
     list_display = ('user', 'name', 'confirmed')
