@@ -31,5 +31,4 @@ urlpatterns = [
     
     # Include all the URLs from your main 'trading' app
     path('', include('trading.urls')),
-     
 ]
