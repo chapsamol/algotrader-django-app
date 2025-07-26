@@ -60,6 +60,17 @@ class TOTPDeviceAdmin(admin.ModelAdmin):
             request.POST['confirmed'] = True
         
         return super().add_view(request, form_url, extra_context=extra_context)
+class CustomOTPAdminSite(OTPAdminSite):
+    """
+    A custom OTP admin site that allows a superuser to log in without an OTP
+    token if and only if they have not yet registered a 2FA device.
+    """
+    def has_permission(self, request):
+        if request.user.is_superuser and not request.user.is_verified():
+            if not TOTPDevice.objects.filter(user=request.user).exists():
+                return True
+        return super().has_permission(request)
+
 
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
