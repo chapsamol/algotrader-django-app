@@ -284,14 +284,18 @@ def get_dashboard_data(request):
 @login_required
 def update_user_algotrading_settings(request, account_id):
     """Handles the form submission for user-specific algo settings."""
-    account = get_object_or_404(Account, id=account_id, user=request.user) # Ensures users can only edit their own accounts
+    account = get_object_or_404(Account, id=account_id, user=request.user)
     if request.method == 'POST':
-        form = AlgoTradingSettingsForm(request.POST, instance=account,prefix=f"algo-{account.id}")
+        form = AlgoTradingSettingsForm(request.POST, instance=account, prefix=f"algo-{account.id}")
         if form.is_valid():
             form.save()
             messages.success(request, f"Algotrading settings for '{account.account_name}' have been updated.")
         else:
-            messages.error(request, "There was an error updating your settings.")
+            # FIX: Log the specific errors and show them to the user
+            logger.error(f"Form validation failed for user {request.user.username}, account {account_id}: {form.errors.as_json()}")
+            for field, errors in form.errors.items():
+                for error in errors:
+                    messages.error(request, f"{field.replace('_', ' ').title()}: {error}")
     return redirect('dashboard')
 
 @login_required
