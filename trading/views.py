@@ -10,7 +10,7 @@ import pytz
 import uuid
 import csv
 import os
-
+from io import StringIO
 from django.conf import settings
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.forms import AuthenticationForm
@@ -286,7 +286,7 @@ def update_user_algotrading_settings(request, account_id):
     """Handles the form submission for user-specific algo settings."""
     account = get_object_or_404(Account, id=account_id, user=request.user) # Ensures users can only edit their own accounts
     if request.method == 'POST':
-        form = AlgoTradingSettingsForm(request.POST, instance=account,prefix=f"algo-{account.id})
+        form = AlgoTradingSettingsForm(request.POST, instance=account,prefix=f"algo-{account.id}")
         if form.is_valid():
             form.save()
             messages.success(request, f"Algotrading settings for '{account.account_name}' have been updated.")
