@@ -10,40 +10,52 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 
 class TOTPDeviceAdmin(admin.ModelAdmin):
     """
-    A custom ModelAdmin for TOTP devices that shows the QR code on the add page.
+    A custom ModelAdmin for TOTP devices that generates and displays the
+    QR code directly on the 'add' page for a seamless setup experience.
     """
-    add_template_name = 'admin/trading/totpdevice/add_form.html'
+    # This tells Django to use our custom template for the 'add' page
+    add_template_name = 'admin/otp_totp/totpdevice/add_form.html'
 
     def add_view(self, request, form_url='', extra_context=None):
+        """
+        This method is called when the 'add' page is requested. We override it
+        to inject the QR code data into the page's context.
+        """
         extra_context = extra_context or {}
         
-        # Generate a new secret key for the QR code
+        # Generate a new, secure secret key for the QR code
         key = TOTPDevice().key
         
-        # Create the QR code image
+        # Create the QR code image using the standard OTP format
         img = qrcode.make(f'otpauth://totp/AlgoTrader:{request.user.username}?secret={key}&issuer=AlgoTrader')
         
-        # Convert image to a base64 string to embed in HTML
+        # Convert the image to a base64 string so it can be embedded directly in the HTML
         buffered = BytesIO()
         img.save(buffered, format="PNG")
         img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
         
+        # Add the image data and the raw key to the context for the template
         extra_context['qr_code_image'] = f'data:image/png;base64,{img_str}'
         extra_context['secret_key'] = key
 
-        # Pre-populate the form with the new key
-        request.POST = request.POST.copy()
-        request.POST['key'] = key
+        # Pre-populate the hidden 'key' field in the form with our new secret key
+        # This ensures that when the user clicks "Save", the correct key is saved.
+        if request.method == 'GET':
+            request.POST = request.POST.copy()
+            request.POST['user'] = request.user.id
+            request.POST['name'] = "Default" # Give it a default name
+            request.POST['key'] = key
+            request.POST['confirmed'] = True
         
         return super().add_view(request, form_url, extra_context=extra_context)
 
 class CustomOTPAdminSite(OTPAdminSite):
     """
     A custom OTP admin site that allows a superuser to log in without an OTP
-    token if and only if they have not yet registered a 2FA device. This is
-    the necessary "escape hatch" for the initial setup.
+    token if and only if they have not yet registered a 2FA device.
     """
     def has_permission(self, request):
+        # Allow superusers to access the admin to set up their first device.
         if request.user.is_superuser and not request.user.is_verified():
             # Check if the superuser has any OTP devices registered
             if not TOTPDevice.objects.filter(user=request.user).exists():
