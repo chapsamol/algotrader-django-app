@@ -1,8 +1,26 @@
 from django.contrib import admin
 from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade
 import uuid
+from django_otp.admin import OTPAdminSite
+from django.contrib.auth.models import User
 
+class CustomOTPAdminSite(OTPAdminSite):
+    """
+    A custom OTP admin site that allows a superuser to log in without an OTP
+    token if and only if they have not yet registered a 2FA device. This is
+    the necessary "escape hatch" for the initial setup.
+    """
+    def has_permission(self, request):
+        if request.user.is_superuser and not request.user.is_verified():
+            # Check if the superuser has any OTP devices registered
+            if not TOTPDevice.objects.filter(user=request.user).exists():
+                return True # Allow access for initial setup
+        
+        # Fall back to the standard, strict permission check for all other cases
+        return super().has_permission(request)
 
+# We need to import the TOTPDevice model here for the check to work
+from django_otp.plugins.otp_totp.models import TOTPDevice
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
     list_display = ('user', 'account_name', 'is_master', 'subscription_expiry', 'access_token')
