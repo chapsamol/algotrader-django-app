@@ -3,6 +3,39 @@ from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade
 import uuid
 from django_otp.admin import OTPAdminSite
 from django.contrib.auth.models import User
+import qrcode
+import base64
+from io import BytesIO
+from django_otp.plugins.otp_totp.models import TOTPDevice
+
+class TOTPDeviceAdmin(admin.ModelAdmin):
+    """
+    A custom ModelAdmin for TOTP devices that shows the QR code on the add page.
+    """
+    add_template_name = 'admin/trading/totpdevice/add_form.html'
+
+    def add_view(self, request, form_url='', extra_context=None):
+        extra_context = extra_context or {}
+        
+        # Generate a new secret key for the QR code
+        key = TOTPDevice().key
+        
+        # Create the QR code image
+        img = qrcode.make(f'otpauth://totp/AlgoTrader:{request.user.username}?secret={key}&issuer=AlgoTrader')
+        
+        # Convert image to a base64 string to embed in HTML
+        buffered = BytesIO()
+        img.save(buffered, format="PNG")
+        img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
+        
+        extra_context['qr_code_image'] = f'data:image/png;base64,{img_str}'
+        extra_context['secret_key'] = key
+
+        # Pre-populate the form with the new key
+        request.POST = request.POST.copy()
+        request.POST['key'] = key
+        
+        return super().add_view(request, form_url, extra_context=extra_context)
 
 class CustomOTPAdminSite(OTPAdminSite):
     """
