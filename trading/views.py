@@ -286,7 +286,7 @@ def update_user_algotrading_settings(request, account_id):
     """Handles the form submission for user-specific algo settings."""
     account = get_object_or_404(Account, id=account_id, user=request.user) # Ensures users can only edit their own accounts
     if request.method == 'POST':
-        form = AlgoTradingSettingsForm(request.POST, instance=account)
+        form = AlgoTradingSettingsForm(request.POST, instance=account,prefix=f"algo-{account.id})
         if form.is_valid():
             form.save()
             messages.success(request, f"Algotrading settings for '{account.account_name}' have been updated.")
