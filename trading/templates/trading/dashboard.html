@@ -661,7 +661,8 @@
                         {% with form=account_algo_forms|get_item:account.id %}
                         <div class="algo-settings-form">
                             <fieldset class="algo-settings-fieldset">
-                                <legend>Trade Limits</legend>
+                                <legend>Capital & Limits</legend>
+                                <div class="form-group">{{ form.algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div>
                                 <div class="form-group">{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div>
                                 <div class="form-group">{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div>
                                 <div class="form-group">{{ form.max_sell_trades_per_day.label_tag }} {{ form.max_sell_trades_per_day }}</div>
@@ -671,14 +672,13 @@
                                 <div class="form-group">{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div>
                                 <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
                                 <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset">
-                                <legend>Sector Filters</legend>
                                 <div class="form-group checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div>
                                 <div class="form-group">{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset">
                                 <legend>Timing</legend>
+                                <div class="form-group">{{ form.trading_start_time.label_tag }} {{ form.trading_start_time }}</div>
+                                <div class="form-group">{{ form.trading_end_time.label_tag }} {{ form.trading_end_time }}</div>
                                 <div class="form-group">{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div>
                                 <div class="form-group">{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div>
                             </fieldset>
@@ -701,7 +701,7 @@
                         </div>
                         {% endwith %}
                     </form>
-                </details>
+        </details>
     </div>
     {% endfor %}
 </div>
