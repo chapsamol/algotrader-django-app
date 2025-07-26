@@ -5,6 +5,8 @@ from django.contrib import admin
 import qrcode
 import base64
 from io import BytesIO
+# FIX: Import all the models that will be registered with the admin site
+from .models import Account, AlgoTrade, LicenseKey, Trade, SimulationTrade
 
 class TOTPDeviceAdmin(admin.ModelAdmin):
     """
@@ -48,6 +50,7 @@ class CustomOTPAdminSite(OTPAdminSite):
             if not TOTPDevice.objects.filter(user=request.user).exists():
                 return True
         return super().has_permission(request)
+
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
     list_display = ('user', 'account_name', 'is_master', 'subscription_expiry', 'access_token')
