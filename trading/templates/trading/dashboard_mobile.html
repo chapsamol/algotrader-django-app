@@ -369,6 +369,49 @@
                 grid-template-columns: 1fr;
             }
         }
+        .algo-settings-form {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 1.5rem;
+        }
+        .algo-settings-fieldset {
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 1rem;
+        }
+        .algo-settings-fieldset legend {
+            padding: 0 0.5rem;
+            font-weight: 600;
+            color: var(--primary-color);
+        }
+        .algo-settings-form .form-group {
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 1rem;
+        }
+        .algo-settings-form label {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-bottom: 0.25rem;
+        }
+        .algo-settings-form input,
+        .algo-settings-form select {
+            background-color: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            padding: 0.5rem;
+            border-radius: 6px;
+            font-size: 0.9rem;
+            width: 100%;
+        }
+        .algo-settings-form input[type="checkbox"] {
+            width: auto;
+            margin-right: 0.5rem;
+        }
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+        }
     </style>
 </head>
 <body>
@@ -486,16 +529,54 @@
         </form>
 
         <!-- Moved Algotrading Settings form inside the loop -->
-        <details>
-            <summary style="cursor: pointer; font-weight: 500; margin-bottom: 1rem;">Algotrading Settings for {{ account.account_name }}</summary>
-            <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" class="account-settings-form" style="margin-top: 1rem;">
-                {% csrf_token %}
-                {% with form=account_algo_forms|get_item:account.id %}
-                            {{ form.as_p }}
-                {% endwith %}
-                <button type="submit" class="btn btn-primary">Save Algo Settings</button>
-            </form>
-        </details>
+        <details style="margin-top: 1rem;">
+                    <summary style="cursor: pointer; font-weight: 500; margin-bottom: 1rem;">Algotrading Settings</summary>
+                    <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
+                        {% csrf_token %}
+                        {% with form=account_algo_forms|get_item:account.id %}
+                        <div class="algo-settings-form">
+                            <fieldset class="algo-settings-fieldset">
+                                <legend>Trade Limits</legend>
+                                <div class="form-group">{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div>
+                                <div class="form-group">{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div>
+                                <div class="form-group">{{ form.max_sell_trades_per_day.label_tag }} {{ form.max_sell_trades_per_day }}</div>
+                            </fieldset>
+                            <fieldset class="algo-settings-fieldset">
+                                <legend>Entry Filters</legend>
+                                <div class="form-group">{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div>
+                                <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
+                                <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
+                            </fieldset>
+                            <fieldset class="algo-settings-fieldset">
+                                <legend>Sector Filters</legend>
+                                <div class="form-group checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div>
+                                <div class="form-group">{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div>
+                            </fieldset>
+                            <fieldset class="algo-settings-fieldset">
+                                <legend>Timing</legend>
+                                <div class="form-group">{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div>
+                                <div class="form-group">{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div>
+                            </fieldset>
+                            <fieldset class="algo-settings-fieldset">
+                                <legend>Stock Exit Strategy</legend>
+                                <div class="form-group">{{ form.algotrading_target_percentage.label_tag }} {{ form.algotrading_target_percentage }}</div>
+                                <div class="form-group">{{ form.algotrading_stoploss_percentage.label_tag }} {{ form.algotrading_stoploss_percentage }}</div>
+                                <div class="form-group">{{ form.algotrading_trailing_stoploss_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_percentage }}</div>
+                            </fieldset>
+                            <fieldset class="algo-settings-fieldset">
+                                <legend>Index Exit Strategy</legend>
+                                <div class="form-group checkbox-group">{{ form.use_index_exit }} {{ form.use_index_exit.label_tag }}</div>
+                                <div class="form-group">{{ form.index_target_percentage.label_tag }} {{ form.index_target_percentage }}</div>
+                                <div class="form-group">{{ form.index_stoploss_percentage.label_tag }} {{ form.index_stoploss_percentage }}</div>
+                                <div class="form-group">{{ form.index_trailing_stoploss_percentage.label_tag }} {{ form.index_trailing_stoploss_percentage }}</div>
+                            </fieldset>
+                        </div>
+                        <div style="margin-top: 1.5rem; text-align: right;">
+                            <button type="submit" class="btn btn-primary">Save Algo Settings</button>
+                        </div>
+                        {% endwith %}
+                    </form>
+                </details>
     </div>
     {% endfor %}
 </div>
