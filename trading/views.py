@@ -153,37 +153,6 @@ def forgot_password_step2(request, user_id):
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 
-def staff_check(u):
-    return u.is_active and u.is_staff
-
-@user_passes_test(staff_check, login_url="/admin/login/")
-def setup_2fa(request):
-    """
-    Show QR to scan & confirm first TOTP token.
-    """
-    device, _ = TOTPDevice.objects.get_or_create(
-        user=request.user, name="admin-default"
-    )
-
-    error = None
-    if request.method == "POST":
-        token = request.POST.get("otp_token", "").strip()
-        if device.verify_token(token):
-            device.confirmed = True
-            device.save()
-            return redirect("/admin/")
-        else:
-            error = "Invalid token, please try again."
-
-    # Build QR code image
-    buf = io.BytesIO()
-    qrcode.make(device.config_url).save(buf, format="PNG")
-    qr_b64 = base64.b64encode(buf.getvalue()).decode()
-
-    return render(request, "registration/setup_2fa.html", {
-        "qr_base64": qr_b64,
-        "error": error,
-    })
 @login_required
 def dashboard(request):
     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
