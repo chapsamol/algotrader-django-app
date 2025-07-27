@@ -13,9 +13,9 @@ HEROKU_APP_NAME = os.environ.get('HEROKU_APP_NAME')
 if HEROKU_APP_NAME:
     ALLOWED_HOSTS.append(f"{HEROKU_APP_NAME}.herokuapp.com")
     ALLOWED_HOSTS.append('clicktrade.live')
-    ALLOWED_HOSTS.append('www.clicktrade.live')
+    # ALLOWED_HOSTS.append('www.clicktrade.live')
 else:
-    ALLOWED_HOSTS.extend(['localhost', '127.0.0.1'])
+    ALLOWED_HOSTS.extend(['localhost', '127.0.0.1','www.clicktrade.live'])
 
 CSRF_TRUSTED_ORIGINS = [
     f'https://{HEROKU_APP_NAME}.herokuapp.com' for HEROKU_APP_NAME in [os.environ.get('HEROKU_APP_NAME')] if HEROKU_APP_NAME
