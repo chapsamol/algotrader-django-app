@@ -64,12 +64,23 @@ AXES_COOLOFF_TIME = timedelta(minutes=15)  # Lockout duration
 AXES_LOCKOUT_TEMPLATE = 'registration/lockout.html'  # Optional: Custom lockout template
 AXES_RESET_ON_SUCCESS = True  # Reset failed attempts on successful login
 AXES_LOCK_OUT_BY_COMBINATION_USER_AND_IP = True  # Lock out based on username and IP
+AXES_CACHE = 'default'
 
+# Security settings
+SESSION_COOKIE_SECURE = True
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_COOKIE_AGE = 3600
+CSRF_COOKIE_SECURE = True
+SECURE_SSL_REDIRECT = True
+SECURE_HSTS_SECONDS = 31536000
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+SECURE_HSTS_PRELOAD = True
 OTP_TOTP_ISSUER = 'Algotrader'
 SESSION_ENGINE = 'django.contrib.sessions.backends.db'
 SECURE_SSL_REDIRECT = True
-SESSION_COOKIE_SECURE = True
-CSRF_COOKIE_SECURE = True
+
 ROOT_URLCONF = 'algotrader.urls'
 
 TEMPLATES = [

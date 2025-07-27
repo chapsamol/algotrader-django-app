@@ -5,7 +5,8 @@ from django.contrib.auth import views as auth_view
 urlpatterns = [
     path('', views.home, name='home'),
     path('signup/', views.signup_view, name='signup'),
-    path('login/', views.custom_otp_login, name='login'),  # Use custom_otp_login only
+    path('login/', views.login_view, name='login'),
+    path('admin/login/', views.custom_otp_login, name='admin_login'),  # Use custom_otp_login only
     path('logout/', views.logout_view, name='logout'),
     path('dashboard/', views.dashboard, name='dashboard'),
     path('api/dashboard_data/', views.get_dashboard_data, name='get_dashboard_data'),

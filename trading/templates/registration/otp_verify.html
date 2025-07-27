@@ -1,13 +1,13 @@
 {% extends 'base_auth.html' %}
 {% block content %}
-  <h2>Enter OTP</h2>
-  <p>Please enter the code from your authenticator app.</p>
+  <h2>Two-Factor Authentication</h2>
+  <p>Please enter the 6-digit code from your authenticator app.</p>
   {% if error %}
     <p style="color: red;">{{ error }}</p>
   {% endif %}
-  <form method="post">
+  <form method="post" action="{% url form_action|default:'login' %}">
     {% csrf_token %}
-    <label for="otp_token">OTP Code:</label>
+    <label for="otp_token">TOTP Code:</label>
     <input type="text" id="otp_token" name="otp_token" required />
     <button type="submit">Verify</button>
   </form>
