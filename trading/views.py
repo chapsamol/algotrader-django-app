@@ -1098,44 +1098,50 @@ def backtester_view(request):
         pass # The JS will handle polling for the existing job.
 
     return render(request, 'trading/backtester.html')
-from django_otp.plugins.otp_totp.models import TOTPDevice
-from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, redirect
-import qrcode
-import base64
-from io import BytesIO
 
 @login_required
 def setup_2fa(request):
+    print("🔍 Entered setup_2fa view")  # Entry log
+
     user = request.user
+    print(f"👤 Logged in user: {user.username}")
 
-    # If already registered
+    # Check if user already has a confirmed TOTP device
     if TOTPDevice.objects.filter(user=user, confirmed=True).exists():
-        return redirect('home')  # or admin or dashboard
+        print("✅ TOTP device already confirmed. Redirecting to home.")
+        return redirect('home')
 
-    # Create device if not exists
+    # Get or create TOTP device
     device, created = TOTPDevice.objects.get_or_create(user=user, name='default')
+    print(f"📱 TOTP device: {'created' if created else 'retrieved'}")
+
     device.confirmed = False
     device.save()
 
-    # Generate TOTP URI
+    # Generate QR Code from OTP URI
     otp_uri = device.config_url
+    print(f"🔗 OTP URI: {otp_uri}")
 
-    # Create QR code
     img = qrcode.make(otp_uri)
     buf = BytesIO()
     img.save(buf, format='PNG')
     qr_image = base64.b64encode(buf.getvalue()).decode()
 
     if request.method == 'POST':
+        print("📨 POST request received")
         token = request.POST.get('token')
+        print(f"🔢 Token received: {token}")
+
         if device.verify_token(token):
+            print("✅ OTP token verified successfully")
             device.confirmed = True
             device.save()
-            return redirect('admin:index')  # Now OTP will work
+            return redirect('admin:index')
         else:
+            print("❌ Invalid OTP token")
             return render(request, 'trading/setup_2fa.html', {'qr': qr_image, 'error': 'Invalid OTP token'})
 
+    print("📄 Rendering 2FA setup page")
     return render(request, 'trading/setup_2fa.html', {'qr': qr_image})
 
 @login_required
