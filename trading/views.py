@@ -98,8 +98,6 @@ def signup_view(request):
     return render(request, 'registration/signup.html', {'form': form})
 
 
-logger = logging.getLogger(__name__)
-
 def custom_otp_login(request):
     logger.info(f"Login attempt from IP {request.META.get('REMOTE_ADDR')} for path {request.path}")
     
