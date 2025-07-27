@@ -1,34 +1,27 @@
 
+# algotrader/settings.py
+
+from datetime import timedelta
 import os
 import dj_database_url
-from datetime import timedelta
-import logging
-
-logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# --- Security Key ---
 SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-default-key-for-local-dev')
 
-DEBUG = os.environ.get('DEBUG', 'False') == 'True'
-
-# Ensure ALLOWED_HOSTS includes all necessary domains
-ALLOWED_HOSTS = ['localhost', '127.0.0.1']
-HEROKU_APP_NAME = os.environ.get('HEROKU_APP_NAME')
-if HEROKU_APP_NAME:
-    ALLOWED_HOSTS.append(f"{HEROKU_APP_NAME}.herokuapp.com")
-ALLOWED_HOSTS.extend(['clicktrade.live', 'www.clicktrade.live', '.clicktrade.live'])
-logger.info(f"ALLOWED_HOSTS configured: {ALLOWED_HOSTS}")
-
-CSRF_TRUSTED_ORIGINS = [
-    f'https://{HEROKU_APP_NAME}.herokuapp.com' if HEROKU_APP_NAME else 'https://localhost',
-    'https://clicktrade.live',
-    'https://www.clicktrade.live',
-    'https://*.clicktrade.live',
+# --- Debug & Hosts ---
+DEBUG = False
+ALLOWED_HOSTS = [
+    'amol-algo-trader-2025-a47d0fcd03a4.herokuapp.com',
+    'clicktrade.live',
+    'www.clicktrade.live',
 ]
 
+# --- Email Backend (Console for Dev) ---
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
+# --- Installed Apps ---
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -42,6 +35,7 @@ INSTALLED_APPS = [
     'trading',
 ]
 
+# --- Middleware ---
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -56,40 +50,14 @@ MIDDLEWARE = [
     'trading.middleware.SubscriptionCheckMiddleware',
 ]
 
+# --- Authentication ---
 AUTHENTICATION_BACKENDS = [
     'axes.backends.AxesBackend',
     'django.contrib.auth.backends.ModelBackend',
 ]
 
-# # Caching Configuration
-# REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
-# if not REDIS_URL:
-#     logger.error("REDIS_URL environment variable is not set")
-# else:
-#     logger.info(f"REDIS_URL configured: {REDIS_URL}")
-
-# CACHES = {
-#     "default": {
-#         "BACKEND": "django_redis.cache.RedisCache",
-#         "LOCATION": REDIS_URL,
-#         "OPTIONS": {
-#             "CLIENT_CLASS": "django_redis.client.DefaultClient",
-#         }
-#     }
-# }
-
-# if REDIS_URL and REDIS_URL.startswith("rediss://"):
-#     CACHES["default"]["OPTIONS"]["CONNECTION_KWARGS"] = {
-#         "ssl_cert_reqs": None
-#     }
-import ssl
-
-REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
-if not REDIS_URL:
-    logger.error("REDIS_URL environment variable is not set")
-else:
-    logger.info(f"REDIS_URL configured: {REDIS_URL}")
-
+# --- Redis Caching (with fallback) ---
+REDIS_URL = os.environ.get('REDIS_URL', 'redis://127.0.0.1:6379/1')
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
@@ -99,16 +67,10 @@ CACHES = {
         }
     }
 }
-
-# Fix SSL certificate error
-if REDIS_URL.startswith("rediss://"):
-    CACHES["default"]["OPTIONS"]["CONNECTION_KWARGS"] = {
-        "ssl_cert_reqs": ssl.CERT_NONE
-    }
-
 SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
 SESSION_CACHE_ALIAS = 'default'
 
+# --- AXES Security Settings ---
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = timedelta(minutes=15)
 AXES_LOCKOUT_TEMPLATE = 'trading/registration/lockout.html'
@@ -116,7 +78,7 @@ AXES_RESET_ON_SUCCESS = True
 AXES_LOCK_OUT_BY_COMBINATION_USER_AND_IP = True
 AXES_CACHE = 'default'
 
-# Production Security Settings
+# --- HTTPS & Security Headers ---
 SESSION_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
@@ -125,8 +87,11 @@ SECURE_SSL_REDIRECT = True
 SECURE_HSTS_SECONDS = 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
+
+# --- OTP Auth ---
 OTP_TOTP_ISSUER = 'Algotrader'
 
+# --- URLs ---
 ROOT_URLCONF = 'algotrader.urls'
 
 TEMPLATES = [
@@ -147,6 +112,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'algotrader.wsgi.application'
 
+# --- Database ---
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -156,17 +122,21 @@ DATABASES = {
 if 'DATABASE_URL' in os.environ:
     DATABASES['default'] = dj_database_url.config(conn_max_age=600, ssl_require=True)
 
+# --- Static Files ---
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 STATICFILES_DIRS = [os.path.join(BASE_DIR, 'static')]
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
+# --- Login Redirects ---
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
 
+# --- Telegram Integration ---
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
 TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '')
+
 STOCK_INDEX_MAPPING = {
   'TVSMOTOR':'NSE:NIFTY AUTO',
   'MARUTI': 'NSE:NIFTY AUTO',
