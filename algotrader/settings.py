@@ -62,7 +62,7 @@ AUTHENTICATION_BACKENDS = [
 ]
 
 # Caching Configuration
-REDIS_URL = os.environ.get('REDIS_URL')
+REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
 if not REDIS_URL:
     logger.error("REDIS_URL environment variable is not set")
 else:
