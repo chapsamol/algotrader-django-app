@@ -106,7 +106,7 @@ def custom_otp_login(request):
             if device:
                 if request.method == 'POST' and 'otp_token' in request.POST:
                     token = request.POST['otp_token']
-                    if verify_token(device.persistent_id,token):
+                    if verify_token(request.user, device.persistent_id, token):
                         logger.info(f"OTP verified for user {request.user.username}")
                         request.session['django_otp_verified'] = True
                         return redirect('admin:index')
