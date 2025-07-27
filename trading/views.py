@@ -124,7 +124,7 @@ def custom_otp_login(request):
             return redirect('dashboard')
 
     if request.method == 'POST':
-        form = CustomAuthenticationForm(data=request.POST)
+        form = CustomAuthenticationForm(request=request, data=request.POST)  # Pass request
         if form.is_valid():
             user = form.get_user()
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
@@ -142,7 +142,7 @@ def custom_otp_login(request):
             template = 'registration/admin_login.html' if request.path.startswith('/admin/') else 'registration/login.html'
             return render(request, template, {'form': form, 'error': 'Invalid username or password.'})
     else:
-        form = CustomAuthenticationForm()
+        form = CustomAuthenticationForm(request=request)  # Pass request
     template = 'registration/admin_login.html' if request.path.startswith('/admin/') else 'registration/login.html'
     return render(request, template, {'form': form})
 
@@ -216,7 +216,7 @@ def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
     if request.method == 'POST':
-        form = CustomAuthenticationForm(data=request.POST)
+        form = CustomAuthenticationForm(request=request, data=request.POST)  # Pass request
         if form.is_valid():
             user = form.get_user()
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
@@ -225,7 +225,7 @@ def login_view(request):
         else:
             logger.warning(f"Failed login attempt for username {request.POST.get('username')}")
     else:
-        form = CustomAuthenticationForm()
+        form = CustomAuthenticationForm(request=request)  # Pass request
     return render(request, 'registration/login.html', {'form': form})
 
 def logout_view(request):
