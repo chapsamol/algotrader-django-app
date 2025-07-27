@@ -61,7 +61,29 @@ AUTHENTICATION_BACKENDS = [
     'django.contrib.auth.backends.ModelBackend',
 ]
 
-# Caching Configuration
+# # Caching Configuration
+# REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
+# if not REDIS_URL:
+#     logger.error("REDIS_URL environment variable is not set")
+# else:
+#     logger.info(f"REDIS_URL configured: {REDIS_URL}")
+
+# CACHES = {
+#     "default": {
+#         "BACKEND": "django_redis.cache.RedisCache",
+#         "LOCATION": REDIS_URL,
+#         "OPTIONS": {
+#             "CLIENT_CLASS": "django_redis.client.DefaultClient",
+#         }
+#     }
+# }
+
+# if REDIS_URL and REDIS_URL.startswith("rediss://"):
+#     CACHES["default"]["OPTIONS"]["CONNECTION_KWARGS"] = {
+#         "ssl_cert_reqs": None
+#     }
+import ssl
+
 REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
 if not REDIS_URL:
     logger.error("REDIS_URL environment variable is not set")
@@ -78,9 +100,10 @@ CACHES = {
     }
 }
 
-if REDIS_URL and REDIS_URL.startswith("rediss://"):
+# Fix SSL certificate error
+if REDIS_URL.startswith("rediss://"):
     CACHES["default"]["OPTIONS"]["CONNECTION_KWARGS"] = {
-        "ssl_cert_reqs": None
+        "ssl_cert_reqs": ssl.CERT_NONE
     }
 
 SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
