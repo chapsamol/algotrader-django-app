@@ -1134,50 +1134,6 @@ def backtester_view(request):
 
     return render(request, 'trading/backtester.html')
 
-@login_required
-def setup_2fa(request):
-    print("🔍 Entered setup_2fa view")  # Entry log
-
-    user = request.user
-    print(f"👤 Logged in user: {user.username}")
-
-    # Check if user already has a confirmed TOTP device
-    if TOTPDevice.objects.filter(user=user, confirmed=True).exists():
-        print("✅ TOTP device already confirmed. Redirecting to home.")
-        return redirect('home')
-
-    # Get or create TOTP device
-    device, created = TOTPDevice.objects.get_or_create(user=user, name='default')
-    print(f"📱 TOTP device: {'created' if created else 'retrieved'}")
-
-    device.confirmed = False
-    device.save()
-
-    # Generate QR Code from OTP URI
-    otp_uri = device.config_url
-    print(f"🔗 OTP URI: {otp_uri}")
-
-    img = qrcode.make(otp_uri)
-    buf = BytesIO()
-    img.save(buf, format='PNG')
-    qr_image = base64.b64encode(buf.getvalue()).decode()
-
-    if request.method == 'POST':
-        print("📨 POST request received")
-        token = request.POST.get('token')
-        print(f"🔢 Token received: {token}")
-
-        if device.verify_token(token):
-            print("✅ OTP token verified successfully")
-            device.confirmed = True
-            device.save()
-            return redirect('admin:index')
-        else:
-            print("❌ Invalid OTP token")
-            return render(request, 'trading/setup_2fa.html', {'qr': qr_image, 'error': 'Invalid OTP token'})
-
-    print("📄 Rendering 2FA setup page")
-    return render(request, 'trading/setup_2fa.html', {'qr': qr_image})
 
 @login_required
 def get_backtester_data(request):

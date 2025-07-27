@@ -52,7 +52,7 @@ urlpatterns = [
     path('api/live_scanner_data/', views.get_live_scanner_data, name='get_live_scanner_data'),
     # path('update_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
     path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
-    path('setup-2fa/', views.setup_2fa, name='setup_2fa'),
+    
     path("login/", auth_views.LoginView.as_view(
          template_name="registration/login.html"), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
