@@ -1,23 +1,28 @@
-# algotrader/settings.py
-from datetime import timedelta
 import os
 import dj_database_url
+from datetime import timedelta
 
-# Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-default-key-for-local-dev')
 
+DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = False
+ALLOWED_HOSTS = []
+HEROKU_APP_NAME = os.environ.get('HEROKU_APP_NAME')
+if HEROKU_APP_NAME:
+    ALLOWED_HOSTS.append(f"{HEROKU_APP_NAME}.herokuapp.com")
+    ALLOWED_HOSTS.append('clicktrade.live')
+    ALLOWED_HOSTS.append('www.clicktrade.live')
+else:
+    ALLOWED_HOSTS.extend(['localhost', '127.0.0.1'])
 
-# Configure ALLOWED_HOSTS for your Heroku app and custom domain
-ALLOWED_HOSTS = ['amol-algo-trader-2025-a47d0fcd03a4.herokuapp.com', 'clicktrade.live', 'www.clicktrade.live']
+CSRF_TRUSTED_ORIGINS = [
+    f'https://{HEROKU_APP_NAME}.herokuapp.com' for HEROKU_APP_NAME in [os.environ.get('HEROKU_APP_NAME')] if HEROKU_APP_NAME
+] + ['https://clicktrade.live', 'https://www.clicktrade.live']
+
 
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
-# Application definition
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -50,6 +55,7 @@ AUTHENTICATION_BACKENDS = [
     'axes.backends.AxesBackend',
     'django.contrib.auth.backends.ModelBackend',
 ]
+
 # --- Caching Configuration ---
 REDIS_URL = os.environ.get('REDIS_URL')
 
