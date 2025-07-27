@@ -239,7 +239,7 @@ def login_view(request):
         return redirect('dashboard')
 
     if request.method == 'POST':
-        if 'otp_token' in request.POST:
+        if 'otp_verification' in request.POST:
             # Handle TOTP verification
             user_id = request.session.get('_auth_user_id')
             logger.debug(f"OTP verification attempt, session user_id: {user_id}")
@@ -270,13 +270,13 @@ def login_view(request):
                     login(request, user, backend='django.contrib.auth.backends.ModelBackend')  # Re-ensure login
                     request.session['django_otp_verified'] = True
                     request.session.set_expiry(0)  # Expire on browser close
-                    request.session.modified = True  # Ensure session is saved
+                    request.session.modified = True
                     logger.debug(f"Session after OTP verification: django_otp_verified={request.session.get('django_otp_verified')}, user_id={request.session.get('_auth_user_id')}")
                     return redirect('dashboard')
                 else:
                     logger.warning(f"Invalid OTP for superuser {user.username}, token: {token}")
                     return render(request, 'registration/otp_verify.html', {
-                        'error': 'Invalid OTP code. Please try again.',
+                        'error': 'Invalid OTP code. Please try again or reset 2FA.',
                         'form_action': 'login'
                     })
             except User.DoesNotExist:
@@ -285,7 +285,7 @@ def login_view(request):
             except Exception as e:
                 logger.error(f"Error during OTP verification for user {user.username}: {str(e)}")
                 return render(request, 'registration/otp_verify.html', {
-                    'error': 'An error occurred during OTP verification. Please try again.',
+                    'error': f'OTP verification failed: {str(e)}. Please try again or reset 2FA.',
                     'form_action': 'login'
                 })
         else:
@@ -299,7 +299,7 @@ def login_view(request):
                 if user.is_superuser:
                     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
                     if device:
-                        request.session['django_otp_verified'] = False  # Reset OTP verification
+                        request.session['django_otp_verified'] = False
                         request.session.modified = True
                         logger.debug(f"Rendering otp_verify.html for superuser {user.username}, device: {device.name}")
                         return render(request, 'registration/otp_verify.html', {'form_action': 'login'})
