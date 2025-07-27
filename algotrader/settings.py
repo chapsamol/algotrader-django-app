@@ -19,7 +19,7 @@ else:
 
 CSRF_TRUSTED_ORIGINS = [
     f'https://{HEROKU_APP_NAME}.herokuapp.com' for HEROKU_APP_NAME in [os.environ.get('HEROKU_APP_NAME')] if HEROKU_APP_NAME
-] + ['https://clicktrade.live', 'https://www.clicktrade.live']
+] + ['https://clicktrade.live']
 
 
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
