@@ -1,7 +1,6 @@
 from django.urls import path
 from . import views
-from django.contrib.auth import views as auth_views
-app_name = "trading"
+from django.contrib.auth import views as auth_view
 urlpatterns = [
     path('', views.home, name='home'),
     # path('update_algotrading_settings/', views.update_algotrading_settings, name='update_algotrading_settings'),
