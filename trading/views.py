@@ -98,7 +98,6 @@ def home(request):
 #     return render(request, 'registration/signup.html', {'form': form})
 
 
-@ratelimit(key='ip', rate='5/m', method='POST', block=True)
 def custom_otp_login(request):
     logger.info(f"Login attempt from IP {request.META.get('REMOTE_ADDR')} for path {request.path}")
 

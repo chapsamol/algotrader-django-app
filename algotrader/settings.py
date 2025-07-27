@@ -26,11 +26,11 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'trading',
     'django_otp',
     'django_otp.plugins.otp_totp',
     "django_otp.plugins.otp_static",
-    'django_ratelimit',
+    'axes',
+    'trading',
 
 ]
 
@@ -42,11 +42,35 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django_otp.middleware.OTPMiddleware',
+    'axes.middleware.AxesMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'trading.middleware.SubscriptionCheckMiddleware',
 ]
+AUTHENTICATION_BACKENDS = [
+    'axes.backends.AxesBackend',
+    'django.contrib.auth.backends.ModelBackend',
+]
+CACHES = {
+    'default': {
+        'BACKEND': 'django_redis.cache.RedisCache',
+        'LOCATION': f'redis://{os.environ.get("REDIS_HOST", "localhost")}:{os.environ.get("REDIS_PORT", 6379)}/{os.environ.get("REDIS_DB", 0)}',
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+        }
+    }
+}
+AXES_FAILURE_LIMIT = 5  # Lock out after 5 failed attempts
+AXES_COOLOFF_TIME = timedelta(minutes=15)  # Lockout duration
+AXES_LOCKOUT_TEMPLATE = 'registration/lockout.html'  # Optional: Custom lockout template
+AXES_RESET_ON_SUCCESS = True  # Reset failed attempts on successful login
+AXES_LOCK_OUT_BY_COMBINATION_USER_AND_IP = True  # Lock out based on username and IP
 
+OTP_TOTP_ISSUER = 'Algotrader'
+SESSION_ENGINE = 'django.contrib.sessions.backends.db'
+SECURE_SSL_REDIRECT = True
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
 ROOT_URLCONF = 'algotrader.urls'
 
 TEMPLATES = [
