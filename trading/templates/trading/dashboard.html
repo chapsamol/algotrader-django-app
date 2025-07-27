@@ -533,24 +533,36 @@
      {% load trading_extras %}
     <div class="header">
         <h1>AlgoTrader</h1>
-        <div class="user-info">
-            <a href="{% url 'academy' %}" class="btn btn-primary"><i data-feather="book" class="icon"></i> Trading Academy</a>
-            <a href="{% url 'volatility_scanner' %}" class="btn btn-primary"><i data-feather="search" class="icon"></i> Scanners</a>
-            <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary"><i data-feather="activity" class="icon"></i> Volatility Dashboard</a>
-            <a href="{% url 'backtester' %}" class="btn btn-primary">Backtester</a>
-            <!-- New Documentation Dropdown -->
-            <div class="dropdown">
-                <button class="btn btn-secondary">Help</button>
-                <div class="dropdown-content">
-                    <a href="{% url 'user_guide' %}">User Guide</a>
-                    <a href="{% url 'api_setup_guide' %}">API Setup</a>
+         <div class="user-info">
+            {% if user.is_authenticated %}
+                {% if not user.totpdevice_set.filter(confirmed=True).exists %}
+                    <div style="background-color: #f8d7da; padding: 10px; border-radius: 5px; margin-right: 10px;">
+                        <p style="color: #721c24; margin: 0;">
+                            <strong>Secure Your Account!</strong> Enable 2FA for enhanced security.
+                            <a href="{% url 'setup_2fa' %}" class="btn btn-primary btn-sm">Activate 2FA</a>
+                        </p>
+                    </div>
+                {% endif %}
+                <a href="{% url 'academy' %}" class="btn btn-primary"><i data-feather="book" class="icon"></i> Trading Academy</a>
+                <a href="{% url 'volatility_scanner' %}" class="btn btn-primary"><i data-feather="search" class="icon"></i> Scanners</a>
+                <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary"><i data-feather="activity" class="icon"></i> Volatility Dashboard</a>
+                <a href="{% url 'backtester' %}" class="btn btn-primary">Backtester</a>
+                <div class="dropdown">
+                    <button class="btn btn-secondary">Help</button>
+                    <div class="dropdown-content">
+                        <a href="{% url 'user_guide' %}">User Guide</a>
+                        <a href="{% url 'api_setup_guide' %}">API Setup</a>
+                    </div>
                 </div>
-            </div>
-            <span>{{ user.username }}</span>
-            <form action="{% url 'logout' %}" method="post">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-secondary"><i data-feather="log-out" class="icon"></i></button>
-            </form>
+                <span>{{ user.username }}</span>
+                <form action="{% url 'logout' %}" method="post">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-secondary"><i data-feather="log-out" class="icon"></i></button>
+                </form>
+            {% else %}
+                <a href="{% url 'login' %}" class="btn btn-primary">Login</a>
+                <a href="{% url 'signup' %}" class="btn btn-secondary">Sign Up</a>
+            {% endif %}
         </div>
     </div>
 
