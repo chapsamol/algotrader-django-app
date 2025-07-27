@@ -264,7 +264,7 @@ def login_view(request):
                     logger.info(f"No TOTP device for superuser {user.username}, redirecting to setup_2fa")
                     return redirect('setup_2fa')
                 token = request.POST.get('otp_token')
-                logger.debug(f"Verifying OTP token: {token} for user: {user.username}")
+                logger.debug(f"Verifying OTP token: {token} for user: {user.username}, device_persistent_id: {device.persistent_id}")
                 if verify_token(user, device.persistent_id, token):
                     logger.info(f"OTP verified for superuser {user.username}")
                     login(request, user, backend='django.contrib.auth.backends.ModelBackend')  # Re-ensure login
@@ -274,14 +274,20 @@ def login_view(request):
                     logger.debug(f"Session after OTP verification: django_otp_verified={request.session.get('django_otp_verified')}, user_id={request.session.get('_auth_user_id')}")
                     return redirect('dashboard')
                 else:
-                    logger.warning(f"Invalid OTP for superuser {user.username}")
+                    logger.warning(f"Invalid OTP for superuser {user.username}, token: {token}")
                     return render(request, 'registration/otp_verify.html', {
-                        'error': 'Invalid OTP code.',
+                        'error': 'Invalid OTP code. Please try again.',
                         'form_action': 'login'
                     })
             except User.DoesNotExist:
                 logger.warning("User ID in session does not exist")
                 return redirect('login')
+            except Exception as e:
+                logger.error(f"Error during OTP verification for user {user.username}: {str(e)}")
+                return render(request, 'registration/otp_verify.html', {
+                    'error': 'An error occurred during OTP verification. Please try again.',
+                    'form_action': 'login'
+                })
         else:
             # Handle username/password authentication
             form = CustomAuthenticationForm(request=request, data=request.POST)
@@ -289,12 +295,13 @@ def login_view(request):
                 user = form.get_user()
                 login(request, user, backend='django.contrib.auth.backends.ModelBackend')
                 logger.info(f"User {user.username} authenticated successfully")
+                logger.debug(f"Session after login: user_id={request.session.get('_auth_user_id')}")
                 if user.is_superuser:
                     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
                     if device:
                         request.session['django_otp_verified'] = False  # Reset OTP verification
                         request.session.modified = True
-                        logger.debug(f"Rendering otp_verify.html for superuser {user.username}")
+                        logger.debug(f"Rendering otp_verify.html for superuser {user.username}, device: {device.name}")
                         return render(request, 'registration/otp_verify.html', {'form_action': 'login'})
                     logger.info(f"No TOTP device for superuser {user.username}, redirecting to setup_2fa")
                     return redirect('setup_2fa')
