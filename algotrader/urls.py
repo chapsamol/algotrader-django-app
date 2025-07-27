@@ -1,20 +1,23 @@
-from django.contrib import admin
+# urls.py
+
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from django.contrib import admin
-from django.urls import path, include
+from django.contrib.auth.models import User
 
-# This single line is all that's needed to enable the 2FA admin login.
-# We do not need a custom admin site.
 from django_otp.admin import OTPAdminSite
-admin.site.__class__ = OTPAdminSite
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from django_otp.plugins.otp_totp.admin import TOTPDeviceAdmin
+
+class OTPAdmin(OTPAdminSite):
+    site_header = "My Project Admin (2FA Enabled)"
+
+admin_site = OTPAdmin(name='OTPAdmin')
+admin_site.register(User)
+admin_site.register(TOTPDevice, TOTPDeviceAdmin)
 
 urlpatterns = [
-    # The 'admin/' path now correctly uses the default OTP-aware login
-    path('admin/', admin.site.urls),
-    
-    # Include all the URLs from your main 'trading' app
+    path('admin/', admin_site.urls),
     path('', include('trading.urls')),
 ]
 
