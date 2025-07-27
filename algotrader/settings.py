@@ -4,13 +4,13 @@
 import os
 import dj_database_url
 from datetime import timedelta
-
+import logging
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-default-key-for-local-dev')
 
 DEBUG = os.environ.get('DEBUG', 'False') == 'True'
-
+logger = logging.getLogger(__name__)
 ALLOWED_HOSTS = []
 HEROKU_APP_NAME = os.environ.get('HEROKU_APP_NAME')
 if HEROKU_APP_NAME:
