@@ -59,8 +59,12 @@ AUTHENTICATION_BACKENDS = [
     'django.contrib.auth.backends.ModelBackend',
 ]
 
-# --- Caching Configuration ---
+# Caching Configuration
 REDIS_URL = os.environ.get('REDIS_URL')
+if not REDIS_URL:
+    logger.error("REDIS_URL environment variable is not set")
+else:
+    logger.info(f"REDIS_URL configured: {REDIS_URL}")
 
 CACHES = {
     "default": {
@@ -72,7 +76,6 @@ CACHES = {
     }
 }
 
-# FIX: Add SSL options only if the Redis URL is a secure one (for Heroku)
 if REDIS_URL and REDIS_URL.startswith("rediss://"):
     CACHES["default"]["OPTIONS"]["CONNECTION_KWARGS"] = {
         "ssl_cert_reqs": None
