@@ -114,13 +114,15 @@ def custom_otp_login(request):
                     request.session['django_otp_verified'] = True
                     request.session['admin_access'] = True
                     request.session.set_expiry(0)  # Expire on browser close
+                    request.session.modified = True  # Ensure session is saved
                     return redirect('admin:index')
                 else:
                     logger.warning(f"Invalid OTP for superuser {request.user.username}")
                     return render(request, 'registration/otp_verify.html', {
-                        'error': 'Invalid OTP code.'
+                        'error': 'Invalid OTP code.',
+                        'form_action': 'admin_login'
                     })
-            return render(request, 'registration/otp_verify.html')
+            return render(request, 'registration/otp_verify.html', {'form_action': 'admin_login'})
         elif not device:
             logger.info(f"No TOTP device for superuser {request.user.username}, redirecting to setup_2fa")
             return redirect('setup_2fa')
@@ -138,7 +140,7 @@ def custom_otp_login(request):
             logger.info(f"Superuser {user.username} authenticated successfully")
             device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
             if device:
-                return render(request, 'registration/otp_verify.html')
+                return render(request, 'registration/otp_verify.html', {'form_action': 'admin_login'})
             return redirect('setup_2fa')
         else:
             logger.warning(f"Failed admin login attempt for username {request.POST.get('username')}")
@@ -177,6 +179,7 @@ def setup_2fa(request):
             request.session['django_otp_verified'] = True
             request.session['admin_access'] = True
             request.session.set_expiry(0)  # Expire on browser close
+            request.session.modified = True  # Ensure session is saved
             return render(request, 'registration/2fa_setup_success.html')
         else:
             logger.warning(f"Invalid TOTP code during 2FA setup for superuser {user.username}")
@@ -198,6 +201,7 @@ def generate_qr_code(device, user):
     img.save(buffer, format="PNG")
     img_str = base64.b64encode(buffer.getvalue()).decode('utf-8')
     return f"data:image/png;base64,{img_str}"
+
 
 
 def signup_view(request):
@@ -231,13 +235,14 @@ def login_view(request):
             logger.info(f"Superuser {request.user.username} not OTP verified, redirecting to login")
             logout(request)
             return redirect('login')
+        logger.info(f"User {request.user.username} already authenticated, redirecting to dashboard")
         return redirect('dashboard')
 
     if request.method == 'POST':
         if 'otp_token' in request.POST:
             # Handle TOTP verification
-            # Re-authenticate user from session to prevent session loss
             user_id = request.session.get('_auth_user_id')
+            logger.debug(f"OTP verification attempt, session user_id: {user_id}")
             if not user_id:
                 logger.warning("No user ID in session for OTP verification")
                 return render(request, 'registration/login.html', {
@@ -246,6 +251,7 @@ def login_view(request):
                 })
             try:
                 user = User.objects.get(id=user_id)
+                logger.debug(f"Retrieved user: {user.username}, is_authenticated: {user.is_authenticated}")
                 if not user.is_authenticated:
                     logger.warning(f"User {user.username} not authenticated for OTP verification")
                     return redirect('login')
@@ -258,12 +264,14 @@ def login_view(request):
                     logger.info(f"No TOTP device for superuser {user.username}, redirecting to setup_2fa")
                     return redirect('setup_2fa')
                 token = request.POST.get('otp_token')
+                logger.debug(f"Verifying OTP token: {token} for user: {user.username}")
                 if verify_token(user, device.persistent_id, token):
                     logger.info(f"OTP verified for superuser {user.username}")
                     login(request, user, backend='django.contrib.auth.backends.ModelBackend')  # Re-ensure login
                     request.session['django_otp_verified'] = True
                     request.session.set_expiry(0)  # Expire on browser close
                     request.session.modified = True  # Ensure session is saved
+                    logger.debug(f"Session after OTP verification: django_otp_verified={request.session.get('django_otp_verified')}, user_id={request.session.get('_auth_user_id')}")
                     return redirect('dashboard')
                 else:
                     logger.warning(f"Invalid OTP for superuser {user.username}")
@@ -286,8 +294,11 @@ def login_view(request):
                     if device:
                         request.session['django_otp_verified'] = False  # Reset OTP verification
                         request.session.modified = True
+                        logger.debug(f"Rendering otp_verify.html for superuser {user.username}")
                         return render(request, 'registration/otp_verify.html', {'form_action': 'login'})
+                    logger.info(f"No TOTP device for superuser {user.username}, redirecting to setup_2fa")
                     return redirect('setup_2fa')
+                logger.info(f"Non-superuser {user.username} redirecting to dashboard")
                 return redirect('dashboard')
             else:
                 logger.warning(f"Failed login attempt for username {request.POST.get('username')}")
@@ -300,7 +311,8 @@ def login_view(request):
     return render(request, 'registration/login.html', {'form': form})
 
 def logout_view(request):
-    logger.info(f"User {request.user.username} logged out")
+    if request.user.is_authenticated:
+        logger.info(f"User {request.user.username} logged out")
     logout(request)
     return redirect('login')
 
@@ -428,6 +440,7 @@ def dashboard(request):
     else:
         logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
         return render(request, 'trading/dashboard.html', context)
+
 
 # New views for the legal pages
 def privacy_policy_view(request):
