@@ -2,6 +2,9 @@
 import os
 import dj_database_url
 from datetime import timedelta
+import logging
+
+logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -9,19 +12,20 @@ SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-default-key-for-local
 
 DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 
-ALLOWED_HOSTS = []
+# Ensure ALLOWED_HOSTS includes all necessary domains
+ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 HEROKU_APP_NAME = os.environ.get('HEROKU_APP_NAME')
 if HEROKU_APP_NAME:
     ALLOWED_HOSTS.append(f"{HEROKU_APP_NAME}.herokuapp.com")
-    ALLOWED_HOSTS.append('clicktrade.live')
-    ALLOWED_HOSTS.append('www.clicktrade.live')
-else:
-    ALLOWED_HOSTS.extend(['localhost', '127.0.0.1'])
+ALLOWED_HOSTS.extend(['clicktrade.live', 'www.clicktrade.live', '.clicktrade.live'])
+logger.info(f"ALLOWED_HOSTS configured: {ALLOWED_HOSTS}")
 
 CSRF_TRUSTED_ORIGINS = [
-    f'https://{HEROKU_APP_NAME}.herokuapp.com' for HEROKU_APP_NAME in [os.environ.get('HEROKU_APP_NAME')] if HEROKU_APP_NAME
-] + ['https://clicktrade.live', 'https://www.clicktrade.live']
-
+    f'https://{HEROKU_APP_NAME}.herokuapp.com' if HEROKU_APP_NAME else 'https://localhost',
+    'https://clicktrade.live',
+    'https://www.clicktrade.live',
+    'https://*.clicktrade.live',
+]
 
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
@@ -57,8 +61,12 @@ AUTHENTICATION_BACKENDS = [
     'django.contrib.auth.backends.ModelBackend',
 ]
 
-# --- Caching Configuration ---
+# Caching Configuration
 REDIS_URL = os.environ.get('REDIS_URL')
+if not REDIS_URL:
+    logger.error("REDIS_URL environment variable is not set")
+else:
+    logger.info(f"REDIS_URL configured: {REDIS_URL}")
 
 CACHES = {
     "default": {
@@ -70,7 +78,6 @@ CACHES = {
     }
 }
 
-# FIX: Add SSL options only if the Redis URL is a secure one (for Heroku)
 if REDIS_URL and REDIS_URL.startswith("rediss://"):
     CACHES["default"]["OPTIONS"]["CONNECTION_KWARGS"] = {
         "ssl_cert_reqs": None
@@ -86,7 +93,7 @@ AXES_RESET_ON_SUCCESS = True
 AXES_LOCK_OUT_BY_COMBINATION_USER_AND_IP = True
 AXES_CACHE = 'default'
 
-# --- Production Security Settings ---
+# Production Security Settings
 SESSION_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
