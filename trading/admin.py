@@ -1,7 +1,37 @@
 from django.contrib import admin
 from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade
 import uuid
+from django.contrib import admin
+from django.contrib.auth import authenticate, login as auth_login
+from django.shortcuts import redirect
+from django_otp.admin import OTPAdminSite
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from django_otp.plugins.otp_totp.admin import TOTPDeviceAdmin
+from django.contrib.auth import get_user_model
 
+User = get_user_model()
+
+class OTPAdmin(OTPAdminSite):
+    site_header = "My Project Admin (2FA Enabled)"
+
+    def login(self, request, extra_context=None):
+        # On POST with username/password, auto-login to check staff & 2FA status
+        if request.method == "POST" and "username" in request.POST:
+            user = authenticate(request,
+                                username=request.POST["username"],
+                                password=request.POST["password"])
+            if user and user.is_active and user.is_staff:
+                auth_login(request, user)
+                # If no confirmed TOTP, send to setup
+                if not TOTPDevice.objects.filter(user=user, confirmed=True).exists():
+                    return redirect("admin_setup_2fa")
+        # Fallback to default (password → OTP form → admin)
+        return super().login(request, extra_context)
+
+admin_site = OTPAdmin(name="OTPAdmin")
+# Register built‑ins:
+admin_site.register(User)
+admin_site.register(TOTPDevice, TOTPDeviceAdmin)
 
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):

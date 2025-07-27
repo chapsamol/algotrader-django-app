@@ -1,7 +1,7 @@
 from django.urls import path
 from . import views
 from django.contrib.auth import views as auth_views
-
+app_name = "trading"
 urlpatterns = [
     path('', views.home, name='home'),
     # path('update_algotrading_settings/', views.update_algotrading_settings, name='update_algotrading_settings'),
@@ -53,5 +53,8 @@ urlpatterns = [
     # path('update_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
     path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
     path('setup-2fa/', views.setup_2fa, name='setup_2fa'),
+    path("login/", auth_views.LoginView.as_view(
+         template_name="registration/login.html"), name="login"),
+    path("logout/", auth_views.LogoutView.as_view(), name="logout"),
 
 ]
