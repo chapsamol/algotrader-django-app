@@ -98,6 +98,8 @@ def signup_view(request):
     return render(request, 'registration/signup.html', {'form': form})
 
 
+logger = logging.getLogger(__name__)
+
 def custom_otp_login(request):
     logger.info(f"Login attempt from IP {request.META.get('REMOTE_ADDR')} for path {request.path}")
     
@@ -143,12 +145,54 @@ def custom_otp_login(request):
                 return redirect('dashboard')
         else:
             logger.warning(f"Failed login attempt for username {username}")
-            return render(request, 'registration/login.html', {
+            template = 'registration/admin_login.html' if request.path.startswith('/admin/') else 'registration/login.html'
+            return render(request, template, {
                 'error': 'Invalid username or password.'
             })
-    # Use admin_login.html for /admin/ paths, login.html for others
+    # Select template based on path
     template = 'registration/admin_login.html' if request.path.startswith('/admin/') else 'registration/login.html'
     return render(request, template)
+
+@login_required
+def setup_2fa(request):
+    user = request.user
+    if not (user.is_superuser or user.is_staff):
+        logger.warning(f"Non-staff user {user.username} attempted to access 2FA setup")
+        return redirect('home')
+    
+    device, created = TOTPDevice.objects.get_or_create(
+        user=user,
+        name=f"{user.username}@algotrader",
+        defaults={'confirmed': False}
+    )
+
+    if request.method == 'POST':
+        token = request.POST.get('token')
+        if device.verify_token(token):
+            device.confirmed = True
+            device.save()
+            logger.info(f"2FA setup completed for user {user.username}")
+            return render(request, 'registration/2fa_setup_success.html')
+        else:
+            logger.warning(f"Invalid TOTP code during 2FA setup for user {user.username}")
+            return render(request, 'registration/2fa_setup.html', {
+                'error': 'Invalid TOTP code. Please try again.',
+                'qrcode': generate_qr_code(device, user)
+            })
+
+    qrcode_data = generate_qr_code(device, user)
+    return render(request, 'registration/2fa_setup.html', {'qrcode': qrcode_data})
+
+def generate_qr_code(device, user):
+    totp_uri = device.config_url
+    qr = qrcode.QRCode(version=1, box_size=10, border=5)
+    qr.add_data(totp_uri)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    buffer = BytesIO()
+    img.save(buffer, format="PNG")
+    img_str = base64.b64encode(buffer.getvalue()).decode('utf-8')
+    return f"data:image/png;base64,{img_str}"
 
 def login_view(request):
     if request.user.is_authenticated:
@@ -205,46 +249,6 @@ def forgot_password_step2(request, user_id):
 
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
-@login_required
-def setup_2fa(request):
-    user = request.user
-    # Check if the user already has a TOTP device
-    device, created = TOTPDevice.objects.get_or_create(
-        user=user,
-        name=f"{user.username}@algotrader",
-        defaults={'confirmed': False}
-    )
-
-    if request.method == 'POST':
-        # Verify the TOTP code entered by the user
-        token = request.POST.get('token')
-        if device.verify_token(token):
-            device.confirmed = True
-            device.save()
-            return render(request, 'registration/2fa_setup_success.html')
-        else:
-            return render(request, 'registration/2fa_setup.html', {
-                'error': 'Invalid TOTP code. Please try again.',
-                'qrcode': generate_qr_code(device, user)
-            })
-
-    # Generate QR code for TOTP setup
-    qrcode_data = generate_qr_code(device, user)
-    return render(request, 'registration/2fa_setup.html', {'qrcode': qrcode_data})
-
-def generate_qr_code(device, user):
-    # Generate the TOTP URI
-    totp_uri = device.config_url
-    # Create QR code
-    qr = qrcode.QRCode(version=1, box_size=10, border=5)
-    qr.add_data(totp_uri)
-    qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white")
-    # Convert to base64 for HTML rendering
-    buffer = BytesIO()
-    img.save(buffer, format="PNG")
-    img_str = base64.b64encode(buffer.getvalue()).decode('utf-8')
-    return f"data:image/png;base64,{img_str}"
 
 @login_required
 def dashboard(request):

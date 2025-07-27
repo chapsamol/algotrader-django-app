@@ -5,7 +5,7 @@ from django.shortcuts import redirect
 from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade
 import uuid
 import logging
-
+from .views import custom_otp_login  # Import custom_otp_login
 logger = logging.getLogger(__name__)
 
 class OTPAdmin(OTPAdminSite):
