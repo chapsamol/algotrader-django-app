@@ -11,7 +11,7 @@ SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-default-key-for-local
 
 DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 logger = logging.getLogger(__name__)
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['amol-algo-trader-2025-a47d0fcd03a4.herokuapp.com', 'clicktrade.live', 'www.clicktrade.live']
 HEROKU_APP_NAME = os.environ.get('HEROKU_APP_NAME')
 if HEROKU_APP_NAME:
     ALLOWED_HOSTS.append(f"{HEROKU_APP_NAME}.herokuapp.com")
