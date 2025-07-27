@@ -1,3 +1,6 @@
+ =============================================================================
+# algotrader/settings.py
+# =============================================================================
 import os
 import dj_database_url
 from datetime import timedelta
@@ -13,13 +16,13 @@ HEROKU_APP_NAME = os.environ.get('HEROKU_APP_NAME')
 if HEROKU_APP_NAME:
     ALLOWED_HOSTS.append(f"{HEROKU_APP_NAME}.herokuapp.com")
     ALLOWED_HOSTS.append('clicktrade.live')
-   
+    ALLOWED_HOSTS.append('www.clicktrade.live')
 else:
     ALLOWED_HOSTS.extend(['localhost', '127.0.0.1'])
 
 CSRF_TRUSTED_ORIGINS = [
     f'https://{HEROKU_APP_NAME}.herokuapp.com' for HEROKU_APP_NAME in [os.environ.get('HEROKU_APP_NAME')] if HEROKU_APP_NAME
-] + ['https://clicktrade.live']
+] + ['https://clicktrade.live', 'https://www.clicktrade.live']
 
 
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
@@ -136,7 +139,6 @@ LOGOUT_REDIRECT_URL = 'login'
 
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
 TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '')
-# NSE sector index symbols
 STOCK_INDEX_MAPPING = {
   'TVSMOTOR':'NSE:NIFTY AUTO',
   'MARUTI': 'NSE:NIFTY AUTO',
