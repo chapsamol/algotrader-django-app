@@ -1,5 +1,5 @@
 # algotrader/settings.py
-
+from datetime import timedelta
 import os
 import dj_database_url
 
