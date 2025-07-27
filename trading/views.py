@@ -49,7 +49,7 @@ from . import simulation
 
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
-
+from ratelimit.decorators import ratelimit
 redis_client = get_redis_connection()
 
 
@@ -73,36 +73,36 @@ def home(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
     return render(request, 'trading/landing_page.html')
-def signup_view(request):
-    if request.user.is_authenticated:
-        return redirect('dashboard')
-    if request.method == 'POST':
-        form = CustomSignupForm(request.POST)
-        if form.is_valid():
-            user = form.save()
+# def signup_view(request):
+#     if request.user.is_authenticated:
+#         return redirect('dashboard')
+#     if request.method == 'POST':
+#         form = CustomSignupForm(request.POST)
+#         if form.is_valid():
+#             user = form.save()
 
-            account = Account.objects.create(
-                user=user,
-                account_name=f"{user.username}-account",
-                is_master=False,
-                subscription_expiry=timezone.now() + timedelta(days=1),
-                secret_question=form.cleaned_data['secret_question']
-            )
-            account.set_secret_answer(form.cleaned_data['secret_answer'])
-            account.save()
+#             account = Account.objects.create(
+#                 user=user,
+#                 account_name=f"{user.username}-account",
+#                 is_master=False,
+#                 subscription_expiry=timezone.now() + timedelta(days=1),
+#                 secret_question=form.cleaned_data['secret_question']
+#             )
+#             account.set_secret_answer(form.cleaned_data['secret_answer'])
+#             account.save()
 
-            login(request, user)
-            return redirect('dashboard')
-    else:
-        form = CustomSignupForm()
-    return render(request, 'registration/signup.html', {'form': form})
+#             login(request, user)
+#             return redirect('dashboard')
+#     else:
+#         form = CustomSignupForm()
+#     return render(request, 'registration/signup.html', {'form': form})
 
 
+@ratelimit(key='ip', rate='5/m', method='POST', block=True)
 def custom_otp_login(request):
     logger.info(f"Login attempt from IP {request.META.get('REMOTE_ADDR')} for path {request.path}")
-    
+
     if request.user.is_authenticated:
-        # If user is already authenticated, check if they need OTP for admin access
         if (request.user.is_superuser or request.user.is_staff) and request.path.startswith('/admin/'):
             device = TOTPDevice.objects.filter(user=request.user, confirmed=True).first()
             if device:
@@ -110,6 +110,7 @@ def custom_otp_login(request):
                     token = request.POST['otp_token']
                     if verify_token(request.user, device, token):
                         logger.info(f"OTP verified for user {request.user.username}")
+                        request.session['django_otp_verified'] = True
                         return redirect('admin:index')
                     else:
                         logger.warning(f"Invalid OTP for user {request.user.username}")
@@ -121,18 +122,15 @@ def custom_otp_login(request):
                 logger.info(f"No TOTP device for user {request.user.username}, redirecting to setup_2fa")
                 return redirect('setup_2fa')
         else:
-            # Non-staff users or non-admin paths go to dashboard
             logger.info(f"Non-admin user {request.user.username} redirected to dashboard")
             return redirect('dashboard')
 
     if request.method == 'POST':
-        # First stage: Authenticate username and password
-        username = request.POST.get('username')
-        password = request.POST.get('password')
-        user = authenticate(request, username=username, password=password)
-        if user is not None:
+        form = CustomAuthenticationForm(data=request.POST)
+        if form.is_valid():
+            user = form.get_user()
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-            logger.info(f"User {username} authenticated successfully")
+            logger.info(f"User {user.username} authenticated successfully")
             if (user.is_superuser or user.is_staff) and request.path.startswith('/admin/'):
                 device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
                 if device:
@@ -142,14 +140,13 @@ def custom_otp_login(request):
             else:
                 return redirect('dashboard')
         else:
-            logger.warning(f"Failed login attempt for username {username}")
+            logger.warning(f"Failed login attempt for username {request.POST.get('username')}")
             template = 'registration/admin_login.html' if request.path.startswith('/admin/') else 'registration/login.html'
-            return render(request, template, {
-                'error': 'Invalid username or password.'
-            })
-    # Select template based on path
+            return render(request, template, {'form': form, 'error': 'Invalid username or password.'})
+    else:
+        form = CustomAuthenticationForm()
     template = 'registration/admin_login.html' if request.path.startswith('/admin/') else 'registration/login.html'
-    return render(request, template)
+    return render(request, template, {'form': form})
 
 @login_required
 def setup_2fa(request):
@@ -192,6 +189,31 @@ def generate_qr_code(device, user):
     img_str = base64.b64encode(buffer.getvalue()).decode('utf-8')
     return f"data:image/png;base64,{img_str}"
 
+def signup_view(request):
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+    if request.method == 'POST':
+        form = CustomSignupForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            account = Account.objects.create(
+                user=user,
+                account_name=f"{user.username}-account",
+                is_master=False,
+                subscription_expiry=timezone.now() + timedelta(days=1),
+                secret_question=form.cleaned_data['secret_question']
+            )
+            account.set_secret_answer(form.cleaned_data['secret_answer'])
+            account.save()
+            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+            logger.info(f"New user {user.username} signed up")
+            return redirect('dashboard')
+        else:
+            logger.warning(f"Signup form errors: {form.errors}")
+    else:
+        form = CustomSignupForm()
+    return render(request, 'registration/signup.html', {'form': form})
+
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -199,8 +221,11 @@ def login_view(request):
         form = CustomAuthenticationForm(data=request.POST)
         if form.is_valid():
             user = form.get_user()
-            login(request, user)
+            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+            logger.info(f"User {user.username} authenticated successfully")
             return redirect('dashboard')
+        else:
+            logger.warning(f"Failed login attempt for username {request.POST.get('username')}")
     else:
         form = CustomAuthenticationForm()
     return render(request, 'registration/login.html', {'form': form})
@@ -208,6 +233,22 @@ def login_view(request):
 def logout_view(request):
     logout(request)
     return redirect('login')
+# def login_view(request):
+#     if request.user.is_authenticated:
+#         return redirect('dashboard')
+#     if request.method == 'POST':
+#         form = CustomAuthenticationForm(data=request.POST)
+#         if form.is_valid():
+#             user = form.get_user()
+#             login(request, user)
+#             return redirect('dashboard')
+#     else:
+#         form = CustomAuthenticationForm()
+#     return render(request, 'registration/login.html', {'form': form})
+
+# def logout_view(request):
+#     logout(request)
+#     return redirect('login')
 
 
 def forgot_password_step1(request):

@@ -2,7 +2,9 @@ from django.contrib import admin
 from django_otp.admin import OTPAdminSite
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from django.shortcuts import redirect
+from django_otp import devices_for_user
 from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade
+from .views import custom_otp_login
 import uuid
 import logging
 
@@ -14,8 +16,8 @@ class OTPAdmin(OTPAdminSite):
 
     def has_permission(self, request):
         if request.user.is_authenticated and (request.user.is_superuser or request.user.is_staff):
-            device = TOTPDevice.objects.filter(user=request.user, confirmed=True).first()
-            return device is not None and request.user.is_otp_verified()
+            devices = list(devices_for_user(request.user, confirmed=True))
+            return len(devices) > 0 and request.session.get('django_otp_verified', False)
         return False
 
     def login(self, request, extra_context=None):
@@ -26,9 +28,6 @@ class OTPAdmin(OTPAdminSite):
 
 # Initialize custom admin site
 admin_site = OTPAdmin(name='otp-admin')
-
-# Delay import of custom_otp_login to avoid circular import
-from .views import custom_otp_login
 admin_site.login = custom_otp_login
 
 # Define model admin classes
