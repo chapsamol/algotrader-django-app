@@ -1,22 +1,23 @@
+# algotrader/settings.py
+
 import os
 import dj_database_url
-from datetime import timedelta
-
+from datetime import timedelta  # Add this import
+# Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-default-key-for-local-dev')
 
+
+# SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
 
+# Configure ALLOWED_HOSTS for your Heroku app and custom domain
 ALLOWED_HOSTS = ['amol-algo-trader-2025-a47d0fcd03a4.herokuapp.com', 'clicktrade.live', 'www.clicktrade.live']
 
-CSRF_TRUSTED_ORIGINS = [
-    'https://amol-algo-trader-2025-a47d0fcd03a4.herokuapp.com',
-    'https://clicktrade.live',
-    'https://www.clicktrade.live'
-]
-
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+# Application definition
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -29,6 +30,7 @@ INSTALLED_APPS = [
     'django_otp.plugins.otp_totp',
     'axes',
     'trading',
+
 ]
 
 MIDDLEWARE = [
@@ -44,34 +46,27 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'trading.middleware.SubscriptionCheckMiddleware',
 ]
-
 AUTHENTICATION_BACKENDS = [
     'axes.backends.AxesBackend',
     'django.contrib.auth.backends.ModelBackend',
 ]
-
 CACHES = {
     'default': {
         'BACKEND': 'django_redis.cache.RedisCache',
-        'LOCATION': os.environ.get('REDIS_URL', 'redis://localhost:6379/0'),
+        'LOCATION': f'redis://{os.environ.get("REDIS_HOST", "localhost")}:{os.environ.get("REDIS_PORT", 6379)}/{os.environ.get("REDIS_DB", 0)}',
         'OPTIONS': {
             'CLIENT_CLASS': 'django_redis.client.DefaultClient',
-            'SSL': True,
-            'SSL_CERT_REQS': None,
         }
     }
 }
-
-SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
-SESSION_CACHE_ALIAS = 'default'
-
-AXES_FAILURE_LIMIT = 5
-AXES_COOLOFF_TIME = timedelta(minutes=15)
-AXES_LOCKOUT_TEMPLATE = 'registration/lockout.html'
-AXES_RESET_ON_SUCCESS = True
-AXES_LOCK_OUT_BY_COMBINATION_USER_AND_IP = True
+AXES_FAILURE_LIMIT = 5  # Lock out after 5 failed attempts
+AXES_COOLOFF_TIME = timedelta(minutes=15)  # Lockout duration
+AXES_LOCKOUT_TEMPLATE = 'registration/lockout.html'  # Optional: Custom lockout template
+AXES_RESET_ON_SUCCESS = True  # Reset failed attempts on successful login
+AXES_LOCK_OUT_BY_COMBINATION_USER_AND_IP = True  # Lock out based on username and IP
 AXES_CACHE = 'default'
 
+# Security settings
 SESSION_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
@@ -83,6 +78,8 @@ SECURE_HSTS_SECONDS = 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
 OTP_TOTP_ISSUER = 'Algotrader'
+SESSION_ENGINE = 'django.contrib.sessions.backends.db'
+SECURE_SSL_REDIRECT = True
 
 ROOT_URLCONF = 'algotrader.urls'
 
@@ -104,6 +101,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'algotrader.wsgi.application'
 
+# Database
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -113,15 +111,38 @@ DATABASES = {
 if 'DATABASE_URL' in os.environ:
     DATABASES['default'] = dj_database_url.config(conn_max_age=600, ssl_require=True)
 
+# Redis Configuration
+REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
+# FIX: Append SSL verification setting for Heroku Redis
+# if REDIS_URL.startswith('rediss://'):
+#     REDIS_URL += '?ssl_cert_reqs=none'
+
+# Password validation
+AUTH_PASSWORD_VALIDATORS = [
+    # {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
+    # {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    # {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    # {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
+]
+
+# Internationalization
+LANGUAGE_CODE = 'en-us'
+TIME_ZONE = 'Asia/Kolkata'
+USE_I18N = True
+USE_L10N = True
+USE_TZ = True
+
+# Static files (CSS, JavaScript, Images)
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 STATICFILES_DIRS = [os.path.join(BASE_DIR, 'static')]
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
+
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
-
+# Telegram Settings (Superuser defaults)
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
 TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '')
 # NSE sector index symbols
