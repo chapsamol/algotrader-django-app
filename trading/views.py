@@ -49,7 +49,6 @@ from . import simulation
 
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
-from ratelimit.decorators import ratelimit
 redis_client = get_redis_connection()
 
 
