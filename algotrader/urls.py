@@ -1,13 +1,10 @@
-from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
-from trading.views import custom_otp_login
-
-admin.site.login = custom_otp_login  # Override admin login
+from trading.admin import admin_site
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path('admin/', admin_site.urls),
     path('', include('trading.urls')),
 ]
 

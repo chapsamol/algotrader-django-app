@@ -99,36 +99,57 @@ def signup_view(request):
 
 
 def custom_otp_login(request):
+    logger.info(f"Login attempt from IP {request.META.get('REMOTE_ADDR')} for path {request.path}")
+    
+    if request.user.is_authenticated:
+        # If user is already authenticated, check if they need OTP for admin access
+        if (request.user.is_superuser or request.user.is_staff) and request.path.startswith('/admin/'):
+            device = TOTPDevice.objects.filter(user=request.user, confirmed=True).first()
+            if device:
+                if request.method == 'POST' and 'otp_token' in request.POST:
+                    token = request.POST['otp_token']
+                    if verify_token(request.user, device, token):
+                        logger.info(f"OTP verified for user {request.user.username}")
+                        return redirect('admin:index')
+                    else:
+                        logger.warning(f"Invalid OTP for user {request.user.username}")
+                        return render(request, 'registration/otp_verify.html', {
+                            'error': 'Invalid OTP code.'
+                        })
+                return render(request, 'registration/otp_verify.html')
+            else:
+                logger.info(f"No TOTP device for user {request.user.username}, redirecting to setup_2fa")
+                return redirect('setup_2fa')
+        else:
+            # Non-staff users or non-admin paths go to dashboard
+            logger.info(f"Non-admin user {request.user.username} redirected to dashboard")
+            return redirect('dashboard')
+
     if request.method == 'POST':
-        if 'username' in request.POST and 'password' in request.POST:
-            # First stage: Authenticate username and password
-            username = request.POST['username']
-            password = request.POST['password']
-            user = authenticate(request, username=username, password=password)
-            if user is not None:
-                login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-                # Check if user has a confirmed TOTP device
-                if TOTPDevice.objects.filter(user=user, confirmed=True).exists():
+        # First stage: Authenticate username and password
+        username = request.POST.get('username')
+        password = request.POST.get('password')
+        user = authenticate(request, username=username, password=password)
+        if user is not None:
+            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+            logger.info(f"User {username} authenticated successfully")
+            if (user.is_superuser or user.is_staff) and request.path.startswith('/admin/'):
+                device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+                if device:
                     return render(request, 'registration/otp_verify.html')
                 else:
                     return redirect('setup_2fa')
             else:
-                return render(request, 'registration/login.html', {
-                    'error': 'Invalid username or password.'
-                })
-        elif 'otp_token' in request.POST:
-            # Second stage: Verify OTP
-            user = request.user
-            token = request.POST['otp_token']
-            device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-            if device and verify_token(user, device, token):
-                return redirect('admin:index')
-            else:
-                return render(request, 'registration/otp_verify.html', {
-                    'error': 'Invalid OTP code.'
-                })
-    return render(request, 'registration/login.html')
-    
+                return redirect('dashboard')
+        else:
+            logger.warning(f"Failed login attempt for username {username}")
+            return render(request, 'registration/login.html', {
+                'error': 'Invalid username or password.'
+            })
+    # Use admin_login.html for /admin/ paths, login.html for others
+    template = 'registration/admin_login.html' if request.path.startswith('/admin/') else 'registration/login.html'
+    return render(request, template)
+
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
