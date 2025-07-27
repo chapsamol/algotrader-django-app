@@ -9,14 +9,15 @@
         {{ error }}
       </div>
     {% endif %}
-    <form method="post" action="{% url 'login' %}">
+    <form method="post" action="{% url 'login' %}" id="otp_form">
       {% csrf_token %}
       <input type="hidden" name="otp_verification" value="true">
+      <input type="hidden" name="submission_attempt" value="otp_submit">
       <div class="mb-4">
         <label for="otp_token" class="block text-sm font-medium text-gray-700">TOTP Code</label>
         <input type="text" id="otp_token" name="otp_token" required
                class="mt-1 block w-full px-4 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500"
-               maxlength="6" pattern="\d{6}" placeholder="Enter 6-digit code">
+               maxlength="6" pattern="\d{6}" placeholder="Enter 6-digit code" autocomplete="one-time-code">
       </div>
       <div>
         <button type="submit"
@@ -28,4 +29,12 @@
     </div>
   </div>
 </div>
+<script>
+  document.getElementById('otp_form').addEventListener('submit', function(event) {
+    const token = document.getElementById('otp_token').value;
+    console.log('OTP Form Submission: otp_verification=true, otp_token=' + token + ', submission_attempt=otp_submit');
+    console.log('Form Action: ' + this.action);
+    console.log('CSRF Token: ' + document.querySelector('input[name="csrfmiddlewaretoken"]').value);
+  });
+</script>
 {% endblock %}
