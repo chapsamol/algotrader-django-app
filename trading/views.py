@@ -97,184 +97,44 @@ def home(request):
 #     return render(request, 'registration/signup.html', {'form': form})
 
 
-# def custom_otp_login(request):
-#     logger.info(f"Login attempt from IP {request.META.get('REMOTE_ADDR')} for path {request.path}")
-
-#     if request.user.is_authenticated:
-#         if (request.user.is_superuser or request.user.is_staff) and request.path.startswith('/admin/'):
-#             device = TOTPDevice.objects.filter(user=request.user, confirmed=True).first()
-#             if device:
-#                 if request.method == 'POST' and 'otp_token' in request.POST:
-#                     token = request.POST['otp_token']
-#                     if verify_token(request.user, device.persistent_id, token):
-#                         logger.info(f"OTP verified for user {request.user.username}")
-#                         request.session['django_otp_verified'] = True
-#                         return redirect('admin:index')
-#                     else:
-#                         logger.warning(f"Invalid OTP for user {request.user.username}")
-#                         return render(request, 'registration/otp_verify.html', {
-#                             'error': 'Invalid OTP code.'
-#                         })
-#                 return render(request, 'registration/otp_verify.html')
-#             else:
-#                 logger.info(f"No TOTP device for user {request.user.username}, redirecting to setup_2fa")
-#                 return redirect('setup_2fa')
-#         else:
-#             logger.info(f"Non-admin user {request.user.username} redirected to dashboard")
-#             return redirect('dashboard')
-
-#     if request.method == 'POST':
-#         form = CustomAuthenticationForm(request=request, data=request.POST)  # Pass request
-#         if form.is_valid():
-#             user = form.get_user()
-#             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-#             logger.info(f"User {user.username} authenticated successfully")
-#             if (user.is_superuser or user.is_staff) and request.path.startswith('/admin/'):
-#                 device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-#                 if device:
-#                     return render(request, 'registration/otp_verify.html')
-#                 else:
-#                     return redirect('setup_2fa')
-#             else:
-#                 return redirect('dashboard')
-#         else:
-#             logger.warning(f"Failed login attempt for username {request.POST.get('username')}")
-#             template = 'registration/admin_login.html' if request.path.startswith('/admin/') else 'registration/login.html'
-#             return render(request, template, {'form': form, 'error': 'Invalid username or password.'})
-#     else:
-#         form = CustomAuthenticationForm(request=request)  # Pass request
-#     template = 'registration/admin_login.html' if request.path.startswith('/admin/') else 'registration/login.html'
-#     return render(request, template, {'form': form})
-
-# @login_required
-# def setup_2fa(request):
-#     user = request.user
-#     if not (user.is_superuser or user.is_staff):
-#         logger.warning(f"Non-staff user {user.username} attempted to access 2FA setup")
-#         return redirect('home')
-    
-#     device, created = TOTPDevice.objects.get_or_create(
-#         user=user,
-#         name=f"{user.username}@algotrader",
-#         defaults={'confirmed': False}
-#     )
-
-#     if request.method == 'POST':
-#         token = request.POST.get('token')
-#         if device.verify_token(token):
-#             device.confirmed = True
-#             device.save()
-#             logger.info(f"2FA setup completed for user {user.username}")
-#             return render(request, 'registration/2fa_setup_success.html')
-#         else:
-#             logger.warning(f"Invalid TOTP code during 2FA setup for user {user.username}")
-#             return render(request, 'registration/2fa_setup.html', {
-#                 'error': 'Invalid TOTP code. Please try again.',
-#                 'qrcode': generate_qr_code(device, user)
-#             })
-
-#     qrcode_data = generate_qr_code(device, user)
-#     return render(request, 'registration/2fa_setup.html', {'qrcode': qrcode_data})
-
-
-
-# def generate_qr_code(device, user):
-#     totp_uri = device.config_url
-#     qr = qrcode.QRCode(version=1, box_size=10, border=5)
-#     qr.add_data(totp_uri)
-#     qr.make(fit=True)
-#     img = qr.make_image(fill_color="black", back_color="white")
-#     buffer = BytesIO()
-#     img.save(buffer, format="PNG")
-#     img_str = base64.b64encode(buffer.getvalue()).decode('utf-8')
-#     return f"data:image/png;base64,{img_str}"
-
-# def signup_view(request):
-#     if request.user.is_authenticated:
-#         return redirect('dashboard')
-#     if request.method == 'POST':
-#         form = CustomSignupForm(request.POST)
-#         if form.is_valid():
-#             user = form.save()
-#             account = Account.objects.create(
-#                 user=user,
-#                 account_name=f"{user.username}-account",
-#                 is_master=False,
-#                 subscription_expiry=timezone.now() + timedelta(days=1),
-#                 secret_question=form.cleaned_data['secret_question']
-#             )
-#             account.set_secret_answer(form.cleaned_data['secret_answer'])
-#             account.save()
-#             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-#             logger.info(f"New user {user.username} signed up")
-#             return redirect('dashboard')
-#         else:
-#             logger.warning(f"Signup form errors: {form.errors}")
-#     else:
-#         form = CustomSignupForm()
-#     return render(request, 'registration/signup.html', {'form': form})
-
-# def login_view(request):
-#     if request.user.is_authenticated:
-#         return redirect('dashboard')
-#     if request.method == 'POST':
-#         form = CustomAuthenticationForm(request=request, data=request.POST)  # Pass request
-#         if form.is_valid():
-#             user = form.get_user()
-#             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
-#             logger.info(f"User {user.username} authenticated successfully")
-#             return redirect('dashboard')
-#         else:
-#             logger.warning(f"Failed login attempt for username {request.POST.get('username')}")
-#     else:
-#         form = CustomAuthenticationForm(request=request)  # Pass request
-#     return render(request, 'registration/login.html', {'form': form})
-
-# def logout_view(request):
-#     logout(request)
-#     return redirect('login')
-
 def custom_otp_login(request):
     logger.info(f"Login attempt from IP {request.META.get('REMOTE_ADDR')} for path {request.path}")
 
     if request.user.is_authenticated:
-        # Check if user (admin or regular) has a confirmed TOTP device
-        device = TOTPDevice.objects.filter(user=request.user, confirmed=True).first()
-        if device and not request.session.get('django_otp_verified'):
-            if request.method == 'POST' and 'otp_token' in request.POST:
-                token = request.POST['otp_token']
-                if verify_token(request.user, device.persistent_id, token):
-                    logger.info(f"OTP verified for user {request.user.username}")
-                    request.session['django_otp_verified'] = True
-                    if (request.user.is_superuser or request.user.is_staff) and request.path.startswith('/admin/'):
+        if (request.user.is_superuser or request.user.is_staff) and request.path.startswith('/admin/'):
+            device = TOTPDevice.objects.filter(user=request.user, confirmed=True).first()
+            if device:
+                if request.method == 'POST' and 'otp_token' in request.POST:
+                    token = request.POST['otp_token']
+                    if verify_token(request.user, device.persistent_id, token):
+                        logger.info(f"OTP verified for user {request.user.username}")
+                        request.session['django_otp_verified'] = True
                         return redirect('admin:index')
-                    return redirect('dashboard')
-                else:
-                    logger.warning(f"Invalid OTP for user {request.user.username}")
-                    return render(request, 'registration/otp_verify.html', {
-                        'error': 'Invalid OTP code.'
-                    })
-            return render(request, 'registration/otp_verify.html')
-        elif (request.user.is_superuser or request.user.is_staff) and request.path.startswith('/admin/'):
-            if not device:
+                    else:
+                        logger.warning(f"Invalid OTP for user {request.user.username}")
+                        return render(request, 'registration/otp_verify.html', {
+                            'error': 'Invalid OTP code.'
+                        })
+                return render(request, 'registration/otp_verify.html')
+            else:
                 logger.info(f"No TOTP device for user {request.user.username}, redirecting to setup_2fa")
                 return redirect('setup_2fa')
-            return redirect('admin:index')
         else:
-            logger.info(f"User {request.user.username} redirected to dashboard")
+            logger.info(f"Non-admin user {request.user.username} redirected to dashboard")
             return redirect('dashboard')
 
     if request.method == 'POST':
-        form = CustomAuthenticationForm(request=request, data=request.POST)
+        form = CustomAuthenticationForm(request=request, data=request.POST)  # Pass request
         if form.is_valid():
             user = form.get_user()
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             logger.info(f"User {user.username} authenticated successfully")
-            device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-            if device:
-                return render(request, 'registration/otp_verify.html')
-            elif (user.is_superuser or user.is_staff) and request.path.startswith('/admin/'):
-                return redirect('setup_2fa')
+            if (user.is_superuser or user.is_staff) and request.path.startswith('/admin/'):
+                device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+                if device:
+                    return render(request, 'registration/otp_verify.html')
+                else:
+                    return redirect('setup_2fa')
             else:
                 return redirect('dashboard')
         else:
@@ -282,13 +142,17 @@ def custom_otp_login(request):
             template = 'registration/admin_login.html' if request.path.startswith('/admin/') else 'registration/login.html'
             return render(request, template, {'form': form, 'error': 'Invalid username or password.'})
     else:
-        form = CustomAuthenticationForm(request=request)
+        form = CustomAuthenticationForm(request=request)  # Pass request
     template = 'registration/admin_login.html' if request.path.startswith('/admin/') else 'registration/login.html'
     return render(request, template, {'form': form})
 
 @login_required
 def setup_2fa(request):
     user = request.user
+    if not (user.is_superuser or user.is_staff):
+        logger.warning(f"Non-staff user {user.username} attempted to access 2FA setup")
+        return redirect('home')
+    
     device, created = TOTPDevice.objects.get_or_create(
         user=user,
         name=f"{user.username}@algotrader",
@@ -301,7 +165,6 @@ def setup_2fa(request):
             device.confirmed = True
             device.save()
             logger.info(f"2FA setup completed for user {user.username}")
-            request.session['django_otp_verified'] = True
             return render(request, 'registration/2fa_setup_success.html')
         else:
             logger.warning(f"Invalid TOTP code during 2FA setup for user {user.username}")
@@ -313,6 +176,8 @@ def setup_2fa(request):
     qrcode_data = generate_qr_code(device, user)
     return render(request, 'registration/2fa_setup.html', {'qrcode': qrcode_data})
 
+
+
 def generate_qr_code(device, user):
     totp_uri = device.config_url
     qr = qrcode.QRCode(version=1, box_size=10, border=5)
@@ -323,6 +188,7 @@ def generate_qr_code(device, user):
     img.save(buffer, format="PNG")
     img_str = base64.b64encode(buffer.getvalue()).decode('utf-8')
     return f"data:image/png;base64,{img_str}"
+
 def signup_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -352,24 +218,23 @@ def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
     if request.method == 'POST':
-        form = CustomAuthenticationForm(request=request, data=request.POST)
+        form = CustomAuthenticationForm(request=request, data=request.POST)  # Pass request
         if form.is_valid():
             user = form.get_user()
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             logger.info(f"User {user.username} authenticated successfully")
-            device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-            if device:
-                return render(request, 'registration/otp_verify.html')
             return redirect('dashboard')
         else:
             logger.warning(f"Failed login attempt for username {request.POST.get('username')}")
     else:
-        form = CustomAuthenticationForm(request=request)
+        form = CustomAuthenticationForm(request=request)  # Pass request
     return render(request, 'registration/login.html', {'form': form})
 
 def logout_view(request):
     logout(request)
     return redirect('login')
+
+
 
 def forgot_password_step1(request):
     if request.method == 'POST':
@@ -411,9 +276,9 @@ def password_reset_done(request):
 
 @login_required
 def dashboard(request):
-    user = request.user
-    device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-    show_2fa_prompt = not device  # Show prompt if 2FA is not enabled
+    # user = request.user
+    # device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+    # show_2fa_prompt = not device  # Show prompt if 2FA is not enabled
     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
@@ -451,16 +316,10 @@ def dashboard(request):
     }
     if is_mobile:
         logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
-        return render(request, 'trading/dashboard_mobile.html', context,{
-        'user': user,
-        'show_2fa_prompt': show_2fa_prompt
-    })
+        return render(request, 'trading/dashboard_mobile.html', context)
     else:
         logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
-        return render(request, 'trading/dashboard.html', context,{
-        'user': user,
-        'show_2fa_prompt': show_2fa_prompt
-    })
+        return render(request, 'trading/dashboard.html', context)
 
 # New views for the legal pages
 def privacy_policy_view(request):
