@@ -297,18 +297,62 @@ def forgot_password_step2(request, user_id):
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 
+# @login_required
+# def dashboard(request):
+#     # user = request.user
+#     # device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+#     # show_2fa_prompt = not device  # Show prompt if 2FA is not enabled
+#     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
+#     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
+#     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
+#     # Create a dictionary of forms, one for each account
+#     # Create a dictionary of AlgoTradingSettingsForm instances, one for each account.
+#     account_algo_forms = {
+#         account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}") 
+#         for account in accounts
+#     }
+    
+#     primary_account = accounts.first()
+    
+#     is_on_trial = False
+#     has_active_subscription = False
+#     if primary_account and not request.user.is_superuser:
+#         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
+#         if not has_used_key and primary_account.is_subscription_active:
+#             is_on_trial = True
+#         elif has_used_key and primary_account.is_subscription_active:
+#             has_active_subscription = True
+
+#     context = {
+#         'accounts': accounts,
+#         'account_algo_forms': account_algo_forms, # Pass the dictionary of forms
+#         'primary_account': primary_account,
+#         'market_open': is_market_open(),
+#         'is_on_trial': is_on_trial,
+#         'has_active_subscription': has_active_subscription,
+#     }
+#     if is_mobile:
+#         logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
+#         return render(request, 'trading/dashboard_mobile.html', context)
+#     else:
+#         logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
+#         return render(request, 'trading/dashboard.html', context)
+#     if request.user.is_superuser and not request.session.get('django_otp_verified'):
+#         logger.info(f"Superuser {request.user.username} not OTP verified, redirecting to login")
+#         logout(request)
+
 @login_required
 def dashboard(request):
-    # user = request.user
-    # device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-    # show_2fa_prompt = not device  # Show prompt if 2FA is not enabled
+    if request.user.is_superuser and not request.session.get('django_otp_verified'):
+        logger.info(f"Superuser {request.user.username} not OTP verified, redirecting to login")
+        logout(request)
+        return redirect('login')
+
     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
-    # Create a dictionary of forms, one for each account
-    # Create a dictionary of AlgoTradingSettingsForm instances, one for each account.
     account_algo_forms = {
-        account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}") 
+        account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}")
         for account in accounts
     }
     
@@ -323,15 +367,9 @@ def dashboard(request):
         elif has_used_key and primary_account.is_subscription_active:
             has_active_subscription = True
     
-    # algotrading_settings_form = None
-    # if request.user.is_superuser:
-    #     master_account = Account.objects.filter(user=request.user, is_master=True).first()
-    #     if master_account:
-    #         algotrading_settings_form = AlgoTradingSettingsForm(instance=master_account)
-
     context = {
         'accounts': accounts,
-        'account_algo_forms': account_algo_forms, # Pass the dictionary of forms
+        'account_algo_forms': account_algo_forms,
         'primary_account': primary_account,
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
@@ -343,9 +381,7 @@ def dashboard(request):
     else:
         logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
         return render(request, 'trading/dashboard.html', context)
-    if request.user.is_superuser and not request.session.get('django_otp_verified'):
-        logger.info(f"Superuser {request.user.username} not OTP verified, redirecting to login")
-        logout(request)
+
 # New views for the legal pages
 def privacy_policy_view(request):
     """Renders the privacy policy page."""
