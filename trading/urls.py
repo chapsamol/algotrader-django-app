@@ -51,5 +51,7 @@ urlpatterns = [
     path('api/live_scanner_data/', views.get_live_scanner_data, name='get_live_scanner_data'),
     # path('update_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
     path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
+    path('login/', views.custom_otp_login, name='login'),  # Replace the existing login path
+    path('setup_2fa/', views.setup_2fa, name='setup_2fa'),
 
 ]

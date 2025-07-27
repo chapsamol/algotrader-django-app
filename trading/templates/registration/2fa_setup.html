@@ -1,0 +1,17 @@
+{% extends 'base_auth.html' %}
+{% block content %}
+  <h2>Setup Two-Factor Authentication</h2>
+  <p>Scan the QR code below with your authenticator app (e.g., Google Authenticator):</p>
+  {% if qrcode %}
+    <img src="{{ qrcode }}" alt="QR Code" />
+  {% endif %}
+  {% if error %}
+    <p style="color: red;">{{ error }}</p>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    <label for="token">Enter TOTP Code:</label>
+    <input type="text" id="token" name="token" required />
+    <button type="submit">Verify</button>
+  </form>
+{% endblock %}

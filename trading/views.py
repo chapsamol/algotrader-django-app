@@ -27,7 +27,9 @@ from kiteconnect import KiteConnect
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
-
+from django.contrib.auth import authenticate, login
+from django_otp import verify_token
+from django.shortcuts import redirect
 import base64
 from io import BytesIO
 import io, base64, qrcode
@@ -96,7 +98,37 @@ def signup_view(request):
     return render(request, 'registration/signup.html', {'form': form})
 
 
-
+def custom_otp_login(request):
+    if request.method == 'POST':
+        if 'username' in request.POST and 'password' in request.POST:
+            # First stage: Authenticate username and password
+            username = request.POST['username']
+            password = request.POST['password']
+            user = authenticate(request, username=username, password=password)
+            if user is not None:
+                login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+                # Check if user has a confirmed TOTP device
+                if TOTPDevice.objects.filter(user=user, confirmed=True).exists():
+                    return render(request, 'registration/otp_verify.html')
+                else:
+                    return redirect('setup_2fa')
+            else:
+                return render(request, 'registration/login.html', {
+                    'error': 'Invalid username or password.'
+                })
+        elif 'otp_token' in request.POST:
+            # Second stage: Verify OTP
+            user = request.user
+            token = request.POST['otp_token']
+            device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+            if device and verify_token(user, device, token):
+                return redirect('admin:index')
+            else:
+                return render(request, 'registration/otp_verify.html', {
+                    'error': 'Invalid OTP code.'
+                })
+    return render(request, 'registration/login.html')
+    
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -152,6 +184,46 @@ def forgot_password_step2(request, user_id):
 
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
+@login_required
+def setup_2fa(request):
+    user = request.user
+    # Check if the user already has a TOTP device
+    device, created = TOTPDevice.objects.get_or_create(
+        user=user,
+        name=f"{user.username}@algotrader",
+        defaults={'confirmed': False}
+    )
+
+    if request.method == 'POST':
+        # Verify the TOTP code entered by the user
+        token = request.POST.get('token')
+        if device.verify_token(token):
+            device.confirmed = True
+            device.save()
+            return render(request, 'registration/2fa_setup_success.html')
+        else:
+            return render(request, 'registration/2fa_setup.html', {
+                'error': 'Invalid TOTP code. Please try again.',
+                'qrcode': generate_qr_code(device, user)
+            })
+
+    # Generate QR code for TOTP setup
+    qrcode_data = generate_qr_code(device, user)
+    return render(request, 'registration/2fa_setup.html', {'qrcode': qrcode_data})
+
+def generate_qr_code(device, user):
+    # Generate the TOTP URI
+    totp_uri = device.config_url
+    # Create QR code
+    qr = qrcode.QRCode(version=1, box_size=10, border=5)
+    qr.add_data(totp_uri)
+    qr.make(fit=True)
+    img = qr.make_image(fill_color="black", back_color="white")
+    # Convert to base64 for HTML rendering
+    buffer = BytesIO()
+    img.save(buffer, format="PNG")
+    img_str = base64.b64encode(buffer.getvalue()).decode('utf-8')
+    return f"data:image/png;base64,{img_str}"
 
 @login_required
 def dashboard(request):
