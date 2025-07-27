@@ -59,38 +59,25 @@ AUTHENTICATION_BACKENDS = [
     'axes.backends.AxesBackend',
     'django.contrib.auth.backends.ModelBackend',
 ]
-
-# --- Redis Caching (with fallback) ---
-REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
-
-parsed_url = urlparse(REDIS_URL)
-
-# Detect if SSL is needed (rediss://)
-USE_SSL = parsed_url.scheme == 'rediss'
-
-if USE_SSL:
-    pool = redis.ConnectionPool(
-        host=parsed_url.hostname,
-        port=parsed_url.port,
-        password=parsed_url.password,
-        db=0,
-        ssl=True,
-        ssl_cert_reqs=ssl.CERT_NONE,  # <--- disables cert verification
-    )
-else:
-    pool = redis.ConnectionPool.from_url(REDIS_URL)
-
+# Redis URL (Heroku)
+REDIS_URL = os.getenv(
+    "REDIS_URL",
+    "redis://127.0.0.1:6379"  # fallback for local dev
+)
+# Cache config (django-redis)
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": REDIS_URL,
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
-            "CONNECTION_POOL": pool,
-            "IGNORE_EXCEPTIONS": True,  # optional: avoid crashes on Redis issues
+            "CONNECTION_KWARGS": {
+                "ssl_cert_reqs": ssl.CERT_NONE  # disable SSL verification (Heroku uses self-signed cert)
+            }
         }
     }
 }
+
 SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
 SESSION_CACHE_ALIAS = 'default'
 
