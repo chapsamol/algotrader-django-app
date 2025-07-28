@@ -369,7 +369,7 @@ def forgot_password_step1(request):
                 form.add_error('username', 'No user found with that username.')
     else:
         form = ForgotPasswordStep1Form()
-    return render(request, '/registration/password_reset_step1.html', {'form': form})
+    return render(request, 'registration/password_reset_step1.html', {'form': form})
 
 
 def forgot_password_step2(request, user_id):
