@@ -46,7 +46,7 @@ from .utils import (
     round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection
 )
 from . import simulation
-
+from django_otp import login as otp_login # <-- FIX: This import was missing
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
 redis_client = get_redis_connection()
