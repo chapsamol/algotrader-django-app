@@ -8,7 +8,7 @@ PLACEHOLDER_SECRET = '•••••••••••••••••••�
 SECRET_QUESTION_CHOICES = [
     ('pet', 'What was the name of your first pet?'),
     ('city', 'In what city were you born?'),
-    ('mother', "What is your mother's maiden name?"),
+    ('mother', "What is your mother's maiden name??"),
 ]
 
 class AccountForm(forms.ModelForm):
