@@ -369,7 +369,7 @@ def forgot_password_step1(request):
                 form.add_error('username', 'No user found with that username.')
     else:
         form = ForgotPasswordStep1Form()
-    return render(request, 'trading/registration/password_reset_step1.html', {'form': form})
+    return render(request, '/registration/password_reset_step1.html', {'form': form})
 
 
 def forgot_password_step2(request, user_id):
@@ -413,7 +413,7 @@ def superuser_password_reset_step1_totp(request):
         else:
             messages.error(request, "Invalid OTP token. Please try again.")
 
-    return render(request, 'trading/registration/superuser_password_reset_step1.html')
+    return render(request, 'registration/superuser_password_reset_step1.html')
 
 def superuser_password_reset_step2_phrase(request):
     """Step 2 for superuser: Verify the 15-word secret phrase."""
@@ -436,7 +436,7 @@ def superuser_password_reset_step2_phrase(request):
         else:
             messages.error(request, "The secret phrase is incorrect. Please try again.")
 
-    return render(request, 'trading/registration/superuser_password_reset_step2.html')
+    return render(request, 'registration/superuser_password_reset_step2.html')
 
 def superuser_password_reset_step3_confirm(request):
     """Step 3 for superuser: Set the new password."""
@@ -459,7 +459,7 @@ def superuser_password_reset_step3_confirm(request):
     else:
         form = SetPasswordForm(user)
     
-    return render(request, 'trading/registration/superuser_password_reset_step3.html', {'form': form})
+    return render(request, 'registration/superuser_password_reset_step3.html', {'form': form})
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 
