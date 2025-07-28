@@ -254,7 +254,7 @@ def login_view(request):
             else:
                 logger.warning(f"Invalid OTP token for user: {username}")
                 messages.error(request, "Invalid OTP code.")
-                return render(request, 'trading/registration/otp_verify.html', {'username': username, 'otp_error': True})
+                return render(request, 'registration/otp_verify.html', {'username': username, 'otp_error': True})
         
         else:
             username = request.POST.get('username')
@@ -279,11 +279,11 @@ def login_view(request):
                 logger.debug(f"Rendering otp_verify.html for {username}")
                 request.session['otp_username'] = username
                 request.session.modified = True
-                return render(request, 'trading/registration/otp_verify.html', {'username': username, 'device': totp_devices[0]})
+                return render(request, 'registration/otp_verify.html', {'username': username, 'device': totp_devices[0]})
             else:
                 logger.warning(f"Authentication failed for user: {username}")
                 messages.error(request, "Invalid username or password.")
-                return render(request, 'trading/registration/login.html')
+                return render(request, '/registration/login.html')
     
     if request.user.is_authenticated:
         if request.user.is_superuser and not request.session.get('django_otp_verified'):
@@ -291,7 +291,7 @@ def login_view(request):
             return redirect('login')
         return redirect('dashboard')
     
-    return render(request, 'trading/registration/login.html')
+    return render(request, '/registration/login.html')
 
 def logout_view(request):
     if request.user.is_authenticated:
