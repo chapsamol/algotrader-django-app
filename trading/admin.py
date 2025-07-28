@@ -8,6 +8,34 @@ class AccountAdmin(admin.ModelAdmin):
     list_display = ('user', 'account_name', 'is_master', 'subscription_expiry', 'access_token')
     list_filter = ('is_master',)
     search_fields = ('user__username', 'account_name')
+    # Use our custom template for the "Change" page
+    change_form_template = 'admin/trading/account/change_form.html'
+
+    def change_view(self, request, object_id, form_url='', extra_context=None):
+        """
+        Overrides the default 'change' view to add the secret phrase form
+        for the superuser's master account.
+        """
+        extra_context = extra_context or {}
+        account = self.get_object(request, object_id)
+
+        # Only show the form if the user is a superuser AND is editing their own master account
+        if request.user.is_superuser and account.user == request.user and account.is_master:
+            if 'set_secret_phrase' in request.POST:
+                phrase_form = SecretPhraseForm(request.POST)
+                if phrase_form.is_valid():
+                    phrase = phrase_form.cleaned_data['secret_phrase']
+                    account.set_secret_phrase(phrase)
+                    account.save()
+                    messages.success(request, "Your secret recovery phrase has been set successfully.")
+                    return redirect(request.path) # Redirect to prevent form resubmission
+            else:
+                phrase_form = SecretPhraseForm()
+            
+            extra_context['phrase_form'] = phrase_form
+            extra_context['has_secret_phrase'] = bool(account.secret_phrase)
+
+        return super().change_view(request, object_id, form_url, extra_context)
 
 
 @admin.register(Trade)

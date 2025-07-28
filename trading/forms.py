@@ -107,6 +107,20 @@ class ForgotPasswordStep2Form(SetPasswordForm):
                                         code='no_account')
         return answer
 
+class SecretPhraseForm(forms.Form):
+    """A form for the superuser to set their 15-word secret recovery phrase."""
+    secret_phrase = forms.CharField(
+        widget=forms.Textarea(attrs={'rows': 3, 'cols': 40, 'class': 'vLargeTextField'}),
+        help_text="Enter your 15-word recovery phrase, separated by spaces. Store this phrase in a secure location.",
+        label="Secret Recovery Phrase"
+    )
+
+    def clean_secret_phrase(self):
+        """Validates that the phrase contains exactly 15 words."""
+        phrase = self.cleaned_data.get('secret_phrase', '').strip()
+        if len(phrase.split()) != 15:
+            raise forms.ValidationError("The secret phrase must contain exactly 15 words.")
+        return phrase
 
 class LicenseKeyForm(forms.Form):
     license_key = forms.CharField(label="License Key", max_length=100)
