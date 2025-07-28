@@ -383,7 +383,7 @@ def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 
 @login_required
-def dashboard_view(request):
+def dashboard(request):
     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
         logger.info(f"Admin {request.user.username} not OTP verified, redirecting")
         return redirect('login')
