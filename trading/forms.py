@@ -4,6 +4,7 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm, SetPasswordForm
 from django.contrib.auth.models import User
 from .models import Account
+PLACEHOLDER_SECRET = '••••••••••••••••••••SECRET••••••••••••••••••••'
 SECRET_QUESTION_CHOICES = [
     ('pet', 'What was the name of your first pet?'),
     ('city', 'In what city were you born?'),
@@ -14,7 +15,7 @@ class AccountForm(forms.ModelForm):
     # Make the api_secret not required in the form itself
     api_secret = forms.CharField(widget=forms.PasswordInput(render_value=True), required=False)
     # This is a constant we will use as a placeholder
-    PLACEHOLDER_SECRET = '••••••••••••••••••••SECRET••••••••••••••••••••'
+   
     class Meta:
         model = Account
         fields = ['account_name', 'api_key', 'api_secret']
@@ -32,14 +33,7 @@ class AccountForm(forms.ModelForm):
                 self.initial['api_key'] = PLACEHOLDER_SECRET
             if self.instance.api_secret:
                 self.initial['api_secret'] = PLACEHOLDER_SECRET
-            if self.instance.angel_one_api_key:
-                self.initial['angel_one_api_key'] = PLACEHOLDER_SECRET
-            if self.instance.angel_one_client_id:
-                self.initial['angel_one_client_id'] = PLACEHOLDER_SECRET
-            if self.instance.angel_one_password:
-                self.initial['angel_one_password'] = PLACEHOLDER_SECRET
-            if self.instance.angel_one_totp_secret:
-                self.initial['angel_one_totp_secret'] = PLACEHOLDER_SECRET
+            
 
     def clean(self):
         """
