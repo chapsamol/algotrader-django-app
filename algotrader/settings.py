@@ -53,6 +53,7 @@ MIDDLEWARE = [
     'trading.middleware.SubscriptionCheckMiddleware',
     'trading.middleware.OTPVerificationMiddleware',
     'axes.middleware.AxesMiddleware',
+    'trading.middleware.AdminOTPMiddleware',
 ]
 
 AUTHENTICATION_BACKENDS = [

@@ -48,4 +48,6 @@ urlpatterns = [
     path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
     path('otp-verify/', views.otp_verify_view, name='otp_verify'),
     path('setup-2fa/', views.setup_2fa_view, name='setup_2fa'),
+    path('admin_login/', views.admin_login, name='admin_login'),
+    path('admin_otp_verify/', views.admin_otp_verify, name='admin_otp_verify'),
 ]

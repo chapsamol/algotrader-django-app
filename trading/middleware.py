@@ -24,7 +24,23 @@ class OTPVerificationMiddleware:
                 if request.path not in allowed_paths and not request.path.startswith('/admin/'):
                     return redirect('otp_verify')
         return self.get_response(request)
-        
+class AdminOTPMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.path.startswith('/admin/'):
+            if not request.user.is_authenticated:
+                logger.info("Unauthenticated user attempted to access admin, redirecting to login")
+                return redirect(reverse('login'))
+            if not (request.user.is_superuser or request.user.is_staff):
+                logger.info(f"Regular user {request.user.username} attempted to access admin, redirecting to dashboard")
+                return redirect(reverse('dashboard'))
+            if not request.session.get('django_otp_verified_admin'):
+                logger.info(f"User {request.user.username} accessing admin without OTP, redirecting to admin_login")
+                request.session['next'] = request.path
+                return redirect(reverse('admin_login'))
+        return self.get_response(request)        
 class SubscriptionCheckMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
