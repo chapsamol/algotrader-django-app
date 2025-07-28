@@ -33,6 +33,8 @@ from django.shortcuts import redirect
 import qrcode
 from io import BytesIO
 import  base64
+from django.urls import reverse
+
 from django.shortcuts  import render, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django_otp.plugins.otp_totp.models import TOTPDevice
