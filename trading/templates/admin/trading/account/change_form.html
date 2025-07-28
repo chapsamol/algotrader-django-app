@@ -1,0 +1,26 @@
+{% extends "admin/change_form.html" %}
+{% load i18n admin_urls %}
+
+{% block after_field_sets %}
+    {# This block injects our custom form after the standard model form #}
+    
+    {% if phrase_form %}
+        <fieldset class="module aligned">
+            <h2>Secret Phrase Setup</h2>
+            {% if has_secret_phrase %}
+                <div class="form-row">
+                    <p><strong>A secret recovery phrase is already set for this account.</strong> For security, it cannot be changed or viewed here.</p>
+                </div>
+            {% else %}
+                <p>Set the 15-word recovery phrase for this superuser account. This is a one-time setup and is required for password recovery.</p>
+                <form action="" method="post">
+                    {% csrf_token %}
+                    {{ phrase_form.as_p }}
+                    <div class="submit-row">
+                        <input type="submit" name="set_secret_phrase" value="Save Secret Phrase">
+                    </div>
+                </form>
+            {% endif %}
+        </fieldset>
+    {% endif %}
+{% endblock %}
