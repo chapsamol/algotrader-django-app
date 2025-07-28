@@ -13,9 +13,54 @@ SECRET_QUESTION_CHOICES = [
 class AccountForm(forms.ModelForm):
     # Make the api_secret not required in the form itself
     api_secret = forms.CharField(widget=forms.PasswordInput(render_value=True), required=False)
+    # This is a constant we will use as a placeholder
+    PLACEHOLDER_SECRET = '••••••••••••••••••••SECRET••••••••••••••••••••'
     class Meta:
         model = Account
         fields = ['account_name', 'api_key', 'api_secret']
+        widgets = {
+            # All sensitive fields now use a password input to be hidden visually
+            'api_key': forms.PasswordInput(render_value=True),
+            'api_secret': forms.PasswordInput(render_value=True),
+            
+        }
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # If we are editing an existing account, replace the real keys with a placeholder
+        if self.instance and self.instance.pk:
+            if self.instance.api_key:
+                self.initial['api_key'] = PLACEHOLDER_SECRET
+            if self.instance.api_secret:
+                self.initial['api_secret'] = PLACEHOLDER_SECRET
+            if self.instance.angel_one_api_key:
+                self.initial['angel_one_api_key'] = PLACEHOLDER_SECRET
+            if self.instance.angel_one_client_id:
+                self.initial['angel_one_client_id'] = PLACEHOLDER_SECRET
+            if self.instance.angel_one_password:
+                self.initial['angel_one_password'] = PLACEHOLDER_SECRET
+            if self.instance.angel_one_totp_secret:
+                self.initial['angel_one_totp_secret'] = PLACEHOLDER_SECRET
+
+    def clean(self):
+        """
+        This method is called when the form is submitted. It ensures that
+        if the user didn't change a key, the old one is kept.
+        """
+        cleaned_data = super().clean()
+        
+        # List of all sensitive fields
+        sensitive_fields = [
+            'api_key', 'api_secret'
+        ]
+        
+        for field_name in sensitive_fields:
+            # If the submitted value is the placeholder, it means the user did not
+            # want to change it. We tell the form to ignore this field by removing
+            # it from the cleaned data.
+            if cleaned_data.get(field_name) == PLACEHOLDER_SECRET:
+                cleaned_data.pop(field_name, None)
+        
+        return cleaned_data
 
 class TradingSettingsForm(forms.ModelForm):
     class Meta:
@@ -25,6 +70,7 @@ class TradingSettingsForm(forms.ModelForm):
             'telegram_bot_token', 'telegram_chat_id', 'cash_target_percentage',
             'cash_sl_percentage', 'option_target_percentage', 'option_sl_percentage'
         ]
+
         labels = {
             'trade_capital': 'Per-Trade Capital for Cash (₹)',
             'option_lots': 'Number of Lots for Options',
