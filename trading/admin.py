@@ -1,8 +1,9 @@
 from django.contrib import admin
 from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade
 import uuid
-
-
+from .forms import SecretPhraseForm
+from django.contrib import messages
+from django.shortcuts import redirect
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
     list_display = ('user', 'account_name', 'is_master', 'subscription_expiry', 'access_token')
