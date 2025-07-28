@@ -310,7 +310,7 @@ def admin_login(request):
                 if not device:
                     return redirect('setup_2fa')
                 logger.info(f"Admin credentials verified for user {username}, proceeding to OTP")
-                return render(request, 'trading/registration/admin_otp_verify.html')
+                return render(request, 'registration/admin_otp_verify.html')
             else:
                 messages.error(request, "Invalid admin credentials.")
         else:
