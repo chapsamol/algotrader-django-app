@@ -237,7 +237,7 @@ def signup_view(request):
             )
             account.set_secret_answer(form.cleaned_data['secret_answer'])
             account.save()
-            login(request, user)
+            login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             logger.info(f"New user {user.username} signed up and logged in")
             return redirect('dashboard')
     else:
