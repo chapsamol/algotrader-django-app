@@ -4,6 +4,39 @@ import uuid
 from .forms import SecretPhraseForm
 from django.contrib import messages
 from django.shortcuts import redirect
+from django.urls import reverse
+from django_otp.admin import OTPAdminSite
+
+class CustomOTPAdminSite(OTPAdminSite):
+    
+    def login(self, request, extra_context=None):
+        """
+        Intercepts the login process after username/password/OTP are verified.
+        """
+        # First, run the standard OTP login process
+        response = super().login(request, extra_context)
+        
+        # If the user is now authenticated and verified, proceed to the third factor
+        if request.user.is_authenticated and request.user.is_verified():
+            request.session['admin_2fa_verified'] = True
+            return redirect('admin_phrase_verify')
+            
+        return response
+
+    def has_permission(self, request):
+        """
+        The final gatekeeper. Only allows access if all 3 factors are verified.
+        """
+        if request.user.is_authenticated and request.user.is_superuser:
+            # Allow access to the phrase verification page itself
+            if request.path == reverse('admin_phrase_verify'):
+                return True
+            
+            # For all other admin pages, require the final 3FA flag
+            if request.session.get('admin_3fa_verified'):
+                return True
+        
+        return False
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
     list_display = ('user', 'account_name', 'is_master', 'subscription_expiry', 'access_token')

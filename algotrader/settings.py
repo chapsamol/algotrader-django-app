@@ -88,13 +88,27 @@ if REDIS_URL and REDIS_URL.startswith("rediss://"):
 
 SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
 SESSION_CACHE_ALIAS = 'default'
-
+# --- Brute-Force Protection Settings ---
+# Rule for regular users on the main site
 AXES_FAILURE_LIMIT = 5
 AXES_COOLOFF_TIME = timedelta(minutes=15)
 AXES_LOCKOUT_TEMPLATE = 'trading/registration/lockout.html'
 AXES_RESET_ON_SUCCESS = True
-AXES_LOCK_OUT_BY_COMBINATION_USER_AND_IP = True
 AXES_CACHE = 'default'
+
+# Stricter, separate rules for the admin login
+AXES_META_PRECEDENCE_ORDER = ['HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR']
+AXES_HANDLER = 'axes.handlers.cache.AxesCacheHandler'
+AXES_ADMIN_LOGIN_FAILURE_LIMIT = 3
+AXES_ADMIN_LOGIN_COOLOFF_TIME = timedelta(minutes=10)
+
+# --- Production Security Settings ---
+SECURE_SSL_REDIRECT = True
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+OTP_TOTP_ISSUER = 'AlgoTrader'
+
+AXES_LOCK_OUT_BY_COMBINATION_USER_AND_IP = True
 
 # --- Production Security Settings ---
 SESSION_COOKIE_SECURE = True

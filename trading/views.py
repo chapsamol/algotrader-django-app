@@ -460,6 +460,29 @@ def superuser_password_reset_step3_confirm(request):
         form = SetPasswordForm(user)
     
     return render(request, 'registration/superuser_password_reset_step3.html', {'form': form})
+@login_required
+def admin_secret_phrase_verify_view(request):
+    """The final, third step of admin authentication: secret phrase."""
+    if not request.user.is_superuser or not request.session.get('admin_2fa_verified'):
+        return redirect('admin:login')
+
+    account = Account.objects.filter(user=request.user, is_master=True).first()
+    if not account or not account.secret_phrase:
+        messages.error(request, "No secret phrase is configured for the superuser account.")
+        return redirect('dashboard')
+
+    if request.method == 'POST':
+        phrase_words = [request.POST.get(f'word_{i}', '') for i in range(1, 16)]
+        secret_phrase = ' '.join(phrase_words).strip()
+        
+        if account.check_secret_phrase(secret_phrase):
+            request.session['admin_3fa_verified'] = True
+            messages.success(request, "Admin access granted.")
+            return redirect('admin:index')
+        else:
+            messages.error(request, "The secret phrase is incorrect.")
+
+    return render(request, 'registration/admin_phrase_verify.html')
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 
