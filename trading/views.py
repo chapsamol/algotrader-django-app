@@ -151,14 +151,26 @@ def signup_view(request):
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
+        
     if request.method == 'POST':
-        form = CustomAuthenticationForm(data=request.POST)
+        form = CustomAuthenticationForm(request, data=request.POST)
         if form.is_valid():
-            user = form.get_user()
-            login(request, user)
-            return redirect('dashboard')
+            username = form.cleaned_data.get('username')
+            password = form.cleaned_data.get('password')
+            
+            # FIX: Call authenticate from the view, passing the request object
+            # This is the correct way to integrate with django-axes
+            user = authenticate(request, username=username, password=password)
+            
+            if user is not None:
+                login(request, user)
+                return redirect('dashboard')
+            else:
+                # This case is handled by django-axes, but we can add a fallback message
+                messages.error(request, "Invalid username or password.")
     else:
         form = CustomAuthenticationForm()
+        
     return render(request, 'registration/login.html', {'form': form})
 
 def logout_view(request):
