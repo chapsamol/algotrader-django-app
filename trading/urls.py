@@ -6,7 +6,6 @@ urlpatterns = [
     path('', views.home, name='home'),
     path('signup/', views.signup_view, name='signup'),
     path('login/', views.login_view, name='login'),
-    path('admin/login/', views.custom_otp_login, name='admin_login'),  # Use custom_otp_login only
     path('logout/', views.logout_view, name='logout'),
     path('dashboard/', views.dashboard, name='dashboard'),
     path('api/dashboard_data/', views.get_dashboard_data, name='get_dashboard_data'),
@@ -47,5 +46,6 @@ urlpatterns = [
     path('api/backtest_status/<str:job_id>/', views.get_backtest_job_status, name='get_backtest_job_status'),
     path('api/live_scanner_data/', views.get_live_scanner_data, name='get_live_scanner_data'),
     path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
-    path('setup_2fa/', views.setup_2fa, name='setup_2fa'),
+    path('otp-verify/', views.otp_verify_view, name='otp_verify'),
+    path('setup-2fa/', views.setup_2fa_view, name='setup_2fa'),
 ]

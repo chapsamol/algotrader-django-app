@@ -6,6 +6,25 @@ from django.contrib.auth import logout
 from .models import Account
 from django.urls import reverse
 
+class OTPVerificationMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.user.is_authenticated and request.user.is_superuser:
+            # If the superuser is not OTP-verified for this session
+            if not request.user.is_verified():
+                allowed_paths = [
+                    reverse('otp_verify'),
+                    reverse('setup_2fa'),
+                    reverse('logout'),
+                    # Allow admin paths to be handled by OTPAdminSite
+                    reverse('admin:login'),
+                ]
+                if request.path not in allowed_paths and not request.path.startswith('/admin/'):
+                    return redirect('otp_verify')
+        return self.get_response(request)
+        
 class SubscriptionCheckMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
