@@ -211,7 +211,7 @@ def login_view(request):
     else:
         form = CustomAuthenticationForm()
     
-    return render(request, 'trading/registration/login.html', {'form': form})
+    return render(request, 'registration/login.html', {'form': form})
 
 def logout_view(request):
     if request.user.is_authenticated:
@@ -240,7 +240,7 @@ def signup_view(request):
             return redirect('dashboard')
     else:
         form = CustomSignupForm()
-    return render(request, 'trading/registration/signup.html', {'form': form})
+    return render(request, 'registration/signup.html', {'form': form})
 @login_required
 def setup_2fa_view(request):
     if not request.user.is_superuser and not request.user.is_staff:
@@ -261,7 +261,7 @@ def setup_2fa_view(request):
     img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
     qr_code_data = f"data:image/png;base64,{img_str}"
 
-    return render(request, 'trading/registration/2fa_setup.html', {'qr_code': qr_code_data, 'device_id': device.persistent_id})
+    return render(request, 'registration/2fa_setup.html', {'qr_code': qr_code_data, 'device_id': device.persistent_id})
 
 @login_required
 def otp_verify_view(request):
@@ -287,7 +287,7 @@ def otp_verify_view(request):
         else:
             messages.error(request, "Invalid OTP token. Please try again.")
     
-    return render(request, 'trading/registration/otp_verify.html')
+    return render(request, 'registration/otp_verify.html')
 
 def admin_login(request):
     if not request.user.is_authenticated:
@@ -318,7 +318,7 @@ def admin_login(request):
     else:
         form = CustomAuthenticationForm()
     
-    return render(request, 'trading/registration/admin_login.html', {'form': form})
+    return render(request, 'registration/admin_login.html', {'form': form})
 
 @login_required
 def admin_otp_verify(request):
@@ -341,7 +341,7 @@ def admin_otp_verify(request):
             logger.warning(f"Invalid admin OTP for user {request.user.username}")
             messages.error(request, "Invalid OTP code.")
     
-    return render(request, 'trading/registration/admin_otp_verify.html')
+    return render(request, 'registration/admin_otp_verify.html')
 
 
 def forgot_password_step1(request):
