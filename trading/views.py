@@ -52,6 +52,8 @@ from django_otp import login as otp_login # <-- FIX: This import was missing
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
 redis_client = get_redis_connection()
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from django.contrib.auth.forms import SetPasswordForm
 
 
 
@@ -347,18 +349,27 @@ def admin_otp_verify(request):
 
 
 def forgot_password_step1(request):
+    """
+    Directs users to the correct password reset flow based on their status.
+    """
     if request.method == 'POST':
         form = ForgotPasswordStep1Form(request.POST)
         if form.is_valid():
             username = form.cleaned_data['username']
             try:
                 user = User.objects.get(username=username)
-                return redirect('password_reset_step2', user_id=user.id)
+                if user.is_superuser:
+                    # Redirect superuser to the new, secure 2FA reset flow
+                    request.session['password_reset_user_id'] = user.id
+                    return redirect('superuser_password_reset_step1')
+                else:
+                    # Regular users proceed to the secret question flow
+                    return redirect('password_reset_step2', user_id=user.id)
             except User.DoesNotExist:
                 form.add_error('username', 'No user found with that username.')
     else:
         form = ForgotPasswordStep1Form()
-    return render(request, 'registration/password_reset_step1.html', {'form': form})
+    return render(request, 'trading/registration/password_reset_step1.html', {'form': form})
 
 
 def forgot_password_step2(request, user_id):
@@ -380,7 +391,75 @@ def forgot_password_step2(request, user_id):
     }
     return render(request, 'registration/password_reset_step2.html', context)
 
+def superuser_password_reset_step1_totp(request):
+    """Step 1 for superuser: Verify TOTP token."""
+    user_id = request.session.get('password_reset_user_id')
+    if not user_id:
+        return redirect('password_reset')
+    
+    user = get_object_or_404(User, id=user_id, is_superuser=True)
+    device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
+    if not device:
+        messages.error(request, "No 2FA device found for the superuser account. Password cannot be reset through this method.")
+        return redirect('login')
+
+    if request.method == 'POST':
+        token = request.POST.get('otp_token')
+        if device.verify_token(token):
+            request.session['password_reset_totp_verified'] = True
+            messages.success(request, "TOTP token verified successfully.")
+            return redirect('superuser_password_reset_step2')
+        else:
+            messages.error(request, "Invalid OTP token. Please try again.")
+
+    return render(request, 'trading/registration/superuser_password_reset_step1.html')
+
+def superuser_password_reset_step2_phrase(request):
+    """Step 2 for superuser: Verify the 15-word secret phrase."""
+    if not request.session.get('password_reset_totp_verified'):
+        return redirect('password_reset')
+
+    user_id = request.session.get('password_reset_user_id')
+    user = get_object_or_404(User, id=user_id)
+    account = get_object_or_404(Account, user=user)
+
+    if request.method == 'POST':
+        # Combine the 15 words from the form into a single string
+        phrase_words = [request.POST.get(f'word_{i}', '') for i in range(1, 16)]
+        secret_phrase = ' '.join(phrase_words).strip()
+        
+        if account.check_secret_phrase(secret_phrase):
+            request.session['password_reset_phrase_verified'] = True
+            messages.success(request, "Secret phrase verified successfully.")
+            return redirect('superuser_password_reset_step3')
+        else:
+            messages.error(request, "The secret phrase is incorrect. Please try again.")
+
+    return render(request, 'trading/registration/superuser_password_reset_step2.html')
+
+def superuser_password_reset_step3_confirm(request):
+    """Step 3 for superuser: Set the new password."""
+    if not request.session.get('password_reset_phrase_verified'):
+        return redirect('password_reset')
+
+    user_id = request.session.get('password_reset_user_id')
+    user = get_object_or_404(User, id=user_id)
+
+    if request.method == 'POST':
+        form = SetPasswordForm(user, request.POST)
+        if form.is_valid():
+            form.save()
+            # Clean up the session
+            del request.session['password_reset_user_id']
+            del request.session['password_reset_totp_verified']
+            del request.session['password_reset_phrase_verified']
+            messages.success(request, "Your password has been successfully reset.")
+            return redirect('login')
+    else:
+        form = SetPasswordForm(user)
+    
+    return render(request, 'trading/registration/superuser_password_reset_step3.html', {'form': form})
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 

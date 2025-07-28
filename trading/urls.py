@@ -50,4 +50,8 @@ urlpatterns = [
     path('setup-2fa/', views.setup_2fa_view, name='setup_2fa'),
     path('admin_login/', views.admin_login, name='admin_login'),
     path('admin_otp_verify/', views.admin_otp_verify, name='admin_otp_verify'),
+     # New URLs for the Superuser Password Reset Flow
+    path('password-reset/superuser/step1/', views.superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),
+    path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
+    path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
 ]

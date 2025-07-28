@@ -76,7 +76,14 @@ class Account(models.Model):
     # New fields for Secret Question password reset
     secret_question = models.CharField(max_length=255, choices=SECRET_QUESTION_CHOICES, blank=True, null=True)
     secret_answer = models.CharField(max_length=128, blank=True, null=True)  # Will store a hash
+     # New field for the superuser's secret recovery phrase
+    secret_phrase = models.CharField(max_length=255, null=True, blank=True, help_text="A securely hashed version of the superuser's 15-word recovery phrase.")
 
+    def set_secret_phrase(self, raw_phrase):
+        self.secret_phrase = make_password(raw_phrase)
+
+    def check_secret_phrase(self, raw_phrase):
+        return check_password(raw_phrase, self.secret_phrase)
     def set_secret_answer(self, raw_answer):
         """Hashes the raw secret answer before saving."""
         self.secret_answer = make_password(raw_answer)
