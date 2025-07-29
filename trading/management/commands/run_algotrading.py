@@ -151,7 +151,41 @@ class TradingClient:
                         self.place_algo_trade(stock_to_watch, 'SELL')
                         del self.loser_watchlist[tick_symbol]
 
+    # def place_algo_trade(self, stock, transaction_type):
+    #     try:
+    #         symbol = stock['symbol']
+    #         ltp = stock['ltp']
+    #         quantity = math.floor(self.account.algotrading_capital / ltp)
+    #         if quantity == 0:
+    #             logger.warning(f"ALGO ({self.account.user.username}): Insufficient capital for {symbol}")
+    #             return
+
+    #         index_symbol = None
+    #         index_at_entry = None
+    #         if self.account.use_index_exit:
+    #             index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
+    #             if index_symbol:
+    #                 full_index_symbol = f"NSE:{index_symbol}"
+    #                 quote = self.kite.quote(full_index_symbol)
+    #                 index_at_entry = quote[full_index_symbol]['last_price']
+    #                 logger.info(f"ALGO ({self.account.user.username}): Storing entry index {index_symbol} at {index_at_entry} for {symbol} trade.")
+
+    #         order_id = self.kite.place_order(
+    #             variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
+    #             tradingsymbol=symbol, transaction_type=transaction_type,
+    #             quantity=quantity, product=self.kite.PRODUCT_MIS,
+    #             order_type=self.kite.ORDER_TYPE_MARKET,
+    #         )
+    #         AlgoTrade.objects.create(
+    #             account=self.account, symbol=symbol, transaction_type=transaction_type,
+    #             entry_price=ltp, quantity=quantity, entry_order_id=order_id,
+    #             status='PENDING_ENTRY', index_symbol=index_symbol, index_at_entry=index_at_entry,
+    #         )
+    #         logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}")
+    #     except Exception as e:
+    #         logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}")
     def place_algo_trade(self, stock, transaction_type):
+        """Places an algo trade for the specific client account."""
         try:
             symbol = stock['symbol']
             ltp = stock['ltp']
@@ -162,13 +196,23 @@ class TradingClient:
 
             index_symbol = None
             index_at_entry = None
+            
+            # --- FIX: New, more resilient logic for index-based exits ---
             if self.account.use_index_exit:
                 index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
                 if index_symbol:
-                    full_index_symbol = f"NSE:{index_symbol}"
-                    quote = self.kite.quote(full_index_symbol)
-                    index_at_entry = quote[full_index_symbol]['last_price']
-                    logger.info(f"ALGO ({self.account.user.username}): Storing entry index {index_symbol} at {index_at_entry} for {symbol} trade.")
+                    try:
+                        full_index_symbol = f"NSE:{index_symbol}"
+                        quote = self.kite.quote(full_index_symbol)
+                        index_at_entry = quote[full_index_symbol]['last_price']
+                        logger.info(f"ALGO ({self.account.user.username}): Storing entry index {index_symbol} at {index_at_entry} for {symbol} trade.")
+                    except Exception as e:
+                        # If the index fetch fails, log a warning but proceed with the trade
+                        logger.warning(f"ALGO ({self.account.user.username}): Could not fetch index price for {index_symbol}. Proceeding with stock-based exit. Error: {e}")
+                        index_symbol = None
+                        index_at_entry = None
+                else:
+                    logger.warning(f"ALGO ({self.account.user.username}): No index mapping found for {symbol}. Using stock-based exit.")
 
             order_id = self.kite.place_order(
                 variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
@@ -177,13 +221,17 @@ class TradingClient:
                 order_type=self.kite.ORDER_TYPE_MARKET,
             )
             AlgoTrade.objects.create(
-                account=self.account, symbol=symbol, transaction_type=transaction_type,
+                account=self.account,
+                symbol=symbol, transaction_type=transaction_type,
                 entry_price=ltp, quantity=quantity, entry_order_id=order_id,
-                status='PENDING_ENTRY', index_symbol=index_symbol, index_at_entry=index_at_entry,
+                status='PENDING_ENTRY',
+                index_symbol=index_symbol,
+                index_at_entry=index_at_entry,
             )
             logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}")
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}")
+
 
     def monitor_trades(self, ticks, instrument_map):
         open_trades = AlgoTrade.objects.filter(account=self.account, status='OPEN')
