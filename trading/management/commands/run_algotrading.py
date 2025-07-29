@@ -206,7 +206,7 @@ class TradingClient:
 
             index_symbol, index_at_entry = None, None
             if self.account.use_index_exit:
-                index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
+                index_symbol = settings.STOCK_INDEX_MAPPINGS.get(symbol)
                 if index_symbol:
                     try:
                         full_index_symbol = f"NSE:{index_symbol}"
@@ -454,7 +454,7 @@ class Command(BaseCommand):
         master_tick_thread.start()
 
         # Use a ThreadPoolExecutor to manage client threads
-        with ThreadPoolExecutor(max_workers=50) as executor: # Limit to 50 concurrent clients on a Standard-1X dyno
+        with ThreadPoolExecutor(max_workers=100) as executor: # Limit to 50 concurrent clients on a Standard-1X dyno
             while True:
                 self.stdout.write("Checking for active algo clients...")
                 

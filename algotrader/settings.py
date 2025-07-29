@@ -145,14 +145,23 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'algotrader.wsgi.application'
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': os.path.join(BASE_DIR, 'db.sqlite3'),
-    }
-}
+# --- Database Configuration with Connection Pooling ---
 if 'DATABASE_URL' in os.environ:
-    DATABASES['default'] = dj_database_url.config(conn_max_age=600, ssl_require=True)
+    # Use the new DATABASE_POOL_URL provided by the pgbouncer add-on
+    DATABASES = {
+        'default': dj_database_url.config(default=os.environ.get('DATABASE_POOL_URL'), conn_max_age=600, ssl_require=True)
+    }
+else:
+    # Fallback for local development
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': os.path.join(BASE_DIR, 'db.sqlite3'),
+        }
+    }
+
+# if 'DATABASE_URL' in os.environ:
+#     DATABASES['default'] = dj_database_url.config(conn_max_age=600, ssl_require=True)
 
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
