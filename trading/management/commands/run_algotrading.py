@@ -206,10 +206,10 @@ class TradingClient:
 
             index_symbol, index_at_entry = None, None
             if self.account.use_index_exit:
-                index_symbol = settings.STOCK_INDEX_MAPPINGS.get(symbol)
+                index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
                 if index_symbol:
                     try:
-                        full_index_symbol = f"NSE:{index_symbol}"
+                        full_index_symbol = f"NSE:{index_name}" if not index_name.startswith("NSE:") else index_name
                         quote = self.kite.quote(full_index_symbol)
                         index_at_entry = quote[full_index_symbol]['last_price']
                     except Exception as e:
