@@ -199,7 +199,7 @@ class TradingClient:
             
             # --- FIX: New, more resilient logic for index-based exits ---
             if self.account.use_index_exit:
-                index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
+                index_symbol = settings.STOCK_INDEX_MAPPINGS.get(symbol)
                 if index_symbol:
                     try:
                         full_index_symbol = f"NSE:{index_symbol}"
