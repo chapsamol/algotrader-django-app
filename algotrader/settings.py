@@ -95,9 +95,13 @@ AXES_COOLOFF_TIME = timedelta(minutes=15)
 AXES_LOCKOUT_TEMPLATE = 'trading/registration/lockout.html'
 AXES_RESET_ON_SUCCESS = True
 AXES_CACHE = 'default'
-
+AXES_ENABLED = True
+AXES_FAILURE_LIMIT = 5  # Lock out after 5 failed attempts
+AXES_COOLOFF_TIME = 1  # 1-hour lockout period
+AXES_LOCKOUT_PARAMETERS = ["username", "ip_address"]
+AXES_IPWARE_META_PRECEDENCE_ORDER = ["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"]
 # Stricter, separate rules for the admin login
-AXES_META_PRECEDENCE_ORDER = ['HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR']
+# AXES_META_PRECEDENCE_ORDER = ['HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR']
 AXES_HANDLER = 'axes.handlers.cache.AxesCacheHandler'
 AXES_ADMIN_LOGIN_FAILURE_LIMIT = 3
 AXES_ADMIN_LOGIN_COOLOFF_TIME = timedelta(minutes=10)

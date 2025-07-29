@@ -10,11 +10,15 @@ import math
 import pytz
 from datetime import date, datetime, time as dt_time
 from django.core.management.base import BaseCommand
+from django.db import transaction
 from django.contrib.auth.models import User
 from trading.models import Account, AlgoTrade
 from trading.utils import get_kite, get_redis_connection
 from django.conf import settings
 from django.utils import timezone
+from kiteconnect import exceptions as kite_exceptions
+from tenacity import retry, stop_after_attempt, wait_exponential,retry_if_exception_type
+from concurrent.futures import ThreadPoolExecutor
 
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
@@ -23,35 +27,54 @@ redis_client = get_redis_connection()
 running_client_threads = {}
 master_lock = threading.Lock()
 
-def is_algotrading_window_open(account):
+def is_trading_window_open(account):
     """Checks if the current time is within the user-defined trading window."""
     ist = pytz.timezone('Asia/Kolkata')
-    now = datetime.now(ist).time()
-    return account.trading_start_time <= now <= account.trading_end_time and datetime.now(ist).weekday() < 5
+    now = datetime.now(ist)
+    return account.trading_start_time <= now.time() <= account.trading_end_time and now.weekday() < 5
 
 class TradingClient:
     """
     An object to manage the trading logic for a single client account.
-    Each instance of this class will run in its own thread.
     """
     def __init__(self, account):
         self.account = account
         self.kite = get_kite(account)
         self.lock = threading.Lock()
-        self.gainer_watchlist = {}
-        self.loser_watchlist = {}
-        self.last_reset_date = None
         self.is_running = True
-
+        self.gainer_watchlist_key = f"watchlist:gainer:{self.account.id}"
+        self.loser_watchlist_key = f"watchlist:loser:{self.account.id}"
+        self.last_reset_date = None
+        # Validate essential account configuration on startup
+        if not all([self.account.algotrading_capital, self.account.max_total_trades_per_day]):
+            logger.error(f"ALGO ({self.account.user.username}): Invalid account configuration. Missing capital or trade limits.")
+            self.is_running = False
     def daily_reset(self):
+        """Resets watchlists and trade counts for a new trading day."""
         today = date.today()
         if self.last_reset_date != today:
-            logger.info(f"ALGO ({self.account.user.username}): New day. Resetting watchlists.")
-            self.gainer_watchlist = {}
-            self.loser_watchlist = {}
+            logger.info(f"ALGO ({self.account.user.username}): New day. Resetting trade counts and watchlists.")
+            redis_client.delete(self.gainer_watchlist_key)
+            redis_client.delete(self.loser_watchlist_key)
+            redis_client.delete(f"trade_count:{self.account.id}:{today}:BUY")
+            redis_client.delete(f"trade_count:{self.account.id}:{today}:SELL")
             self.last_reset_date = today
-    
+
+    def get_trade_count(self, trade_type):
+        """Gets the current trade count for a specific type from Redis."""
+        key = f"trade_count:{self.account.id}:{date.today()}:{trade_type}"
+        count = redis_client.get(key)
+        return int(count) if count else 0
+
+    def increment_trade_count(self, trade_type):
+        """Atomically increments the trade count in Redis."""
+        key = f"trade_count:{self.account.id}:{date.today()}:{trade_type}"
+        count = redis_client.incr(key)
+        redis_client.expire(key, 86400)
+        return count
+
     def wait_until(self, target_time):
+        """Waits until the specified time in IST, respecting weekends."""
         ist = pytz.timezone('Asia/Kolkata')
         while self.is_running:
             now = datetime.now(ist)
@@ -60,15 +83,21 @@ class TradingClient:
             time.sleep(1)
         return False
 
+    def update_watchlist(self):
+        """Starts the separate threads for populating long and short watchlists."""
+        self.daily_reset()
+        short_watchlist_thread = threading.Thread(target=self.populate_short_watchlist, daemon=True)
+        long_watchlist_thread = threading.Thread(target=self.populate_long_watchlist, daemon=True)
+        short_watchlist_thread.start()
+        long_watchlist_thread.start()
+
     def populate_short_watchlist(self):
         if not self.wait_until(self.account.short_entry_start_time): return
         
         while self.is_running:
             try:
-                today_trades = AlgoTrade.objects.filter(account=self.account, entry_time__date=date.today())
-                sell_trades_placed = today_trades.filter(transaction_type='SELL').count()
-                if sell_trades_placed >= self.account.max_sell_trades_per_day:
-                    self.loser_watchlist = {}
+                if self.get_trade_count('SELL') >= self.account.max_sell_trades_per_day:
+                    redis_client.delete(self.loser_watchlist_key)
                     time.sleep(60)
                     continue
 
@@ -84,8 +113,7 @@ class TradingClient:
                     loser_candidates = [l for l in loser_candidates if l.get('sector') in top_falling_sector_names]
 
                 for loser in loser_candidates:
-                    if loser['symbol'] not in self.loser_watchlist:
-                        self.loser_watchlist[loser['symbol']] = loser
+                    redis_client.hset(self.loser_watchlist_key, loser['symbol'], json.dumps(loser))
                 time.sleep(15)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
@@ -96,10 +124,8 @@ class TradingClient:
 
         while self.is_running:
             try:
-                today_trades = AlgoTrade.objects.filter(account=self.account, entry_time__date=date.today())
-                buy_trades_placed = today_trades.filter(transaction_type='BUY').count()
-                if buy_trades_placed >= self.account.max_buy_trades_per_day:
-                    self.gainer_watchlist = {}
+                if self.get_trade_count('BUY') >= self.account.max_buy_trades_per_day:
+                    redis_client.delete(self.gainer_watchlist_key)
                     time.sleep(60)
                     continue
 
@@ -114,78 +140,62 @@ class TradingClient:
                     gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
 
                 for gainer in gainer_candidates:
-                    if gainer['symbol'] not in self.gainer_watchlist:
-                        self.gainer_watchlist[gainer['symbol']] = gainer
+                    redis_client.hset(self.gainer_watchlist_key, gainer['symbol'], json.dumps(gainer))
                 time.sleep(15)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
                 time.sleep(30)
 
     def check_for_breakouts(self, ticks, instrument_map):
-        for tick in ticks:
-            instrument_token = str(tick.get('instrument_token'))
-            if not instrument_token: continue
-            
-            tick_symbol = instrument_map.get(instrument_token, {}).get('symbol')
-            if not tick_symbol: continue
+        """Checks for breakout conditions and places trades."""
+        with self.lock:
+            try:
+                buy_trades_placed = self.get_trade_count('BUY')
+                sell_trades_placed = self.get_trade_count('SELL')
+                total_trades = buy_trades_placed + sell_trades_placed
 
-            with self.lock:
-                today_trades = AlgoTrade.objects.filter(account=self.account, entry_time__date=date.today())
-                buy_trades_placed = today_trades.filter(transaction_type='BUY').count()
-                sell_trades_placed = today_trades.filter(transaction_type='SELL').count()
-
-                if (buy_trades_placed + sell_trades_placed) >= self.account.max_total_trades_per_day:
+                if total_trades >= self.account.max_total_trades_per_day:
                     return
 
-                today_traded_symbols = {trade.symbol for trade in today_trades}
+                today_traded_symbols = set(AlgoTrade.objects.filter(account=self.account, entry_time__date=date.today()).values_list('symbol', flat=True))
                 
-                if tick_symbol in self.gainer_watchlist and buy_trades_placed < self.account.max_buy_trades_per_day and tick_symbol not in today_traded_symbols:
-                    stock_to_watch = self.gainer_watchlist[tick_symbol]
-                    if tick['last_price'] >= stock_to_watch['day_high']:
-                        self.place_algo_trade(stock_to_watch, 'BUY')
-                        del self.gainer_watchlist[tick_symbol]
+                for tick in ticks:
+                    tick_symbol = instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol')
+                    if not tick_symbol or tick_symbol in today_traded_symbols: continue
 
-                if tick_symbol in self.loser_watchlist and sell_trades_placed < self.account.max_sell_trades_per_day and tick_symbol not in today_traded_symbols:
-                    stock_to_watch = self.loser_watchlist[tick_symbol]
-                    if tick['last_price'] <= stock_to_watch['day_low']:
-                        self.place_algo_trade(stock_to_watch, 'SELL')
-                        del self.loser_watchlist[tick_symbol]
+                    # Check for BUY breakout
+                    if buy_trades_placed < self.account.max_buy_trades_per_day:
+                        stock_data_raw = redis_client.hget(self.gainer_watchlist_key, tick_symbol)
+                        if stock_data_raw:
+                            stock_to_watch = json.loads(stock_data_raw)
+                            if tick['last_price'] >= stock_to_watch['day_high']:
+                                if self.increment_trade_count('BUY') <= self.account.max_buy_trades_per_day:
+                                    self.place_algo_trade(stock_to_watch, 'BUY')
+                                    redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
+                                else:
+                                    redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:BUY") # Revert if limit was just hit
 
-    # def place_algo_trade(self, stock, transaction_type):
-    #     try:
-    #         symbol = stock['symbol']
-    #         ltp = stock['ltp']
-    #         quantity = math.floor(self.account.algotrading_capital / ltp)
-    #         if quantity == 0:
-    #             logger.warning(f"ALGO ({self.account.user.username}): Insufficient capital for {symbol}")
-    #             return
+                    # Check for SELL breakout
+                    if sell_trades_placed < self.account.max_sell_trades_per_day:
+                        stock_data_raw = redis_client.hget(self.loser_watchlist_key, tick_symbol)
+                        if stock_data_raw:
+                            stock_to_watch = json.loads(stock_data_raw)
+                            if tick['last_price'] <= stock_to_watch['day_low']:
+                                if self.increment_trade_count('SELL') <= self.account.max_sell_trades_per_day:
+                                    self.place_algo_trade(stock_to_watch, 'SELL')
+                                    redis_client.hdel(self.loser_watchlist_key, tick_symbol)
+                                else:
+                                    redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:SELL")
+            except Exception as e:
+                logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}")
 
-    #         index_symbol = None
-    #         index_at_entry = None
-    #         if self.account.use_index_exit:
-    #             index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
-    #             if index_symbol:
-    #                 full_index_symbol = f"NSE:{index_symbol}"
-    #                 quote = self.kite.quote(full_index_symbol)
-    #                 index_at_entry = quote[full_index_symbol]['last_price']
-    #                 logger.info(f"ALGO ({self.account.user.username}): Storing entry index {index_symbol} at {index_at_entry} for {symbol} trade.")
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10), reraise=True)
+    def place_order_with_retry(self, **kwargs):
+        """Places an order with retry logic."""
+        return self.kite.place_order(**kwargs)
 
-    #         order_id = self.kite.place_order(
-    #             variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
-    #             tradingsymbol=symbol, transaction_type=transaction_type,
-    #             quantity=quantity, product=self.kite.PRODUCT_MIS,
-    #             order_type=self.kite.ORDER_TYPE_MARKET,
-    #         )
-    #         AlgoTrade.objects.create(
-    #             account=self.account, symbol=symbol, transaction_type=transaction_type,
-    #             entry_price=ltp, quantity=quantity, entry_order_id=order_id,
-    #             status='PENDING_ENTRY', index_symbol=index_symbol, index_at_entry=index_at_entry,
-    #         )
-    #         logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}")
-    #     except Exception as e:
-    #         logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}")
     def place_algo_trade(self, stock, transaction_type):
-        """Places an algo trade for the specific client account."""
+        """Places an algo trade with retry logic and index-based exits."""
         try:
             symbol = stock['symbol']
             ltp = stock['ltp']
@@ -194,127 +204,127 @@ class TradingClient:
                 logger.warning(f"ALGO ({self.account.user.username}): Insufficient capital for {symbol}")
                 return
 
-            index_symbol = None
-            index_at_entry = None
-            
-            # --- FIX: New, more resilient logic for index-based exits ---
+            index_symbol, index_at_entry = None, None
             if self.account.use_index_exit:
-                index_symbol = settings.STOCK_INDEX_MAPPINGS.get(symbol)
+                index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
                 if index_symbol:
                     try:
                         full_index_symbol = f"NSE:{index_symbol}"
                         quote = self.kite.quote(full_index_symbol)
                         index_at_entry = quote[full_index_symbol]['last_price']
-                        logger.info(f"ALGO ({self.account.user.username}): Storing entry index {index_symbol} at {index_at_entry} for {symbol} trade.")
                     except Exception as e:
-                        # If the index fetch fails, log a warning but proceed with the trade
-                        logger.warning(f"ALGO ({self.account.user.username}): Could not fetch index price for {index_symbol}. Proceeding with stock-based exit. Error: {e}")
-                        index_symbol = None
-                        index_at_entry = None
+                        logger.warning(f"ALGO ({self.account.user.username}): Could not fetch index price for {index_symbol}. Reverting to stock-based exit. Error: {e}")
+                        index_symbol, index_at_entry = None, None
                 else:
-                    logger.warning(f"ALGO ({self.account.user.username}): No index mapping found for {symbol}. Using stock-based exit.")
+                    logger.warning(f"ALGO ({self.account.user.username}): No index mapping for {symbol}. Using stock-based exit.")
 
-            order_id = self.kite.place_order(
+            order_id = self.place_order_with_retry(
                 variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
                 tradingsymbol=symbol, transaction_type=transaction_type,
                 quantity=quantity, product=self.kite.PRODUCT_MIS,
                 order_type=self.kite.ORDER_TYPE_MARKET,
             )
             AlgoTrade.objects.create(
-                account=self.account,
-                symbol=symbol, transaction_type=transaction_type,
+                account=self.account, symbol=symbol, transaction_type=transaction_type,
                 entry_price=ltp, quantity=quantity, entry_order_id=order_id,
-                status='PENDING_ENTRY',
-                index_symbol=index_symbol,
-                index_at_entry=index_at_entry,
+                status='PENDING_ENTRY', index_symbol=index_symbol, index_at_entry=index_at_entry,
             )
             logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}")
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}")
 
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
+    def get_open_trades_from_db(self):
+        """Fetches open trades from the database with retry logic."""
+        return AlgoTrade.objects.filter(account=self.account, status='OPEN')
 
     def monitor_trades(self, ticks, instrument_map):
-        open_trades = AlgoTrade.objects.filter(account=self.account, status='OPEN')
-        if not open_trades: return
+        """Monitors open trades for exit conditions."""
+        try:
+            open_trades = self.get_open_trades_from_db()
+            if not open_trades: return
 
-        for tick in ticks:
-            instrument_token = str(tick.get('instrument_token'))
-            if not instrument_token: continue
-            
-            tick_symbol = instrument_map.get(instrument_token, {}).get('symbol')
-            if not tick_symbol: continue
+            for tick in ticks:
+                tick_symbol = instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol')
+                if not tick_symbol: continue
 
-            if self.account.use_index_exit:
-                trade_to_monitor = open_trades.filter(index_symbol=tick_symbol).first()
-                if trade_to_monitor:
-                    self.monitor_index_exit(trade_to_monitor, tick['last_price'])
-            else:
-                trade_to_monitor = open_trades.filter(symbol=tick_symbol).first()
-                if trade_to_monitor:
-                    self.monitor_stock_exit(trade_to_monitor, tick['last_price'])
+                if self.account.use_index_exit:
+                    trade_to_monitor = open_trades.filter(index_symbol=tick_symbol).first()
+                    if trade_to_monitor:
+                        self.monitor_index_exit(trade_to_monitor, tick['last_price'])
+                else:
+                    trade_to_monitor = open_trades.filter(symbol=tick_symbol).first()
+                    if trade_to_monitor:
+                        self.monitor_stock_exit(trade_to_monitor, tick['last_price'])
+        except Exception as e:
+            logger.error(f"ALGO ({self.account.user.username}): Database error during trade monitoring: {e}")
 
     def monitor_stock_exit(self, trade, stock_ltp):
-        if trade.transaction_type == 'BUY':
-            trade.high_water_mark = max(trade.high_water_mark, stock_ltp)
-        else:
-            trade.low_water_mark = min(trade.low_water_mark, stock_ltp)
-        trade.save()
+        try:
+            if trade.transaction_type == 'BUY':
+                trade.high_water_mark = max(trade.high_water_mark or stock_ltp, stock_ltp)
+            else:
+                trade.low_water_mark = min(trade.low_water_mark or stock_ltp, stock_ltp)
+            trade.save()
 
-        should_exit = False
-        exit_reason = ""
-        if trade.transaction_type == 'BUY':
-            target = trade.entry_price * (1 + self.account.algotrading_target_percentage / 100)
-            stop_loss = trade.entry_price * (1 - self.account.algotrading_stoploss_percentage / 100)
-            trailing_sl = trade.high_water_mark * (1 - self.account.algotrading_trailing_stoploss_percentage / 100)
-            if stock_ltp >= target: should_exit, exit_reason = True, "Stock Target Hit"
-            elif stock_ltp <= stop_loss: should_exit, exit_reason = True, "Stock Stop Loss Hit"
-            elif stock_ltp <= trailing_sl: should_exit, exit_reason = True, "Stock Trailing SL Hit"
-        else: # SELL
-            target = trade.entry_price * (1 - self.account.algotrading_target_percentage / 100)
-            stop_loss = trade.entry_price * (1 + self.account.algotrading_stoploss_percentage / 100)
-            trailing_sl = trade.low_water_mark * (1 + self.account.algotrading_trailing_stoploss_percentage / 100)
-            if stock_ltp <= target: should_exit, exit_reason = True, "Stock Target Hit"
-            elif stock_ltp >= stop_loss: should_exit, exit_reason = True, "Stock Stop Loss Hit"
-            elif stock_ltp >= trailing_sl: should_exit, exit_reason = True, "Stock Trailing SL Hit"
-        
-        if should_exit:
-            logger.info(f"ALGO ({self.account.user.username}): EXIT TRIGGERED for {trade.symbol} due to: {exit_reason}")
-            self.exit_trade(trade)
+            should_exit, exit_reason = False, ""
+            if trade.transaction_type == 'BUY':
+                target = trade.entry_price * (1 + self.account.algotrading_target_percentage / 100)
+                stop_loss = trade.entry_price * (1 - self.account.algotrading_stoploss_percentage / 100)
+                trailing_sl = trade.high_water_mark * (1 - self.account.algotrading_trailing_stoploss_percentage / 100)
+                if stock_ltp >= target: should_exit, exit_reason = True, "Stock Target Hit"
+                elif stock_ltp <= stop_loss: should_exit, exit_reason = True, "Stock Stop Loss Hit"
+                elif stock_ltp <= trailing_sl: should_exit, exit_reason = True, "Stock Trailing SL Hit"
+            else: # SELL
+                target = trade.entry_price * (1 - self.account.algotrading_target_percentage / 100)
+                stop_loss = trade.entry_price * (1 + self.account.algotrading_stoploss_percentage / 100)
+                trailing_sl = trade.low_water_mark * (1 + self.account.algotrading_trailing_stoploss_percentage / 100)
+                if stock_ltp <= target: should_exit, exit_reason = True, "Stock Target Hit"
+                elif stock_ltp >= stop_loss: should_exit, exit_reason = True, "Stock Stop Loss Hit"
+                elif stock_ltp >= trailing_sl: should_exit, exit_reason = True, "Stock Trailing SL Hit"
+            
+            if should_exit:
+                logger.info(f"ALGO ({self.account.user.username}): EXIT TRIGGERED for {trade.symbol} due to: {exit_reason}")
+                self.exit_trade(trade)
+        except Exception as e:
+            logger.error(f"ALGO ({self.account.user.username}): Error in monitor_stock_exit for {trade.symbol}: {e}")
 
     def monitor_index_exit(self, trade, index_ltp):
-        if trade.transaction_type == 'BUY':
-            trade.index_high_water_mark = max(trade.index_high_water_mark or index_ltp, index_ltp)
-        else:
-            trade.index_low_water_mark = min(trade.index_low_water_mark or index_ltp, index_ltp)
-        trade.save()
+        try:
+            if trade.transaction_type == 'BUY':
+                trade.index_high_water_mark = max(trade.index_high_water_mark or index_ltp, index_ltp)
+            else:
+                trade.index_low_water_mark = min(trade.index_low_water_mark or index_ltp, index_ltp)
+            trade.save()
 
-        should_exit = False
-        exit_reason = ""
-        if trade.transaction_type == 'BUY':
-            target = trade.index_at_entry * (1 + self.account.index_target_percentage / 100)
-            stop_loss = trade.index_at_entry * (1 - self.account.index_stoploss_percentage / 100)
-            trailing_sl = trade.index_high_water_mark * (1 - self.account.index_trailing_stoploss_percentage / 100)
-            if index_ltp >= target: should_exit, exit_reason = True, "Index Target Hit"
-            elif index_ltp <= stop_loss: should_exit, exit_reason = True, "Index Stop Loss Hit"
-            elif index_ltp <= trailing_sl: should_exit, exit_reason = True, "Index Trailing SL Hit"
-        else: # SELL
-            target = trade.index_at_entry * (1 - self.account.index_target_percentage / 100)
-            stop_loss = trade.index_at_entry * (1 + self.account.index_stoploss_percentage / 100)
-            trailing_sl = trade.index_low_water_mark * (1 + self.account.index_trailing_stoploss_percentage / 100)
-            if index_ltp <= target: should_exit, exit_reason = True, "Index Target Hit"
-            elif index_ltp >= stop_loss: should_exit, exit_reason = True, "Index Stop Loss Hit"
-            elif index_ltp >= trailing_sl: should_exit, exit_reason = True, "Index Trailing SL Hit"
-        
-        if should_exit:
-            logger.info(f"ALGO ({self.account.user.username}): EXIT TRIGGERED for {trade.symbol} due to: {exit_reason}")
-            self.exit_trade(trade)
+            should_exit, exit_reason = False, ""
+            if trade.transaction_type == 'BUY':
+                target = trade.index_at_entry * (1 + self.account.index_target_percentage / 100)
+                stop_loss = trade.index_at_entry * (1 - self.account.index_stoploss_percentage / 100)
+                trailing_sl = trade.index_high_water_mark * (1 - self.account.index_trailing_stoploss_percentage / 100)
+                if index_ltp >= target: should_exit, exit_reason = True, "Index Target Hit"
+                elif index_ltp <= stop_loss: should_exit, exit_reason = True, "Index Stop Loss Hit"
+                elif index_ltp <= trailing_sl: should_exit, exit_reason = True, "Index Trailing SL Hit"
+            else: # SELL
+                target = trade.index_at_entry * (1 - self.account.index_target_percentage / 100)
+                stop_loss = trade.index_at_entry * (1 + self.account.index_stoploss_percentage / 100)
+                trailing_sl = trade.index_low_water_mark * (1 + self.account.index_trailing_stoploss_percentage / 100)
+                if index_ltp <= target: should_exit, exit_reason = True, "Index Target Hit"
+                elif index_ltp >= stop_loss: should_exit, exit_reason = True, "Index Stop Loss Hit"
+                elif index_ltp >= trailing_sl: should_exit, exit_reason = True, "Index Trailing SL Hit"
+            
+            if should_exit:
+                logger.info(f"ALGO ({self.account.user.username}): EXIT TRIGGERED for {trade.symbol} due to: {exit_reason}")
+                self.exit_trade(trade)
+        except Exception as e:
+            logger.error(f"ALGO ({self.account.user.username}): Error in monitor_index_exit for {trade.symbol}: {e}")
 
     def exit_trade(self, trade):
         lock_key = f"exit_lock_{trade.id}"
         if redis_client.set(lock_key, 'locked', nx=True, ex=60):
             try:
                 exit_transaction_type = 'SELL' if trade.transaction_type == 'BUY' else 'BUY'
-                order_id = self.kite.place_order(
+                order_id = self.place_order_with_retry(
                     variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
                     tradingsymbol=trade.symbol, transaction_type=exit_transaction_type,
                     quantity=trade.quantity, product=self.kite.PRODUCT_MIS,
@@ -330,66 +340,70 @@ class TradingClient:
 
     def reconcile_trades(self):
         if not self.kite: return
-        # Reconcile Entries
-        pending_entries = AlgoTrade.objects.filter(account=self.account, status='PENDING_ENTRY')
-        for trade in pending_entries:
-            try:
-                order_history = self.kite.order_history(trade.entry_order_id)
-                if not order_history: continue
-                last_order = order_history[-1]
-                if last_order['status'] == 'COMPLETE':
-                    trade.status = 'OPEN'
-                    trade.entry_price = last_order['average_price']
-                    trade.high_water_mark = trade.entry_price
-                    trade.low_water_mark = trade.entry_price
-                    if trade.index_at_entry:
-                        trade.index_high_water_mark = trade.index_at_entry
-                        trade.index_low_water_mark = trade.index_at_entry
-                    trade.save()
-                    logger.info(f"ALGO ({self.account.user.username}): ENTRY RECONCILED for {trade.symbol}")
-                elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                    trade.status = 'FAILED'
-                    trade.save()
-            except Exception as e:
-                logger.error(f"ALGO ({self.account.user.username}): Reconcile error for entry {trade.symbol}: {e}")
+        try:
+            # Reconcile Entries
+            pending_entries = AlgoTrade.objects.filter(account=self.account, status='PENDING_ENTRY')
+            for trade in pending_entries:
+                try:
+                    order_history = self.kite.order_history(trade.entry_order_id)
+                    if not order_history: continue
+                    last_order = order_history[-1]
+                    if last_order['status'] == 'COMPLETE':
+                        trade.status = 'OPEN'
+                        trade.entry_price = last_order['average_price']
+                        trade.high_water_mark = trade.entry_price
+                        trade.low_water_mark = trade.entry_price
+                        if trade.index_at_entry:
+                            trade.index_high_water_mark = trade.index_at_entry
+                            trade.index_low_water_mark = trade.index_at_entry
+                        trade.save()
+                        logger.info(f"ALGO ({self.account.user.username}): ENTRY RECONCILED for {trade.symbol}")
+                    elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                        trade.status = 'FAILED'
+                        trade.save()
+                except Exception as e:
+                    logger.error(f"ALGO ({self.account.user.username}): Reconcile error for entry {trade.symbol}: {e}")
 
-        # Reconcile Exits
-        pending_exits = AlgoTrade.objects.filter(account=self.account, status='PENDING_EXIT')
-        for trade in pending_exits:
-            try:
-                order_history = self.kite.order_history(trade.exit_order_id)
-                if not order_history: continue
-                last_order = order_history[-1]
-                if last_order['status'] == 'COMPLETE':
-                    trade.status = 'CLOSED'
-                    trade.exit_price = last_order['average_price']
-                    trade.exit_time = timezone.now()
-                    trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - trade.exit_price) * trade.quantity
-                    trade.save()
-                    logger.info(f"ALGO ({self.account.user.username}): EXIT RECONCILED for {trade.symbol}")
-                elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                    trade.status = 'OPEN'
-                    trade.exit_order_id = None
-                    trade.save()
-            except Exception as e:
-                logger.error(f"ALGO ({self.account.user.username}): Reconcile error for exit {trade.symbol}: {e}")
+            # Reconcile Exits
+            pending_exits = AlgoTrade.objects.filter(account=self.account, status='PENDING_EXIT')
+            for trade in pending_exits:
+                try:
+                    order_history = self.kite.order_history(trade.exit_order_id)
+                    if not order_history: continue
+                    last_order = order_history[-1]
+                    if last_order['status'] == 'COMPLETE':
+                        trade.status = 'CLOSED'
+                        trade.exit_price = last_order['average_price']
+                        trade.exit_time = timezone.now()
+                        trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - trade.exit_price) * trade.quantity
+                        trade.save()
+                        logger.info(f"ALGO ({self.account.user.username}): EXIT RECONCILED for {trade.symbol}")
+                    elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                        trade.status = 'OPEN'
+                        trade.exit_order_id = None
+                        trade.save()
+                except Exception as e:
+                    logger.error(f"ALGO ({self.account.user.username}): Reconcile error for exit {trade.symbol}: {e}")
+        except Exception as e:
+            logger.error(f"ALGO ({self.account.user.username}): General error in reconcile_trades: {e}")
 
     def run(self):
         """The main entry point for the client's trading thread."""
         logger.info(f"ALGO: Starting trading thread for user {self.account.user.username}")
         self.daily_reset()
-        
-        short_watchlist_thread = threading.Thread(target=self.populate_short_watchlist, daemon=True)
-        long_watchlist_thread = threading.Thread(target=self.populate_long_watchlist, daemon=True)
-        short_watchlist_thread.start()
-        long_watchlist_thread.start()
-        
+
+        watchlist_thread = threading.Thread(target=self.update_watchlist, daemon=True)
+        watchlist_thread.start()
+
         while self.is_running:
-            self.reconcile_trades()
+            if is_trading_window_open(self.account):
+                self.reconcile_trades()
             time.sleep(10)
         
+        logger.info(f"ALGO: Stopping trading thread for user {self.account.user.username}")
 
 def master_tick_listener():
+    """A single, master tick listener that efficiently distributes ticks."""
     if not redis_client: return
     
     while True:
@@ -406,11 +420,22 @@ def master_tick_listener():
                     ticks = json.loads(message['data'])
                     
                     with master_lock:
-                        for account_id, client_data in list(running_client_threads.items()):
-                            client_instance = client_data['instance']
-                            if is_algotrading_window_open(client_instance.account):
-                                client_instance.check_for_breakouts(ticks, instrument_map)
-                                client_instance.monitor_trades(ticks, instrument_map)
+                        all_watched_symbols = set()
+                        for client_data in running_client_threads.values():
+                            all_watched_symbols.update(redis_client.hkeys(client_data['instance'].gainer_watchlist_key))
+                            all_watched_symbols.update(redis_client.hkeys(client_data['instance'].loser_watchlist_key))
+                        
+                        relevant_ticks = [
+                            tick for tick in ticks 
+                            if instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol') in all_watched_symbols
+                        ]
+
+                        if relevant_ticks:
+                            for client_data in running_client_threads.values():
+                                client_instance = client_data['instance']
+                                if is_trading_window_open(client_instance.account):
+                                    client_instance.check_for_breakouts(relevant_ticks, instrument_map)
+                                    client_instance.monitor_trades(relevant_ticks, instrument_map)
         
         except redis.exceptions.ConnectionError as e:
             logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
@@ -420,38 +445,41 @@ def master_tick_listener():
             time.sleep(10)
 
 class Command(BaseCommand):
-    help = 'Starts the Multi-Tenant Algotrading Engine'
+    help = 'Starts the Multi-Tenant, Multi-Strategy Algotrading Engine'
 
     def handle(self, *args, **options):
-        self.stdout.write(self.style.SUCCESS("Starting Multi-Tenant Algotrading Engine..."))
+        self.stdout.write(self.style.SUCCESS("Starting Multi-Strategy Algotrading Engine..."))
 
         master_tick_thread = threading.Thread(target=master_tick_listener, daemon=True)
         master_tick_thread.start()
 
-        while True:
-            self.stdout.write("Checking for active algo clients...")
-            
-            with master_lock:
-                active_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False)
-                active_account_ids = {acc.id for acc in active_accounts}
+        # Use a ThreadPoolExecutor to manage client threads
+        with ThreadPoolExecutor(max_workers=50) as executor: # Limit to 50 concurrent clients on a Standard-1X dyno
+            while True:
+                self.stdout.write("Checking for active algo clients...")
+                
+                with master_lock:
+                    active_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False)
+                    active_account_ids = {acc.id for acc in active_accounts}
 
-                for account_id, client_data in list(running_client_threads.items()):
-                    if account_id not in active_account_ids:
-                        self.stdout.write(f"Stopping thread for account {account_id}...")
-                        client_data['instance'].is_running = False
-                        client_data['thread'].join(timeout=5)
-                        del running_client_threads[account_id]
+                    # Stop threads for clients who are no longer active
+                    for account_id, client_data in list(running_client_threads.items()):
+                        if account_id not in active_account_ids:
+                            self.stdout.write(f"Stopping thread for account {account_id}...")
+                            client_data['instance'].is_running = False
+                            # The thread will exit gracefully on its next loop
+                            del running_client_threads[account_id]
 
-                for account in active_accounts:
-                    if account.id not in running_client_threads:
-                        self.stdout.write(f"Starting new thread for account {account.id} ({account.user.username})...")
-                        client_instance = TradingClient(account)
-                        client_thread = threading.Thread(target=client_instance.run, daemon=True)
-                        running_client_threads[account.id] = {
-                            'thread': client_thread,
-                            'instance': client_instance
-                        }
-                        client_thread.start()
+                    # Start threads for new active clients
+                    for account in active_accounts:
+                        if account.id not in running_client_threads:
+                            self.stdout.write(f"Submitting new thread for account {account.id} ({account.user.username})...")
+                            client_instance = TradingClient(account)
+                            future = executor.submit(client_instance.run)
+                            running_client_threads[account.id] = {
+                                'future': future,
+                                'instance': client_instance
+                            }
 
-            self.stdout.write(f"Currently managing {len(running_client_threads)} active client threads.")
-            time.sleep(60)
+                self.stdout.write(f"Currently managing {len(running_client_threads)} active client threads.")
+                time.sleep(60)
