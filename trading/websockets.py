@@ -260,6 +260,13 @@ def fetch_and_prepare_instruments(kite):
     logger.info("Fetching instruments and initial OHLC data...")
     try:
         instruments = kite.instruments("NSE")
+        circuit_limits = {
+            inst['tradingsymbol']: {
+                'upper': inst['upper_circuit_limit'],
+                'lower': inst['lower_circuit_limit']
+            }
+            for inst in instruments if inst['instrument_type'] == 'EQ'
+        }
         stock_symbols = list(settings.STOCK_INDEX_MAPPING.keys())
         all_symbols_to_track = settings.INDEX_SYMBOLS + [f"NSE:{s}" for s in stock_symbols]
         relevant_instruments = [inst for inst in instruments if

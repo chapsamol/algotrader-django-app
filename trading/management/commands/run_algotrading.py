@@ -45,6 +45,14 @@ class TradingClient:
         self.gainer_watchlist_key = f"watchlist:gainer:{self.account.id}"
         self.loser_watchlist_key = f"watchlist:loser:{self.account.id}"
         self.last_reset_date = None
+        # Pre-fetch the circuit limits for the day
+        self.circuit_limits = {}
+        try:
+            limits_raw = redis_client.get('circuit_limits')
+            if limits_raw:
+                self.circuit_limits = json.loads(limits_raw)
+        except Exception as e:
+            logger.error(f"ALGO ({self.account.user.username}): Could not load circuit limits from Redis: {e}")
         # Validate essential account configuration on startup
         if not all([self.account.algotrading_capital, self.account.max_total_trades_per_day]):
             logger.error(f"ALGO ({self.account.user.username}): Invalid account configuration. Missing capital or trade limits.")
@@ -169,6 +177,11 @@ class TradingClient:
                         if stock_data_raw:
                             stock_to_watch = json.loads(stock_data_raw)
                             if tick['last_price'] >= stock_to_watch['day_high']:
+                                limits = self.circuit_limits.get(tick_symbol)
+                                if limits and tick['last_price'] >= limits['upper']:
+                                    logger.warning(f"ALGO ({self.account.user.username}): SKIPPING BUY for {tick_symbol} - At upper circuit limit.")
+                                    redis_client.hdel(self.gainer_watchlist_key, tick_symbol) # Remove from watchlist
+                                    continue # Skip to the next ti
                                 if self.increment_trade_count('BUY') <= self.account.max_buy_trades_per_day:
                                     self.place_algo_trade(stock_to_watch, 'BUY')
                                     redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
@@ -181,6 +194,11 @@ class TradingClient:
                         if stock_data_raw:
                             stock_to_watch = json.loads(stock_data_raw)
                             if tick['last_price'] <= stock_to_watch['day_low']:
+                                limits = self.circuit_limits.get(tick_symbol)
+                                if limits and tick['last_price'] <= limits['lower']:
+                                    logger.warning(f"ALGO ({self.account.user.username}): SKIPPING SELL for {tick_symbol} - At lower circuit limit.")
+                                    redis_client.hdel(self.loser_watchlist_key, tick_symbol) # Remove from watchlist
+                                    continue # Skip to the next tick
                                 if self.increment_trade_count('SELL') <= self.account.max_sell_trades_per_day:
                                     self.place_algo_trade(stock_to_watch, 'SELL')
                                     redis_client.hdel(self.loser_watchlist_key, tick_symbol)
@@ -209,7 +227,7 @@ class TradingClient:
                 index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
                 if index_symbol:
                     try:
-                        full_index_symbol = f"NSE:{index_name}" if not index_name.startswith("NSE:") else index_name
+                        full_index_symbol = f"NSE:{index_symbol}" if not index_symbol.startswith("NSE:") else index_symbol
                         quote = self.kite.quote(full_index_symbol)
                         index_at_entry = quote[full_index_symbol]['last_price']
                     except Exception as e:
