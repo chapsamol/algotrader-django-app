@@ -80,6 +80,7 @@ def fetch_and_prepare_instruments(kite):
 
         redis_client.set('instrument_map', json.dumps(instrument_map))
         redis_client.set('live_data', json.dumps(live_data))
+        redis_client.set('circuit_limits', json.dumps(circuit_limits))
         logger.info(f"Prepared and stored {len(instrument_map)} instruments in Redis.")
     except Exception as e:
         logger.error(f"Error in fetch_and_prepare_instruments: {e}", exc_info=True)
