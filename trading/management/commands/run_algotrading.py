@@ -45,6 +45,8 @@ class TradingClient:
         self.gainer_watchlist_key = f"watchlist:gainer:{self.account.id}"
         self.loser_watchlist_key = f"watchlist:loser:{self.account.id}"
         self.last_reset_date = None
+        # FIX: Add an in-memory set to track trades for which an exit has been initiated.
+        self.exiting_trades_key = f"exiting_trades:{self.account.id}" # Persistent exit set
         # Pre-fetch the circuit limits for the day
         self.circuit_limits = {}
         try:
@@ -61,19 +63,22 @@ class TradingClient:
         """Resets watchlists and trade counts for a new trading day."""
         today = date.today()
         if self.last_reset_date != today:
-            logger.info(f"ALGO ({self.account.user.username}): New day. Resetting trade counts and watchlists.")
-            redis_client.delete(self.gainer_watchlist_key)
-            redis_client.delete(self.loser_watchlist_key)
-            redis_client.delete(f"trade_count:{self.account.id}:{today}:BUY")
-            redis_client.delete(f"trade_count:{self.account.id}:{today}:SELL")
-            self.last_reset_date = today
+            logger.info(f"ALGO ({self.account.user.username}): New day. Resetting state.")
+            try:
+                redis_client.delete(self.gainer_watchlist_key, self.loser_watchlist_key, self.exiting_trades_key)
+                redis_client.delete(f"trade_count:{self.account.id}:{today}:BUY", f"trade_count:{self.account.id}:{today}:SELL")
+                self.last_reset_date = today
+            except redis.exceptions.ConnectionError as e:
+                logger.error(f"ALGO ({self.account.user.username}): Redis connection error during daily reset: {e}")
 
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=5))
     def get_trade_count(self, trade_type):
         """Gets the current trade count for a specific type from Redis."""
         key = f"trade_count:{self.account.id}:{date.today()}:{trade_type}"
         count = redis_client.get(key)
         return int(count) if count else 0
 
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=5))
     def increment_trade_count(self, trade_type):
         """Atomically increments the trade count in Redis."""
         key = f"trade_count:{self.account.id}:{date.today()}:{trade_type}"
@@ -88,7 +93,7 @@ class TradingClient:
             now = datetime.now(ist)
             if now.weekday() >= 5: return False
             if now.time() >= target_time: return True
-            time.sleep(1)
+            time.sleep(0.1)
         return False
 
     def update_watchlist(self):
@@ -155,23 +160,24 @@ class TradingClient:
                 time.sleep(30)
 
     def check_for_breakouts(self, ticks, instrument_map):
-        """Checks for breakout conditions and places trades."""
-        with self.lock:
-            try:
-                buy_trades_placed = self.get_trade_count('BUY')
-                sell_trades_placed = self.get_trade_count('SELL')
-                total_trades = buy_trades_placed + sell_trades_placed
+        """Checks for breakout conditions and places trades atomically."""
+        for tick in ticks:
+            tick_symbol = instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol')
+            if not tick_symbol: continue
 
-                if total_trades >= self.account.max_total_trades_per_day:
-                    return
+            trade_lock_key = f"trade_lock:{self.account.id}:{tick_symbol}"
+            if redis_client.set(trade_lock_key, "locked", nx=True, ex=10):
+                try:
+                    buy_trades_placed = self.get_trade_count('BUY')
+                    sell_trades_placed = self.get_trade_count('SELL')
+                    total_trades = buy_trades_placed + sell_trades_placed
 
-                today_traded_symbols = set(AlgoTrade.objects.filter(account=self.account, entry_time__date=date.today()).values_list('symbol', flat=True))
-                
-                for tick in ticks:
-                    tick_symbol = instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol')
-                    if not tick_symbol or tick_symbol in today_traded_symbols: continue
+                    if total_trades >= self.account.max_total_trades_per_day:
+                        return
 
-                    # Check for BUY breakout
+                    today_traded_symbols = set(AlgoTrade.objects.filter(account=self.account, entry_time__date=date.today()).values_list('symbol', flat=True))
+                    if tick_symbol in today_traded_symbols: continue
+
                     if buy_trades_placed < self.account.max_buy_trades_per_day:
                         stock_data_raw = redis_client.hget(self.gainer_watchlist_key, tick_symbol)
                         if stock_data_raw:
@@ -186,9 +192,8 @@ class TradingClient:
                                     self.place_algo_trade(stock_to_watch, 'BUY')
                                     redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
                                 else:
-                                    redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:BUY") # Revert if limit was just hit
+                                    redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:BUY")
 
-                    # Check for SELL breakout
                     if sell_trades_placed < self.account.max_sell_trades_per_day:
                         stock_data_raw = redis_client.hget(self.loser_watchlist_key, tick_symbol)
                         if stock_data_raw:
@@ -204,8 +209,9 @@ class TradingClient:
                                     redis_client.hdel(self.loser_watchlist_key, tick_symbol)
                                 else:
                                     redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:SELL")
-            except Exception as e:
-                logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}")
+                except Exception as e:
+                    logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts for {tick_symbol}: {e}")
+
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10), reraise=True)
     def place_order_with_retry(self, **kwargs):
@@ -256,26 +262,67 @@ class TradingClient:
         """Fetches open trades from the database with retry logic."""
         return AlgoTrade.objects.filter(account=self.account, status='OPEN')
 
+    # def monitor_trades(self, ticks, instrument_map):
+    #     """Monitors open trades for exit conditions."""
+    #     try:
+    #         open_trades = self.get_open_trades_from_db()
+    #         if not open_trades: return
+    #         exiting_trades = redis_client.smembers(self.exiting_trades_key)
+    #         for tick in ticks:
+    #             tick_symbol = instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol')
+    #             if not tick_symbol: continue
+                
+    #             # Determine which trade this tick might affect
+    #             trade_to_monitor = None
+    #             if self.account.use_index_exit:
+    #                 trade_to_monitor = open_trades.filter(index_symbol=tick_symbol).first()
+    #             else:
+    #                 trade_to_monitor = open_trades.filter(symbol=tick_symbol).first()
+
+    #             if trade_to_monitor:
+    #                 # FIX: Do not monitor trades that are already being exited.
+    #                 if trade_to_monitor.id in self.exiting_trades:
+    #                     continue
+
+    #                 if self.account.use_index_exit:
+    #                     self.monitor_index_exit(trade_to_monitor, tick['last_price'])
+    #                 else:
+    #                     self.monitor_stock_exit(trade_to_monitor, tick['last_price'])
+    #     except Exception as e:
+    #         logger.error(f"ALGO ({self.account.user.username}): Error in monitor_trades: {e}")
     def monitor_trades(self, ticks, instrument_map):
-        """Monitors open trades for exit conditions."""
+        """
+        Monitors open trades for exit conditions, checking both stock and index
+        prices simultaneously if required.
+        """
         try:
             open_trades = self.get_open_trades_from_db()
             if not open_trades: return
+            
+            exiting_trades = redis_client.smembers(self.exiting_trades_key)
 
-            for tick in ticks:
-                tick_symbol = instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol')
-                if not tick_symbol: continue
+            for trade in open_trades:
+                # Immediately skip trades that are already being exited
+                if str(trade.id) in exiting_trades:
+                    continue
 
-                if self.account.use_index_exit:
-                    trade_to_monitor = open_trades.filter(index_symbol=tick_symbol).first()
-                    if trade_to_monitor:
-                        self.monitor_index_exit(trade_to_monitor, tick['last_price'])
-                else:
-                    trade_to_monitor = open_trades.filter(symbol=tick_symbol).first()
-                    if trade_to_monitor:
-                        self.monitor_stock_exit(trade_to_monitor, tick['last_price'])
+                # Find the relevant stock tick for this trade from the batch
+                stock_tick = next((t for t in ticks if instrument_map.get(str(t.get('instrument_token')), {}).get('symbol') == trade.symbol), None)
+                if stock_tick:
+                    self.monitor_stock_exit(trade, stock_tick['last_price'])
+                
+                # If index exit is enabled, also find the relevant index tick
+                if self.account.use_index_exit and trade.index_symbol:
+                    # Check again if the trade is now being exited after the stock check
+                    if str(trade.id) in redis_client.smembers(self.exiting_trades_key):
+                        continue
+                    
+                    index_tick = next((t for t in ticks if instrument_map.get(str(t.get('instrument_token')), {}).get('symbol') == trade.index_symbol), None)
+                    if index_tick:
+                        self.monitor_index_exit(trade, index_tick['last_price'])
         except Exception as e:
-            logger.error(f"ALGO ({self.account.user.username}): Database error during trade monitoring: {e}")
+            logger.error(f"ALGO ({self.account.user.username}): Error in monitor_trades: {e}")
+
 
     def monitor_stock_exit(self, trade, stock_ltp):
         try:
@@ -338,7 +385,9 @@ class TradingClient:
             logger.error(f"ALGO ({self.account.user.username}): Error in monitor_index_exit for {trade.symbol}: {e}")
 
     def exit_trade(self, trade):
+        
         lock_key = f"exit_lock_{trade.id}"
+        redis_client.sadd(self.exiting_trades_key, trade.id)
         if redis_client.set(lock_key, 'locked', nx=True, ex=60):
             try:
                 exit_transaction_type = 'SELL' if trade.transaction_type == 'BUY' else 'BUY'
@@ -354,8 +403,9 @@ class TradingClient:
                 logger.info(f"ALGO ({self.account.user.username}): EXIT PLACED for {trade.symbol}")
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Failed EXIT for {trade.symbol}: {e}")
+                self.exiting_trades.discard(trade.id) # Revert the flag if order placement fails
                 redis_client.delete(lock_key)
-
+    @transaction.atomic
     def reconcile_trades(self):
         if not self.kite: return
         try:
@@ -395,11 +445,14 @@ class TradingClient:
                         trade.exit_time = timezone.now()
                         trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - trade.exit_price) * trade.quantity
                         trade.save()
+                        redis_client.srem(self.exiting_trades_key, trade.id)
                         logger.info(f"ALGO ({self.account.user.username}): EXIT RECONCILED for {trade.symbol}")
                     elif last_order['status'] in ['REJECTED', 'CANCELLED']:
                         trade.status = 'OPEN'
                         trade.exit_order_id = None
                         trade.save()
+                        redis_client.srem(self.exiting_trades_key, trade.id)
+                        logger.warning(f"ALGO ({self.account.user.username}): Exit order for {trade.symbol} failed. Reverting to OPEN.")
                 except Exception as e:
                     logger.error(f"ALGO ({self.account.user.username}): Reconcile error for exit {trade.symbol}: {e}")
         except Exception as e:
