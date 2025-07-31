@@ -37,8 +37,8 @@ def fetch_and_prepare_instruments(kite):
         instruments = kite.instruments("NSE")
         circuit_limits = {
             inst['tradingsymbol']: {
-                'upper': inst.get('upper_circuit_limit', 0), # Default to 0 if key doesn't exist
-                'lower': inst.get('lower_circuit_limit', 0)
+                'upper': inst.get('upper_circuit_limit', float('inf')),
+                'lower': inst.get('lower_circuit_limit', -float('inf'))
             }
             for inst in instruments if inst['instrument_type'] == 'EQ'
         }
