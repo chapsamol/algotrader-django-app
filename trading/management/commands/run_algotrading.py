@@ -46,6 +46,7 @@ class TradingClient:
         self.loser_watchlist_key = f"watchlist:loser:{self.account.id}"
         self.last_reset_date = None
         self.exiting_trades_key = f"exiting_trades:{self.account.id}"
+        self.monitored_symbols_key = f"monitored_symbols:{self.account.id}" # New Redis set for open trades
         self.circuit_limits = {}
         try:
             limits_raw = redis_client.get('circuit_limits')
@@ -489,24 +490,19 @@ class TradingClient:
         else:
             logger.warning(f"ALGO ({self.account.user.username}): Failed to acquire exit lock for trade {trade.id}")
 
+    
     @transaction.atomic
     def reconcile_trades(self):
-        logger.info(f"ALGO ({self.account.user.username}): Entering reconcile_trades")
-        if not self.kite:
-            logger.warning(f"ALGO ({self.account.user.username}): No kite instance. Skipping reconcile_trades")
-            return
+        """Reconciles pending trades and updates the Redis monitored symbols set."""
+        if not self.kite: return
         try:
-            pending_entries = AlgoTrade.objects.filter(account=self.account, status='PENDING_ENTRY')
-            logger.info(f"ALGO ({self.account.user.username}): Found {pending_entries.count()} pending entry trades")
+            # Reconcile Entries
+            pending_entries = AlgoTrade.objects.select_for_update().filter(account=self.account, status='PENDING_ENTRY')
             for trade in pending_entries:
                 try:
-                    logger.info(f"ALGO ({self.account.user.username}): Reconciling entry for {trade.symbol}, order_id: {trade.entry_order_id}")
                     order_history = self.kite.order_history(trade.entry_order_id)
-                    if not order_history:
-                        logger.warning(f"ALGO ({self.account.user.username}): No order history for {trade.symbol}, order_id: {trade.entry_order_id}")
-                        continue
+                    if not order_history: continue
                     last_order = order_history[-1]
-                    logger.info(f"ALGO ({self.account.user.username}): Last order status for {trade.symbol}: {last_order['status']}, Average price: {last_order.get('average_price')}")
                     if last_order['status'] == 'COMPLETE':
                         trade.status = 'OPEN'
                         trade.entry_price = last_order['average_price']
@@ -515,7 +511,13 @@ class TradingClient:
                         if trade.index_at_entry:
                             trade.index_high_water_mark = trade.index_at_entry
                             trade.index_low_water_mark = trade.index_at_entry
+                        # ... (update trade details)
                         trade.save()
+                        
+                        # FIX: Add the symbol to the Redis set for monitoring
+                        redis_client.sadd(self.monitored_symbols_key, trade.symbol)
+                        if trade.index_symbol:
+                            redis_client.sadd(self.monitored_symbols_key, trade.index_symbol)
                         logger.info(f"ALGO ({self.account.user.username}): ENTRY RECONCILED for {trade.symbol}. Status: OPEN, Entry price: {trade.entry_price}")
                     elif last_order['status'] in ['REJECTED', 'CANCELLED']:
                         trade.status = 'FAILED'
@@ -524,37 +526,36 @@ class TradingClient:
                 except Exception as e:
                     logger.error(f"ALGO ({self.account.user.username}): Reconcile error for entry {trade.symbol}: {e}")
 
-            pending_exits = AlgoTrade.objects.filter(account=self.account, status='PENDING_EXIT')
-            logger.info(f"ALGO ({self.account.user.username}): Found {pending_exits.count()} pending exit trades")
+            # Reconcile Exits
+            pending_exits = AlgoTrade.objects.select_for_update().filter(account=self.account, status='PENDING_EXIT')
             for trade in pending_exits:
                 try:
-                    logger.info(f"ALGO ({self.account.user.username}): Reconciling exit for {trade.symbol}, order_id: {trade.exit_order_id}")
                     order_history = self.kite.order_history(trade.exit_order_id)
-                    if not order_history:
-                        logger.warning(f"ALGO ({self.account.user.username}): No order history for {trade.symbol}, exit_order_id: {trade.exit_order_id}")
-                        continue
+                    if not order_history: continue
                     last_order = order_history[-1]
-                    logger.info(f"ALGO ({self.account.user.username}): Last exit order status for {trade.symbol}: {last_order['status']}, Average price: {last_order.get('average_price')}")
-                    if last_order['status'] == 'COMPLETE':
-                        trade.status = 'CLOSED'
-                        trade.exit_price = last_order['average_price']
-                        trade.exit_time = timezone.now()
-                        trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - trade.exit_price) * trade.quantity
+                    if last_order['status'] == 'COMPLETE' or last_order['status'] in ['REJECTED', 'CANCELLED']:
+                        if last_order['status'] == 'COMPLETE':
+                            trade.status = 'CLOSED'
+                            trade.exit_price = last_order['average_price']
+                            trade.exit_time = timezone.now()
+                            trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - trade.exit_price) * trade.quantity
+
+                        else: # Rejected or Cancelled
+                            trade.status = 'OPEN'
+                            trade.exit_order_id = None
                         trade.save()
+                        # FIX: Clean up the state from Redis
                         redis_client.srem(self.exiting_trades_key, trade.id)
-                        logger.info(f"ALGO ({self.account.user.username}): EXIT RECONCILED for {trade.symbol}. Status: CLOSED, Exit price: {trade.exit_price}, PnL: {trade.pnl}")
-                    elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                        trade.status = 'OPEN'
-                        trade.exit_order_id = None
-                        trade.save()
-                        redis_client.srem(self.exiting_trades_key, trade.id)
-                        logger.warning(f"ALGO ({self.account.user.username}): Exit order for {trade.symbol} failed. Reverting to OPEN.")
+                        if trade.status == 'CLOSED':
+                            redis_client.srem(self.monitored_symbols_key, trade.symbol)
+                            if trade.index_symbol:
+                                redis_client.srem(self.monitored_symbols_key, trade.index_symbol)
+                        
+                        logger.info(f"ALGO ({self.account.user.username}): EXIT RECONCILED for {trade.symbol}")
                 except Exception as e:
                     logger.error(f"ALGO ({self.account.user.username}): Reconcile error for exit {trade.symbol}: {e}")
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): General error in reconcile_trades: {e}")
-        logger.info(f"ALGO ({self.account.user.username}): Exiting reconcile_trades")
-
     def run(self):
         """The main entry point for the client's trading thread."""
         logger.info(f"ALGO ({self.account.user.username}): Starting trading thread")
@@ -577,50 +578,41 @@ class TradingClient:
 
 def master_tick_listener():
     """A single, master tick listener that efficiently distributes ticks."""
-    logger.info("ALGO: Entering master_tick_listener")
-    if not redis_client:
-        logger.error("ALGO: No Redis client. Exiting master_tick_listener")
-        return
+    if not redis_client: return
     
     while True:
         try:
             pubsub = redis_client.pubsub()
             pubsub.subscribe('ticks_channel')
-            logger.info("ALGO: Master Tick Listener subscribed to Redis channel: ticks_channel")
+            logger.info("ALGO: Master Tick Listener subscribed to Redis channel.")
 
             instrument_map_raw = redis_client.get('instrument_map')
             instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
-            logger.info(f"ALGO: Loaded instrument_map from Redis with {len(instrument_map)} entries")
 
             for message in pubsub.listen():
                 if message['type'] == 'message':
                     ticks = json.loads(message['data'])
-                    logger.info(f"ALGO: Received {len(ticks)} ticks from ticks_channel")
                     
                     with master_lock:
+                        # --- FIX: Build the master watchlist entirely from Redis ---
                         all_watched_symbols = set()
                         for client_data in running_client_threads.values():
-                            gainer_keys = redis_client.hkeys(client_data['instance'].gainer_watchlist_key)
-                            loser_keys = redis_client.hkeys(client_data['instance'].loser_watchlist_key)
-                            all_watched_symbols.update(gainer_keys)
-                            all_watched_symbols.update(loser_keys)
-                        logger.info(f"ALGO: Collected {len(all_watched_symbols)} watched symbols across all clients")
+                            all_watched_symbols.update(redis_client.hkeys(client_data['instance'].gainer_watchlist_key))
+                            all_watched_symbols.update(redis_client.hkeys(client_data['instance'].loser_watchlist_key))
+                            all_watched_symbols.update(redis_client.smembers(client_data['instance'].monitored_symbols_key))
                         
+                        # Filter ticks to only those that are relevant
                         relevant_ticks = [
                             tick for tick in ticks 
                             if instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol') in all_watched_symbols
                         ]
-                        logger.info(f"ALGO: Filtered {len(relevant_ticks)} relevant ticks for watched symbols")
 
                         if relevant_ticks:
                             for client_data in running_client_threads.values():
                                 client_instance = client_data['instance']
                                 if is_trading_window_open(client_instance.account):
-                                    logger.info(f"ALGO ({client_instance.account.user.username}): Processing {len(relevant_ticks)} ticks for check_for_breakouts and monitor_trades")
                                     client_instance.check_for_breakouts(relevant_ticks, instrument_map)
                                     client_instance.monitor_trades(relevant_ticks, instrument_map)
-                                else:
-                                    logger.info(f"ALGO ({client_instance.account.user.username}): Trading window closed. Skipping tick processing")
         
         except redis.exceptions.ConnectionError as e:
             logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
