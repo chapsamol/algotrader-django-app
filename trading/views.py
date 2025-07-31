@@ -666,16 +666,7 @@ def get_dashboard_data(request):
     return JsonResponse(data)
 
 
-# @login_required
-# @user_passes_test(is_superuser)
-# def update_algotrading_settings(request):
-#     if request.method == 'POST':
-#         account = Account.objects.get(user=request.user, is_master=True)
-#         form = AlgoTradingSettingsForm(request.POST, instance=account)
-#         if form.is_valid():
-#             form.save()
-#             messages.success(request, "Algotrading settings updated successfully.")
-#     return redirect('dashboard')
+
 
 @login_required
 def update_user_algotrading_settings(request, account_id):
