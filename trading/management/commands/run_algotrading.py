@@ -646,7 +646,8 @@ class Command(BaseCommand):
                 self.stdout.write("Checking for active algo clients...")
                 
                 with master_lock:
-                    active_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False)
+                    active_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False).exclude(access_token__exact='')
+
                     logger.info(f"ALGO: Found {len(active_accounts)} active accounts")
                     active_account_ids = {acc.id for acc in active_accounts}
                     logger.info(f"ALGO: Active account IDs: {active_account_ids}")
