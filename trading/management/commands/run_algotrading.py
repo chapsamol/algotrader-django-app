@@ -161,10 +161,10 @@ class TradingClient:
                     redis_client.hset(self.loser_watchlist_key, loser['symbol'], json.dumps(loser))
                     logger.info(f"ALGO ({self.account.user.username}): Added {loser['symbol']} to {self.loser_watchlist_key}")
                 logger.info(f"ALGO ({self.account.user.username}): Sleeping for 15s in populate_short_watchlist")
-                time.sleep(15)
+                time.sleep(5)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
-                time.sleep(30)
+                time.sleep(10)
 
     def populate_long_watchlist(self):
         logger.info(f"ALGO ({self.account.user.username}): Entering populate_long_watchlist")
@@ -201,10 +201,10 @@ class TradingClient:
                     redis_client.hset(self.gainer_watchlist_key, gainer['symbol'], json.dumps(gainer))
                     logger.info(f"ALGO ({self.account.user.username}): Added {gainer['symbol']} to {self.gainer_watchlist_key}")
                 logger.info(f"ALGO ({self.account.user.username}): Sleeping for 15s in populate_long_watchlist")
-                time.sleep(15)
+                time.sleep(5)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
-                time.sleep(30)
+                time.sleep(10)
 
     def check_for_breakouts(self, ticks, instrument_map, today_traded_symbols, trade_counts):
         """
@@ -553,7 +553,7 @@ class TradingClient:
             else:
                 logger.info(f"ALGO ({self.account.user.username}): Trading window closed. Skipping reconcile_trades")
             logger.info(f"ALGO ({self.account.user.username}): Sleeping for 10s in run loop")
-            time.sleep(10)
+            time.sleep(2)
         
         logger.info(f"ALGO ({self.account.user.username}): Stopping trading thread")
 
