@@ -241,12 +241,12 @@ class TradingClient:
                             stock_to_watch = json.loads(stock_data_raw)
                             logger.info(f"ALGO ({self.account.user.username}): Gainer data for {tick_symbol}: {stock_to_watch}")
                             if tick['last_price'] >= stock_to_watch['day_high']:
-                                # limits = self.circuit_limits.get(tick_symbol)
-                                # logger.info(f"ALGO ({self.account.user.username}): Circuit limits for {tick_symbol}: {limits}")
-                                # if limits and tick['last_price'] >= limits['upper']:
-                                #     logger.warning(f"ALGO ({self.account.user.username}): SKIPPING BUY for {tick_symbol} - At upper circuit limit. Last price: {tick['last_price']}, Upper limit: {limits['upper']}")
-                                #     redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
-                                #     continue
+                                limits = self.circuit_limits.get(tick_symbol)
+                                logger.info(f"ALGO ({self.account.user.username}): Circuit limits for {tick_symbol}: {limits}")
+                                if limits and tick['last_price'] >= limits['upper']:
+                                    logger.warning(f"ALGO ({self.account.user.username}): SKIPPING BUY for {tick_symbol} - At upper circuit limit. Last price: {tick['last_price']}, Upper limit: {limits['upper']}")
+                                    redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
+                                    continue
                                 if self.increment_trade_count('BUY') <= self.account.max_buy_trades_per_day:
                                     logger.info(f"ALGO ({self.account.user.username}): Placing BUY trade for {tick_symbol}")
                                     self.place_algo_trade(stock_to_watch, 'BUY')
@@ -263,12 +263,12 @@ class TradingClient:
                             stock_to_watch = json.loads(stock_data_raw)
                             logger.info(f"ALGO ({self.account.user.username}): Loser data for {tick_symbol}: {stock_to_watch}")
                             if tick['last_price'] <= stock_to_watch['day_low']:
-                                # limits = self.circuit_limits.get(tick_symbol)
-                                # logger.info(f"ALGO ({self.account.user.username}): Circuit limits for {tick_symbol}: {limits}")
-                                # if limits and tick['last_price'] <= limits['lower']:
-                                #     logger.warning(f"ALGO ({self.account.user.username}): SKIPPING SELL for {tick_symbol} - At lower circuit limit. Last price: {tick['last_price']}, Lower limit: {limits['lower']}")
-                                #     redis_client.hdel(self.loser_watchlist_key, tick_symbol)
-                                #     continue
+                                limits = self.circuit_limits.get(tick_symbol)
+                                logger.info(f"ALGO ({self.account.user.username}): Circuit limits for {tick_symbol}: {limits}")
+                                if limits and tick['last_price'] <= limits['lower']:
+                                    logger.warning(f"ALGO ({self.account.user.username}): SKIPPING SELL for {tick_symbol} - At lower circuit limit. Last price: {tick['last_price']}, Lower limit: {limits['lower']}")
+                                    redis_client.hdel(self.loser_watchlist_key, tick_symbol)
+                                    continue
                                 if self.increment_trade_count('SELL') <= self.account.max_sell_trades_per_day:
                                     logger.info(f"ALGO ({self.account.user.username}): Placing SELL trade for {tick_symbol}")
                                     self.place_algo_trade(stock_to_watch, 'SELL')
