@@ -25,61 +25,24 @@ class OTPVerificationMiddleware:
                 if request.path not in allowed_paths and not request.path.startswith('/admin/'):
                     return redirect('otp_verify')
         return self.get_response(request)
-# class AdminOTPMiddleware:
-#     def __init__(self, get_response):
-#         self.get_response = get_response
-
-#     def __call__(self, request):
-#         if request.path.startswith('/admin/'):
-#             if not request.user.is_authenticated:
-#                 logger.info("Unauthenticated user attempted to access admin, redirecting to login")
-#                 return redirect(reverse('login'))
-#             if not (request.user.is_superuser or request.user.is_staff):
-#                 logger.info(f"Regular user {request.user.username} attempted to access admin, redirecting to dashboard")
-#                 return redirect(reverse('dashboard'))
-#             if not request.session.get('django_otp_verified_admin'):
-#                 logger.info(f"User {request.user.username} accessing admin without OTP, redirecting to admin_login")
-#                 request.session['next'] = request.path
-#                 return redirect(reverse('admin_login'))
-#         return self.get_response(request)       
-class ThreeFactorAdminMiddleware:
-    """
-    The final gatekeeper for the admin panel. Enforces all 3 factors.
-    """
+class AdminOTPMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        if not request.path.startswith('/admin/'):
-            return self.get_response(request)
+        if request.path.startswith('/admin/'):
+            if not request.user.is_authenticated:
+                logger.info("Unauthenticated user attempted to access admin, redirecting to login")
+                return redirect(reverse('login'))
+            if not (request.user.is_superuser or request.user.is_staff):
+                logger.info(f"Regular user {request.user.username} attempted to access admin, redirecting to dashboard")
+                return redirect(reverse('dashboard'))
+            if not request.session.get('django_otp_verified_admin'):
+                logger.info(f"User {request.user.username} accessing admin without OTP, redirecting to admin_login")
+                request.session['next'] = request.path
+                return redirect(reverse('admin_login'))
+        return self.get_response(request)       
 
-        # Allow access to the login and logout pages
-        if request.path in [reverse('admin:login'), reverse('admin:logout')]:
-            return self.get_response(request)
-
-        # 1. Block unauthenticated users
-        if not request.user.is_authenticated:
-            return redirect('login')
-
-        # 2. Block regular users
-        if not request.user.is_staff:
-            messages.error(request, "You are not authorized to access this page.")
-            return redirect('dashboard')
-
-        # 3. Handle the 3FA flow for superusers
-        if request.user.is_superuser:
-            # Check if the user has passed the first two factors (password + OTP)
-            if request.user.is_verified():
-                # Now, check for the third factor (secret phrase)
-                if not request.session.get('admin_3fa_verified'):
-                    # If they haven't verified the phrase yet, redirect them to the phrase page
-                    if request.path != reverse('admin_phrase_verify'):
-                        return redirect('admin_phrase_verify')
-            else:
-                # If they are not even OTP-verified, send them back to the admin login
-                return redirect('admin:login')
-
-        return self.get_response(request) 
 class SubscriptionCheckMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
