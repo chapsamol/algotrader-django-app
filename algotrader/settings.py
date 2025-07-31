@@ -40,6 +40,21 @@ INSTALLED_APPS = [
     'trading',
 ]
 
+# MIDDLEWARE = [
+#     'django.middleware.security.SecurityMiddleware',
+#     'whitenoise.middleware.WhiteNoiseMiddleware',
+#     'django.contrib.sessions.middleware.SessionMiddleware',
+#     'django.middleware.common.CommonMiddleware',
+#     'django.middleware.csrf.CsrfViewMiddleware',
+#     'django.contrib.auth.middleware.AuthenticationMiddleware',
+#     'django_otp.middleware.OTPMiddleware',
+#     'django.contrib.messages.middleware.MessageMiddleware',
+#     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+#     'trading.middleware.SubscriptionCheckMiddleware',
+#     'trading.middleware.OTPVerificationMiddleware',
+#     'axes.middleware.AxesMiddleware',
+#     'trading.middleware.AdminOTPMiddleware',
+# ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -51,11 +66,10 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'trading.middleware.SubscriptionCheckMiddleware',
-    'trading.middleware.OTPVerificationMiddleware',
+    'trading.middleware.OTPVerificationMiddleware', # For the main platform
+    'trading.middleware.ThreeFactorAdminMiddleware', # New, single middleware for admin
     'axes.middleware.AxesMiddleware',
-    'trading.middleware.AdminOTPMiddleware',
 ]
-
 AUTHENTICATION_BACKENDS = [
     'axes.backends.AxesBackend',
     'django.contrib.auth.backends.ModelBackend',
