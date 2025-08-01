@@ -46,7 +46,8 @@ class TradingClient:
         self.loser_watchlist_key = f"watchlist:loser:{self.account.id}"
         self.last_reset_date = None
         self.exiting_trades_key = f"exiting_trades:{self.account.id}"
-        self.monitored_symbols_key = f"monitored_symbols:{self.account.id}" # New Redis set for open trades
+        self.monitored_symbols_key = f"monitored_symbols:{self.account.id}" 
+        self.traded_symbols_key = f"traded_symbols:{self.account.id}:{date.today()}"# New Redis set for open trades
         self.circuit_limits = {}
         try:
             limits_raw = redis_client.get('circuit_limits')
@@ -63,20 +64,23 @@ class TradingClient:
         logger.info(f"ALGO ({self.account.user.username}): TradingClient initialized. is_running: {self.is_running}, gainer_key: {self.gainer_watchlist_key}, loser_key: {self.loser_watchlist_key}")
 
     def daily_reset(self):
-        """Resets watchlists and trade counts for a new trading day."""
-        logger.info(f"ALGO ({self.account.user.username}): Entering daily_reset")
+        """Resets all Redis state for a new trading day."""
         today = date.today()
         if self.last_reset_date != today:
-            logger.info(f"ALGO ({self.account.user.username}): New day detected. Resetting state for {today}")
+            logger.info(f"ALGO ({self.account.user.username}): New day. Resetting state.")
             try:
-                redis_client.delete(self.gainer_watchlist_key, self.loser_watchlist_key, self.exiting_trades_key)
-                redis_client.delete(f"trade_count:{self.account.id}:{today}:BUY", f"trade_count:{self.account.id}:{today}:SELL")
-                logger.info(f"ALGO ({self.account.user.username}): Deleted Redis keys: {self.gainer_watchlist_key}, {self.loser_watchlist_key}, {self.exiting_trades_key}, trade_count:{self.account.id}:{today}:BUY, trade_count:{self.account.id}:{today}:SELL")
+                redis_client.delete(
+                    self.gainer_watchlist_key, 
+                    self.loser_watchlist_key, 
+                    self.exiting_trades_key,
+                    self.monitored_symbols_key,
+                    self.traded_symbols_key,
+                    f"trade_count:{self.account.id}:{today}:BUY", 
+                    f"trade_count:{self.account.id}:{today}:SELL"
+                )
                 self.last_reset_date = today
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis connection error during daily reset: {e}")
-        logger.info(f"ALGO ({self.account.user.username}): Exiting daily_reset. last_reset_date: {self.last_reset_date}")
-
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.5))
     def get_trade_count(self, trade_type):
         """Gets the current trade count for a specific type from Redis."""
@@ -219,7 +223,9 @@ class TradingClient:
 
                 if total_trades >= self.account.max_total_trades_per_day:
                     return
-                
+                today_traded_symbols = redis_client.smembers(self.traded_symbols_key)
+                if tick_symbol in today_traded_symbols: 
+                    continue
                 for tick in ticks:
                     tick_symbol = instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol')
                     if not tick_symbol or tick_symbol in today_traded_symbols: continue
@@ -314,6 +320,8 @@ class TradingClient:
                 entry_price=ltp, quantity=quantity, entry_order_id=order_id,
                 status='PENDING_ENTRY', index_symbol=index_symbol, index_at_entry=index_at_entry,
             )
+            redis_client.sadd(self.traded_symbols_key, symbol)
+            redis_client.expire(self.traded_symbols_key, 86400)
             logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}")
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}")
@@ -582,33 +590,28 @@ def master_tick_listener():
                         active_clients = list(running_client_threads.values())
                         
                         pipe = redis_client.pipeline()
+                        today = date.today()
                         for client_data in active_clients:
+                            acc_id = client_data['instance'].account.id
                             pipe.hkeys(client_data['instance'].gainer_watchlist_key)
                             pipe.hkeys(client_data['instance'].loser_watchlist_key)
                             pipe.smembers(client_data['instance'].monitored_symbols_key)
-                        
-                        watchlist_results = pipe.execute()
-                        for i in range(len(active_clients)):
-                            all_watched_symbols.update(watchlist_results[i*3])
-                            all_watched_symbols.update(watchlist_results[i*3+1])
-                            all_watched_symbols.update(watchlist_results[i*3+2])
-
-                        today = date.today()
-                        pipe = redis_client.pipeline()
-                        for client_data in active_clients:
-                            acc_id = client_data['instance'].account.id
                             pipe.get(f"trade_count:{acc_id}:{today}:BUY")
                             pipe.get(f"trade_count:{acc_id}:{today}:SELL")
+                            pipe.smembers(f"traded_symbols:{acc_id}:{today}")
                         
-                        counts = pipe.execute()
+                        results = pipe.execute()
                         
                         for i, client_data in enumerate(active_clients):
                             acc_id = client_data['instance'].account.id
+                            all_watched_symbols.update(results[i*6])
+                            all_watched_symbols.update(results[i*6+1])
+                            all_watched_symbols.update(results[i*6+2])
                             trade_counts_by_account[acc_id] = {
-                                'BUY': int(counts[i*2]) if counts[i*2] else 0,
-                                'SELL': int(counts[i*2+1]) if counts[i*2+1] else 0,
+                                'BUY': int(results[i*6+3]) if results[i*6+3] else 0,
+                                'SELL': int(results[i*6+4]) if results[i*6+4] else 0,
                             }
-                            traded_symbols_by_account[acc_id] = set(AlgoTrade.objects.filter(account_id=acc_id, entry_time__date=today).values_list('symbol', flat=True))
+                            traded_symbols_by_account[acc_id] = results[i*6+5]
 
                         relevant_ticks = [
                             tick for tick in ticks 
@@ -629,10 +632,10 @@ def master_tick_listener():
         
         except redis.exceptions.ConnectionError as e:
             logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
-            time.sleep(1)
+            time.sleep(5)
         except Exception as e:
             logger.error(f"ALGO: An unexpected error occurred in tick listener: {e}. Restarting...")
-            time.sleep(2)
+            time.sleep(10)
 
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant, Multi-Strategy Algotrading Engine'
