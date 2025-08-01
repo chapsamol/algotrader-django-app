@@ -159,10 +159,10 @@ class TradingClient:
                     loser_candidates = [l for l in loser_candidates if l.get('sector') in top_falling_sector_names]
                 for loser in loser_candidates:
                     redis_client.hset(self.loser_watchlist_key, loser['symbol'], json.dumps(loser))
-                time.sleep(0.1)
+                time.sleep(0.01)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
-                time.sleep(0.1)
+                time.sleep(0.01)
 
     def populate_long_watchlist(self):
         """Populates the long watchlist with top gainers."""
@@ -185,10 +185,10 @@ class TradingClient:
                     gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
                 for gainer in gainer_candidates:
                     redis_client.hset(self.gainer_watchlist_key, gainer['symbol'], json.dumps(gainer))
-                time.sleep(0.1)
+                time.sleep(0.01)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
-                time.sleep(0.1)
+                time.sleep(0.01)
 
     def check_for_breakouts(self, ticks, instrument_map):
         """Checks for breakout conditions with atomic trade count checks."""
@@ -496,7 +496,7 @@ class TradingClient:
         while self.is_running:
             if is_trading_window_open(self.account):
                 self.reconcile_trades()
-            time.sleep(1)
+            time.sleep(0.1)
 
 def master_tick_listener():
     """Distributes ticks to client threads efficiently."""
