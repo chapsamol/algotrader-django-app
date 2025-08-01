@@ -246,7 +246,7 @@ class TradingClient:
                                     self.place_algo_trade(stock_to_watch, 'SELL')
                                     redis_client.hdel(self.loser_watchlist_key, tick_symbol)
                                 else:
-                                    redis_client.decr(f"trade_count:{self.account.id}:{date.todaylook_for_id: 5933
+                                    redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:SELL")
                                     redis_client.decr(f"total_trades:{self.account.id}:{date.today()}")
                 except Exception as e:
                     logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts for {tick_symbol}: {e}")
