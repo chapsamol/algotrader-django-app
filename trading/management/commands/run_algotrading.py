@@ -77,7 +77,7 @@ class TradingClient:
                 logger.error(f"ALGO ({self.account.user.username}): Redis connection error during daily reset: {e}")
         logger.info(f"ALGO ({self.account.user.username}): Exiting daily_reset. last_reset_date: {self.last_reset_date}")
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=5))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.5))
     def get_trade_count(self, trade_type):
         """Gets the current trade count for a specific type from Redis."""
         logger.info(f"ALGO ({self.account.user.username}): Entering get_trade_count for type {trade_type}")
@@ -87,7 +87,7 @@ class TradingClient:
         logger.info(f"ALGO ({self.account.user.username}): Retrieved trade count for {trade_type} from {key}: {count_value}")
         return count_value
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=5))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=5))
     def increment_trade_count(self, trade_type):
         """Atomically increments the trade count in Redis."""
         logger.info(f"ALGO ({self.account.user.username}): Entering increment_trade_count for type {trade_type}")
@@ -161,10 +161,10 @@ class TradingClient:
                     redis_client.hset(self.loser_watchlist_key, loser['symbol'], json.dumps(loser))
                     logger.info(f"ALGO ({self.account.user.username}): Added {loser['symbol']} to {self.loser_watchlist_key}")
                 logger.info(f"ALGO ({self.account.user.username}): Sleeping for 15s in populate_short_watchlist")
-                time.sleep(5)
+                time.sleep(0.1)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
-                time.sleep(10)
+                time.sleep(0.1)
 
     def populate_long_watchlist(self):
         logger.info(f"ALGO ({self.account.user.username}): Entering populate_long_watchlist")
@@ -201,10 +201,10 @@ class TradingClient:
                     redis_client.hset(self.gainer_watchlist_key, gainer['symbol'], json.dumps(gainer))
                     logger.info(f"ALGO ({self.account.user.username}): Added {gainer['symbol']} to {self.gainer_watchlist_key}")
                 logger.info(f"ALGO ({self.account.user.username}): Sleeping for 15s in populate_long_watchlist")
-                time.sleep(5)
+                time.sleep(0.1)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
-                time.sleep(10)
+                time.sleep(0.1)
 
     def check_for_breakouts(self, ticks, instrument_map, today_traded_symbols, trade_counts):
         """
@@ -265,7 +265,7 @@ class TradingClient:
                 logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}")
 
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10), reraise=True)
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.5), reraise=True)
     def place_order_with_retry(self, **kwargs):
         """Places an order with retry logic."""
         logger.info(f"ALGO ({self.account.user.username}): Entering place_order_with_retry with kwargs: {kwargs}")
@@ -318,7 +318,7 @@ class TradingClient:
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}")
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.5))
     def get_open_trades_from_db(self):
         """Fetches open trades from the database with retry logic."""
         logger.info(f"ALGO ({self.account.user.username}): Entering get_open_trades_from_db")
@@ -553,7 +553,7 @@ class TradingClient:
             else:
                 logger.info(f"ALGO ({self.account.user.username}): Trading window closed. Skipping reconcile_trades")
             logger.info(f"ALGO ({self.account.user.username}): Sleeping for 10s in run loop")
-            time.sleep(2)
+            time.sleep(1)
         
         logger.info(f"ALGO ({self.account.user.username}): Stopping trading thread")
 
@@ -629,10 +629,10 @@ def master_tick_listener():
         
         except redis.exceptions.ConnectionError as e:
             logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
-            time.sleep(5)
+            time.sleep(1)
         except Exception as e:
             logger.error(f"ALGO: An unexpected error occurred in tick listener: {e}. Restarting...")
-            time.sleep(10)
+            time.sleep(2)
 
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant, Multi-Strategy Algotrading Engine'

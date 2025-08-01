@@ -75,7 +75,8 @@ def fetch_and_prepare_instruments(kite):
                     'change': change,
                     'day_high': quote_data['ohlc']['high'],
                     'day_low': quote_data['ohlc']['low'],
-                    'prev_close': prev_close
+                    'prev_close': prev_close,
+                    'sector': settings.STOCK_INDEX_MAPPING.get(inst['tradingsymbol'], 'N/A')
                 }
 
         redis_client.set('instrument_map', json.dumps(instrument_map))

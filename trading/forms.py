@@ -165,6 +165,8 @@ class SecretPhraseForm(forms.Form):
 class LicenseKeyForm(forms.Form):
     license_key = forms.CharField(label="License Key", max_length=100)
 class AlgoTradingSettingsForm(forms.ModelForm):
+    use_sector_filter = forms.BooleanField(required=False, label="Enable Sector Filter")
+    use_index_exit = forms.BooleanField(required=False, label="Enable Index-based Exit")
     class Meta:
         model = Account
         fields = [
