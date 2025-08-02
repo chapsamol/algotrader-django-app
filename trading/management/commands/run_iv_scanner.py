@@ -137,27 +137,19 @@ def run_iv_scan(kite):
 
     except Exception as e:
         logger.error(f"IV Scanner Worker: Error during scan: {e}", exc_info=True)
-
-class Command(BaseCommand):
-    help = 'Starts the background worker for calculating Implied Volatility and Spot-Future spreads.'
-
-    def handle(self, *args, **options):
-        self.stdout.write("Starting IV Scanner Worker...")
-
-        superuser = User.objects.filter(is_superuser=True).first()
-        if not superuser:
-            self.stdout.write(self.style.ERROR("No superuser found."))
-            return
-
-        account = Account.objects.filter(user=superuser, is_master=True).first()
-        if not account or not account.access_token:
-            self.stdout.write(
-                self.style.WARNING("Superuser master account not connected. IV Scanner will remain idle."))
-            return
-
-        kite = get_kite(account)
-
-        while True:
+def iv_scanner_main(kite):
+    """The main entry point for the IV scanner logic, designed to be run in a thread."""
+    logger.info("IV Scanner thread started.")
+    while True:
+        try:
             run_iv_scan(kite)
             logger.info("IV Scanner Worker: Sleeping for 5 minutes before next scan.")
             time.sleep(300)
+        except Exception as e:
+            logger.error(f"An error occurred in the IV scanner loop: {e}")
+            time.sleep(60) # W
+class Command(BaseCommand):
+    help = 'Starts the background worker for calculating Implied Volatility.'
+    def handle(self, *args, **options):
+        self.stdout.write("This command is now managed by 'run_services'. To run it standalone for testing, use a different entry point.")
+        # You could optionally add logic here to 
