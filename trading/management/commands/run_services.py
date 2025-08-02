@@ -1,6 +1,7 @@
 import logging
 import threading
 from django.core.management.base import BaseCommand
+from django.contrib.auth.models import User # <-- FIX: This import was missing
 from trading.models import Account
 from trading.utils import get_kite
 
@@ -16,13 +17,12 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         self.stdout.write(self.style.SUCCESS("Starting Consolidated Background Worker..."))
-        superuser = User.objects.filter(is_superuser=True).first()
-        if not superuser:
-            self.stdout.write(self.style.ERROR("No superuser found. Cannot start worker services."))
-            return
+
+        # Find the superuser's master account to get the primary API credentials
         master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
-        if master_account and master_account.access_token:
-            self.stdout.write(self.style.SUCCESS("Master account found. Starting services..."))
+        if not master_account or not master_account.access_token:
+            self.stdout.write(self.style.ERROR("Master account not connected. Cannot start services."))
+            return
             
         kite = get_kite(master_account)
         if not kite:
