@@ -55,4 +55,6 @@ urlpatterns = [
     path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
     path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
     path('admin/verify-phrase/', views.admin_secret_phrase_verify_view, name='admin_phrase_verify'),
+    path('api/fno_performance_data/', views.get_fno_performance_data, name='get_fno_performance_data'),
+
 ]

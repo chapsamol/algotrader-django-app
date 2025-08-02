@@ -3,286 +3,187 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Backtester & Live Scanner - AlgoTrader</title>
+    <title>Performance Backtester - AlgoTrader</title>
+    <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --bg-color: #111827;
-            --card-color: #1F2937;
-            --border-color: #374151;
-            --text-color: #F9FAFB;
-            --text-secondary: #9CA3AF;
-            --primary-color: #3B82F6;
-            --green-color: #10B981;
-            --red-color: #EF4444;
+            --bg-color: #f9fafb;
+            --card-color: #ffffff;
+            --border-color: #e5e7eb;
+            --text-color: #1f2937;
+            --text-secondary: #6b7280;
+            --primary-color: #4f46e5;
+            --green-color: #16a34a;
+            --red-color: #dc2626;
         }
         body {
             font-family: 'Inter', sans-serif;
             background-color: var(--bg-color);
             color: var(--text-color);
-            margin: 0;
         }
         .header {
             background-color: var(--card-color);
-            padding: 1rem 2rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
             border-bottom: 1px solid var(--border-color);
-        }
-        .header h1 { font-size: 1.5rem; margin: 0; }
-        .main-content { padding: 2rem; max-width: 1200px; margin: auto; }
-        .grid-container {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 2rem;
-        }
-        @media (min-width: 1024px) {
-            .grid-container { grid-template-columns: 1fr 1fr; }
         }
         .card {
             background-color: var(--card-color);
-            border-radius: 12px;
-            padding: 1.5rem;
             border: 1px solid var(--border-color);
         }
-        .card-header {
-            font-size: 1.25rem;
-            font-weight: 600;
-            margin-bottom: 1.5rem;
-            padding-bottom: 1rem;
-            border-bottom: 1px solid var(--border-color);
-        }
-        .table-container { overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--border-color); }
-        th { background-color: #374151; font-weight: 700; }
-        tbody tr:hover { background-color: rgba(255,255,255,0.05); }
-        .positive { color: var(--green-color); font-weight: 700; }
-        .negative { color: var(--red-color); font-weight: 700; }
-        .btn {
-            display: inline-block;
+        .btn-primary {
             background-color: var(--primary-color);
             color: white;
-            padding: 10px 15px;
-            border-radius: 6px;
-            text-decoration: none;
-            font-weight: 500;
-            transition: background-color 0.2s;
+            transition: background-color 0.3s;
         }
-        .btn.disabled {
-            background-color: #374151;
+        .btn-primary:hover {
+            background-color: #4338ca;
+        }
+        .btn-primary.disabled {
+            background-color: #a5b4fc;
             cursor: not-allowed;
-            opacity: 0.7;
         }
         .progress-bar-container {
-            width: 100%;
             background-color: var(--border-color);
-            border-radius: 4px;
-            overflow: hidden;
-            height: 10px;
         }
         .progress-bar {
-            width: 0%;
-            height: 100%;
             background-color: var(--primary-color);
             transition: width 0.5s ease-in-out;
         }
+        table thead {
+            background-color: #f9fafb;
+        }
+        .positive { color: var(--green-color); font-weight: 600; }
+        .negative { color: var(--red-color); font-weight: 600; }
     </style>
 </head>
-<body>
-    <div class="header">
-        <h1>Backtester & Live Scanner</h1>
-        <a href="{% url 'dashboard' %}" style="color: var(--primary-color); text-decoration: none;">&larr; Back to Dashboard</a>
-    </div>
-
-    <main class="main-content">
-        <div class="card" style="margin-bottom: 2rem;">
-            <h2 class="card-header">Live Nifty 50 Momentum Leaderboard</h2>
-            <div class="grid-container">
-                <div>
-                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--green-color);">Top Gainers (Today)</h3>
-                    <div class="table-container">
-                        <table id="live-gainers-table">
-                            <thead><tr><th>#</th><th>Symbol</th><th>% Change</th><th>First Seen</th></tr></thead>
-                            <tbody></tbody>
-                        </table>
-                    </div>
-                </div>
-                <div>
-                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--red-color);">Top Losers (Today)</h3>
-                    <div class="table-container">
-                        <table id="live-losers-table">
-                            <thead><tr><th>#</th><th>Symbol</th><th>% Change</th><th>First Seen</th></tr></thead>
-                            <tbody></tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
+<body class="antialiased">
+    <header class="header shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-gray-800">Performance Backtester</h1>
+            <a href="{% url 'dashboard' %}" class="text-sm font-medium text-indigo-600 hover:text-indigo-800">&larr; Back to Dashboard</a>
         </div>
+    </header>
 
-        <div class="card" style="margin-bottom: 2rem;">
-            <h2 class="card-header">F&O Stock Performance</h2>
-            <form action="{% url 'run_backtester' %}" method="post" style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem;">
-                {% csrf_token %}
-                <input type="hidden" name="job_type" value="fno_performance">
-                <select name="duration" style="background-color: var(--border-color); padding: 8px; border-radius: 4px;">
-                    <option value="7">Last 1 Week</option>
-                    <option value="14">Last 2 Weeks</option>
-                    <option value="15">Last 15 Days</option>
-                    <option value="30" selected>Last 1 Month</option>
-                </select>
-                <button type="submit" class="btn">Run Scan</button>
-            </form>
-            <div class="grid-container">
-                <div>
-                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--green-color);">Top 10 Gainers</h3>
-                    <div class="table-container">
-                        <table id="gainers-table">
-                            <thead><tr><th>Rank</th><th>Symbol</th><th>Start Price</th><th>End Price</th><th>Change (%)</th></tr></thead>
-                            <tbody></tbody>
-                        </table>
-                    </div>
+    <main class="py-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <!-- F&O Performance Card -->
+            <div class="card rounded-lg shadow-md mb-8 p-6">
+                <h2 class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-6">F&O Stock Performance (Updated every 30 mins)</h2>
+                <div class="flex items-center gap-4 mb-6">
+                    <label for="duration-select" class="text-sm font-medium text-gray-700">Select Duration:</label>
+                    <select id="duration-select" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2.5">
+                        <option value="7">Last 1 Week</option>
+                        <option value="15">Last 15 Days</option>
+                        <option value="30" selected>Last 1 Month</option>
+                        <option value="90">Last 3 Months</option>
+                    </select>
                 </div>
-                <div>
-                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--red-color);">Top 10 Losers</h3>
-                    <div class="table-container">
-                        <table id="losers-table">
-                            <thead><tr><th>Rank</th><th>Symbol</th><th>Start Price</th><th>End Price</th><th>Change (%)</th></tr></thead>
-                            <tbody></tbody>
-                        </table>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div>
+                        <h3 class="text-lg font-semibold text-green-600 mb-4">Top 10 Gainers</h3>
+                        <div class="table-container overflow-x-auto" id="gainers-table-container">
+                            <p class="text-gray-500">Loading...</p>
+                        </div>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-semibold text-red-600 mb-4">Top 10 Losers</h3>
+                        <div class="table-container overflow-x-auto" id="losers-table-container">
+                            <p class="text-gray-500">Loading...</p>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
-        
-        <div class="card">
-            <h2 class="card-header">Nifty 50 Intraday Momentum Backtest</h2>
-            <p style="color: var(--text-secondary); margin-bottom: 1rem;">
-                This tool analyzes 2 months of 5-min data for all Nifty 50 stocks. 
-                <strong>Estimated time: ~45-60 seconds.</strong>
-            </p>
-            <div id="nifty50-backtester-controls">
-                <form action="{% url 'run_backtester' %}" method="post" id="nifty50-form">
-                    {% csrf_token %}
-                    <input type="hidden" name="job_type" value="nifty50_intraday">
-                    <button type="submit" class="btn" id="export-btn">Start New Backtest</button>
-                </form>
-            </div>
-            <div id="job-status-container" style="display: none; margin-top: 1rem;">
-                <p id="job-status-text" style="color: var(--text-secondary); margin-bottom: 0.5rem;"></p>
-                <div class="progress-bar-container">
-                    <div id="job-progress-bar" class="progress-bar"></div>
+            
+            <!-- Nifty 50 Intraday Backtester Card -->
+            <div class="card rounded-lg shadow-md p-6">
+                <h2 class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-4">Nifty 50 Intraday Momentum Backtest</h2>
+                <p class="text-gray-600 mb-6">
+                    This tool analyzes 2 months of 5-minute data for all Nifty 50 stocks. It identifies the top gainer and loser for every 5-minute interval, calculated against the previous day's close. 
+                    <br><strong>Estimated time: ~45-60 seconds.</strong>
+                </p>
+                <div id="nifty50-backtester-controls">
+                    <button id="export-btn" class="btn-primary font-bold py-2 px-4 rounded-lg">Generate & Export CSV</button>
+                </div>
+                <div id="job-status-container" class="hidden mt-6">
+                    <p id="job-status-text" class="text-gray-600 mb-2"></p>
+                    <div class="progress-bar-container w-full h-2.5 rounded-full">
+                        <div id="job-progress-bar" class="progress-bar h-2.5 rounded-full"></div>
+                    </div>
                 </div>
             </div>
         </div>
     </main>
 
     <script>
-        function renderTable(tableId, data, type) {
-            const tableBody = document.querySelector(`#${tableId} tbody`);
-            if (!tableBody) return;
-            let content = '';
-            if (data && data.length > 0) {
-                data.forEach((item, index) => {
-                    const changeClass = type === 'gainer' ? 'positive' : 'negative';
-                    content += `
-                        <tr>
-                            <td>${index + 1}</td>
-                            <td>${item.symbol}</td>
-                            <td>₹${item.start_price.toFixed(2)}</td>
-                            <td>₹${item.end_price.toFixed(2)}</td>
-                            <td class="${changeClass}">${item.percent_change.toFixed(2)}%</td>
-                        </tr>
-                    `;
-                });
-            } else {
-                content = '<tr><td colspan="5" style="text-align: center; padding: 2rem;">No data found. Run the scan to generate results.</td></tr>';
-            }
-            tableBody.innerHTML = content;
-        }
-
-        async function updateBacktesterData() {
-            try {
-                const response = await fetch("{% url 'get_backtester_data' %}");
-                const data = await response.json();
-                renderTable('gainers-table', data.top_gainers, 'gainer');
-                renderTable('losers-table', data.top_losers, 'loser');
-            } catch (error) {
-                console.error("Failed to fetch backtester data:", error);
-            }
-        }
-        
-        function renderLiveScanner(data) {
-            const gainerTable = document.querySelector('#live-gainers-table tbody');
-            const loserTable = document.querySelector('#live-losers-table tbody');
-            let gainerContent = '';
-            let loserContent = '';
-
-            if (data.gainers && data.gainers.length > 0) {
-                data.gainers.forEach((gainer, index) => {
-                    gainerContent += `
-                        <tr>
-                            <td>${index + 1}</td>
-                            <td>${gainer.symbol}</td>
-                            <td class="positive">+${gainer.change.toFixed(2)}%</td>
-                            <td>${gainer.first_seen}</td>
-                        </tr>
-                    `;
-                });
-            } else {
-                gainerContent = '<tr><td colspan="4" style="text-align: center; padding: 1rem;">Waiting for market leaders...</td></tr>';
-            }
-
-            if (data.losers && data.losers.length > 0) {
-                data.losers.forEach((loser, index) => {
-                    loserContent += `
-                        <tr>
-                            <td>${index + 1}</td>
-                            <td>${loser.symbol}</td>
-                            <td class="negative">${loser.change.toFixed(2)}%</td>
-                            <td>${loser.first_seen}</td>
-                        </tr>
-                    `;
-                });
-            } else {
-                loserContent = '<tr><td colspan="4" style="text-align: center; padding: 1rem;">Waiting for market leaders...</td></tr>';
-            }
-            
-            gainerTable.innerHTML = gainerContent;
-            loserTable.innerHTML = loserContent;
-        }
-
-        async function updateLiveData() {
-            try {
-                const response = await fetch("{% url 'get_live_scanner_data' %}");
-                const data = await response.json();
-                renderLiveScanner(data);
-            } catch (error) {
-                console.error("Failed to fetch live scanner data:", error);
-            }
-        }
-
         document.addEventListener('DOMContentLoaded', function() {
-            updateBacktesterData();
-            updateLiveData();
-            setInterval(updateLiveData, 5000);
+            const durationSelect = document.getElementById('duration-select');
             
+            function renderTable(containerId, data, type) {
+                const container = document.getElementById(containerId);
+                if (!container) return;
+                
+                let content = `
+                    <table class="w-full text-sm text-left text-gray-500">
+                        <thead class="text-xs text-gray-700 uppercase">
+                            <tr>
+                                <th scope="col" class="py-3 px-6">Rank</th>
+                                <th scope="col" class="py-3 px-6">Symbol</th>
+                                <th scope="col" class="py-3 px-6">Start Price</th>
+                                <th scope="col" class="py-3 px-6">Current Price</th>
+                                <th scope="col" class="py-3 px-6">Change (%)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+                if (data && data.length > 0) {
+                    data.forEach((item, index) => {
+                        const changeClass = type === 'gainer' ? 'positive' : 'negative';
+                        content += `
+                            <tr class="bg-white border-b">
+                                <td class="py-4 px-6 font-medium text-gray-900">${index + 1}</td>
+                                <td class="py-4 px-6 font-bold">${item.symbol}</td>
+                                <td class="py-4 px-6">₹${item.start_price.toFixed(2)}</td>
+                                <td class="py-4 px-6">₹${item.end_price.toFixed(2)}</td>
+                                <td class="py-4 px-6 ${changeClass}">${item.percent_change.toFixed(2)}%</td>
+                            </tr>
+                        `;
+                    });
+                } else {
+                    content += '<tr><td colspan="5" class="text-center py-8 text-gray-500">No data available. The background job may be running.</td></tr>';
+                }
+                content += '</tbody></table>';
+                container.innerHTML = content;
+            }
+
+            async function updateFnoData() {
+                const duration = durationSelect.value;
+                try {
+                    const response = await fetch(`{% url 'get_fno_performance_data' %}?duration=${duration}`);
+                    const data = await response.json();
+                    renderTable('gainers-table-container', data.top_gainers, 'gainer');
+                    renderTable('losers-table-container', data.top_losers, 'loser');
+                } catch (error) {
+                    console.error("Failed to fetch F&O backtester data:", error);
+                    document.getElementById('gainers-table-container').innerHTML = '<p class="text-red-500">Error loading data.</p>';
+                    document.getElementById('losers-table-container').innerHTML = '<p class="text-red-500">Error loading data.</p>';
+                }
+            }
+
+            durationSelect.addEventListener('change', updateFnoData);
+            
+            // Load initial data and set up auto-refresh
+            updateFnoData();
+            setInterval(updateFnoData, 300000); // Refresh every 5 minutes
+
+            // --- Logic for the Nifty 50 Intraday Backtester ---
             const jobStatusContainer = document.getElementById('job-status-container');
             const jobStatusText = document.getElementById('job-status-text');
             const jobProgressBar = document.getElementById('job-progress-bar');
             const nifty50Controls = document.getElementById('nifty50-backtester-controls');
             const exportBtn = document.getElementById('export-btn');
 
-            if(exportBtn) {
-                document.getElementById('nifty50-form').addEventListener('submit', function() {
-                    exportBtn.classList.add('disabled');
-                    exportBtn.textContent = 'Submitting Job...';
-                });
-            }
-            
             let jobCheckInterval = null;
             const currentJobId = "{{ request.session.nifty50_job_id }}";
 
@@ -292,7 +193,7 @@
                     return;
                 }
 
-                jobStatusContainer.style.display = 'block';
+                jobStatusContainer.classList.remove('hidden');
                 nifty50Controls.style.display = 'none';
                 
                 try {
@@ -310,13 +211,13 @@
                     if (data.status === 'Complete') {
                         jobStatusText.textContent = 'Backtest complete! Your download is ready.';
                         nifty50Controls.innerHTML = 
-                            `<a href="/backtester/download/${jobId}/" class="btn" style="background-color: var(--green-color);">Download Result</a>
-                             <a href="{% url 'backtester' %}" class="btn">Run New Backtest</a>`;
+                            `<a href="/backtester/download/${jobId}/" class="btn-primary font-bold py-2 px-4 rounded-lg bg-green-600 hover:bg-green-700">Download Result</a>
+                             <a href="{% url 'backtester' %}" class="btn-primary font-bold py-2 px-4 rounded-lg ml-4">Run New Backtest</a>`;
                         nifty50Controls.style.display = 'flex';
                         if(jobCheckInterval) clearInterval(jobCheckInterval);
                     } else if (data.status.startsWith('Error')) {
-                        jobStatusText.innerHTML = `<p style="color: var(--red-color);">Job Failed: ${data.status}</p>`;
-                        nifty50Controls.innerHTML = `<a href="{% url 'backtester' %}" class="btn">Try Again</a>`;
+                        jobStatusText.innerHTML = `<p class="text-red-500">Job Failed: ${data.status}</p>`;
+                        nifty50Controls.innerHTML = `<a href="{% url 'backtester' %}" class="btn-primary font-bold py-2 px-4 rounded-lg">Try Again</a>`;
                         nifty50Controls.style.display = 'flex';
                         if(jobCheckInterval) clearInterval(jobCheckInterval);
                     }
@@ -330,6 +231,14 @@
                 checkJobStatus(currentJobId);
                 jobCheckInterval = setInterval(() => checkJobStatus(currentJobId), 3000);
             }
+            
+            exportBtn.addEventListener('click', () => {
+                // This would be a form submission in your real app
+                // For this example, we just show the progress bar
+                exportBtn.classList.add('disabled');
+                exportBtn.textContent = 'Submitting Job...';
+                // In your real app, the page would reload and the `currentJobId` logic would take over.
+            });
         });
     </script>
 </body>

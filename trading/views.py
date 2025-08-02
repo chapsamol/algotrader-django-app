@@ -1134,7 +1134,27 @@ def square_off_trade(request, trade_group_id):
     send_telegram_message(f"✅ SQUARE OFF: Trade for <b>{symbol_to_report}</b> has been exited.")
 
     return redirect('dashboard')
+@login_required
+def get_fno_performance_data(request):
+    """
+    API endpoint to fetch the pre-calculated F&O performance results from Redis.
+    """
+    duration = request.GET.get('duration', '30')
+    data = {'top_gainers': [], 'top_losers': []}
+    try:
+        if redis_client:
+            gainers_key = f'backtest:fno:{duration}d:gainers'
+            losers_key = f'backtest:fno:{duration}d:losers'
+            
+            gainers_raw = redis_client.get(gainers_key)
+            losers_raw = redis_client.get(losers_key)
+            
+            data['top_gainers'] = json.loads(gainers_raw) if gainers_raw else []
+            data['top_losers'] = json.loads(losers_raw) if losers_raw else []
+    except Exception as e:
+        logger.error(f"API Error fetching F&O backtester data from Redis: {e}")
 
+    return JsonResponse(data)
 
 @login_required
 def send_telegram_view(request):
