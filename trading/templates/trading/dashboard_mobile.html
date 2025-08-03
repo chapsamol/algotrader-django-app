@@ -48,32 +48,41 @@
             .algo-settings-form {
                 grid-template-columns: 1fr;
             }
+            #nav-menu a {
+                font-size: 0.75rem;
+                padding: 0.25rem 0;
+            }
+            .grid-row {
+                grid-template-columns: 1fr;
+            }
         }
     </style>
 </head>
 <body class="font-inter bg-gradient-to-br from-[var(--bg-start)] to-[var(--bg-end)] text-[var(--text-primary)] min-h-screen overscroll-none">
     {% load trading_extras %}
     <!-- Navbar -->
-    <nav class="fixed top-0 left-0 w-16 h-screen bg-[var(--card-bg)] shadow-lg z-50 transition-all duration-300">
+    <nav class="fixed top-0 left-0 w-48 h-screen bg-[var(--card-bg)] shadow-lg z-50 transition-all duration-300">
         <div class="flex justify-center items-center h-16 border-b border-[var(--border)]">
             <button id="menu-toggle" class="text-[var(--text-secondary)] focus:outline-none">
                 <i data-feather="menu" class="w-6 h-6"></i>
             </button>
         </div>
-        <div id="nav-menu" class="hidden flex-col items-center mt-4 space-y-4">
-            <a href="{% url 'academy' %}" class="btn btn-primary w-12 h-12 flex items-center justify-center"><i data-feather="book" class="w-5 h-5"></i></a>
-            <a href="{% url 'volatility_scanner' %}" class="btn btn-primary w-12 h-12 flex items-center justify-center"><i data-feather="search" class="w-5 h-5"></i></a>
-            <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary w-12 h-12 flex items-center justify-center"><i data-feather="trending-up" class="w-5 h-5"></i></a>
-            <a href="{% url 'class_recordings' %}" class="btn btn-secondary w-12 h-12 flex items-center justify-center"><i data-feather="video" class="w-5 h-5"></i></a>
-            <a href="{% url 'backtester' %}" class="btn btn-primary w-12 h-12 flex items-center justify-center"><i data-feather="play" class="w-5 h-5"></i></a>
+        <div id="nav-menu" class="hidden flex-col items-start mt-4 space-y-2 pl-4">
+            <a href="{% url 'academy' %}" class="btn btn-primary w-full text-left py-2 text-sm hover:bg-[var(--primary)]/80">Academy</a>
+            <a href="{% url 'volatility_scanner' %}" class="btn btn-primary w-full text-left py-2 text-sm hover:bg-[var(--primary)]/80">Scanners</a>
+            <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary w-full text-left py-2 text-sm hover:bg-[#4b5563]/80">Volatility</a>
+            <a href="{% url 'class_recordings' %}" class="btn btn-secondary w-full text-left py-2 text-sm hover:bg-[#4b5563]/80">Class Recordings</a>
+            <a href="{% url 'backtester' %}" class="btn btn-primary w-full text-left py-2 text-sm hover:bg-[var(--primary)]/80">Backtester</a>
             <form action="{% url 'logout' %}" method="post" class="w-full text-center">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-secondary w-12 h-12 flex items-center justify-center"><i data-feather="log-out" class="w-5 h-5"></i></button>
+                <button type="submit" class="btn btn-secondary w-full text-left py-2 text-sm hover:bg-[#4b5563]/80">
+                    Logout
+                </button>
             </form>
         </div>
     </nav>
 
-    <main class="main-content ml-16 pt-16 pb-6 px-4">
+    <main class="main-content ml-48 pt-16 pb-6 px-4">
         {% if is_on_trial %}
         <div class="card bg-[var(--purple)] text-center rounded-xl p-4 mb-4">
             <h3 class="text-lg font-semibold mb-2">Your 1-Day Trial is Active!</h3>
@@ -87,21 +96,28 @@
         </div>
         {% endif %}
 
-        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
-            <h3 class="card-header text-[var(--green)] border-b border-[var(--border)] pb-2 mb-2">Top Gaining Stocks</h3>
-            <div id="top-gaining-stocks" class="stock-grid"></div>
+        <!-- Gainers Row -->
+        <div class="grid-row grid grid-cols-2 gap-4 mb-4">
+            <div class="card bg-[var(--card-bg)] rounded-xl p-4">
+                <h3 class="card-header text-[var(--green)] border-b border-[var(--border)] pb-2 mb-2">Top Gaining Stocks</h3>
+                <div id="top-gaining-stocks" class="stock-grid"></div>
+            </div>
+            <div class="card bg-[var(--card-bg)] rounded-xl p-4">
+                <h3 class="card-header text-[var(--green)] border-b border-[var(--border)] pb-2 mb-2">Top Gaining Sectors</h3>
+                <div id="top-gaining-sectors"></div>
+            </div>
         </div>
-        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
-            <h3 class="card-header text-[var(--red)] border-b border-[var(--border)] pb-2 mb-2">Top Losing Stocks</h3>
-            <div id="top-losing-stocks" class="stock-grid"></div>
-        </div>
-        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
-            <h3 class="card-header text-[var(--green)] border-b border-[var(--border)] pb-2 mb-2">Top Gaining Sectors</h3>
-            <div id="top-gaining-sectors"></div>
-        </div>
-        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
-            <h3 class="card-header text-[var(--red)] border-b border-[var(--border)] pb-2 mb-2">Top Falling Sectors</h3>
-            <div id="top-falling-sectors"></div>
+
+        <!-- Losers Row -->
+        <div class="grid-row grid grid-cols-2 gap-4 mb-4">
+            <div class="card bg-[var(--card-bg)] rounded-xl p-4">
+                <h3 class="card-header text-[var(--red)] border-b border-[var(--border)] pb-2 mb-2">Top Losing Stocks</h3>
+                <div id="top-losing-stocks" class="stock-grid"></div>
+            </div>
+            <div class="card bg-[var(--card-bg)] rounded-xl p-4">
+                <h3 class="card-header text-[var(--red)] border-b border-[var(--border)] pb-2 mb-2">Top Falling Sectors</h3>
+                <div id="top-falling-sectors"></div>
+            </div>
         </div>
 
         <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
