@@ -42,7 +42,7 @@ from .forms import (
     AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm, 
     CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordStep2Form
 )
-from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade
+from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording
 from .utils import (
     is_market_open, get_kite, get_strike_step, send_telegram_message, 
     round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection
