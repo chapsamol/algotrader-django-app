@@ -1,313 +1,27 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>Dashboard - AlgoTrader</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/feather-icons"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
     <style>
         :root {
-            --bg-color-start: #0f172a;
-            --bg-color-end: #1e293b;
-            --card-color: #1f2a44;
-            --border-color: rgba(255, 255, 255, 0.15);
-            --text-color: #f8fafc;
+            --bg-start: #0f172a;
+            --bg-end: #1e293b;
+            --card-bg: #1f2a44;
+            --border: rgba(255, 255, 255, 0.15);
+            --text-primary: #f8fafc;
             --text-secondary: #d1d5db;
-            --primary-color: #3b82f6;
-            --green-color: #22c55e;
-            --red-color: #ef4444;
-            --orange-color: #f59e0b;
-            --blue-color: #06b6d4;
-            --purple-color: #8b5cf6;
-            --shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-            --transition: all 0.2s ease;
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            font-family: 'Inter', sans-serif;
-            background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
-            color: var(--text-color);
-            font-size: 13px;
-            line-height: 1.5;
-            min-height: 100vh;
-            overscroll-behavior: none;
-        }
-
-        .header {
-            background-color: rgba(0, 0, 0, 0.5);
-            padding: 0.75rem 1rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--border-color);
-            position: sticky;
-            top: 0;
-            z-index: 100;
-        }
-
-        .header h1 {
-            font-size: 1.25rem;
-            font-weight: 700;
-            margin: 0;
-        }
-
-        .header .nav-links {
-            display: flex;
-            gap: 0.5rem;
-            align-items: center;
-        }
-
-        .main-content {
-            padding: 1rem;
-            padding-bottom: 4rem;
-        }
-
-        .card {
-            background-color: var(--card-color);
-            border-radius: 10px;
-            padding: 0.75rem;
-            margin-bottom: 1rem;
-            box-shadow: var(--shadow);
-            transition: var(--transition);
-        }
-
-        .card-header {
-            font-size: 1rem;
-            font-weight: 600;
-            padding-bottom: 0.5rem;
-            margin-bottom: 0.5rem;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            padding: 0.5rem 0.75rem;
-            font-size: 0.8rem;
-            border-radius: 6px;
-            border: none;
-            cursor: pointer;
-            font-weight: 500;
-            color: white;
-            text-decoration: none;
-            transition: var(--transition);
-            touch-action: manipulation;
-            box-shadow: var(--shadow);
-        }
-
-        .btn:hover {
-            transform: translateY(-1px);
-            opacity: 0.95;
-        }
-
-        .btn .feather {
-            width: 14px;
-            height: 14px;
-        }
-
-        .btn-primary {
-            background-color: var(--primary-color);
-        }
-
-        .btn-secondary {
-            background-color: #4b5563;
-        }
-
-        .btn-buy {
-            background-color: var(--green-color);
-        }
-
-        .btn-sell {
-            background-color: var(--red-color);
-        }
-
-        .btn-telegram {
-            background-color: var(--blue-color);
-        }
-
-        .btn-square-off {
-            background-color: var(--orange-color);
-        }
-
-        .btn-purple {
-            background-color: var(--purple-color);
-        }
-
-        .stock-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 0.5rem;
-        }
-
-        .stock-card {
-            padding: 0.5rem;
-            border-radius: 8px;
-            background-color: rgba(255, 255, 255, 0.05);
-            transition: var(--transition);
-        }
-
-        .stock-card:hover {
-            background-color: rgba(255, 255, 255, 0.1);
-        }
-
-        .stock-title {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 0.85rem;
-            font-weight: 500;
-            margin-bottom: 0.4rem;
-        }
-
-        .stock-title .symbol {
-            font-weight: 600;
-            display: flex;
-            align-items: center;
-            gap: 0.3rem;
-        }
-
-        .stock-title .sector {
-            font-size: 0.65rem;
-            color: var(--text-secondary);
-        }
-
-        .stock-info {
-            font-size: 0.7rem;
-            color: var(--text-secondary);
-            margin-bottom: 0.5rem;
-        }
-
-        .actions {
-            display: flex;
-            gap: 0.4rem;
-            flex-wrap: wrap;
-        }
-
-        .actions .btn {
-            padding: 0.4rem 0.6rem;
-            font-size: 0.7rem;
-        }
-
-        .actions .btn .feather {
-            width: 10px;
-            height: 10px;
-        }
-
-        .table-container {
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        th, td {
-            padding: 0.5rem;
-            font-size: 0.7rem;
-            text-align: left;
-        }
-
-        th {
-            font-weight: 600;
-            color: var(--text-secondary);
-        }
-
-        .positive-pnl {
-            color: var(--green-color);
-        }
-
-        .negative Verlag: {
-            color: var(--red-color);
-        }
-
-        .list-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0.5rem 0;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        .list-item:last-child {
-            border-bottom: none;
-        }
-
-        .list-item .name {
-            font-weight: 500;
-        }
-
-        .list-item .change {
-            font-weight: 600;
-        }
-
-        .modal-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background-color: rgba(0, 0, 0, 0.85);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            z-index: 2000;
-            opacity: 0;
-            visibility: hidden;
-            transition: var(--transition);
-        }
-
-        .modal-overlay.active {
-            opacity: 1;
-            visibility: visible;
-        }
-
-        .modal-content {
-            background-color: var(--card-color);
-            padding: 1.25rem;
-            border-radius: 10px;
-            width: 90%;
-            max-width: 360px;
-            box-shadow: var(--shadow);
-            transform: scale(0.95);
-            transition: var(--transition);
-        }
-
-        .modal-overlay.active .modal-content {
-            transform: scale(1);
-        }
-
-        .modal-close-btn {
-            position: absolute;
-            top: 0.75rem;
-            right: 0.75rem;
-            background: none;
-            border: none;
-            color: var(--text-secondary);
-            cursor: pointer;
-        }
-
-        .modal-title {
-            font-size: 1.1rem;
-            font-weight: 600;
-            margin-bottom: 0.75rem;
-        }
-
-        .modal-body p {
-            color: var(--text-secondary);
-            line-height: 1.5;
-            font-size: 0.8rem;
+            --primary: #3b82f6;
+            --green: #22c55e;
+            --red: #ef4444;
+            --orange: #f59e0b;
+            --blue: #06b6d4;
+            --purple: #8b5cf6;
+            --shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
         }
 
         .vibrating {
@@ -323,292 +37,193 @@
             100% { transform: translate(0); }
         }
 
-        .form-group {
-            margin-bottom: 0.75rem;
+        .modal-overlay.active .modal-content {
+            transform: scale(1);
         }
 
-        .form-group label {
-            display: block;
-            font-size: 0.7rem;
-            color: var(--text-secondary);
-            margin-bottom: 0.2rem;
-        }
-
-        .form-group input {
-            width: 100%;
-            padding: 0.4rem;
-            border-radius: 6px;
-            border: 1px solid var(--border-color);
-            background-color: rgba(255,  instantaneous 255, 0.05);
-            color: var(--text-color);
-            font-size: 0.8rem;
-        }
-
-        .form-group input:focus {
-            outline: none;
-            border-color: var(--primary-color);
-            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
-        }
-
-        @media (max-width: 360px) {
-            .header h1 {
-                font-size: 1.1rem;
-            }
-
-            .btn {
-                padding: 0.4rem 0.6rem;
-                font-size: 0.75rem;
-            }
-
-            .actions .btn {
-                padding: 0.3rem 0.5rem;
-                font-size: 0.65rem;
-            }
-
+        @media (max-width: 640px) {
             .stock-grid {
                 grid-template-columns: 1fr;
             }
-        }
-        .algo-settings-form {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 1.5rem;
-        }
-        .algo-settings-fieldset {
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 1rem;
-        }
-        .algo-settings-fieldset legend {
-            padding: 0 0.5rem;
-            font-weight: 600;
-            color: var(--primary-color);
-        }
-        .algo-settings-form .form-group {
-            display: flex;
-            flex-direction: column;
-            margin-bottom: 1rem;
-        }
-        .algo-settings-form label {
-            font-size: 0.8rem;
-            color: var(--text-secondary);
-            margin-bottom: 0.25rem;
-        }
-        .algo-settings-form input,
-        .algo-settings-form select {
-            background-color: rgba(255, 255, 255, 0.05);
-            border: 1px solid var(--border-color);
-            color: var(--text-color);
-            padding: 0.5rem;
-            border-radius: 6px;
-            font-size: 0.9rem;
-            width: 100%;
-        }
-        .algo-settings-form input[type="checkbox"] {
-            width: auto;
-            margin-right: 0.5rem;
-        }
-        .checkbox-group {
-            display: flex;
-            align-items: center;
+            .algo-settings-form {
+                grid-template-columns: 1fr;
+            }
         }
     </style>
 </head>
-<body>
-     {% load trading_extras %}
-    <div class="header">
-        <h1>AlgoTrader</h1>
-        <div class="nav-links">
-            <a href="{% url 'academy' %}" class="btn btn-primary">Academy</a>
-            <a href="{% url 'volatility_scanner' %}" class="btn btn-primary">Scanners</a>
-            <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary">Volatility</a>
-            <a href="{% url 'class_recordings' %}" class="btn btn-secondary">Class Recordings</a>
-            <a href="{% url 'backtester' %}" class="btn btn-primary">Backtester</a>
-            <form action="{% url 'logout' %}" method="post">
+<body class="font-inter bg-gradient-to-br from-[var(--bg-start)] to-[var(--bg-end)] text-[var(--text-primary)] min-h-screen overscroll-none">
+    {% load trading_extras %}
+    <!-- Navbar -->
+    <nav class="fixed top-0 left-0 w-16 h-screen bg-[var(--card-bg)] shadow-lg z-50 transition-all duration-300">
+        <div class="flex justify-center items-center h-16 border-b border-[var(--border)]">
+            <button id="menu-toggle" class="text-[var(--text-secondary)] focus:outline-none">
+                <i data-feather="menu" class="w-6 h-6"></i>
+            </button>
+        </div>
+        <div id="nav-menu" class="hidden flex-col items-center mt-4 space-y-4">
+            <a href="{% url 'academy' %}" class="btn btn-primary w-12 h-12 flex items-center justify-center"><i data-feather="book" class="w-5 h-5"></i></a>
+            <a href="{% url 'volatility_scanner' %}" class="btn btn-primary w-12 h-12 flex items-center justify-center"><i data-feather="search" class="w-5 h-5"></i></a>
+            <a href="{% url 'volatility_dashboard' %}" class="btn btn-secondary w-12 h-12 flex items-center justify-center"><i data-feather="trending-up" class="w-5 h-5"></i></a>
+            <a href="{% url 'class_recordings' %}" class="btn btn-secondary w-12 h-12 flex items-center justify-center"><i data-feather="video" class="w-5 h-5"></i></a>
+            <a href="{% url 'backtester' %}" class="btn btn-primary w-12 h-12 flex items-center justify-center"><i data-feather="play" class="w-5 h-5"></i></a>
+            <form action="{% url 'logout' %}" method="post" class="w-full text-center">
                 {% csrf_token %}
-                <button type="submit" class="btn btn-secondary">
-                    <i data-feather="log-out" class="feather"></i>
-                </button>
+                <button type="submit" class="btn btn-secondary w-12 h-12 flex items-center justify-center"><i data-feather="log-out" class="w-5 h-5"></i></button>
             </form>
         </div>
-    </div>
+    </nav>
 
-    <main class="main-content">
+    <main class="main-content ml-16 pt-16 pb-6 px-4">
         {% if is_on_trial %}
-        <div class="card" style="background-color: var(--purple-color); text-align: center;">
-            <h3 style="margin: 0 0 0.4rem 0; font-size: 1rem;">Your 1-Day Trial is Active!</h3>
-            <p style="color: var(--text-color); margin: 0 0 0.75rem 0; font-size: 0.75rem;">Upgrade to unlock all features.</p>
-            <a href="{% url 'subscription' %}" class="btn btn-secondary">View Plans</a>
+        <div class="card bg-[var(--purple)] text-center rounded-xl p-4 mb-4">
+            <h3 class="text-lg font-semibold mb-2">Your 1-Day Trial is Active!</h3>
+            <p class="text-sm text-[var(--text-primary)] mb-3">Upgrade to unlock all features.</p>
+            <a href="{% url 'subscription' %}" class="btn btn-secondary inline-block">View Plans</a>
         </div>
         {% elif not user.is_superuser and has_active_subscription %}
-        <div class="card" style="background-color: var(--green-color); text-align: center;">
-            <h3 style="margin: 0 0 0.4rem 0; font-size: 1rem;">Subscription Active</h3>
-            <p style="color: var(--text-color); margin: 0; font-size: 0.75rem;">Expires in {{ primary_account.days_until_expiry }} days.</p>
+        <div class="card bg-[var(--green)] text-center rounded-xl p-4 mb-4">
+            <h3 class="text-lg font-semibold mb-2">Subscription Active</h3>
+            <p class="text-sm text-[var(--text-primary)]">Expires in {{ primary_account.days_until_expiry }} days.</p>
         </div>
         {% endif %}
 
-        <div class="card">
-            <h3 class="card-header" style="color: var(--green-color);">Top Gaining Stocks</h3>
+        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
+            <h3 class="card-header text-[var(--green)] border-b border-[var(--border)] pb-2 mb-2">Top Gaining Stocks</h3>
             <div id="top-gaining-stocks" class="stock-grid"></div>
         </div>
-        <div class="card">
-            <h3 class="card-header" style="color: var(--red-color);">Top Losing Stocks</h3>
+        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
+            <h3 class="card-header text-[var(--red)] border-b border-[var(--border)] pb-2 mb-2">Top Losing Stocks</h3>
             <div id="top-losing-stocks" class="stock-grid"></div>
         </div>
-        <div class="card">
-            <h3 class="card-header" style="color: var(--green-color);">Top Gaining Sectors</h3>
+        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
+            <h3 class="card-header text-[var(--green)] border-b border-[var(--border)] pb-2 mb-2">Top Gaining Sectors</h3>
             <div id="top-gaining-sectors"></div>
         </div>
-        <div class="card">
-            <h3 class="card-header" style="color: var(--red-color);">Top Falling Sectors</h3>
+        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
+            <h3 class="card-header text-[var(--red)] border-b border-[var(--border)] pb-2 mb-2">Top Falling Sectors</h3>
             <div id="top-falling-sectors"></div>
         </div>
 
-        <div class="card">
-            <h3 class="card-header">Open Positions</h3>
+        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
+            <h3 class="card-header border-b border-[var(--border)] pb-2 mb-2">Open Positions</h3>
             <div class="table-container" id="open-positions-container"></div>
         </div>
 
-<div class="card">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-        <h3 class="card-header" style="border: none; margin: 0;">Trading Accounts</h3>
-        <a href="{% url 'add_account' %}" class="btn btn-primary"><i data-feather="plus" class="icon"></i> Add Account</a>
-    </div>
-    {% for account in accounts %}
-    <div class="stock-card">
-        <div class="stock-title">
-            <span>{{ account.account_name }} </span>
-            <span class="{% if account.access_token %}positive-pnl{% else %}negative-pnl{% endif %}">
-                {% if account.access_token %}Connected{% else %}Not Connected{% endif %}
-            </span>
-        </div>
-        <form action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
-            {% csrf_token %}
-            <div class="form-group">
-                <label>Capital</label>
-                <input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1">
+        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="card-header border-none mb-0">Trading Accounts</h3>
+                <a href="{% url 'add_account' %}" class="btn btn-primary flex items-center gap-1"><i data-feather="plus" class="w-4 h-4"></i> Add Account</a>
             </div>
-            <div class="form-group">
-                <label>Lots</label>
-                <input type="number" name="option_lots" value="{{ account.option_lots }}" min="1">
-            </div>
-            <div class="form-group">
-                <label>Strike %</label>
-                <input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1" title="Option Strike Distance (%)">
-            </div>
-            <div class="form-group">
-                <label>Bot Token</label>
-                <input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}">
-            </div>
-            <div class="form-group">
-                <label>Chat ID</label>
-                <input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}">
-            </div>
-            <div class="form-group">
-                <label>Cash Tgt %</label>
-                <input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1">
-            </div>
-            <div class="form-group">
-                <label>Cash SL %</label>
-                <input type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1">
-            </div>
-            <div class="form-group">
-                <label>Opt Tgt %</label>
-                <input type="number" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1">
-            </div>
-            <div class="form-group">
-                <label>Opt SL %</label>
-                <input type="number" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1">
-            </div>
-            <div class="actions">
-                <button type="submit" class="btn btn-secondary"><i data-feather="save" class="icon"></i></button>
-                <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
-                <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit" class="icon"></i></a>
-                {% if not account.is_master %}
-                <a href="{% url 'delete_account' account.id %}" class="btn btn-sell"><i data-feather="trash" class="icon"></i></a>
-                {% endif %}
-            </div>
-        </form>
+            {% for account in accounts %}
+            <div class="stock-card bg-[rgba(255,255,255,0.05)] rounded-lg p-3 mb-3">
+                <div class="stock-title flex justify-between items-center text-sm">
+                    <span>{{ account.account_name }}</span>
+                    <span class="{% if account.access_token %}text-[var(--green)]{% else %}text-[var(--red)]{% endif %} font-medium">
+                        {% if account.access_token %}Connected{% else %}Not Connected{% endif %}
+                    </span>
+                </div>
+                <form action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form mt-2">
+                    {% csrf_token %}
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1" class="w-full p-2 text-sm rounded"></div>
+                        <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">Lots</label><input type="number" name="option_lots" value="{{ account.option_lots }}" min="1" class="w-full p-2 text-sm rounded"></div>
+                        <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">Strike %</label><input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded"></div>
+                        <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">Bot Token</label><input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}" class="w-full p-2 text-sm rounded"></div>
+                        <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">Chat ID</label><input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}" class="w-full p-2 text-sm rounded"></div>
+                        <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">Cash Tgt %</label><input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded"></div>
+                        <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">Cash SL %</label><input type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded"></div>
+                        <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">Opt Tgt %</label><input type="number" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded"></div>
+                        <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">Opt SL %</label><input type="number" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded"></div>
+                    </div>
+                    <div class="actions flex gap-2 mt-2 flex-wrap">
+                        <button type="submit" class="btn btn-secondary flex items-center gap-1"><i data-feather="save" class="w-4 h-4"></i></button>
+                        <a href="{% url 'kite_login' account.id %}" class="btn btn-primary flex items-center gap-1"><i data-feather="log-in" class="w-4 h-4"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
+                        <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary flex items-center gap-1"><i data-feather="edit" class="w-4 h-4"></i></a>
+                        {% if not account.is_master %}
+                        <a href="{% url 'delete_account' account.id %}" class="btn btn-sell flex items-center gap-1"><i data-feather="trash" class="w-4 h-4"></i></a>
+                        {% endif %}
+                    </div>
+                </form>
 
-        <!-- Moved Algotrading Settings form inside the loop -->
-        <details style="margin-top: 1rem;">
-                    <summary style="cursor: pointer; font-weight: 500; margin-bottom: 1rem;">Algotrading Settings</summary>
-                    <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
+                <details class="mt-4">
+                    <summary class="cursor-pointer text-sm font-medium text-[var(--primary)] mb-2">Algotrading Settings</summary>
+                    <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" class="mt-2">
                         {% csrf_token %}
                         {% with form=account_algo_forms|get_item:account.id %}
                         <div class="algo-settings-form">
-                            <fieldset class="algo-settings-fieldset">
-                                <legend>Capital & Limits</legend>
-                                <div class="form-group">{{ form.algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div>
-                                <div class="form-group">{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div>
-                                <div class="form-group">{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div>
-                                <div class="form-group">{{ form.max_sell_trades_per_day.label_tag }} {{ form.max_sell_trades_per_day }}</div>
+                            <fieldset class="algo-settings-fieldset border border-[var(--border)] rounded-lg p-3">
+                                <legend class="text-[var(--primary)] text-sm font-semibold">Capital & Limits</legend>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_capital.label_tag }}</label>{{ form.algotrading_capital }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.max_total_trades_per_day.label_tag }}</label>{{ form.max_total_trades_per_day }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.max_buy_trades_per_day.label_tag }}</label>{{ form.max_buy_trades_per_day }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.max_sell_trades_per_day.label_tag }}</label>{{ form.max_sell_trades_per_day }}</div>
                             </fieldset>
-                            <fieldset class="algo-settings-fieldset">
-                                <legend>Entry Filters</legend>
-                                <div class="form-group">{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div>
-                                <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
-                                <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
-                                <div class="form-group checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div>
-                                <div class="form-group">{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div>
+                            <fieldset class="algo-settings-fieldset border border-[var(--border)] rounded-lg p-3">
+                                <legend class="text-[var(--primary)] text-sm font-semibold">Entry Filters</legend>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.top_n_candidates.label_tag }}</label>{{ form.top_n_candidates }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.gainer_change_threshold.label_tag }}</label>{{ form.gainer_change_threshold }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.loser_change_threshold.label_tag }}</label>{{ form.loser_change_threshold }}</div>
+                                <div class="form-group flex items-center"><label class="text-xs text-[var(--text-secondary)]">{{ form.use_sector_filter.label_tag }}</label>{{ form.use_sector_filter }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.top_n_sectors.label_tag }}</label>{{ form.top_n_sectors }}</div>
                             </fieldset>
-                            <fieldset class="algo-settings-fieldset">
-                                <legend>Timing</legend>
-                                <div class="form-group">{{ form.trading_start_time.label_tag }} {{ form.trading_start_time }}</div>
-                                <div class="form-group">{{ form.trading_end_time.label_tag }} {{ form.trading_end_time }}</div>
-                                <div class="form-group">{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div>
-                                <div class="form-group">{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div>
+                            <fieldset class="algo-settings-fieldset border border-[var(--border)] rounded-lg p-3">
+                                <legend class="text-[var(--primary)] text-sm font-semibold">Timing</legend>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.trading_start_time.label_tag }}</label>{{ form.trading_start_time }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.trading_end_time.label_tag }}</label>{{ form.trading_end_time }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.long_entry_start_time.label_tag }}</label>{{ form.long_entry_start_time }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.short_entry_start_time.label_tag }}</label>{{ form.short_entry_start_time }}</div>
                             </fieldset>
-                            <fieldset class="algo-settings-fieldset">
-                                <legend>Stock Exit Strategy</legend>
-                                <div class="form-group">{{ form.algotrading_target_percentage.label_tag }} {{ form.algotrading_target_percentage }}</div>
-                                <div class="form-group">{{ form.algotrading_stoploss_percentage.label_tag }} {{ form.algotrading_stoploss_percentage }}</div>
-                                <div class="form-group">{{ form.algotrading_trailing_stoploss_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_percentage }}</div>
+                            <fieldset class="algo-settings-fieldset border border-[var(--border)] rounded-lg p-3">
+                                <legend class="text-[var(--primary)] text-sm font-semibold">Stock Exit Strategy</legend>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_target_percentage.label_tag }}</label>{{ form.algotrading_target_percentage }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_stoploss_percentage.label_tag }}</label>{{ form.algotrading_stoploss_percentage }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_trailing_stoploss_percentage.label_tag }}</label>{{ form.algotrading_trailing_stoploss_percentage }}</div>
                             </fieldset>
-                            <fieldset class="algo-settings-fieldset">
-                                <legend>Index Exit Strategy</legend>
-                                <div class="form-group checkbox-group">{{ form.use_index_exit }} {{ form.use_index_exit.label_tag }}</div>
-                                <div class="form-group">{{ form.index_target_percentage.label_tag }} {{ form.index_target_percentage }}</div>
-                                <div class="form-group">{{ form.index_stoploss_percentage.label_tag }} {{ form.index_stoploss_percentage }}</div>
-                                <div class="form-group">{{ form.index_trailing_stoploss_percentage.label_tag }} {{ form.index_trailing_stoploss_percentage }}</div>
+                            <fieldset class="algo-settings-fieldset border border-[var(--border)] rounded-lg p-3">
+                                <legend class="text-[var(--primary)] text-sm font-semibold">Index Exit Strategy</legend>
+                                <div class="form-group flex items-center"><label class="text-xs text-[var(--text-secondary)]">{{ form.use_index_exit.label_tag }}</label>{{ form.use_index_exit }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.index_target_percentage.label_tag }}</label>{{ form.index_target_percentage }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.index_stoploss_percentage.label_tag }}</label>{{ form.index_stoploss_percentage }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.index_trailing_stoploss_percentage.label_tag }}</label>{{ form.index_trailing_stoploss_percentage }}</div>
                             </fieldset>
                         </div>
-                        <div style="margin-top: 1.5rem; text-align: right;">
+                        <div class="text-right mt-4">
                             <button type="submit" class="btn btn-primary">Save Algo Settings</button>
                         </div>
                         {% endwith %}
                     </form>
-        </details>
-    </div>
-    {% endfor %}
-</div>
+                </details>
+            </div>
+            {% endfor %}
+        </div>
+
         {% if user.is_superuser %}
-        <div class="card">
-            <h3 class="card-header">Algorithmic Trades</h3>
+        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
+            <h3 class="card-header border-b border-[var(--border)] pb-2 mb-2">Algorithmic Trades</h3>
             <div class="table-container" id="algotrades-table-container"></div>
         </div>
-        <div class="card">
-            <h3 class="card-header">Trade Simulation</h3>
+        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
+            <h3 class="card-header border-b border-[var(--border)] pb-2 mb-2">Trade Simulation</h3>
             <div id="simulation-summary-card"></div>
         </div>
-        <div class="card">
-            <h3 class="card-header">Reconciliation</h3>
-            <div class="actions">
-                <a href="{% url 'reconcile_entry' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="feather"></i> Reconcile Entry Orders</a>
-                <a href="{% url 'reconcile_exit' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="feather"></i> Reconcile Exit Orders</a>
+        <div class="card bg-[var(--card-bg)] rounded-xl p-4 mb-4">
+            <h3 class="card-header border-b border-[var(--border)] pb-2 mb-2">Reconciliation</h3>
+            <div class="flex gap-2 flex-wrap">
+                <a href="{% url 'reconcile_entry' %}" class="btn btn-secondary flex items-center gap-1"><i data-feather="refresh-cw" class="w-4 h-4"></i> Reconcile Entry Orders</a>
+                <a href="{% url 'reconcile_exit' %}" class="btn btn-secondary flex items-center gap-1"><i data-feather="refresh-cw" class="w-4 h-4"></i> Reconcile Exit Orders</a>
             </div>
         </div>
         {% endif %}
 
-        <div id="disclaimer-modal" class="modal-overlay">
-            <div class="modal-content">
-                <button id="close-disclaimer-btn" class="modal-close-btn">
+        <div id="disclaimer-modal" class="modal-overlay fixed inset-0 bg-black/85 flex justify-center items-center z-50 opacity-0 invisible transition-all duration-300">
+            <div class="modal-content bg-[var(--card-bg)] p-5 rounded-xl max-w-xs w-11/12 shadow-2xl transform scale-95 transition-all duration-300">
+                <button id="close-disclaimer-btn" class="modal-close-btn absolute top-3 right-3 text-[var(--text-secondary)] focus:outline-none">
                     <i data-feather="x" class="w-6 h-6"></i>
                 </button>
-                <h2 class="modal-title">Disclaimer</h2>
-                <div class="modal-body">
-                    <p>All content, tools, and scanner results provided on this platform are for <strong>educational and informational purposes only.</strong></p>
-                    <p>We are <strong>not SEBI Registered Investment Advisors.</strong> The information provided does not constitute financial, investment, or trading advice. You are solely responsible for all trading and investment decisions you make.</p>
+                <h2 class="modal-title text-lg font-semibold mb-3">Disclaimer</h2>
+                <div class="modal-body text-sm">
+                    <p class="mb-2">All content, tools, and scanner results provided on this platform are for <strong>educational and informational purposes only.</strong></p>
+                    <p class="mb-2">We are <strong>not SEBI Registered Investment Advisors.</strong> The information provided does not constitute financial, investment, or trading advice. You are solely responsible for all trading and investment decisions you make.</p>
                     <p>By using this platform, you acknowledge that you have read and understood this disclaimer.</p>
                 </div>
             </div>
@@ -669,44 +284,44 @@
                 let content = '';
                 if (items && items.length > 0) {
                     items.forEach((stock, index) => {
-                        const changeColor = type === 'gainer' ? 'var(--green-color)' : 'var(--red-color)';
+                        const changeColor = type === 'gainer' ? 'var(--green)' : 'var(--red)';
                         const changePrefix = type === 'gainer' ? '+' : '';
                         const highLowText = type === 'gainer' ? `H: ${stock.day_high}` : `L: ${stock.day_low}`;
                         
                         content += `
-                            <div class="stock-card" data-symbol="${stock.symbol}">
-                                <div class="stock-title">
+                            <div class="stock-card bg-[rgba(255,255,255,0.05)] rounded-lg p-3" data-symbol="${stock.symbol}">
+                                <div class="stock-title flex justify-between items-center text-xs">
                                     <div>
-                                        <span class="symbol"><i data-feather="bell" class="feather feather-bell"></i> ${index + 1}. ${stock.symbol}</span>
-                                        <span class="sector">${stock.sector}</span>
+                                        <span class="symbol flex items-center gap-1"><i data-feather="bell" class="feather feather-bell w-4 h-4"></i> ${index + 1}. ${stock.symbol}</span>
+                                        <span class="sector text-[var(--text-secondary)] text-xs">${stock.sector}</span>
                                     </div>
-                                    <span style="color: ${changeColor};">${changePrefix}${stock.change.toFixed(2)}%</span>
+                                    <span style="color: ${changeColor}; font-weight: 600">${changePrefix}${stock.change.toFixed(2)}%</span>
                                 </div>
-                                <p class="stock-info">LTP: ₹${stock.ltp} | ${highLowText}</p>
-                                <div class="actions">
-                                    <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
+                                <p class="stock-info text-[var(--text-secondary)] text-xs mb-2">LTP: ₹${stock.ltp} | ${highLowText}</p>
+                                <div class="actions flex gap-1 flex-wrap">
+                                    <form action="{% url 'place_order_cash' %}" method="post" class="inline-flex">
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
-                                        <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}">Cash</button>
+                                        <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'} text-xs px-2 py-1">Cash</button>
                                     </form>
-                                    <form action="{% url 'place_order_option' %}" method="post" style="display: inline;">
+                                    <form action="{% url 'place_order_option' %}" method="post" class="inline-flex">
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                        <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-purple'}">${type === 'gainer' ? 'Call' : 'Put'}</button>
+                                        <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-purple'} text-xs px-2 py-1">${type === 'gainer' ? 'Call' : 'Put'}</button>
                                     </form>
-                                    <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                    <form action="{% url 'send_telegram' %}" method="post" class="inline-flex">
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                        <button type="submit" class="btn btn-telegram">Opt Alert</button>
+                                        <button type="submit" class="btn btn-telegram text-xs px-2 py-1">Opt Alert</button>
                                     </form>
-                                    <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                    <form action="{% url 'send_telegram' %}" method="post" class="inline-flex">
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
-                                        <button type="submit" class="btn btn-telegram">Cash Alert</button>
+                                        <button type="submit" class="btn btn-telegram text-xs px-2 py-1">Cash Alert</button>
                                     </form>
-                                    <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary">Chart</a>
+                                    <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary text-xs px-2 py-1">Chart</a>
                                 </div>
                             </div>
                         `;
                     });
                 } else {
-                    content = '<p class="empty-state" style="font-size: 0.7rem; text-align: center; grid-column: span 2;">No data yet.</p>';
+                    content = '<p class="empty-state text-[var(--text-secondary)] text-xs text-center col-span-2">No data yet.</p>';
                 }
                 container.innerHTML = content;
             }
@@ -717,17 +332,17 @@
                 let content = '';
                 if (items && items.length > 0) {
                     items.forEach(sector => {
-                        const changeColor = type === 'gainer' ? 'var(--green-color)' : 'var(--red-color)';
+                        const changeColor = type === 'gainer' ? 'var(--green)' : 'var(--red)';
                         const changePrefix = type === 'gainer' ? '+' : '';
                         content += `
-                            <div class="list-item">
-                                <span class="name">${sector.symbol}</span>
-                                <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
+                            <div class="list-item flex justify-between items-center py-2 border-b border-[var(--border)]">
+                                <span class="name text-sm">${sector.symbol}</span>
+                                <span class="change text-[${changeColor}] font-medium">${changePrefix}${sector.change.toFixed(2)}%</span>
                             </div>
                         `;
                     });
                 } else {
-                    content = '<p class="empty-state" style="font-size: 0.7rem; text-align: center;">No data.</p>';
+                    content = '<p class="empty-state text-[var(--text-secondary)] text-xs text-center">No data.</p>';
                 }
                 container.innerHTML = content;
             }
@@ -737,25 +352,25 @@
                 if (!container) return;
                 
                 let content = `
-                    <table><thead><tr><th>Symbol</th><th>Type</th><th>Qty</th><th>Entry</th><th>P&L</th><th>Action</th></tr></thead><tbody>
+                    <table class="w-full text-xs"><thead><tr class="border-b border-[var(--border)]"><th class="py-2">Symbol</th><th class="py-2">Type</th><th class="py-2">Qty</th><th class="py-2">Entry</th><th class="py-2">P&L</th><th class="py-2">Action</th></tr></thead><tbody>
                 `;
                 if (Object.keys(grouped_trades).length > 0) {
                     for (const groupId in grouped_trades) {
                         const group = grouped_trades[groupId];
                         const pnlClass = group.pnl >= 0 ? 'positive-pnl' : 'negative-pnl';
                         content += `
-                            <tr>
-                                <td>${group.trades.map(t => t.symbol).join('<br>')}</td>
-                                <td>${group.trades.map(t => t.transaction_type).join('<br>')}</td>
-                                <td>${group.trades.map(t => t.quantity).join('<br>')}</td>
-                                <td>${group.trades.map(t => `₹${t.entry_price.toFixed(2)}`).join('<br>')}</td>
-                                <td class="${pnlClass}" style="font-weight: 600;">₹${group.pnl.toFixed(2)}</td>
-                                <td><a href="/square_off/${groupId}/" class="btn btn-square-off">Square Off</a></td>
+                            <tr class="border-b border-[var(--border)]">
+                                <td class="py-2">${group.trades.map(t => t.symbol).join('<br>')}</td>
+                                <td class="py-2">${group.trades.map(t => t.transaction_type).join('<br>')}</td>
+                                <td class="py-2">${group.trades.map(t => t.quantity).join('<br>')}</td>
+                                <td class="py-2">${group.trades.map(t => `₹${t.entry_price.toFixed(2)}`).join('<br>')}</td>
+                                <td class="${pnlClass} py-2 font-medium">₹${group.pnl.toFixed(2)}</td>
+                                <td class="py-2"><a href="/square_off/${groupId}/" class="btn btn-square-off text-xs px-2 py-1">Square Off</a></td>
                             </tr>
                         `;
                     }
                 } else {
-                    content += '<tr><td colspan="6" class="empty-state" style="text-align: center;">No open positions.</td></tr>';
+                    content += '<tr><td colspan="6" class="empty-state text-[var(--text-secondary)] py-2 text-center">No open positions.</td></tr>';
                 }
                 content += '</tbody></table>';
                 container.innerHTML = content;
@@ -780,6 +395,13 @@
                     console.error("Failed to fetch dashboard data:", error);
                 }
             }
+
+            const menuToggle = document.getElementById('menu-toggle');
+            const navMenu = document.getElementById('nav-menu');
+            menuToggle.addEventListener('click', () => {
+                navMenu.classList.toggle('flex');
+                navMenu.classList.toggle('hidden');
+            });
 
             const disclaimerModal = document.getElementById('disclaimer-modal');
             const closeDisclaimerBtn = document.getElementById('close-disclaimer-btn');
