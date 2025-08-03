@@ -1164,6 +1164,11 @@ def class_recordings(request):
             if title and youtube_url:
                 ClassRecording.objects.create(title=title, youtube_url=youtube_url, created_by=request.user)
                 messages.success(request, "New class recording added successfully!")
+            elif 'delete_recording' in request.POST:
+                recording_id = request.POST.get('recording_id')
+                recording = get_object_or_404(ClassRecording, id=recording_id)
+                recording.delete()
+                messages.success(request, "Class recording deleted successfully!")
             else:
                 messages.error(request, "Title and URL are required!")
             return redirect('class_recordings')

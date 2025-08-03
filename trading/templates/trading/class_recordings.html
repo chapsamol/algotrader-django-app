@@ -58,6 +58,15 @@
                         <a href="{{ recording.youtube_url }}" target="_blank" class="w-full bg-green-600 text-white py-2 px-4 rounded-md text-center hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 block">
                             Watch Now
                         </a>
+                    {% else %}
+                        <form method="POST" class="mt-4" onsubmit="return confirm('Are you sure you want to delete this recording?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="delete_recording" value="true">
+                            <input type="hidden" name="recording_id" value="{{ recording.id }}">
+                            <button type="submit" class="w-full bg-red-600 text-white py-2 px-4 rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500">
+                                Delete
+                            </button>
+                        </form>
                     {% endif %}
                 </div>
             {% empty %}
