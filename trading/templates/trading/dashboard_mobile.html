@@ -54,11 +54,14 @@
         }
 
         .algo-settings-fieldset input[type="number"],
-        .algo-settings-fieldset input[type="text"] {
+        .algo-settings-fieldset input[type="text"],
+        .algo-settings-fieldset select {
             width: 100%;
             max-width: none;
             box-sizing: border-box;
             padding: 0.25rem;
+            border-radius: 0.25rem;
+            font-size: 0.875rem;
         }
 
         @media (max-width: 640px) {
@@ -85,8 +88,9 @@
                 margin-left: 60px;
             }
             .algo-settings-fieldset input[type="number"],
-            .algo-settings-fieldset input[type="text"] {
-                font-size: 0.875rem; /* Adjust for smaller screens */
+            .algo-settings-fieldset input[type="text"],
+            .algo-settings-fieldset select {
+                font-size: 0.75rem;
             }
         }
     </style>
@@ -202,38 +206,38 @@
                         <div class="algo-settings-form">
                             <fieldset class="algo-settings-fieldset border border-[var(--border)] rounded-lg p-3">
                                 <legend class="text-[var(--primary)] text-sm font-semibold">Capital & Limits</legend>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_capital.label_tag }}</label>{{ form.algotrading_capital|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.max_total_trades_per_day.label_tag }}</label>{{ form.max_total_trades_per_day|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.max_buy_trades_per_day.label_tag }}</label>{{ form.max_buy_trades_per_day|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.max_sell_trades_per_day.label_tag }}</label>{{ form.max_sell_trades_per_day|add_class:"w-full p-2 text-sm rounded" }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_capital.label_tag }}</label><input type="number" name="{{ form.algotrading_capital.name }}" value="{{ form.algotrading_capital.value|default_if_none:'' }}" min="1" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.max_total_trades_per_day.label_tag }}</label><input type="number" name="{{ form.max_total_trades_per_day.name }}" value="{{ form.max_total_trades_per_day.value|default_if_none:'' }}" min="0" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.max_buy_trades_per_day.label_tag }}</label><input type="number" name="{{ form.max_buy_trades_per_day.name }}" value="{{ form.max_buy_trades_per_day.value|default_if_none:'' }}" min="0" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.max_sell_trades_per_day.label_tag }}</label><input type="number" name="{{ form.max_sell_trades_per_day.name }}" value="{{ form.max_sell_trades_per_day.value|default_if_none:'' }}" min="0" class="w-full p-2 text-sm rounded" required></div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset border border-[var(--border)] rounded-lg p-3">
                                 <legend class="text-[var(--primary)] text-sm font-semibold">Entry Filters</legend>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.top_n_candidates.label_tag }}</label>{{ form.top_n_candidates|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.gainer_change_threshold.label_tag }}</label>{{ form.gainer_change_threshold|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.loser_change_threshold.label_tag }}</label>{{ form.loser_change_threshold|add_class:"w-full p-2 text-sm rounded" }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.top_n_candidates.label_tag }}</label><input type="number" name="{{ form.top_n_candidates.name }}" value="{{ form.top_n_candidates.value|default_if_none:'' }}" min="1" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.gainer_change_threshold.label_tag }}</label><input type="number" name="{{ form.gainer_change_threshold.name }}" value="{{ form.gainer_change_threshold.value|default_if_none:'' }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.loser_change_threshold.label_tag }}</label><input type="number" name="{{ form.loser_change_threshold.name }}" value="{{ form.loser_change_threshold.value|default_if_none:'' }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded" required></div>
                                 <div class="form-group flex items-center"><label class="text-xs text-[var(--text-secondary)]">{{ form.use_sector_filter.label_tag }}</label>{{ form.use_sector_filter }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.top_n_sectors.label_tag }}</label>{{ form.top_n_sectors|add_class:"w-full p-2 text-sm rounded" }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.top_n_sectors.label_tag }}</label><input type="number" name="{{ form.top_n_sectors.name }}" value="{{ form.top_n_sectors.value|default_if_none:'' }}" min="1" class="w-full p-2 text-sm rounded" required></div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset border border-[var(--border)] rounded-lg p-3">
                                 <legend class="text-[var(--primary)] text-sm font-semibold">Timing</legend>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.trading_start_time.label_tag }}</label>{{ form.trading_start_time|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.trading_end_time.label_tag }}</label>{{ form.trading_end_time|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.long_entry_start_time.label_tag }}</label>{{ form.long_entry_start_time|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.short_entry_start_time.label_tag }}</label>{{ form.short_entry_start_time|add_class:"w-full p-2 text-sm rounded" }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.trading_start_time.label_tag }}</label><input type="time" name="{{ form.trading_start_time.name }}" value="{{ form.trading_start_time.value|default_if_none:'' }}" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.trading_end_time.label_tag }}</label><input type="time" name="{{ form.trading_end_time.name }}" value="{{ form.trading_end_time.value|default_if_none:'' }}" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.long_entry_start_time.label_tag }}</label><input type="time" name="{{ form.long_entry_start_time.name }}" value="{{ form.long_entry_start_time.value|default_if_none:'' }}" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.short_entry_start_time.label_tag }}</label><input type="time" name="{{ form.short_entry_start_time.name }}" value="{{ form.short_entry_start_time.value|default_if_none:'' }}" class="w-full p-2 text-sm rounded" required></div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset border border-[var(--border)] rounded-lg p-3">
                                 <legend class="text-[var(--primary)] text-sm font-semibold">Stock Exit Strategy</legend>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_target_percentage.label_tag }}</label>{{ form.algotrading_target_percentage|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_stoploss_percentage.label_tag }}</label>{{ form.algotrading_stoploss_percentage|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_trailing_stoploss_percentage.label_tag }}</label>{{ form.algotrading_trailing_stoploss_percentage|add_class:"w-full p-2 text-sm rounded" }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_target_percentage.label_tag }}</label><input type="number" name="{{ form.algotrading_target_percentage.name }}" value="{{ form.algotrading_target_percentage.value|default_if_none:'' }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_stoploss_percentage.label_tag }}</label><input type="number" name="{{ form.algotrading_stoploss_percentage.name }}" value="{{ form.algotrading_stoploss_percentage.value|default_if_none:'' }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.algotrading_trailing_stoploss_percentage.label_tag }}</label><input type="number" name="{{ form.algotrading_trailing_stoploss_percentage.name }}" value="{{ form.algotrading_trailing_stoploss_percentage.value|default_if_none:'' }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded" required></div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset border border-[var(--border)] rounded-lg p-3">
                                 <legend class="text-[var(--primary)] text-sm font-semibold">Index Exit Strategy</legend>
                                 <div class="form-group flex items-center"><label class="text-xs text-[var(--text-secondary)]">{{ form.use_index_exit.label_tag }}</label>{{ form.use_index_exit }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.index_target_percentage.label_tag }}</label>{{ form.index_target_percentage|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.index_stoploss_percentage.label_tag }}</label>{{ form.index_stoploss_percentage|add_class:"w-full p-2 text-sm rounded" }}</div>
-                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.index_trailing_stoploss_percentage.label_tag }}</label>{{ form.index_trailing_stoploss_percentage|add_class:"w-full p-2 text-sm rounded" }}</div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.index_target_percentage.label_tag }}</label><input type="number" name="{{ form.index_target_percentage.name }}" value="{{ form.index_target_percentage.value|default_if_none:'' }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.index_stoploss_percentage.label_tag }}</label><input type="number" name="{{ form.index_stoploss_percentage.name }}" value="{{ form.index_stoploss_percentage.value|default_if_none:'' }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded" required></div>
+                                <div class="form-group"><label class="text-xs text-[var(--text-secondary)]">{{ form.index_trailing_stoploss_percentage.label_tag }}</label><input type="number" name="{{ form.index_trailing_stoploss_percentage.name }}" value="{{ form.index_trailing_stoploss_percentage.value|default_if_none:'' }}" min="0.1" step="0.1" class="w-full p-2 text-sm rounded" required></div>
                             </fieldset>
                         </div>
                         <div class="text-right mt-4">
