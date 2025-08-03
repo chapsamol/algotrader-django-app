@@ -15,13 +15,17 @@
             {% for message in messages %}
                 {% if message.tags == 'success' %}
                     {% with color='green' %}
+                        <div class="bg-{{ color }}-100 border border-{{ color }}-400 text-{{ color }}-700 px-4 py-3 rounded mb-4" role="alert">
+                            {{ message }}
+                        </div>
+                    {% endwith %}
                 {% else %}
                     {% with color='red' %}
+                        <div class="bg-{{ color }}-100 border border-{{ color }}-400 text-{{ color }}-700 px-4 py-3 rounded mb-4" role="alert">
+                            {{ message }}
+                        </div>
+                    {% endwith %}
                 {% endif %}
-                <div class="bg-{{ color }}-100 border border-{{ color }}-400 text-{{ color }}-700 px-4 py-3 rounded mb-4" role="alert">
-                    {{ message }}
-                </div>
-                {% endwith %}
             {% endfor %}
         {% endif %}
 
