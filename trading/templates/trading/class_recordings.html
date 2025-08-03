@@ -13,9 +13,15 @@
 
         {% if messages %}
             {% for message in messages %}
-                <div class="bg-{{ message.tags == 'success' | yesno:'green,red' }}-100 border border-{{ message.tags == 'success' | yesno:'green,red' }}-400 text-{{ message.tags == 'success' | yesno:'green,red' }}-700 px-4 py-3 rounded mb-4" role="alert">
+                {% if message.tags == 'success' %}
+                    {% with color='green' %}
+                {% else %}
+                    {% with color='red' %}
+                {% endif %}
+                <div class="bg-{{ color }}-100 border border-{{ color }}-400 text-{{ color }}-700 px-4 py-3 rounded mb-4" role="alert">
                     {{ message }}
                 </div>
+                {% endwith %}
             {% endfor %}
         {% endif %}
 
