@@ -93,7 +93,7 @@ def fetch_and_prepare_instruments(kite):
                 'day_high': ohlc.get('high', 0),
                 'day_low': ohlc.get('low', 0),
                 'prev_close': prev_close,
-                'sector': settings.STOCK_INDEX_MAPPING.get(inst['tradingsymbol'], 'N/A')
+                'sector': inst['tradingsymbol'] if is_index else settings.STOCK_INDEX_MAPPING.get(inst['tradingsymbol'], 'N/A')
             }
 
     # Persist to Redis
