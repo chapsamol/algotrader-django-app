@@ -1,10 +1,10 @@
 # =============================================================================
-# trading/management/commands/update_backtests.py (New File)
+# trading/management/commands/update_backtests.py
 # =============================================================================
 import logging
 import time
 import json
-from datetime import date, timedelta, time as dt_time
+from datetime import date, timedelta, time as dt_time, datetime
 import pytz
 from django.core.management.base import BaseCommand
 from trading.models import Account
@@ -78,7 +78,7 @@ def recalculate_with_live_data(self, kite):
                     results.append({
                         'symbol': symbol,
                         'start_price': start_price,
-                        'end_price': ltp, # The current live price
+                        'end_price': ltp,  # The current live price
                         'percent_change': percent_change
                     })
             
@@ -92,33 +92,34 @@ def recalculate_with_live_data(self, kite):
 
     except Exception as e:
         self.stdout.write(self.style.ERROR(f"Failed to recalculate with live data: {e}"))
+
 def backtester_updater_main(kite):
-"""The main entry point for the rolling backtester, designed to be run in a thread."""
-logger.info("Rolling Backtester Updater thread started.")
+    """The main entry point for the rolling backtester, designed to be run in a thread."""
+    logger.info("Rolling Backtester Updater thread started.")
 
-# --- Phase 1: Morning Setup (Run once) ---
-fetch_and_cache_start_prices(kite)
+    # --- Phase 1: Morning Setup (Run once) ---
+    fetch_and_cache_start_prices(None, kite)  # Pass None for self since it's not a class method here
 
-# --- Phase 2: Intraday Update Loop ---
-while True:
-    try:
-        ist = pytz.timezone('Asia/Kolkata')
-        now = datetime.now(ist)
-        market_open = datetime.strptime("09:15", "%H:%M").time()
-        market_close = datetime.strptime("15:30", "%H:%M").time()
+    # --- Phase 2: Intraday Update Loop ---
+    while True:
+        try:
+            ist = pytz.timezone('Asia/Kolkata')
+            now = datetime.now(ist)
+            market_open = dt_time(9, 15)  # Using dt_time instead of datetime.strptime for clarity
+            market_close = dt_time(15, 30)
 
-        if market_open <= now.time() <= market_close and now.weekday() < 5:
-            logger.info("Market is open. Re-calculating backtest results...")
-            recalculate_with_live_data()
-            logger.info("Successfully updated backtest results. Sleeping for 30 minutes.")
-            time.sleep(1800) # Sleep for 30 minutes
-        else:
-            logger.info("Market is closed. Sleeping for 15 minutes before next check.")
-            time.sleep(900)
+            if market_open <= now.time() <= market_close and now.weekday() < 5:
+                logger.info("Market is open. Re-calculating backtest results...")
+                recalculate_with_live_data(None, kite)  # Pass None for self
+                logger.info("Successfully updated backtest results. Sleeping for 30 minutes.")
+                time.sleep(1800)  # Sleep for 30 minutes
+            else:
+                logger.info("Market is closed. Sleeping for 15 minutes before next check.")
+                time.sleep(900)
 
-    except Exception as e:
-        logger.error(f"An error occurred in the backtester update loop: {e}")
-        time.sleep(60)
+        except Exception as e:
+            logger.error(f"An error occurred in the backtester update loop: {e}")
+            time.sleep(60)
 
 class Command(BaseCommand):
     help = 'A long-running service to periodically update F&O backtest results with live data.'
