@@ -158,13 +158,20 @@ class TradingClient:
                     continue
                 top_losers_raw = redis_client.get('top_losers')
                 losers_list = json.loads(top_losers_raw) if top_losers_raw else []
+                logger.debug(f"Raw losers_list: {losers_list}")
+                logger.debug(f"loser_change_threshold: {self.account.loser_change_threshold}")
+
                 loser_candidates = [l for l in losers_list if l['change'] > self.account.loser_change_threshold][:self.account.top_n_candidates]
                 if self.account.use_sector_filter:
                     bottom_sectors_raw = redis_client.get('bottom_sectors')
                     bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+                    
                     top_falling_sector_names = {s['sector'] for s in bottom_sectors[:self.account.top_n_sectors]}
                     logger.info(f"ALGO ({self.account.user.username}): Top {self.account.top_n_sectors} falling sectors: {top_falling_sector_names}")
                     loser_candidates = [l for l in loser_candidates if l.get('sector') in top_falling_sector_names]
+                    logger.debug(f"Candidate sectors before filter: "
+                    f"{[l['sector'] for l in loser_candidates]}")
+                    logger.debug(f"Allowed falling sectors: {top_falling_sector_names}")
                     if not loser_candidates:
                         logger.warning(f"ALGO ({self.account.user.username}): No loser candidates after sector filter. Filtered sectors: {top_falling_sector_names}")
                 with redis_client.pipeline() as pipe:
