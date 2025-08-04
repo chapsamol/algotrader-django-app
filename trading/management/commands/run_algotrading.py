@@ -174,7 +174,7 @@ class TradingClient:
                 logger.debug(f"ALGO ({self.account.user.username}): Updated short watchlist with {len(loser_candidates)} candidates.")
                 time.sleep(0.01)
             except Exception as e:
-                logger.error(f"ALGO ({self.account.user.username): Error populating short watchlist: {e}")
+                logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
                 time.sleep(0.01)
 
     def populate_long_watchlist(self):
@@ -213,7 +213,7 @@ class TradingClient:
                 logger.debug(f"ALGO ({self.account.user.username}): Updated long watchlist with {len(gainer_candidates)} candidates.")
                 time.sleep(0.01)
             except Exception as e:
-                logger.error(f"ALGO ({self.account.user.username): Error populating long watchlist: {e}")
+                logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
                 time.sleep(0.01)
 
     def check_for_breakouts(self, ticks, instrument_map):
