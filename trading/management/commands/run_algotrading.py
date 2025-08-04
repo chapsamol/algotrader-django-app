@@ -144,6 +144,7 @@ class TradingClient:
             return
         while self.is_running:
             try:
+                self.account.refresh_from_db()
                 if self.get_trade_count('SELL') >= self.account.max_sell_trades_per_day:
                     logger.warning(f"ALGO ({self.account.user.username}): Max SELL trades reached: {self.account.max_sell_trades_per_day}")
                     redis_client.delete(self.loser_watchlist_key)
