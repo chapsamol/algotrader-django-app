@@ -16,7 +16,7 @@ from django.utils import timezone
 from kiteconnect import exceptions as kite_exceptions
 from tenacity import retry, stop_after_attempt, wait_exponential,retry_if_exception_type
 from concurrent.futures import ThreadPoolExecutor
-from trading.utils import get_dhan_client, get_dhan_security_id
+
 
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
