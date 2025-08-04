@@ -4,199 +4,294 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard - AlgoTrader</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Material Icons & Inter Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Icons" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script src="https://unpkg.com/feather-icons"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
   <style>
     :root {
-      --bg-start: #0f172a;
-      --bg-end: #1e293b;
-      --card-bg: #1f2a44;
-      --border: rgba(255,255,255,0.15);
-      --text: #f8fafc;
-      --subtext: #d1d5db;
-      --primary: #3b82f6;
-      --success: #22c55e;
-      --danger: #ef4444;
-      --warning: #f59e0b;
-      --info: #06b6d4;
-      --purple: #8b5cf6;
-      --shadow: 0 4px 12px rgba(0,0,0,0.3);
-      --transition: all .3s ease;
+      --mdc-primary: #6200ee; --mdc-on-primary: #ffffff;
+      --mdc-surface: #ffffff; --mdc-on-surface: #000000;
+      --mdc-bg: #f5f5f5; --mdc-shadow: 0px 2px 4px rgba(0,0,0,0.2);
+      --sidebar-width: 240px; --sidebar-collapsed: 60px;
     }
-    *{box-sizing:border-box;margin:0;padding:0;font-family:'Inter',sans-serif;}
-    body{display:flex;min-height:100vh;color:var(--text);background:linear-gradient(135deg,var(--bg-start),var(--bg-end));}
-    /* Sidebar */
-    .sidebar{width:60px;background:var(--card-bg);display:flex;flex-direction:column;align-items:center;padding:1rem 0;box-shadow:2px 0 8px rgba(0,0,0,0.5);transition:width .3s ease;}
-    .sidebar.expanded{width:200px;}
-    .sidebar .toggle{cursor:pointer;margin-bottom:2rem;}
-    .sidebar nav a{display:flex;align-items:center;width:100%;padding:0.75rem;color:var(--text);text-decoration:none;transition:background .3s;}
-    .sidebar nav a:hover{background:rgba(255,255,255,0.1);}
-    .sidebar nav a i{margin-right:0;font-size:1.2rem;}
-    .sidebar.expanded nav a i{margin-right:1rem;}
-    .sidebar nav a span{display:none;font-weight:500;font-size:0.9rem;}
-    .sidebar.expanded nav a span{display:inline;}
-    /* Main content */
-    .content{flex:1;padding:1rem;overflow:auto;margin-left:60px;transition:margin-left .3s ease;}
-    .sidebar.expanded ~ .content{margin-left:200px;}
-    .card{background:var(--card-bg);border-radius:10px;padding:1rem;margin-bottom:1rem;box-shadow:var(--shadow);transition:var(--transition);}
-    .card-header{font-size:1.1rem;font-weight:600;color:var(--primary);margin-bottom:0.5rem;border-bottom:1px solid var(--border);padding-bottom:0.5rem;}
-    .stock-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0.75rem;}
-    .stock-card{background:rgba(255,255,255,0.05);padding:0.75rem;border-radius:8px;transition:background .3s;}
-    .stock-card:hover{background:rgba(255,255,255,0.1);}
-    .stock-title{display:flex;justify-content:space-between;align-items:center;font-weight:500;font-size:0.85rem;margin-bottom:0.4rem;}
-    .stock-title .symbol{font-weight:600;display:flex;align-items:center;gap:0.4rem;}
-    .stock-info{font-size:0.75rem;color:var(--subtext);margin-bottom:0.5rem;}
-    .actions{display:flex;flex-wrap:wrap;gap:0.5rem;}
-    .btn{display:inline-flex;align-items:center;justify-content:center;padding:0.5rem;min-width:32px;border:none;border-radius:6px;color:#fff;font-size:0.75rem;cursor:pointer;transition:var(--transition);}
-    .btn:hover{opacity:0.9;transform:translateY(-2px);}
-    .btn-primary{background:var(--primary);} .btn-secondary{background:#4b5563;}
-    .btn-success{background:var(--success);} .btn-danger{background:var(--danger);} .btn-info{background:var(--info);} .btn-warning{background:var(--warning);} .btn-purple{background:var(--purple);} 
-    /* Table */
-    .table-container{overflow-x:auto;}
-    table{width:100%;border-collapse:collapse;font-size:0.8rem;}
-    th,td{padding:0.5rem;text-align:left;}
-    th{color:var(--subtext);font-weight:600;border-bottom:1px solid var(--border);}
-    .positive{color:var(--success);} .negative{color:var(--danger);}    
-    /* Responsive */
-    @media(max-width:768px){.sidebar{position:fixed;left:0;top:0;bottom:0;z-index:1000;transform:translateX(-100%);} .sidebar.expanded{transform:translateX(0);} .content{margin-left:0;}}
+    *{box-sizing:border-box;margin:0;padding:0;font-family:'Inter',sans-serif}
+    body{display:flex;min-height:100vh;background:var(--mdc-bg);color:var(--mdc-on-surface)}
+    aside.sidebar{position:fixed;top:0;bottom:0;left:0;width:var(--sidebar-collapsed);background:var(--mdc-primary);color:var(--mdc-on-primary);transition:width .3s;overflow:hidden;box-shadow:var(--mdc-shadow);display:flex;flex-direction:column}
+    aside.sidebar.expanded{width:var(--sidebar-width)}
+    aside.sidebar .brand{display:flex;align-items:center;padding:16px;cursor:pointer}
+    aside.sidebar .brand .material-icons{margin-right:8px}
+    aside.sidebar nav a{display:flex;align-items:center;padding:12px 16px;color:inherit;text-decoration:none;transition:background .2s}
+    aside.sidebar nav a:hover{background:rgba(255,255,255,0.1)}
+    aside.sidebar nav a .material-icons{margin-right:16px}
+    aside.sidebar:not(.expanded) nav a span{display:none}
+    aside.sidebar .footer{margin-top:auto;padding:16px}
+    main.content{margin-left:var(--sidebar-collapsed);padding:16px;flex:1;transition:margin-left .3s}
+    aside.sidebar.expanded+main.content{margin-left:var(--sidebar-width)}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+    header h1{font-size:24px}
+    .notification-toggle{display:flex;align-items:center}
+    .notification-toggle .material-icons{margin-right:8px;cursor:pointer}
+    .card{background:var(--mdc-surface);border-radius:4px;box-shadow:var(--mdc-shadow);padding:16px;margin-bottom:24px}
+    .card-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+    .card-header h2{font-size:20px}
+    .stock-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}
+    .stock-card{background:var(--mdc-surface);border-radius:4px;box-shadow:var(--mdc-shadow);padding:12px;position:relative}
+    .stock-card .material-icons.bell{position:absolute;top:8px;right:8px;cursor:pointer;transition:transform .2s}
+    .stock-card .material-icons.bell.vibrate{animation:vibrate 0.3s infinite}
+    @keyframes vibrate{0%{transform:translate(0)}25%{transform:translate(1px,-1px)}50%{transform:translate(0)}75%{transform:translate(-1px,1px)}100%{transform:translate(0)}}
+    .stock-title{font-weight:600;margin-bottom:8px}
+    .stock-info{margin-bottom:8px;font-size:14px}
+    .actions{display:flex;flex-wrap:wrap;gap:8px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;padding:8px 16px;border:none;border-radius:4px;background:var(--mdc-primary);color:var(--mdc-on-primary);cursor:pointer;text-decoration:none;transition:background .2s}
+    .btn.secondary{background:#018786}
+    .table-container{overflow-x:auto}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;text-align:left}
+    th{background:#eeeeee}
+    .switch{position:relative;display:inline-block;width:40px;height:20px}
+    .switch input{opacity:0;width:0;height:0}
+    .slider{position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;background:#ccc;transition:.2s;border-radius:20px}
+    .slider:before{content:"";position:absolute;width:16px;height:16px;left:2px;bottom:2px;background:#fff;transition:.2s;border-radius:50%}
+    input:checked+.slider{background:var(--mdc-primary)} input:checked+.slider:before{transform:translateX(20px)}
   </style>
 </head>
 <body>
-  <aside class="sidebar" id="sidebar">
-    <div class="toggle" id="toggle"><i data-feather="menu"></i></div>
+  <aside class="sidebar collapsed" id="sidebar">
+    <div class="brand" id="toggleSidebar"><span class="material-icons">show_chart</span><span>AlgoTrader</span></div>
     <nav>
-      <a href="{% url 'academy' %}"><i data-feather="book-open"></i><span>Academy</span></a>
-      <a href="{% url 'volatility_scanner' %}"><i data-feather="filter"></i><span>Scanners</span></a>
-      <a href="{% url 'volatility_dashboard' %}"><i data-feather="trending-down"></i><span>Volatility</span></a>
-      <a href="{% url 'class_recordings' %}"><i data-feather="video"></i><span>Recordings</span></a>
-      <a href="{% url 'backtester' %}"><i data-feather="cpu"></i><span>Backtester</span></a>
-      <form action="{% url 'logout' %}" method="post" style="width:100%;">
-        {% csrf_token %}
-        <button class="btn btn-secondary" style="width:100%;text-align:left;"><i data-feather="log-out"></i><span>Logout</span></button>
-      </form>
+      <a href="{% url 'academy' %}"><span class="material-icons">school</span><span>Academy</span></a>
+      <a href="{% url 'volatility_scanner' %}"><span class="material-icons">tune</span><span>Scanners</span></a>
+      <a href="{% url 'volatility_dashboard' %}"><span class="material-icons">trending_down</span><span>Volatility</span></a>
+      <a href="{% url 'class_recordings' %}"><span class="material-icons">video_library</span><span>Recordings</span></a>
+      <a href="{% url 'backtester' %}"><span class="material-icons">memory</span><span>Backtester</span></a>
     </nav>
+    <div class="footer">
+      <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="btn secondary"><span class="material-icons">logout</span><span>Logout</span></button></form>
+    </div>
   </aside>
 
   <main class="content">
+    <header>
+      <h1>Dashboard</h1>
+      <div class="notification-toggle"><span class="material-icons" id="bellIcon">notifications_active</span><label class="switch"><input type="checkbox" id="notifSwitch" checked><span class="slider"></span></label></div>
+    </header>
     {% load trading_extras %}
-    {% if is_on_trial %}<div class="card" style="background:var(--purple);text-align:center;"><p>Your 1-Day Trial Active – <a href="{% url 'subscription' %}" class="btn btn-secondary">Upgrade</a></p></div>{% elif not user.is_superuser and has_active_subscription %}<div class="card" style="background:var(--success);text-align:center;"><p>Subscription Active – Expires in {{ primary_account.days_until_expiry }} days</p></div>{% endif %}
-    <div class="card"><h3 class="card-header">Top Gaining Stocks</h3><div id="top-gaining-stocks" class="stock-grid"></div></div>
-    <div class="card"><h3 class="card-header">Top Losing Stocks</h3><div id="top-losing-stocks" class="stock-grid"></div></div>
-    <div class="card"><h3 class="card-header">Top Gaining Sectors</h3><div id="top-gaining-sectors"></div></div>
-    <div class="card"><h3 class="card-header">Top Falling Sectors</h3><div id="top-falling-sectors"></div></div>
-    <div class="card"><h3 class="card-header">Open Positions</h3><div class="table-container" id="open-positions-container"></div></div>
-    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;"><h3 class="card-header" style="border:none;margin:0;">Trading Accounts</h3><a href="{% url 'add_account' %}" class="btn btn-primary"><i data-feather="plus"></i></a></div>{% for account in accounts %}<div class="stock-card" data-symbol="">
-        <div class="stock-title">
-            <span>{{ account.account_name }}</span>
-            <span class="{% if account.access_token %}positive{% else %}negative{% endif %}">
-                {% if account.access_token %}Connected{% else %}Not Connected{% endif %}
-            </span>
-        </div>
-        <form action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
-            {% csrf_token %}
-            <div class="form-group"><label>Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
-            <div class="form-group"><label>Lots</label><input type="number" name="option_lots" value="{{ account.option_lots }}" min="1"></div>
-            <div class="form-group"><label>Strike %</label><input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1" title="Option Strike Distance (%)"></div>
-            <div class="form-group"><label>Bot Token</label><input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}"></div>
-            <div class="form-group"><label>Chat ID</label><input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}"></div>
-            <div class="form-group"><label>Cash Tgt %</label><input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1"></div>
-            <div class="form-group"><label>Cash SL %</label><input type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1"></div>
-            <div class="form-group"><label>Opt Tgt %</label><input type="number" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1"></div>
-            <div class="form-group"><label>Opt SL %</label><input type="number" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1"></div>
-            <div class="actions">
-                <button type="submit" class="btn btn-secondary"><i data-feather="save"></i></button>
-                <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
-                <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit"></i></a>
-                {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn btn-danger"><i data-feather="trash"></i></a>{% endif %}
-            </div>
+
+    <!-- Top Gainers -->
+    <div class="card"><div class="card-header"><h2>Top Gaining Stocks</h2></div><div id="top-gaining-stocks" class="stock-grid"></div></div>
+    <!-- Top Losers -->
+    <div class="card"><div class="card-header"><h2>Top Losing Stocks</h2></div><div id="top-losing-stocks" class="stock-grid"></div></div>
+    <!-- Sectors -->
+    <div class="card"><div class="card-header"><h2>Top Gaining Sectors</h2></div><div id="top-gaining-sectors"></div></div>
+    <div class="card"><div class="card-header"><h2>Top Falling Sectors</h2></div><div id="top-falling-sectors"></div></div>
+    <!-- Open Positions -->
+    <div class="card"><div class="card-header"><h2>Open Positions</h2></div><div class="table-container" id="open-positions-container"></div></div>
+    <!-- Trading Accounts -->
+    <div class="card">
+      <div class="card-header" style="justify-content:space-between"><h2>Trading Accounts</h2><a href="{% url 'add_account' %}" class="btn">Add</a></div>
+      {% for account in accounts %}
+      <div class="stock-card" data-symbol="{{ account.account_name }}">
+        <span class="material-icons bell">notifications</span>
+        <div class="stock-title">{{ account.account_name }}</div>
+        <form action="{% url 'update_trading_settings' account.id %}" method="post">{% csrf_token %}
+          <div class="form-group"><label>Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
+          <div class="form-group"><label>Lots</label><input type="number" name="option_lots" value="{{ account.option_lots }}" min="1"></div>
+          <div class="form-group"><label>Strike %</label><input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1"></div>
+          <div class="form-group"><label>Bot Token</label><input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}"></div>
+          <div class="form-group"><label>Chat ID</label><input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}"></div>
+          <div class="form-group"><label>Cash Tgt %</label><input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1"></div>
+          <div class="form-group"><label>Cash SL %</label><input type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1"></div>
+          <div class="form-group"><label>Opt Tgt %</label><input type="number" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1"></div>
+          <div class="form-group"><label>Opt SL %</label><input type="number" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1"></div>
+          <div class="actions">
+            <button type="submit" class="btn secondary"><span class="material-icons">save</span></button>
+            <a href="{% url 'kite_login' account.id %}" class="btn"><span class="material-icons">login</span>{% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
+            <a href="{% url 'edit_account' account.id %}" class="btn secondary"><span class="material-icons">edit</span></a>
+            {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn secondary"><span class="material-icons">delete</span></a>{% endif %}
+          </div>
         </form>
-        <details style="margin-top:1rem;">
-            <summary style="cursor:pointer;font-weight:500;">Algotrading Settings</summary>
-            <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top:1rem;">
-                {% csrf_token %}{% with form=account_algo_forms|get_item:account.id %}
-                <div class="algo-settings-form">
-                  <fieldset class="algo-settings-fieldset">
-                                <legend>Capital & Limits</legend>
-                                <div class="form-group">{{ form.algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div>
-                                <div class="form-group">{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div>
-                                <div class="form-group">{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div>
-                                <div class="form-group">{{ form.max_sell_trades_per_day.label_tag }} {{ form.max_sell_trades_per_day }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset">
-                                <legend>Entry Filters</legend>
-                                <div class="form-group">{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div>
-                                <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
-                                <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
-                                <div class="form-group checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div>
-                                <div class="form-group">{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset">
-                                <legend>Timing</legend>
-                                <div class="form-group">{{ form.trading_start_time.label_tag }} {{ form.trading_start_time }}</div>
-                                <div class="form-group">{{ form.trading_end_time.label_tag }} {{ form.trading_end_time }}</div>
-                                <div class="form-group">{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div>
-                                <div class="form-group">{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset">
-                                <legend>Stock Exit Strategy</legend>
-                                <div class="form-group">{{ form.algotrading_target_percentage.label_tag }} {{ form.algotrading_target_percentage }}</div>
-                                <div class="form-group">{{ form.algotrading_stoploss_percentage.label_tag }} {{ form.algotrading_stoploss_percentage }}</div>
-                                <div class="form-group">{{ form.algotrading_trailing_stoploss_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_percentage }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset">
-                                <legend>Index Exit Strategy</legend>
-                                <div class="form-group checkbox-group">{{ form.use_index_exit }} {{ form.use_index_exit.label_tag }}</div>
-                                <div class="form-group">{{ form.index_target_percentage.label_tag }} {{ form.index_target_percentage }}</div>
-                                <div class="form-group">{{ form.index_stoploss_percentage.label_tag }} {{ form.index_stoploss_percentage }}</div>
-                                <div class="form-group">{{ form.index_trailing_stoploss_percentage.label_tag }} {{ form.index_trailing_stoploss_percentage }}</div>
-                            </fieldset>
-                    
-                </div>
-                <div style="text-align:right;margin-top:1rem;"><button type="submit" class="btn btn-primary">Save Algo Settings</button></div>
-                {% endwith %}
-            </form>
+        <details style="margin-top:16px;"><summary style="cursor:pointer;font-weight:500;">Algotrading Settings</summary>
+          <form action="{% url 'update_user_algotrading_settings' account.id %}" method="post" style="margin-top:16px;">{% csrf_token %}{% with form=account_algo_forms|get_item:account.id %}
+            <div class="algo-settings-form">
+              <fieldset><legend>Capital & Limits</legend><div>{{ form.
+              algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div><div>{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div><div>{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div><div>{{ form.max_sell_trades_per_day.label_tag }} {{ form.max_sell_trades_per_day }}</div></fieldset>
+              <fieldset><legend>Entry Filters</legend><div>{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div><div>{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div><div>{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div><div>{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div><div>{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div></fieldset>
+              <fieldset><legend>Timing</legend><div>{{ form.trading_start_time.label_tag }} {{ form.trading_start_time }}</div><div>{{ form.trading_end_time.label_tag }} {{ form.trading_end_time }}</div><div>{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div><div>{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div></fieldset>
+              <fieldset><legend>Stock Exit Strategy</legend><div>{{ form.algotrading_target_percentage.label_tag }} {{ form.algotrading_target_percentage }}</div><div>{{ form.algotrading_stoploss_percentage.label_tag }} {{ form.algotrading_stoploss_percentage }}</div><div>{{ form.algotrading_trailing_stoploss_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_percentage }}</div></fieldset>
+              <fieldset><legend>Index Exit Strategy</legend><div>{{ form.use_index_exit }} {{ form.use_index_exit.label_tag }}</div><div>{{ form.index_target_percentage.label_tag }} {{ form.index_target_percentage }}</div><div>{{ form.index_stoploss_percentage.label_tag }} {{ form.index_stoploss_percentage }}</div><div>{{ form.index_trailing_stoploss_percentage.label_tag }} {{ form.index_trailing_stoploss_percentage }}</div></fieldset>
+            </div>
+            <div style="text-align:right;margin-top:16px;"><button type="submit" class="btn">Save Algo Settings</button></div>{% endwith %}
+          </form>
         </details>
+      </div>
+      {% endfor %}
     </div>
-    {% endfor %}</div>
-    {% if user.is_superuser %}<div class="card"><h3 class="card-header">Algorithmic Trades</h3><div class="table-container" id="algotrades-table-container"></div></div><div class="card"><h3 class="card-header">Trade Simulation</h3><div id="simulation-summary-card"></div></div><div class="card"><h3 class="card-header">Reconciliation</h3><div class="actions"><a href="{% url 'reconcile_entry' %}" class="btn btn-secondary"><i data-feather="refresh-cw"></i></a><a href="{% url 'reconcile_exit' %}" class="btn btn-secondary"><i data-feather="refresh-cw"></i></a></div></div>{% endif %}
-    <div id="disclaimer-modal" class="modal-overlay"><div class="modal-content"><button id="close-disclaimer-btn" class="modal-close-btn"><i data-feather="x"></i></button><h2 class="modal-title">Disclaimer</h2><div class="modal-body"><p>All content is for <strong>educational</strong> purposes...</p></div></div></div>
+    {% if user.is_superuser %}
+    <div class="card"><div class="card-header"><h2>Algorithmic Trades</h2></div><div id="algotrades-table-container" class="table-container"></div></div>
+    <div class="card"><div class="card-header"><h2>Trade Simulation</h2></div><div id="simulation-summary-card"></div></div>
+    <div class="card"><div class="card-header"><h2>Reconciliation</h2></div><div class="actions"><a href="{% url 'reconcile_entry' %}" class="btn secondary">Entry</a><a href="{% url 'reconcile_exit' %}" class="btn secondary">Exit</a></div></div>
+    {% endif %}
   </main>
 
   <script>
-    feather.replace();
-    document.getElementById('toggle').addEventListener('click', ()=>document.getElementById('sidebar').classList.toggle('expanded'));
-    // ** Alert & Data Fetch JS **
-    document.addEventListener('DOMContentLoaded', function() {
-      const alertSynth = new Tone.FMSynth({ harmonicity:3, modulationIndex:10, envelope:{attack:0.01,decay:0.2,release:0.5} }).toDestination();
-      document.body.addEventListener('click', ()=>Tone.start(),{once:true});
-      function playSound(note){ alertSynth.triggerAttackRelease(note,'8n'); if(navigator.vibrate) navigator.vibrate(200); }
-      function checkAlerts(stocks,type){ if(!stocks) return; stocks.forEach(stock=>{
-        const el=document.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`); if(!el) return;
-        const bell=el.querySelector('.feather-bell'), ltp=stock.ltp, key=`alerted_${stock.symbol}_${type}`;
-        if(type==='gainer'&&ltp>=stock.day_high&&!sessionStorage.getItem(key)){ bell.classList.add('vibrating'); playSound('C6'); sessionStorage.setItem(key,'true'); }
-        else if(type==='loser'&&ltp<=stock.day_low&&!sessionStorage.getItem(key)){ bell.classList.add('vibrating'); playSound('C3'); sessionStorage.setItem(key,'true'); }
-        else{ sessionStorage.removeItem(key); if(bell) bell.classList.remove('vibrating'); }
-      }); }
-      function renderStockList(id,items,type){ const c=document.getElementById(id); if(!c) return; let html=''; if(items&&items.length){ items.forEach((s,i)=>{
-        const col=type==='gainer'?"var(--success)":"var(--danger)",pref=type==='gainer'?'+':'',hl=type==='gainer'?`H: ${s.day_high}`:`L: ${s.day_low}`;
-        html+=`<div class="stock-card" data-symbol="${s.symbol}"><div class="stock-title"><div><span class="symbol"><i data-feather="bell"></i> ${i+1}. ${s.symbol}</span><span class="sector">${s.sector}</span></div><span style="color:${col};">${pref}${s.change.toFixed(2)}%</span></div><p class="stock-info">LTP: ₹${s.ltp} | ${hl}</p><div class="actions">`+
-        `<form action="{% url 'place_order_cash' %}" method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="transaction_type" value="${type==='gainer'?'BUY':'SELL'}"><button class="btn ${type==='gainer'?'btn-success':'btn-danger'}">Cash</button></form>`+
-        `<form action="{% url 'place_order_option' %}" method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="option_type" value="${type==='gainer'?'CE':'PE'}"><button class="btn ${type==='gainer'?'btn-success':'btn-purple'}">${type==='gainer'?'Call':'Put'}</button></form>`+
-        `<form action="{% url 'send_telegram' %}" method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type==='gainer'?'CE':'PE'}"><button class="btn btn-info">Opt Alert</button></form>`+
-        `<form action="{% url 'send_telegram' %}" method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type==='gainer'?'BUY':'SELL'}"><button class="btn btn-info">Cash Alert</button></form>`+
-        `<a href="https://www.tradingview.com/chart/?symbol=NSE:${s.symbol}" target="_blank" class="btn btn-secondary">Chart</a></div></div>`;
-      }); } else html='<p class="empty-state" style="text-align:center;grid-column:span 2;">No data</p>';
-      c.innerHTML=html; feather.replace(); }
-      function renderSectorList(id,items,type){ const c=document.getElementById(id); if(!c) return; let html=''; if(items&&items.length){ items.forEach(sec=>{ const col=type==='gainer'?"var(--success)":"var(--danger)",pref=type==='gainer'?'+':''; html+=`<div class="list-item"><span class="name">${sec.symbol}</span><span class="change" style="color:${col};">${pref}${sec.change.toFixed(2)}%</span></div>`; }); } else html='<p class="empty-state" style="text-align:center;">No data</p>'; c.innerHTML=html; }
-      function renderOpenPositions(gt){ const c=document.getElementById('open-positions-container'); if(!c) return; let html='<table><thead><tr><th>Symbol</th><th>Type</th><th>Qty</th><th>Entry</th><th>P&L</th><th>Action</th></tr></thead><tbody>'; if(Object.keys(gt).length){ Object.entries(gt).forEach(([id,g])=>{ const cls=g.pnl>=0?'positive':'negative'; html+=`<tr><td>${g.trades.map(t=>t.symbol).join('<br>')}</td><td>${g.trades.map(t=>t.transaction_type).join('<br>')}</td><td>${g.trades.map(t=>t.quantity).join('<br>')}</td><td>${g.trades.map(t=>`₹${t.entry_price.toFixed(2)}`).join('<br>')}</td><td class="${cls}" style="font-weight:600;">₹${g.pnl.toFixed(2)}</td><td><a href="/square_off/${id}/" class="btn btn-warning">Square Off</a></td></tr>`; }); } else html+='<tr><td colspan="6" style="text-align:center;">No open positions</td></tr>'; html+='</tbody></table>'; c.innerHTML=html; }
-      async function updateDashboardData(){ try{ const res=await fetch("{% url 'get_dashboard_data' %}"), data=await res.json(); renderStockList('top-gaining-stocks',data.top_gainers,'gainer'); renderStockList('top-losing-stocks',data.top_losers,'loser'); renderSectorList('top-gaining-sectors',data.top_sectors,'gainer'); renderSectorList('top-falling-sectors',data.bottom_sectors,'loser'); renderOpenPositions(data.grouped_trades); checkAlerts(data.top_gainers,'gainer'); checkAlerts(data.top_losers,'loser'); } catch(e){ console.error(e);} }
-      // Modal logic
-      const modal=document.getElementById('disclaimer-modal'), closeBtn=document.getElementById('close-disclaimer-btn'); if(!sessionStorage.getItem('disclaimerShown')){ modal.classList.add('active'); sessionStorage.setItem('disclaimerShown','true'); } closeBtn.addEventListener('click',()=>modal.classList.remove('active')); modal.addEventListener('click',e=>{ if(e.target===modal) modal.classList.remove('active'); });
-      updateDashboardData(); setInterval(updateDashboardData,5000);
-    });
-  </script>
+  // Toggle sidebar expand/collapse
+  const sidebar = document.getElementById('sidebar');
+  document.getElementById('toggleSidebar').addEventListener('click', () => {
+    sidebar.classList.toggle('expanded');
+  });
+
+  // Notification switch
+  const bellIcon = document.getElementById('bellIcon');
+  const notifSwitch = document.getElementById('notifSwitch');
+  let soundEnabled = true;
+  notifSwitch.addEventListener('change', () => {
+    soundEnabled = notifSwitch.checked;
+    bellIcon.textContent = soundEnabled ? 'notifications_active' : 'notifications_off';
+  });
+
+  document.addEventListener('DOMContentLoaded', () => {
+    // Initialize Tone.js synth
+    const synth = new Tone.FMSynth({
+      harmonicity: 3,
+      modulationIndex: 10,
+      envelope: { attack: 0.01, decay: 0.2, release: 0.5 }
+    }).toDestination();
+
+    // Unlock audio on first user interaction
+    document.body.addEventListener('click', () => Tone.start(), { once: true });
+
+    function play(note) {
+      if (soundEnabled) {
+        synth.triggerAttackRelease(note, '8n');
+      }
+    }
+
+    function checkAlerts(stocks, type) {
+      if (!stocks) return;
+      stocks.forEach(stock => {
+        const card = document.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`);
+        if (!card) return;
+        const icon = card.querySelector('.material-icons.bell');
+        const key = `alerted_${stock.symbol}_${type}`;
+
+        if (type === 'gainer' && stock.ltp >= stock.day_high) {
+          if (!sessionStorage.getItem(key)) {
+            icon.classList.add('vibrate');
+            play('C6');
+            sessionStorage.setItem(key, 'true');
+          }
+        } else if (type === 'loser' && stock.ltp <= stock.day_low) {
+          if (!sessionStorage.getItem(key)) {
+            icon.classList.add('vibrate');
+            play('C3');
+            sessionStorage.setItem(key, 'true');
+          }
+        } else {
+          sessionStorage.removeItem(key);
+          icon.classList.remove('vibrate');
+        }
+      });
+    }
+
+    function renderStockList(containerId, items, type) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      let html = '';
+      if (items && items.length > 0) {
+        items.forEach((s, i) => {
+          const changeColor = type === 'gainer' ? 'var(--mdc-primary)' : 'var(--danger)';
+          const changePrefix = type === 'gainer' ? '+' : '';
+          const highLow = type === 'gainer' ? `H: ${s.day_high}` : `L: ${s.day_low}`;
+          html += `
+            <div class="stock-card" data-symbol="${s.symbol}">
+              <span class="material-icons bell">notifications</span>
+              <div class="stock-title">${i + 1}. ${s.symbol}</div>
+              <div class="stock-info">LTP: ₹${s.ltp} | ${highLow}</div>
+              <div class="actions">
+                <form action="{% url 'place_order_cash' %}" method="post" style="display:inline;">{% csrf_token %}
+                  <input type="hidden" name="symbol" value="${s.symbol}">
+                  <input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
+                  <button class="btn">Cash</button>
+                </form>
+                <form action="{% url 'place_order_option' %}" method="post" style="display:inline;">{% csrf_token %}
+                  <input type="hidden" name="symbol" value="${s.symbol}">
+                  <input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
+                  <button class="btn">${type === 'gainer' ? 'Call' : 'Put'}</button>
+                </form>
+                <a href="https://www.tradingview.com/chart/?symbol=NSE:${s.symbol}" target="_blank" class="btn secondary">Chart</a>
+              </div>
+            </div>`;
+        });
+      } else {
+        html = '<p>No data available.</p>';
+      }
+      container.innerHTML = html;
+    }
+
+    function renderSectorList(containerId, items, type) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+      let html = '';
+      if (items && items.length > 0) {
+        items.forEach(sec => {
+          const color = type === 'gainer' ? 'var(--mdc-primary)' : 'var(--danger)';
+          const prefix = type === 'gainer' ? '+' : '';
+          html += `
+            <div class="list-item">
+              <span>${sec.symbol}</span>
+              <span style="color:${color};">${prefix}${sec.change.toFixed(2)}%</span>
+            </div>`;
+        });
+      } else {
+        html = '<p>No data available.</p>';
+      }
+      container.innerHTML = html;
+    }
+
+    function renderOpenPositions(grouped) {
+      const container = document.getElementById('open-positions-container');
+      if (!container) return;
+      let html = '<table><thead><tr><th>Symbol</th><th>Type</th><th>Qty</th><th>Entry</th><th>P&L</th><th>Action</th></tr></thead><tbody>';
+      if (Object.keys(grouped).length) {
+        Object.entries(grouped).forEach(([id, grp]) => {
+          const rowClass = grp.pnl >= 0 ? 'positive' : 'negative';
+          html += `
+            <tr>
+              <td>${grp.trades.map(t => t.symbol).join('<br>')}</td>
+              <td>${grp.trades.map(t => t.transaction_type).join('<br>')}</td>
+              <td>${grp.trades.map(t => t.quantity).join('<br>')}</td>
+              <td>${grp.trades.map(t => `₹${t.entry_price.toFixed(2)}`).join('<br>')}</td>
+              <td class="${rowClass}">₹${grp.pnl.toFixed(2)}</td>
+              <td><a href="/square_off/${id}/" class="btn secondary">Square Off</a></td>
+            </tr>`;
+        });
+      } else {
+        html += '<tr><td colspan="6">No open positions.</td></tr>';
+      }
+      html += '</tbody></table>';
+      container.innerHTML = html;
+    }
+
+    async function updateDashboardData() {
+      try {
+        const response = await fetch("{% url 'get_dashboard_data' %}");
+        const data = await response.json();
+        renderStockList('top-gaining-stocks', data.top_gainers, 'gainer');
+        renderStockList('top-losing-stocks', data.top_losers, 'loser');
+        renderSectorList('top-gaining-sectors', data.top_sectors, 'gainer');
+        renderSectorList('top-falling-sectors', data.bottom_sectors, 'loser');
+        renderOpenPositions(data.grouped_trades);
+        checkAlerts(data.top_gainers, 'gainer');
+        checkAlerts(data.top_losers, 'loser');
+      } catch (error) {
+        console.error('Dashboard update failed:', error);
+      }
+    }
+
+    updateDashboardData();
+    setInterval(updateDashboardData, 5000);
+  });
+</script>
 </body>
 </html>
