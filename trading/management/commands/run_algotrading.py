@@ -478,95 +478,85 @@ class TradingClient:
                 self.reconcile_trades()
             time.sleep(0.1)
 
-async def process_client_ticks(client_instance, ticks, instrument_map, today_traded_symbols, trade_counts):
-    with client_instance.lock:
-        await asyncio.to_thread(client_instance.check_for_breakouts, ticks, instrument_map, today_traded_symbols, trade_counts)
-        await asyncio.to_thread(client_instance.monitor_trades, ticks, instrument_map)
-
-async def master_tick_listener():
+def master_tick_listener():
+    """Distributes ticks to client threads efficiently."""
     if not redis_client:
         return
-    pubsub = redis_client.pubsub()
-    pubsub.subscribe(f'ticks_channel')
-    logger.info("ALGO: Master Tick Listener subscribed to Redis channel.")
-    instrument_map_raw = redis_client.get('instrument_map')
-    instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
     while True:
         try:
-            with master_lock:
-                message = await asyncio.to_thread(pubsub.get_message, timeout=1.0)
-                if message and message['type'] == 'message':
+            pubsub = redis_client.pubsub()
+            pubsub.subscribe('ticks_channel')
+            logger.info("ALGO: Master Tick Listener subscribed")
+            instrument_map_raw = redis_client.get('instrument_map')
+            instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+            for message in pubsub.listen():
+                if message['type'] == 'message':
                     ticks = json.loads(message['data'])
-                    active_clients = list(running_client_threads.values())
-                    if not active_clients:
-                        continue
-                    pipe = redis_client.pipeline()
-                    today = date.today()
-                    for client_data in active_clients:
-                        acc_id = client_data['instance'].account.id
-                        pipe.smembers(f"watchlist:gainer:{acc_id}")
-                        pipe.smembers(f"watchlist:loser:{acc_id}")
-                        pipe.smembers(f"monitored_symbols:{acc_id}")
-                        pipe.get(f"trade_count:{acc_id}:{today}:BUY")
-                        pipe.get(f"trade_count:{acc_id}:{today}:SELL")
-                        pipe.get(f"total_trades:{acc_id}:{today}")
-                        pipe.smembers(f"traded_symbols:{acc_id}:{today}")
-                    results = pipe.execute()
-                    all_watched_symbols = set()
-                    traded_symbols_by_account = {}
-                    trade_counts_by_account = {}
-                    for i, client_data in enumerate(active_clients):
-                        acc_id = client_data['instance'].account.id
-                        all_watched_symbols.update(results[i*7])
-                        all_watched_symbols.update(results[i*7+1])
-                        all_watched_symbols.update(results[i*7+2])
-                        trade_counts_by_account[acc_id] = {
-                            'BUY': int(results[i*7+3]) if results[i*7+3] else 0,
-                            'SELL': int(results[i*7+4]) if results[i*7+4] else 0,
-                            'TOTAL': int(results[i*7+5]) if results[i*7+5] else 0,
-                        }
-                        traded_symbols_by_account[acc_id] = results[i*7+6]
-                    relevant_ticks = [tick for tick in ticks if instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol') in all_watched_symbols]
-                    if relevant_ticks:
-                        tasks = []
-                        for client_data in active_clients:
-                            client_instance = client_data['instance']
-                            if is_trading_window_open(client_instance.account):
-                                tasks.append(process_client_ticks(client_instance, relevant_ticks, instrument_map, traded_symbols_by_account.get(client_instance.account.id, set()), trade_counts_by_account.get(client_instance.account.id, {})))
-                        await asyncio.gather(*tasks)
+                    with master_lock:
+                        all_watched_symbols = set()
+                        pipe = redis_client.pipeline()
+                        for client_data in running_client_threads.values():
+                            pipe.hkeys(client_data['instance'].gainer_watchlist_key)
+                            pipe.hkeys(client_data['instance'].loser_watchlist_key)
+                            pipe.smembers(client_data['instance'].monitored_symbols_key)
+                        watchlist_results = pipe.execute()
+                        for i in range(len(running_client_threads)):
+                            all_watched_symbols.update(watchlist_results[i*3])
+                            all_watched_symbols.update(watchlist_results[i*3+1])
+                            all_watched_symbols.update(watchlist_results[i*3+2])
+                        relevant_ticks = [
+                            tick for tick in ticks
+                            if instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol') in all_watched_symbols
+                        ]
+                        if relevant_ticks:
+                            for client_data in running_client_threads.values():
+                                client_instance = client_data['instance']
+                                if is_trading_window_open(client_instance.account):
+                                    client_instance.check_for_breakouts(relevant_ticks, instrument_map)
+                                    client_instance.monitor_trades(relevant_ticks, instrument_map)
         except redis.exceptions.ConnectionError as e:
-            logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
-            await asyncio.sleep(1)
-            pubsub.close()
-            pubsub = redis_client.pubsub()
-            pubsub.subscribe(f'ticks_channel')
+            logger.error(f"ALGO: Redis connection lost in tick listener: {e}")
+            time.sleep(0.1)
         except Exception as e:
-            logger.error(f"ALGO: Unexpected error in tick listener: {e}. Restarting...")
-            await asyncio.sleep(1)
-            pubsub.close()
-            pubsub = redis_client.pubsub()
-            pubsub.subscribe(f'ticks_channel')
+            logger.error(f"ALGO: Unexpected error in tick listener: {e}")
+            time.sleep(0.1)
 
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant, Multi-Strategy Algotrading Engine'
 
     def handle(self, *args, **options):
-        logger.info("ALGO: Starting Command.handle")
+        logger.info("ALGO: Starting Algotrading Engine")
         self.stdout.write(self.style.SUCCESS("Starting Multi-Strategy Algotrading Engine..."))
-        asyncio.run(master_tick_listener())
+        # Wait until 09:14:45 IST to start logging
+        ist = pytz.timezone('Asia/Kolkata')
+        target_time = ist.localize(datetime.combine(datetime.now(ist).date(), dt_time(9, 14, 45)))
+        now = datetime.now(ist)
+        if now.time() < dt_time(9, 14, 45):
+            wait_seconds = (target_time - now).total_seconds()
+            logger.info(f"ALGO: Waiting {wait_seconds} seconds until 09:14:45 IST to start logging")
+            time.sleep(wait_seconds)
+        master_tick_thread = threading.Thread(target=master_tick_listener, daemon=True)
+        master_tick_thread.start()
         with ThreadPoolExecutor(max_workers=100) as executor:
             while True:
+                logger.info("ALGO: Checking active clients")
+                self.stdout.write("Checking for active algo clients...")
                 with master_lock:
                     active_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False).exclude(access_token__exact='')
                     active_account_ids = {acc.id for acc in active_accounts}
                     for account_id, client_data in list(running_client_threads.items()):
                         if account_id not in active_account_ids:
+                            self.stdout.write(f"Stopping thread for account {account_id}...")
                             client_data['instance'].is_running = False
                             del running_client_threads[account_id]
                     for account in active_accounts:
                         if account.id not in running_client_threads:
+                            self.stdout.write(f"Submitting new thread for account {account.id} ({account.user.username})...")
                             client_instance = TradingClient(account)
                             future = executor.submit(client_instance.run)
-                            running_client_threads[account.id] = {'future': future, 'instance': client_instance}
-                self.stdout.write(f"Currently managing {len(running_client_threads)} active client threads.")
+                            running_client_threads[account.id] = {
+                                'future': future,
+                                'instance': client_instance
+                            }
+                self.stdout.write(f"Currently managing {len(running_client_threads)} active client threads")
                 time.sleep(60)
