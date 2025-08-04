@@ -14,9 +14,6 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 
-# Thread-local state to avoid global conflicts
-thread_local = threading.local()
-
 def json_datetime_serializer(obj):
     """JSON serializer for objects not serializable by default json code."""
     if isinstance(obj, (datetime, date)):
@@ -110,23 +107,21 @@ def process_data_for_dashboard():
                     stock_data = data.copy()
                     stock_data['sector'] = settings.STOCK_INDEX_MAPPING.get(data['symbol'], 'N/A')
                     all_stocks_data.append(stock_data)
-            if all_stocks_data:
-                sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
-                with redis_client.pipeline() as pipe:
+            with redis_client.pipeline() as pipe:
+                if all_stocks_data:
+                    sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
                     pipe.set('dashboard_top_gainers', json.dumps(sorted_stocks[:10]))
                     pipe.set('dashboard_top_losers', json.dumps(sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]))
-                    pipe.execute()
-            if sector_data_list:
-                sorted_sectors = sorted(sector_data_list, key=lambda x: x.get('change', 0), reverse=True)
-                with redis_client.pipeline() as pipe:
+                if sector_data_list:
+                    sorted_sectors = sorted(sector_data_list, key=lambda x: x.get('change', 0), reverse=True)
                     pipe.set('dashboard_top_sectors', json.dumps(sorted_sectors[:5]))
                     pipe.set('dashboard_bottom_sectors', json.dumps(sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]))
-                    pipe.execute()
-            redis_client.set('initial_data_loaded', 'true')
+                pipe.set('initial_data_loaded', 'true')
+                pipe.execute()
             logger.debug("Dashboard data updated.")
         except Exception as e:
             logger.error(f"Error in process_data_for_dashboard: {e}")
-            time.sleep(5)  # Retry after a short delay
+            time.sleep(5)
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
 def process_data_for_live_scanner():
@@ -150,30 +145,37 @@ def process_data_for_live_scanner():
             nifty50_live_data = [data for data in live_data.values() if data['symbol'] in settings.NIFTY50_STOCKS]
             if not nifty50_live_data:
                 continue
-            top_gainer = max(nifty50_live_data, key=lambda x: x.get('change', -99))
-            top_loser = min(nifty50_live_data, key=lambda x: x.get('change', 99))
+            sorted_stocks = sorted(nifty50_live_data, key=lambda x: x.get('change', 0), reverse=True)
+            top_gainers = sorted_stocks[:5]  # Track top 5 gainers
+            top_losers = sorted_stocks[-5:]  # Track top 5 losers
             now_time = datetime.now().strftime('%H:%M:%S')
-            if not any(g['symbol'] == top_gainer['symbol'] for g in state["gainers_of_the_day"]):
-                logger.info(f"LIVE SCANNER: New top gainer found: {top_gainer['symbol']}")
-                state["gainers_of_the_day"].append({'symbol': top_gainer['symbol'], 'change': top_gainer['change'], 'first_seen': now_time})
-            if not any(l['symbol'] == top_loser['symbol'] for l in state["losers_of_the_day"]):
-                logger.info(f"LIVE SCANNER: New top loser found: {top_loser['symbol']}")
-                state["losers_of_the_day"].append({'symbol': top_loser['symbol'], 'change': top_loser['change'], 'first_seen': now_time})
-            for gainer in state["gainers_of_the_day"]:
-                if gainer['symbol'] == top_gainer['symbol']:
-                    gainer['change'] = top_gainer['change']
-            for loser in state["losers_of_the_day"]:
-                if loser['symbol'] == top_loser['symbol']:
-                    loser['change'] = top_loser['change']
+            for gainer in top_gainers:
+                if not any(g['symbol'] == gainer['symbol'] for g in state["gainers_of_the_day"]):
+                    logger.info(f"LIVE SCANNER: New top gainer found: {gainer['symbol']}")
+                    state["gainers_of_the_day"].append({'symbol': gainer['symbol'], 'change': gainer['change'], 'first_seen': now_time})
+            for loser in top_losers:
+                if not any(l['symbol'] == loser['symbol'] for l in state["losers_of_the_day"]):
+                    logger.info(f"LIVE SCANNER: New top loser found: {loser['symbol']}")
+                    state["losers_of_the_day"].append({'symbol': loser['symbol'], 'change': loser['change'], 'first_seen': now_time})
+            state["gainers_of_the_day"] = [
+                {'symbol': g['symbol'], 'change': next((x['change'] for x in top_gainers if x['symbol'] == g['symbol']), g['change']), 'first_seen': g['first_seen']}
+                for g in state["gainers_of_the_day"] if g['symbol'] in [x['symbol'] for x in top_gainers]
+            ]
+            state["losers_of_the_day"] = [
+                {'symbol': l['symbol'], 'change': next((x['change'] for x in top_losers if x['symbol'] == l['symbol']), l['change']), 'first_seen': l['first_seen']}
+                for l in state["losers_of_the_day"] if l['symbol'] in [x['symbol'] for x in top_losers]
+            ]
             result = {
                 'gainers': sorted(state["gainers_of_the_day"], key=lambda x: x['first_seen']),
                 'losers': sorted(state["losers_of_the_day"], key=lambda x: x['first_seen'])
             }
-            redis_client.set(scanner_state_key, json.dumps(state))
-            redis_client.set('live_scanner_results', json.dumps(result))
+            with redis_client.pipeline() as pipe:
+                pipe.set(scanner_state_key, json.dumps(state))
+                pipe.set('live_scanner_results', json.dumps(result))
+                pipe.execute()
         except Exception as e:
             logger.error(f"Error in process_data_for_live_scanner: {e}")
-            time.sleep(1)  # Retry after a short delay
+            time.sleep(1)
 
 def on_ticks(ws, ticks, kite):
     """Handle incoming WebSocket ticks and update live data in Redis, including trading data."""
@@ -219,22 +221,8 @@ def on_ticks(ws, ticks, kite):
                     live_data[token]['day_high'] = max(live_data[token].get('day_high', ltp), tick['ohlc']['high'])
                     live_data[token]['day_low'] = min(live_data[token].get('day_low', ltp), tick['ohlc']['low'])
 
-        # Batch update live_data
-        if live_data:
-            with redis_client.pipeline() as pipe:
-                pipe.set('live_data', json.dumps(live_data))
-                pipe.execute()
-
-        # Real-time trading data updates
+        # Batch update live_data and trading data
         all_stocks_data = [data for data in live_data.values() if not instrument_map.get(token, {}).get('is_index', False) for token in live_data]
-        if all_stocks_data:
-            sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
-            with redis_client.pipeline() as pipe:
-                pipe.set('top_gainers', json.dumps(sorted_stocks[:10]))
-                pipe.set('top_losers', json.dumps(sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]))
-                pipe.execute()
-
-        # Sector data (for trading filters)
         sector_data_list = []
         sector_aggregation = {}
         for data in live_data.values():
@@ -245,13 +233,19 @@ def on_ticks(ws, ticks, kite):
                 sector_aggregation[sector]['change'] += data.get('change', 0)
                 sector_aggregation[sector]['count'] += 1
         sector_data_list = [{'sector': s, 'change': d['change'] / d['count']} for s, d in sector_aggregation.items()]
-        
-        if sector_data_list:
-            sorted_sectors = sorted(sector_data_list, key=lambda x: x.get('change', 0), reverse=True)
-            with redis_client.pipeline() as pipe:
+
+        with redis_client.pipeline() as pipe:
+            pipe.set('live_data', json.dumps(live_data))
+            if all_stocks_data:
+                sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
+                pipe.set('top_gainers', json.dumps(sorted_stocks[:10]))
+                pipe.set('top_losers', json.dumps(sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]))
+            if sector_data_list:
+                sorted_sectors = sorted(sector_data_list, key=lambda x: x.get('change', 0), reverse=True)
                 pipe.set('top_sectors', json.dumps(sorted_sectors[:5]))
                 pipe.set('bottom_sectors', json.dumps(sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]))
-                pipe.execute()
+            pipe.publish('ticks_channel', json.dumps(ticks, default=json_datetime_serializer))
+            pipe.execute()
 
         logger.debug(f"Processed {len(ticks)} ticks, updated live_data and trading data with {len(live_data)} entries.")
     except Exception as e:
