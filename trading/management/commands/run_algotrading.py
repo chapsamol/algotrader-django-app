@@ -158,6 +158,7 @@ class TradingClient:
                 loser_candidates = [l for l in losers_list if l['change'] > self.account.loser_change_threshold][:self.account.top_n_candidates]
                 if not loser_candidates:
                     logger.warning(f"ALGO ({self.account.user.username}): No loser candidates after threshold filter.")
+                logger.debug(f"ALGO ({self.account.user.username}): Initial loser candidates sectors: {[c.get('sector', 'N/A') for c in loser_candidates]}")
                 if self.account.use_sector_filter:
                     bottom_sectors_raw = redis_client.get('bottom_sectors')
                     bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
@@ -167,13 +168,13 @@ class TradingClient:
                     logger.debug(f"ALGO ({self.account.user.username}): Filtering losers with sectors: {top_falling_sector_names}")
                     loser_candidates = [l for l in loser_candidates if l.get('sector') and l['sector'] in top_falling_sector_names]
                     if not loser_candidates:
-                        logger.warning(f"ALGO ({self.account.user.username}): No loser candidates after sector filter.")
+                        logger.warning(f"ALGO ({self.account.user.username}): No loser candidates after sector filter. Filtered sectors: {top_falling_sector_names}")
                 for loser in loser_candidates:
                     redis_client.hset(self.loser_watchlist_key, loser['symbol'], json.dumps(loser))
                 logger.debug(f"ALGO ({self.account.user.username}): Updated short watchlist with {len(loser_candidates)} candidates.")
                 time.sleep(0.01)
             except Exception as e:
-                logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
+                logger.error(f"ALGO ({self.account.user.username): Error populating short watchlist: {e}")
                 time.sleep(0.01)
 
     def populate_long_watchlist(self):
@@ -196,6 +197,7 @@ class TradingClient:
                 gainer_candidates = [g for g in gainers_list if g['change'] < self.account.gainer_change_threshold][:self.account.top_n_candidates]
                 if not gainer_candidates:
                     logger.warning(f"ALGO ({self.account.user.username}): No gainer candidates after threshold filter.")
+                logger.debug(f"ALGO ({self.account.user.username}): Initial gainer candidates sectors: {[c.get('sector', 'N/A') for c in gainer_candidates]}")
                 if self.account.use_sector_filter:
                     top_sectors_raw = redis_client.get('top_sectors')
                     top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
@@ -205,13 +207,13 @@ class TradingClient:
                     logger.debug(f"ALGO ({self.account.user.username}): Filtering gainers with sectors: {top_gaining_sector_names}")
                     gainer_candidates = [g for g in gainer_candidates if g.get('sector') and g['sector'] in top_gaining_sector_names]
                     if not gainer_candidates:
-                        logger.warning(f"ALGO ({self.account.user.username}): No gainer candidates after sector filter.")
+                        logger.warning(f"ALGO ({self.account.user.username}): No gainer candidates after sector filter. Filtered sectors: {top_gaining_sector_names}")
                 for gainer in gainer_candidates:
                     redis_client.hset(self.gainer_watchlist_key, gainer['symbol'], json.dumps(gainer))
                 logger.debug(f"ALGO ({self.account.user.username}): Updated long watchlist with {len(gainer_candidates)} candidates.")
                 time.sleep(0.01)
             except Exception as e:
-                logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
+                logger.error(f"ALGO ({self.account.user.username): Error populating long watchlist: {e}")
                 time.sleep(0.01)
 
     def check_for_breakouts(self, ticks, instrument_map):
