@@ -161,7 +161,7 @@ class TradingClient:
                 logger.debug(f"Raw losers_list: {losers_list}")
                 logger.debug(f"loser_change_threshold: {self.account.loser_change_threshold}")
 
-                loser_candidates = [l for l in losers_list if l['change'] > self.account.loser_change_threshold][:self.account.top_n_candidates]
+                loser_candidates = [l for l in losers_list if l['change'] >= self.account.loser_change_threshold][:self.account.top_n_candidates]
                 if self.account.use_sector_filter:
                     bottom_sectors_raw = redis_client.get('bottom_sectors')
                     bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
@@ -195,7 +195,7 @@ class TradingClient:
                     continue
                 top_gainers_raw = redis_client.get('top_gainers')
                 gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
-                gainer_candidates = [g for g in gainers_list if g['change'] < self.account.gainer_change_threshold][:self.account.top_n_candidates]
+                gainer_candidates = [g for g in gainers_list if g['change'] <= self.account.gainer_change_threshold][:self.account.top_n_candidates]
                 if self.account.use_sector_filter:
                     top_sectors_raw = redis_client.get('top_sectors')
                     top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
