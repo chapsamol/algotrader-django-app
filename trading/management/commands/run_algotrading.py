@@ -172,6 +172,7 @@ class TradingClient:
                 logger.debug(f"loser_change_threshold: {self.account.loser_change_threshold}")
 
                 loser_candidates = [l for l in losers_list if l['change'] >= self.account.loser_change_threshold][:self.account.top_n_candidates]
+                logger.info(f"ALGO ({self.account.user.username}): Top falling stocks before filtration : {loser_candidates}")
                 if self.account.use_sector_filter:
                     bottom_sectors_raw = redis_client.get('bottom_sectors')
                     bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
@@ -206,12 +207,22 @@ class TradingClient:
                 top_gainers_raw = redis_client.get('top_gainers')
                 gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
                 gainer_candidates = [g for g in gainers_list if g['change'] <= self.account.gainer_change_threshold][:self.account.top_n_candidates]
+                logger.info(f"ALGO ({self.account.user.username}): Top gaining stocks before filtration : {gainer_candidates}")
+
                 if self.account.use_sector_filter:
                     top_sectors_raw = redis_client.get('top_sectors')
                     top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
                     top_gaining_sector_names = {s['sector'] for s in top_sectors[:self.account.top_n_sectors]}
                     logger.info(f"ALGO ({self.account.user.username}): Top {self.account.top_n_sectors} gaining sectors: {top_gaining_sector_names}")
-                    gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
+                    # gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
+                    filtered_gainers = []
+                    for stock in gainer_candidates:
+                        logger.info(f"ALGO ({self.account.user.username}): stock {stock}")
+                        sector = stock.get('sector')  # Safely get the 'sector' from each dictionary
+                        logger.info(f"ALGO ({self.account.user.username}): sector {sector}")
+                        if sector in top_gaining_sector_names:  # Check if it's in top gaining sectors
+                            filtered_gainers.append(stock)  # If yes, keep the stock
+                    gainer_candidates = filtered_gainers  # Replace the original list with the filtered one
                     if not gainer_candidates:
                         logger.warning(f"ALGO ({self.account.user.username}): No gainer candidates after sector filter. Filtered sectors: {top_gaining_sector_names}")
                 with redis_client.pipeline() as pipe:
