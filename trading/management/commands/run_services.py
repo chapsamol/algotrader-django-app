@@ -7,9 +7,10 @@ from trading.utils import get_kite
 
 # Import the main functions from your other worker files
 from trading.management.commands.run_iv_scanner import iv_scanner_main
+
 from trading.management.commands.run_backtester_worker import backtester_main
 from trading import websockets, simulation
-
+from trading.management.commands.update_backtests import backtester_updater_main
 logger = logging.getLogger(__name__)
 
 class Command(BaseCommand):
