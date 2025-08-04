@@ -1,590 +1,124 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>Dashboard - AlgoTrader</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/feather-icons"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
-    <style>
-        :root {
-            --primary-color: #3F51B5; /* Material Indigo 500 */
-            --secondary-color: #D81B60; /* Material Pink A200 */
-            --success-color: #4CAF50; /* Material Green 500 */
-            --error-color: #F44336; /* Material Red 500 */
-            --warning-color: #FFC107; /* Material Amber 500 */
-            --background-color: #F5F5F5; /* Material Grey 100 */
-            --surface-color: #FFFFFF; /* White for cards */
-            --text-primary: #212121; /* Material Grey 900 */
-            --text-secondary: #757575; /* Material Grey 600 */
-            --border-color: rgba(0, 0, 0, 0.12);
-            --shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
-            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            font-family: 'Roboto', sans-serif;
-            background-color: var(--background-color);
-            color: var(--text-primary);
-            font-size: 14px;
-            line-height: 1.5;
-            min-height: 100vh;
-            overscroll-behavior: none;
-            display: flex;
-        }
-
-        .navbar {
-            width: 240px;
-            background-color: var(--primary-color);
-            color: #FFFFFF;
-            padding: 1.5rem 1rem;
-            position: fixed;
-            top: 0;
-            left: 0;
-            height: 100vh;
-            z-index: 1000;
-            display: flex;
-            flex-direction: column;
-            gap: 0.5rem;
-            box-shadow: var(--shadow);
-        }
-
-        .navbar h1 {
-            font-size: 1.5rem;
-            font-weight: 500;
-            margin-bottom: 1.5rem;
-            padding-left: 1rem;
-        }
-
-        .navbar a, .navbar button {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            padding: 0.75rem 1rem;
-            font-size: 0.875rem;
-            color: #FFFFFF;
-            text-decoration: none;
-            border-radius: 4px;
-            transition: var(--transition);
-        }
-
-        .navbar a:hover, .navbar button:hover {
-            background-color: rgba(255, 255, 255, 0.1);
-        }
-
-        .navbar button {
-            background: none;
-            border: none;
-            cursor: pointer;
-            width: 100%;
-            text-align: left;
-        }
-
-        .main-content {
-            margin-left: 240px;
-            padding: 1.5rem;
-            flex: 1;
-            overflow-y: auto;
-        }
-
-        .card {
-            background-color: var(--surface-color);
-            border-radius: 8px;
-            padding: 1.25rem;
-            margin-bottom: 1.5rem;
-            box-shadow: var(--shadow);
-            transition: var(--transition);
-        }
-
-        .card-header {
-            font-size: 1.25rem;
-            font-weight: 500;
-            margin-bottom: 1rem;
-            color: var(--text-primary);
-        }
-
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 0.5rem 1rem;
-            font-size: 0.875rem;
-            border-radius: 4px;
-            border: none;
-            cursor: pointer;
-            font-weight: 500;
-            text-decoration: none;
-            transition: var(--transition);
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-        }
-
-        .btn:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
-        }
-
-        .btn .feather {
-            width: 16px;
-            height: 16px;
-        }
-
-        .btn-primary {
-            background-color: var(--primary-color);
-            color: #FFFFFF;
-        }
-
-        .btn-secondary {
-            background-color: var(--text-secondary);
-            color: #FFFFFF;
-        }
-
-        .btn-buy {
-            background-color: var(--success-color);
-            color: #FFFFFF;
-        }
-
-        .btn-sell {
-            background-color: var(--error-color);
-            color: #FFFFFF;
-        }
-
-        .btn-telegram {
-            background-color: #0288D1; /* Material Blue 700 */
-            color: #FFFFFF;
-        }
-
-        .btn-square-off {
-            background-color: var(--warning-color);
-            color: var(--text-primary);
-        }
-
-        .btn-purple {
-            background-color: var(--secondary-color);
-            color: #FFFFFF;
-        }
-
-        .stock-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 1rem;
-        }
-
-        .stock-card {
-            padding: 1rem;
-            border-radius: 8px;
-            background-color: #FAFAFA;
-            transition: var(--transition);
-        }
-
-        .stock-card:hover {
-            background-color: #F0F0F0;
-        }
-
-        .stock-title {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 1rem;
-            font-weight: 500;
-            margin-bottom: 0.5rem;
-        }
-
-        .stock-title .symbol {
-            font-weight: 500;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .stock-title .sector {
-            font-size: 0.75rem;
-            color: var(--text-secondary);
-        }
-
-        .stock-info {
-            font-size: 0.875rem;
-            color: var(--text-secondary);
-            margin-bottom: 0.75rem;
-        }
-
-        .actions {
-            display: flex;
-            gap: 0.5rem;
-            flex-wrap: wrap;
-        }
-
-        .actions .btn {
-            padding: 0.5rem 0.75rem;
-            font-size: 0.75rem;
-        }
-
-        .actions .btn .feather {
-            width: 12px;
-            height: 12px;
-        }
-
-        .table-container {
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        th, td {
-            padding: 0.75rem;
-            font-size: 0.875rem;
-            text-align: left;
-        }
-
-        th {
-            font-weight: 500;
-            color: var(--text-secondary);
-            background-color: #F5F5F5;
-        }
-
-        .positive-pnl {
-            color: var(--success-color);
-        }
-
-        .negative-pnl {
-            color: var(--error-color);
-        }
-
-        .list-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0.75rem 0;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        .list-item:last-child {
-            border-bottom: none;
-        }
-
-        .list-item .name {
-            font-weight: 500;
-        }
-
-        .list-item .change {
-            font-weight: 500;
-        }
-
-        .modal-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background-color: rgba(0, 0, 0, 0.6);
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            z-index: 2000;
-            opacity: 0;
-            visibility: hidden;
-            transition: var(--transition);
-        }
-
-        .modal-overlay.active {
-            opacity: 1;
-            visibility: visible;
-        }
-
-        .modal-content {
-            background-color: var(--surface-color);
-            padding: 1.5rem;
-            border-radius: 8px;
-            width: 90%;
-            max-width: 400px;
-            box-shadow: var(--shadow);
-            transform: scale(0.95);
-            transition: var(--transition);
-        }
-
-        .modal-overlay.active .modal-content {
-            transform: scale(1);
-        }
-
-        .modal-close-btn {
-            position: absolute;
-            top: 1rem;
-            right: 1rem;
-            background: none;
-            border: none;
-            color: var(--text-secondary);
-            cursor: pointer;
-        }
-
-        .modal-title {
-            font-size: 1.25rem;
-            font-weight: 500;
-            margin-bottom: 1rem;
-        }
-
-        .modal-body p {
-            color: var(--text-secondary);
-            line-height: 1.5;
-            font-size: 0.875rem;
-        }
-
-        .vibrating {
-            animation: vibrate 0.3s linear infinite;
-            color: var(--warning-color);
-        }
-
-        @keyframes vibrate {
-            0% { transform: translate(0); }
-            25% { transform: translate(1px, -1px); }
-            50% { transform: translate(0); }
-            75% { transform: translate(-1px, 1px); }
-            100% { transform: translate(0); }
-        }
-
-        .form-group {
-            margin-bottom: 1rem;
-        }
-
-        .form-group label {
-            display: block;
-            font-size: 0.75rem;
-            color: var(--text-secondary);
-            margin-bottom: 0.25rem;
-            font-weight: 500;
-        }
-
-        .form-group input {
-            width: 100%;
-            padding: 0.5rem;
-            border-radius: 4px;
-            border: 1px solid var(--border-color);
-            background-color: #FAFAFA;
-            color: var(--text-primary);
-            font-size: 0.875rem;
-        }
-
-        .form-group input:focus {
-            outline: none;
-            border-color: var(--primary-color);
-            box-shadow: 0 0 0 3px rgba(63, 81, 181, 0.2);
-        }
-
-        .algo-settings-form {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 1.5rem;
-        }
-
-        .algo-settings-fieldset {
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 1.25rem;
-        }
-
-        .algo-settings-fieldset legend {
-            padding: 0 0.5rem;
-            font-weight: 500;
-            color: var(--primary-color);
-            font-size: 0.875rem;
-        }
-
-        .algo-settings-form .form-group {
-            margin-bottom: 1rem;
-        }
-
-        .algo-settings-form input,
-        .algo-settings-form select {
-            background-color: #FAFAFA;
-            border: 1px solid var(--border-color);
-            color: var(--text-primary);
-            padding: 0.5rem;
-            border-radius: 4px;
-            font-size: 0.875rem;
-            width: 100%;
-        }
-
-        .algo-settings-form input[type="checkbox"] {
-            width: auto;
-            margin-right: 0.5rem;
-        }
-
-        .checkbox-group {
-            display: flex;
-            align-items: center;
-        }
-
-        @media (max-width: 768px) {
-            .navbar {
-                width: 100%;
-                height: auto;
-                position: static;
-                flex-direction: row;
-                flex-wrap: wrap;
-                padding: 1rem;
-                justify-content: space-between;
-            }
-
-            .navbar h1 {
-                margin-bottom: 0.5rem;
-            }
-
-            .main-content {
-                margin-left: 0;
-                padding: 1rem;
-            }
-
-            .stock-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .card-header {
-                font-size: 1.1rem;
-            }
-
-            .btn {
-                padding: 0.5rem 0.75rem;
-                font-size: 0.75rem;
-            }
-
-            .actions .btn {
-                padding: 0.4rem 0.6rem;
-                font-size: 0.7rem;
-            }
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - AlgoTrader</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/feather-icons"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+  <style>
+    :root {
+      --bg-start: #0f172a;
+      --bg-end: #1e293b;
+      --card-bg: #1f2a44;
+      --border: rgba(255,255,255,0.15);
+      --text: #f8fafc;
+      --subtext: #d1d5db;
+      --primary: #3b82f6;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --info: #06b6d4;
+      --purple: #8b5cf6;
+      --shadow: 0 4px 12px rgba(0,0,0,0.3);
+      --transition: all .3s ease;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;font-family:'Inter',sans-serif;}
+    body{display:flex;min-height:100vh;color:var(--text);background:linear-gradient(135deg,var(--bg-start),var(--bg-end));}
+    /* Sidebar */
+    .sidebar{width:60px;background:var(--card-bg);display:flex;flex-direction:column;align-items:center;padding:1rem 0;box-shadow:2px 0 8px rgba(0,0,0,0.5);transition:width .3s ease;}
+    .sidebar.expanded{width:200px;}
+    .sidebar .toggle{cursor:pointer;margin-bottom:2rem;}
+    .sidebar nav a{display:flex;align-items:center;width:100%;padding:0.75rem;color:var(--text);text-decoration:none;transition:background .3s;}
+    .sidebar nav a:hover{background:rgba(255,255,255,0.1);}
+    .sidebar nav a i{margin-right:0;font-size:1.2rem;}
+    .sidebar.expanded nav a i{margin-right:1rem;}
+    .sidebar nav a span{display:none;font-weight:500;font-size:0.9rem;}
+    .sidebar.expanded nav a span{display:inline;}
+    /* Main content */
+    .content{flex:1;padding:1rem;overflow:auto;margin-left:60px;transition:margin-left .3s ease;}
+    .sidebar.expanded ~ .content{margin-left:200px;}
+    .card{background:var(--card-bg);border-radius:10px;padding:1rem;margin-bottom:1rem;box-shadow:var(--shadow);transition:var(--transition);}
+    .card-header{font-size:1.1rem;font-weight:600;color:var(--primary);margin-bottom:0.5rem;border-bottom:1px solid var(--border);padding-bottom:0.5rem;}
+    .stock-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0.75rem;}
+    .stock-card{background:rgba(255,255,255,0.05);padding:0.75rem;border-radius:8px;transition:background .3s;}
+    .stock-card:hover{background:rgba(255,255,255,0.1);}
+    .stock-title{display:flex;justify-content:space-between;align-items:center;font-weight:500;font-size:0.85rem;margin-bottom:0.4rem;}
+    .stock-title .symbol{font-weight:600;display:flex;align-items:center;gap:0.4rem;}
+    .stock-info{font-size:0.75rem;color:var(--subtext);margin-bottom:0.5rem;}
+    .actions{display:flex;flex-wrap:wrap;gap:0.5rem;}
+    .btn{display:inline-flex;align-items:center;justify-content:center;padding:0.5rem;min-width:32px;border:none;border-radius:6px;color:#fff;font-size:0.75rem;cursor:pointer;transition:var(--transition);}
+    .btn:hover{opacity:0.9;transform:translateY(-2px);}
+    .btn-primary{background:var(--primary);} .btn-secondary{background:#4b5563;}
+    .btn-success{background:var(--success);} .btn-danger{background:var(--danger);} .btn-info{background:var(--info);} .btn-warning{background:var(--warning);} .btn-purple{background:var(--purple);} 
+    /* Table */
+    .table-container{overflow-x:auto;}
+    table{width:100%;border-collapse:collapse;font-size:0.8rem;}
+    th,td{padding:0.5rem;text-align:left;}
+    th{color:var(--subtext);font-weight:600;border-bottom:1px solid var(--border);}
+    .positive{color:var(--success);} .negative{color:var(--danger);}    
+    /* Responsive */
+    @media(max-width:768px){.sidebar{position:fixed;left:0;top:0;bottom:0;z-index:1000;transform:translateX(-100%);} .sidebar.expanded{transform:translateX(0);} .content{margin-left:0;}}
+  </style>
 </head>
 <body>
-    {% load trading_extras %}
-    <nav class="navbar">
-        <h1>AlgoTrader</h1>
-        <a href="{% url 'academy' %}"><i data-feather="book" class="feather"></i> Academy</a>
-        <a href="{% url 'volatility_scanner' %}"><i data-feather="search" class="feather"></i> Scanners</a>
-        <a href="{% url 'volatility_dashboard' %}"><i data-feather="activity" class="feather"></i> Volatility</a>
-        <a href="{% url 'class_recordings' %}"><i data-feather="video" class="feather"></i> Class Recordings</a>
-        <a href="{% url 'backtester' %}"><i data-feather="bar-chart-2" class="feather"></i> Backtester</a>
-        <form action="{% url 'logout' %}" method="post">
-            {% csrf_token %}
-            <button type="submit"><i data-feather="log-out" class="feather"></i> Logout</button>
-        </form>
+  <aside class="sidebar" id="sidebar">
+    <div class="toggle" id="toggle"><i data-feather="menu"></i></div>
+    <nav>
+      <a href="{% url 'academy' %}"><i data-feather="book-open"></i><span>Academy</span></a>
+      <a href="{% url 'volatility_scanner' %}"><i data-feather="filter"></i><span>Scanners</span></a>
+      <a href="{% url 'volatility_dashboard' %}"><i data-feather="trending-down"></i><span>Volatility</span></a>
+      <a href="{% url 'class_recordings' %}"><i data-feather="video"></i><span>Recordings</span></a>
+      <a href="{% url 'backtester' %}"><i data-feather="cpu"></i><span>Backtester</span></a>
+      <form action="{% url 'logout' %}" method="post" style="width:100%;">
+        {% csrf_token %}
+        <button class="btn btn-secondary" style="width:100%;text-align:left;"><i data-feather="log-out"></i><span>Logout</span></button>
+      </form>
     </nav>
+  </aside>
 
-    <main class="main-content">
-        {% if is_on_trial %}
-        <div class="card" style="background-color: var(--warning-color); text-align: center;">
-            <h3 class="card-header">Your 1-Day Trial is Active!</h3>
-            <p style="color: var(--text-primary); margin: 0 0 0.75rem 0; font-size: 0.875rem;">Upgrade to unlock all features.</p>
-            <a href="{% url 'subscription' %}" class="btn btn-secondary">View Plans</a>
+  <main class="content">
+    {% load trading_extras %}
+    {% if is_on_trial %}<div class="card" style="background:var(--purple);text-align:center;"><p>Your 1-Day Trial Active – <a href="{% url 'subscription' %}" class="btn btn-secondary">Upgrade</a></p></div>{% elif not user.is_superuser and has_active_subscription %}<div class="card" style="background:var(--success);text-align:center;"><p>Subscription Active – Expires in {{ primary_account.days_until_expiry }} days</p></div>{% endif %}
+    <div class="card"><h3 class="card-header">Top Gaining Stocks</h3><div id="top-gaining-stocks" class="stock-grid"></div></div>
+    <div class="card"><h3 class="card-header">Top Losing Stocks</h3><div id="top-losing-stocks" class="stock-grid"></div></div>
+    <div class="card"><h3 class="card-header">Top Gaining Sectors</h3><div id="top-gaining-sectors"></div></div>
+    <div class="card"><h3 class="card-header">Top Falling Sectors</h3><div id="top-falling-sectors"></div></div>
+    <div class="card"><h3 class="card-header">Open Positions</h3><div class="table-container" id="open-positions-container"></div></div>
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;"><h3 class="card-header" style="border:none;margin:0;">Trading Accounts</h3><a href="{% url 'add_account' %}" class="btn btn-primary"><i data-feather="plus"></i></a></div>{% for account in accounts %}<div class="stock-card" data-symbol="">
+        <div class="stock-title">
+            <span>{{ account.account_name }}</span>
+            <span class="{% if account.access_token %}positive{% else %}negative{% endif %}">
+                {% if account.access_token %}Connected{% else %}Not Connected{% endif %}
+            </span>
         </div>
-        {% elif not user.is_superuser and has_active_subscription %}
-        <div class="card" style="background-color: var(--success-color); text-align: center;">
-            <h3 class="card-header">Subscription Active</h3>
-            <p style="color: #FFFFFF; margin: 0; font-size: 0.875rem;">Expires in {{ primary_account.days_until_expiry }} days.</p>
-        </div>
-        {% endif %}
-
-        <div class="card">
-            <h3 class="card-header" style="color: var(--success-color);">Top Gaining Stocks</h3>
-            <div id="top-gaining-stocks" class="stock-grid"></div>
-        </div>
-        <div class="card">
-            <h3 class="card-header" style="color: var(--error-color);">Top Losing Stocks</h3>
-            <div id="top-losing-stocks" class="stock-grid"></div>
-        </div>
-        <div class="card">
-            <h3 class="card-header" style="color: var(--success-color);">Top Gaining Sectors</h3>
-            <div id="top-gaining-sectors"></div>
-        </div>
-        <div class="card">
-            <h3 class="card-header" style="color: var(--error-color);">Top Falling Sectors</h3>
-            <div id="top-falling-sectors"></div>
-        </div>
-
-        <div class="card">
-            <h3 class="card-header">Open Positions</h3>
-            <div class="table-container" id="open-positions-container"></div>
-        </div>
-
-        <div class="card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem;">
-                <h3 class="card-header">Trading Accounts</h3>
-                <a href="{% url 'add_account' %}" class="btn btn-primary"><i data-feather="plus" class="feather"></i> Add Account</a>
+        <form action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
+            {% csrf_token %}
+            <div class="form-group"><label>Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
+            <div class="form-group"><label>Lots</label><input type="number" name="option_lots" value="{{ account.option_lots }}" min="1"></div>
+            <div class="form-group"><label>Strike %</label><input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1" title="Option Strike Distance (%)"></div>
+            <div class="form-group"><label>Bot Token</label><input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}"></div>
+            <div class="form-group"><label>Chat ID</label><input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}"></div>
+            <div class="form-group"><label>Cash Tgt %</label><input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1"></div>
+            <div class="form-group"><label>Cash SL %</label><input type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1"></div>
+            <div class="form-group"><label>Opt Tgt %</label><input type="number" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1"></div>
+            <div class="form-group"><label>Opt SL %</label><input type="number" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1"></div>
+            <div class="actions">
+                <button type="submit" class="btn btn-secondary"><i data-feather="save"></i></button>
+                <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
+                <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit"></i></a>
+                {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn btn-danger"><i data-feather="trash"></i></a>{% endif %}
             </div>
-            {% for account in accounts %}
-            <div class="stock-card">
-                <div class="stock-title">
-                    <span>{{ account.account_name }}</span>
-                    <span class="{% if account.access_token %}positive-pnl{% else %}negative-pnl{% endif %}">
-                        {% if account.access_token %}Connected{% else %}Not Connected{% endif %}
-                    </span>
-                </div>
-                <form action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
-                    {% csrf_token %}
-                    <div class="form-group">
-                        <label>Capital</label>
-                        <input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1">
-                    </div>
-                    <div class="form-group">
-                        <label>Lots</label>
-                        <input type="number" name="option_lots" value="{{ account.option_lots }}" min="1">
-                    </div>
-                    <div class="form-group">
-                        <label>Strike %</label>
-                        <input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1" title="Option Strike Distance (%)">
-                    </div>
-                    <div class="form-group">
-                        <label>Bot Token</label>
-                        <input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}">
-                    </div>
-                    <div class="form-group">
-                        <label>Chat ID</label>
-                        <input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}">
-                    </div>
-                    <div class="form-group">
-                        <label>Cash Tgt %</label>
-                        <input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1">
-                    </div>
-                    <div class="form-group">
-                        <label>Cash SL %</label>
-                        <input type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1">
-                    </div>
-                    <div class="form-group">
-                        <label>Opt Tgt %</label>
-                        <input type="number" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1">
-                    </div>
-                    <div class="form-group">
-                        <label>Opt SL %</label>
-                        <input type="number" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1">
-                    </div>
-                    <div class="actions">
-                        <button type="submit" class="btn btn-secondary"><i data-feather="save" class="feather"></i></button>
-                        <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in" class="feather"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
-                        <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit" class="feather"></i></a>
-                        {% if not account.is_master %}
-                        <a href="{% url 'delete_account' account.id %}" class="btn btn-sell"><i data-feather="trash" class="feather"></i></a>
-                        {% endif %}
-                    </div>
-                </form>
-
-                <details style="margin-top: 1.25rem;">
-                    <summary style="cursor: pointer; font-weight: 500; margin-bottom: 1rem;">Algotrading Settings</summary>
-                    <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
-                        {% csrf_token %}
-                        {% with form=account_algo_forms|get_item:account.id %}
-                        <div class="algo-settings-form">
-                            <fieldset class="algo-settings-fieldset">
+        </form>
+        <details style="margin-top:1rem;">
+            <summary style="cursor:pointer;font-weight:500;">Algotrading Settings</summary>
+            <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top:1rem;">
+                {% csrf_token %}{% with form=account_algo_forms|get_item:account.id %}
+                <div class="algo-settings-form">
+                  <fieldset class="algo-settings-fieldset">
                                 <legend>Capital & Limits</legend>
                                 <div class="form-group">{{ form.algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div>
                                 <div class="form-group">{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div>
@@ -619,238 +153,50 @@
                                 <div class="form-group">{{ form.index_stoploss_percentage.label_tag }} {{ form.index_stoploss_percentage }}</div>
                                 <div class="form-group">{{ form.index_trailing_stoploss_percentage.label_tag }} {{ form.index_trailing_stoploss_percentage }}</div>
                             </fieldset>
-                        </div>
-                        <div style="margin-top: 1.5rem; text-align: right;">
-                            <button type="submit" class="btn btn-primary">Save Algo Settings</button>
-                        </div>
-                        {% endwith %}
-                    </form>
-                </details>
-            </div>
-            {% endfor %}
-        </div>
-
-        {% if user.is_superuser %}
-        <div class="card">
-            <h3 class="card-header">Algorithmic Trades</h3>
-            <div class="table-container" id="algotrades-table-container"></div>
-        </div>
-        <div class="card">
-            <h3 class="card-header">Trade Simulation</h3>
-            <div id="simulation-summary-card"></div>
-        </div>
-        <div class="card">
-            <h3 class="card-header">Reconciliation</h3>
-            <div class="actions">
-                <a href="{% url 'reconcile_entry' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="feather"></i> Reconcile Entry Orders</a>
-                <a href="{% url 'reconcile_exit' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="feather"></i> Reconcile Exit Orders</a>
-            </div>
-        </div>
-        {% endif %}
-
-        <div id="disclaimer-modal" class="modal-overlay">
-            <div class="modal-content">
-                <button id="close-disclaimer-btn" class="modal-close-btn">
-                    <i data-feather="x" class="feather"></i>
-                </button>
-                <h2 class="modal-title">Disclaimer</h2>
-                <div class="modal-body">
-                    <p>All content, tools, and scanner results provided on this platform are for <strong>educational and informational purposes only.</strong></p>
-                    <p>We are <strong>not SEBI Registered Investment Advisors.</strong> The information provided does not constitute financial, investment, or trading advice. You are solely responsible for all trading and investment decisions you make.</p>
-                    <p>By using this platform, you acknowledge that you have read and understood this disclaimer.</p>
+                    
                 </div>
-            </div>
-        </div>
-    </main>
+                <div style="text-align:right;margin-top:1rem;"><button type="submit" class="btn btn-primary">Save Algo Settings</button></div>
+                {% endwith %}
+            </form>
+        </details>
+    </div>
+    {% endfor %}</div>
+    {% if user.is_superuser %}<div class="card"><h3 class="card-header">Algorithmic Trades</h3><div class="table-container" id="algotrades-table-container"></div></div><div class="card"><h3 class="card-header">Trade Simulation</h3><div id="simulation-summary-card"></div></div><div class="card"><h3 class="card-header">Reconciliation</h3><div class="actions"><a href="{% url 'reconcile_entry' %}" class="btn btn-secondary"><i data-feather="refresh-cw"></i></a><a href="{% url 'reconcile_exit' %}" class="btn btn-secondary"><i data-feather="refresh-cw"></i></a></div></div>{% endif %}
+    <div id="disclaimer-modal" class="modal-overlay"><div class="modal-content"><button id="close-disclaimer-btn" class="modal-close-btn"><i data-feather="x"></i></button><h2 class="modal-title">Disclaimer</h2><div class="modal-body"><p>All content is for <strong>educational</strong> purposes...</p></div></div></div>
+  </main>
 
-    <script>
-        feather.replace();
-
-        document.addEventListener('DOMContentLoaded', function() {
-            const alertSynth = new Tone.FMSynth({
-                harmonicity: 3,
-                modulationIndex: 10,
-                envelope: { attack: 0.01, decay: 0.2, release: 0.5 },
-            }).toDestination();
-
-            document.body.addEventListener('click', () => { Tone.start(); }, { once: true });
-
-            function playSound(note) {
-                alertSynth.triggerAttackRelease(note, '8n');
-                if (window.navigator && window.navigator.vibrate) {
-                    window.navigator.vibrate(200);
-                }
-            }
-
-            function checkAlerts(stocks, type) {
-                if (!stocks) return;
-                stocks.forEach(stock => {
-                    const el = document.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`);
-                    if (!el) return;
-
-                    const bellIcon = el.querySelector('.feather-bell');
-                    const ltp = stock.ltp;
-                    const alertKey = `alerted_${stock.symbol}_${type}`;
-
-                    if (type === 'gainer' && ltp >= stock.day_high) {
-                        if (!sessionStorage.getItem(alertKey)) {
-                            bellIcon.classList.add('vibrating');
-                            playSound('C6');
-                            sessionStorage.setItem(alertKey, 'true');
-                        }
-                    } else if (type === 'loser' && ltp <= stock.day_low) {
-                        if (!sessionStorage.getItem(alertKey)) {
-                            bellIcon.classList.add('vibrating');
-                            playSound('C3');
-                            sessionStorage.setItem(alertKey, 'true');
-                        }
-                    } else {
-                        sessionStorage.removeItem(alertKey);
-                        if (bellIcon) bellIcon.classList.remove('vibrating');
-                    }
-                });
-            }
-
-            function renderStockList(containerId, items, type) {
-                const container = document.getElementById(containerId);
-                if (!container) return;
-                let content = '';
-                if (items && items.length > 0) {
-                    items.forEach((stock, index) => {
-                        const changeColor = type === 'gainer' ? 'var(--success-color)' : 'var(--error-color)';
-                        const changePrefix = type === 'gainer' ? '+' : '';
-                        const highLowText = type === 'gainer' ? `H: ${stock.day_high}` : `L: ${stock.day_low}`;
-                        
-                        content += `
-                            <div class="stock-card" data-symbol="${stock.symbol}">
-                                <div class="stock-title">
-                                    <div>
-                                        <span class="symbol"><i data-feather="bell" class="feather"></i> ${index + 1}. ${stock.symbol}</span>
-                                        <span class="sector">${stock.sector}</span>
-                                    </div>
-                                    <span style="color: ${changeColor};">${changePrefix}${stock.change.toFixed(2)}%</span>
-                                </div>
-                                <p class="stock-info">LTP: ₹${stock.ltp} | ${highLowText}</p>
-                                <div class="actions">
-                                    <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
-                                        <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}">Cash</button>
-                                    </form>
-                                    <form action="{% url 'place_order_option' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                        <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-purple'}">${type === 'gainer' ? 'Call' : 'Put'}</button>
-                                    </form>
-                                    <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                        <button type="submit" class="btn btn-telegram">Opt Alert</button>
-                                    </form>
-                                    <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
-                                        <button type="submit" class="btn btn-telegram">Cash Alert</button>
-                                    </form>
-                                    <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary">Chart</a>
-                                </div>
-                            </div>
-                        `;
-                    });
-                } else {
-                    content = '<p class="empty-state" style="font-size: 0.875rem; text-align: center; grid-column: span 2;">No data yet.</p>';
-                }
-                container.innerHTML = content;
-            }
-
-            function renderSectorList(containerId, items, type) {
-                const container = document.getElementById(containerId);
-                if (!container) return;
-                let content = '';
-                if (items && items.length > 0) {
-                    items.forEach(sector => {
-                        const changeColor = type === 'gainer' ? 'var(--success-color)' : 'var(--error-color)';
-                        const changePrefix = type === 'gainer' ? '+' : '';
-                        content += `
-                            <div class="list-item">
-                                <span class="name">${sector.symbol}</span>
-                                <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
-                            </div>
-                        `;
-                    });
-                } else {
-                    content = '<p class="empty-state" style="font-size: 0.875rem; text-align: center;">No data.</p>';
-                }
-                container.innerHTML = content;
-            }
-
-            function renderOpenPositions(grouped_trades) {
-                const container = document.getElementById('open-positions-container');
-                if (!container) return;
-                
-                let content = `
-                    <table><thead><tr><th>Symbol</th><th>Type</th><th>Qty</th><th>Entry</th><th>P&L</th><th>Action</th></tr></thead><tbody>
-                `;
-                if (Object.keys(grouped_trades).length > 0) {
-                    for (const groupId in grouped_trades) {
-                        const group = grouped_trades[groupId];
-                        const pnlClass = group.pnl >= 0 ? 'positive-pnl' : 'negative-pnl';
-                        content += `
-                            <tr>
-                                <td>${group.trades.map(t => t.symbol).join('<br>')}</td>
-                                <td>${group.trades.map(t => t.transaction_type).join('<br>')}</td>
-                                <td>${group.trades.map(t => t.quantity).join('<br>')}</td>
-                                <td>${group.trades.map(t => `₹${t.entry_price.toFixed(2)}`).join('<br>')}</td>
-                                <td class="${pnlClass}" style="font-weight: 500;">₹${group.pnl.toFixed(2)}</td>
-                                <td><a href="/square_off/${groupId}/" class="btn btn-square-off">Square Off</a></td>
-                            </tr>
-                        `;
-                    }
-                } else {
-                    content += '<tr><td colspan="6" class="empty-state" style="text-align: center;">No open positions.</td></tr>';
-                }
-                content += '</tbody></table>';
-                container.innerHTML = content;
-            }
-
-            async function updateDashboardData() {
-                try {
-                    const response = await fetch("{% url 'get_dashboard_data' %}");
-                    const data = await response.json();
-
-                    renderStockList('top-gaining-stocks', data.top_gainers, 'gainer');
-                    renderStockList('top-losing-stocks', data.top_losers, 'loser');
-                    renderSectorList('top-gaining-sectors', data.top_sectors, 'gainer');
-                    renderSectorList('top-falling-sectors', data.bottom_sectors, 'loser');
-                    renderOpenPositions(data.grouped_trades);
-                    
-                    feather.replace();
-                    
-                    checkAlerts(data.top_gainers, 'gainer');
-                    checkAlerts(data.top_losers, 'loser');
-                } catch (error) {
-                    console.error("Failed to fetch dashboard data:", error);
-                }
-            }
-
-            const disclaimerModal = document.getElementById('disclaimer-modal');
-            const closeDisclaimerBtn = document.getElementById('close-disclaimer-btn');
-            
-            if (!sessionStorage.getItem('disclaimerShown')) {
-                disclaimerModal.classList.add('active');
-                feather.replace();
-                sessionStorage.setItem('disclaimerShown', 'true');
-            }
-
-            closeDisclaimerBtn.addEventListener('click', () => {
-                disclaimerModal.classList.remove('active');
-            });
-
-            disclaimerModal.addEventListener('click', (e) => {
-                if (e.target === disclaimerModal) {
-                    disclaimerModal.classList.remove('active');
-                }
-            });
-
-            updateDashboardData();
-            setInterval(updateDashboardData, 5000);
-        });
-    </script>
+  <script>
+    feather.replace();
+    document.getElementById('toggle').addEventListener('click', ()=>document.getElementById('sidebar').classList.toggle('expanded'));
+    // ** Alert & Data Fetch JS **
+    document.addEventListener('DOMContentLoaded', function() {
+      const alertSynth = new Tone.FMSynth({ harmonicity:3, modulationIndex:10, envelope:{attack:0.01,decay:0.2,release:0.5} }).toDestination();
+      document.body.addEventListener('click', ()=>Tone.start(),{once:true});
+      function playSound(note){ alertSynth.triggerAttackRelease(note,'8n'); if(navigator.vibrate) navigator.vibrate(200); }
+      function checkAlerts(stocks,type){ if(!stocks) return; stocks.forEach(stock=>{
+        const el=document.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`); if(!el) return;
+        const bell=el.querySelector('.feather-bell'), ltp=stock.ltp, key=`alerted_${stock.symbol}_${type}`;
+        if(type==='gainer'&&ltp>=stock.day_high&&!sessionStorage.getItem(key)){ bell.classList.add('vibrating'); playSound('C6'); sessionStorage.setItem(key,'true'); }
+        else if(type==='loser'&&ltp<=stock.day_low&&!sessionStorage.getItem(key)){ bell.classList.add('vibrating'); playSound('C3'); sessionStorage.setItem(key,'true'); }
+        else{ sessionStorage.removeItem(key); if(bell) bell.classList.remove('vibrating'); }
+      }); }
+      function renderStockList(id,items,type){ const c=document.getElementById(id); if(!c) return; let html=''; if(items&&items.length){ items.forEach((s,i)=>{
+        const col=type==='gainer'?"var(--success)":"var(--danger)",pref=type==='gainer'?'+':'',hl=type==='gainer'?`H: ${s.day_high}`:`L: ${s.day_low}`;
+        html+=`<div class="stock-card" data-symbol="${s.symbol}"><div class="stock-title"><div><span class="symbol"><i data-feather="bell"></i> ${i+1}. ${s.symbol}</span><span class="sector">${s.sector}</span></div><span style="color:${col};">${pref}${s.change.toFixed(2)}%</span></div><p class="stock-info">LTP: ₹${s.ltp} | ${hl}</p><div class="actions">`+
+        `<form action="{% url 'place_order_cash' %}" method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="transaction_type" value="${type==='gainer'?'BUY':'SELL'}"><button class="btn ${type==='gainer'?'btn-success':'btn-danger'}">Cash</button></form>`+
+        `<form action="{% url 'place_order_option' %}" method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="option_type" value="${type==='gainer'?'CE':'PE'}"><button class="btn ${type==='gainer'?'btn-success':'btn-purple'}">${type==='gainer'?'Call':'Put'}</button></form>`+
+        `<form action="{% url 'send_telegram' %}" method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type==='gainer'?'CE':'PE'}"><button class="btn btn-info">Opt Alert</button></form>`+
+        `<form action="{% url 'send_telegram' %}" method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type==='gainer'?'BUY':'SELL'}"><button class="btn btn-info">Cash Alert</button></form>`+
+        `<a href="https://www.tradingview.com/chart/?symbol=NSE:${s.symbol}" target="_blank" class="btn btn-secondary">Chart</a></div></div>`;
+      }); } else html='<p class="empty-state" style="text-align:center;grid-column:span 2;">No data</p>';
+      c.innerHTML=html; feather.replace(); }
+      function renderSectorList(id,items,type){ const c=document.getElementById(id); if(!c) return; let html=''; if(items&&items.length){ items.forEach(sec=>{ const col=type==='gainer'?"var(--success)":"var(--danger)",pref=type==='gainer'?'+':''; html+=`<div class="list-item"><span class="name">${sec.symbol}</span><span class="change" style="color:${col};">${pref}${sec.change.toFixed(2)}%</span></div>`; }); } else html='<p class="empty-state" style="text-align:center;">No data</p>'; c.innerHTML=html; }
+      function renderOpenPositions(gt){ const c=document.getElementById('open-positions-container'); if(!c) return; let html='<table><thead><tr><th>Symbol</th><th>Type</th><th>Qty</th><th>Entry</th><th>P&L</th><th>Action</th></tr></thead><tbody>'; if(Object.keys(gt).length){ Object.entries(gt).forEach(([id,g])=>{ const cls=g.pnl>=0?'positive':'negative'; html+=`<tr><td>${g.trades.map(t=>t.symbol).join('<br>')}</td><td>${g.trades.map(t=>t.transaction_type).join('<br>')}</td><td>${g.trades.map(t=>t.quantity).join('<br>')}</td><td>${g.trades.map(t=>`₹${t.entry_price.toFixed(2)}`).join('<br>')}</td><td class="${cls}" style="font-weight:600;">₹${g.pnl.toFixed(2)}</td><td><a href="/square_off/${id}/" class="btn btn-warning">Square Off</a></td></tr>`; }); } else html+='<tr><td colspan="6" style="text-align:center;">No open positions</td></tr>'; html+='</tbody></table>'; c.innerHTML=html; }
+      async function updateDashboardData(){ try{ const res=await fetch("{% url 'get_dashboard_data' %}"), data=await res.json(); renderStockList('top-gaining-stocks',data.top_gainers,'gainer'); renderStockList('top-losing-stocks',data.top_losers,'loser'); renderSectorList('top-gaining-sectors',data.top_sectors,'gainer'); renderSectorList('top-falling-sectors',data.bottom_sectors,'loser'); renderOpenPositions(data.grouped_trades); checkAlerts(data.top_gainers,'gainer'); checkAlerts(data.top_losers,'loser'); } catch(e){ console.error(e);} }
+      // Modal logic
+      const modal=document.getElementById('disclaimer-modal'), closeBtn=document.getElementById('close-disclaimer-btn'); if(!sessionStorage.getItem('disclaimerShown')){ modal.classList.add('active'); sessionStorage.setItem('disclaimerShown','true'); } closeBtn.addEventListener('click',()=>modal.classList.remove('active')); modal.addEventListener('click',e=>{ if(e.target===modal) modal.classList.remove('active'); });
+      updateDashboardData(); setInterval(updateDashboardData,5000);
+    });
+  </script>
 </body>
 </html>
