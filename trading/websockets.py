@@ -34,7 +34,7 @@ def fetch_and_prepare_instruments(kite):
     # Fetch raw instrument list
     instruments = kite.instruments("NSE")
     # Consider both stocks (EQ) and index instruments
-    inst_types = {"EQ", "INDEX"}
+    inst_types = {"EQ", "INDICES"}
 
     # Build full-symbol sets for indices and stocks
     index_full_symbols = {f"NSE:{idx}" for idx in settings.INDEX_SYMBOLS}
