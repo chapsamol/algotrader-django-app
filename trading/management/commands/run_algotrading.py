@@ -222,7 +222,10 @@ class TradingClient:
                         logger.info(f"ALGO ({self.account.user.username}): sector {sector}")
                         if sector in top_gaining_sector_names:  # Check if it's in top gaining sectors
                             filtered_gainers.append(stock)  # If yes, keep the stock
+                            logger.info(f"ALGO ({self.account.user.username}): stock, sector {stock,sector}")
+
                     gainer_candidates = filtered_gainers  # Replace the original list with the filtered one
+                    logger.info(f"ALGO ({self.account.user.username}): gainer_candidates after filtration {gainer_candidates}")
                     if not gainer_candidates:
                         logger.warning(f"ALGO ({self.account.user.username}): No gainer candidates after sector filter. Filtered sectors: {top_gaining_sector_names}")
                 with redis_client.pipeline() as pipe:
