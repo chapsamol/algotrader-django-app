@@ -152,13 +152,23 @@ class TradingClient:
                 top_losers_raw = redis_client.get('top_losers')
                 losers_list = json.loads(top_losers_raw) if top_losers_raw else []
                 loser_candidates = [l for l in losers_list if l['change'] > self.account.loser_change_threshold][:self.account.top_n_candidates]
+                if not loser_candidates:
+                    logger.warning(f"ALGO ({self.account.user.username}): No loser candidates after threshold filter.")
+                logger.debug(f"ALGO ({self.account.user.username}): Initial loser candidates sectors: {[c.get('sector', 'N/A') for c in loser_candidates]}")
                 if self.account.use_sector_filter:
                     bottom_sectors_raw = redis_client.get('bottom_sectors')
-                    bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
-                    top_falling_sector_names = {s['symbol'] for s in bottom_sectors[:self.account.top_n_sectors]}
-                    loser_candidates = [l for l in loser_candidates if l.get('sector') in top_falling_sector_names]
+                    try:
+                        bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+                        top_falling_sector_names = {s['symbol'].replace('NSE:', '') for s in bottom_sectors[:self.account.top_n_sectors] if 'symbol' in s}
+                        loser_candidates = [l for l in loser_candidates if l.get('sector') and l['sector'].replace('NSE:', '') in top_falling_sector_names]
+                        if not loser_candidates:
+                            logger.warning(f"ALGO ({self.account.user.username}): No loser candidates after sector filter. Filtered sectors: {top_falling_sector_names}")
+                    except (TypeError, json.JSONDecodeError, KeyError) as e:
+                        logger.error(f"ALGO ({self.account.user.username}): Error processing bottom_sectors: {e}, data: {bottom_sectors_raw}")
+                        top_falling_sector_names = set()
                 for loser in loser_candidates:
                     redis_client.hset(self.loser_watchlist_key, loser['symbol'], json.dumps(loser))
+                logger.debug(f"ALGO ({self.account.user.username}): Updated short watchlist with {len(loser_candidates)} candidates.")
                 time.sleep(0.01)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
@@ -178,13 +188,23 @@ class TradingClient:
                 top_gainers_raw = redis_client.get('top_gainers')
                 gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
                 gainer_candidates = [g for g in gainers_list if g['change'] < self.account.gainer_change_threshold][:self.account.top_n_candidates]
+                if not gainer_candidates:
+                    logger.warning(f"ALGO ({self.account.user.username}): No gainer candidates after threshold filter.")
+                logger.debug(f"ALGO ({self.account.user.username}): Initial gainer candidates sectors: {[c.get('sector', 'N/A') for c in gainer_candidates]}")
                 if self.account.use_sector_filter:
                     top_sectors_raw = redis_client.get('top_sectors')
-                    top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
-                    top_gaining_sector_names = {s['symbol'] for s in top_sectors[:self.account.top_n_sectors]}
-                    gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
+                    try:
+                        top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
+                        top_gaining_sector_names = {s['symbol'].replace('NSE:', '') for s in top_sectors[:self.account.top_n_sectors] if 'symbol' in s}
+                        gainer_candidates = [g for g in gainer_candidates if g.get('sector') and g['sector'].replace('NSE:', '') in top_gaining_sector_names]
+                        if not gainer_candidates:
+                            logger.warning(f"ALGO ({self.account.user.username}): No gainer candidates after sector filter. Filtered sectors: {top_gaining_sector_names}")
+                    except (TypeError, json.JSONDecodeError, KeyError) as e:
+                        logger.error(f"ALGO ({self.account.user.username}): Error processing top_sectors: {e}, data: {top_sectors_raw}")
+                        top_gaining_sector_names = set()
                 for gainer in gainer_candidates:
                     redis_client.hset(self.gainer_watchlist_key, gainer['symbol'], json.dumps(gainer))
+                logger.debug(f"ALGO ({self.account.user.username}): Updated long watchlist with {len(gainer_candidates)} candidates.")
                 time.sleep(0.01)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
