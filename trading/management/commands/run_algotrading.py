@@ -33,8 +33,11 @@ def is_trading_window_open(account):
     return is_open
 
 class TradingClient:
+    SETTINGS_REFRESH_INTERVAL = 120  # seconds
+
     def __init__(self, account):
         logger.info(f"ALGO ({account.user.username}): Initializing TradingClient for account {account.id}")
+        self._last_settings_refresh = time.time()
         self.account = account
         self.kite = get_kite(account)
         self.lock = threading.Lock()
@@ -57,6 +60,12 @@ class TradingClient:
             logger.error(f"ALGO ({self.account.user.username}): Invalid account configuration. Missing capital or trade limits.")
             self.is_running = False
         logger.info(f"ALGO ({self.account.user.username}): TradingClient initialized. is_running: {self.is_running}")
+
+    def _maybe_refresh_settings(self):
+        now = time.time()
+        if now - self._last_settings_refresh >= self.SETTINGS_REFRESH_INTERVAL:
+            self.account.refresh_from_db()
+            self._last_settings_refresh = now
 
     def daily_reset(self):
         today = date.today()
@@ -151,6 +160,7 @@ class TradingClient:
             return
         while self.is_running:
             try:
+                self._maybe_refresh_settings()
                 counts = self.get_trade_counts()
                 if counts['SELL'] >= self.account.max_sell_trades_per_day or counts['TOTAL'] >= self.account.max_total_trades_per_day:
                     redis_client.delete(self.loser_watchlist_key)
