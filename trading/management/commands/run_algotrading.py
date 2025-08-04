@@ -16,9 +16,17 @@ from django.utils import timezone
 from kiteconnect import exceptions as kite_exceptions
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 from concurrent.futures import ThreadPoolExecutor
+import asyncio
 
 logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)  # Default to INFO, adjustable via settings
+logging.getLogger('').handlers = []  # Clear default handlers for rotation
+logging.basicConfig(filename='algotrading.log', level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', filemode='a')
+
 redis_client = get_redis_connection()
+if not redis_client:
+    logger.critical("Failed to initialize Redis connection. Exiting.")
+    exit(1)
 
 # --- Global state for managing all client threads ---
 running_client_threads = {}
@@ -34,10 +42,12 @@ def is_trading_window_open(account):
 
 class TradingClient:
     SETTINGS_REFRESH_INTERVAL = 120  # seconds
+    CIRCUIT_LIMITS_REFRESH_INTERVAL = 300  # 5 minutes
 
     def __init__(self, account):
         logger.info(f"ALGO ({account.user.username}): Initializing TradingClient for account {account.id}")
         self._last_settings_refresh = time.time()
+        self._last_circuit_limits_refresh = time.time()
         self.account = account
         self.kite = get_kite(account)
         self.lock = threading.Lock()
@@ -50,15 +60,12 @@ class TradingClient:
         self.traded_symbols_key = f"traded_symbols:{self.account.id}:{date.today()}"
         self.total_trades_key = f"total_trades:{self.account.id}:{date.today()}"
         self.circuit_limits = {}
-        try:
-            limits_raw = redis_client.get('circuit_limits')
-            self.circuit_limits = json.loads(limits_raw) if limits_raw else {}
-            logger.info(f"ALGO ({self.account.user.username}): Loaded circuit limits from Redis: {len(self.circuit_limits)} symbols")
-        except Exception as e:
-            logger.error(f"ALGO ({self.account.user.username}): Could not load circuit limits from Redis: {e}")
+        self._load_circuit_limits()
         if not all([self.account.algotrading_capital, self.account.max_total_trades_per_day]):
             logger.error(f"ALGO ({self.account.user.username}): Invalid account configuration. Missing capital or trade limits.")
             self.is_running = False
+        if (self.account.max_buy_trades_per_day + self.account.max_sell_trades_per_day > self.account.max_total_trades_per_day):
+            logger.warning(f"ALGO ({self.account.user.username}): Inconsistent trade limits. Buy + Sell ({self.account.max_buy_trades_per_day} + {self.account.max_sell_trades_per_day}) exceeds total ({self.account.max_total_trades_per_day}).")
         logger.info(f"ALGO ({self.account.user.username}): TradingClient initialized. is_running: {self.is_running}")
 
     def _maybe_refresh_settings(self):
@@ -66,6 +73,17 @@ class TradingClient:
         if now - self._last_settings_refresh >= self.SETTINGS_REFRESH_INTERVAL:
             self.account.refresh_from_db()
             self._last_settings_refresh = now
+        if now - self._last_circuit_limits_refresh >= self.CIRCUIT_LIMITS_REFRESH_INTERVAL:
+            self._load_circuit_limits()
+            self._last_circuit_limits_refresh = now
+
+    def _load_circuit_limits(self):
+        try:
+            limits_raw = redis_client.get('circuit_limits')
+            self.circuit_limits = json.loads(limits_raw) if limits_raw else {}
+            logger.info(f"ALGO ({self.account.user.username}): Loaded circuit limits from Redis: {len(self.circuit_limits)} symbols")
+        except Exception as e:
+            logger.error(f"ALGO ({self.account.user.username}): Could not load circuit limits from Redis: {e}")
 
     def daily_reset(self):
         today = date.today()
@@ -85,9 +103,8 @@ class TradingClient:
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis connection error during daily reset: {e}")
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.5))
+    @retry(stop=stop_after_attempt(5), wait=wait_exponential(multiplier=0.1, min=0.2, max=1.0))
     def get_trade_counts(self):
-        """Atomically retrieve BUY, SELL, and total trade counts."""
         today = date.today()
         buy_key = f"trade_count:{self.account.id}:{today}:BUY"
         sell_key = f"trade_count:{self.account.id}:{today}:SELL"
@@ -105,14 +122,13 @@ class TradingClient:
         logger.info(f"ALGO ({self.account.user.username}): Retrieved trade counts - BUY: {counts['BUY']}, SELL: {counts['SELL']}, TOTAL: {counts['TOTAL']}")
         return counts
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.5))
+    @retry(stop=stop_after_attempt(5), wait=wait_exponential(multiplier=0.1, min=0.2, max=1.0))
     def increment_trade_count(self, trade_type):
-        """Atomically increment trade count with Redis lock to prevent race conditions."""
         lock_key = f"trade_lock:{self.account.id}:{date.today()}"
         today = date.today()
         trade_key = f"trade_count:{self.account.id}:{today}:{trade_type}"
         total_key = self.total_trades_key
-        lock = redis_client.lock(lock_key, timeout=10)
+        lock = redis_client.lock(lock_key, timeout=30)
 
         try:
             with lock:
@@ -168,22 +184,15 @@ class TradingClient:
                     continue
                 top_losers_raw = redis_client.get('top_losers')
                 losers_list = json.loads(top_losers_raw) if top_losers_raw else []
-                logger.debug(f"Raw losers_list: {losers_list}")
-                logger.debug(f"loser_change_threshold: {self.account.loser_change_threshold}")
-
                 loser_candidates = [l for l in losers_list if l['change'] >= self.account.loser_change_threshold][:self.account.top_n_candidates]
                 logger.info(f"ALGO ({self.account.user.username}): Top falling stocks before filtration : {loser_candidates}")
                 if self.account.use_sector_filter:
                     bottom_sectors_raw = redis_client.get('bottom_sectors')
                     bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
-                    
                     top_falling_sector_names = {s['sector'] for s in bottom_sectors[:self.account.top_n_sectors]}
-                    logger.info(f"ALGO ({self.account.user.username}): Top {self.account.top_n_sectors} falling sectors: {top_falling_sector_names}")
                     loser_candidates = [l for l in loser_candidates if l.get('sector') in top_falling_sector_names]
-                    logger.debug(f"Candidate sectors before filter: "
-                    f"{[l['sector'] for l in loser_candidates]}")
-                    logger.debug(f"Allowed falling sectors: {top_falling_sector_names}")
                     if not loser_candidates:
+                        redis_client.delete(self.loser_watchlist_key)
                         logger.warning(f"ALGO ({self.account.user.username}): No loser candidates after sector filter. Filtered sectors: {top_falling_sector_names}")
                 with redis_client.pipeline() as pipe:
                     for loser in loser_candidates:
@@ -192,6 +201,7 @@ class TradingClient:
                 time.sleep(0.1)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error in populate_short_watchlist: {e}")
+                redis_client.delete(self.loser_watchlist_key)
                 time.sleep(0.1)
 
     def populate_long_watchlist(self):
@@ -199,6 +209,7 @@ class TradingClient:
             return
         while self.is_running:
             try:
+                self._maybe_refresh_settings()
                 counts = self.get_trade_counts()
                 if counts['BUY'] >= self.account.max_buy_trades_per_day or counts['TOTAL'] >= self.account.max_total_trades_per_day:
                     redis_client.delete(self.gainer_watchlist_key)
@@ -208,26 +219,15 @@ class TradingClient:
                 gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
                 gainer_candidates = [g for g in gainers_list if g['change'] <= self.account.gainer_change_threshold][:self.account.top_n_candidates]
                 logger.info(f"ALGO ({self.account.user.username}): Top gaining stocks before filtration : {gainer_candidates}")
-
                 if self.account.use_sector_filter:
                     top_sectors_raw = redis_client.get('top_sectors')
                     top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
                     top_gaining_sector_names = {s['sector'] for s in top_sectors[:self.account.top_n_sectors]}
-                    logger.info(f"ALGO ({self.account.user.username}): Top {self.account.top_n_sectors} gaining sectors: {top_gaining_sector_names}")
-                    # gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
-                    filtered_gainers = []
-                    for stock in gainer_candidates:
-                        logger.info(f"ALGO ({self.account.user.username}): stock {stock}")
-                        sector = stock.get('sector')  # Safely get the 'sector' from each dictionary
-                        logger.info(f"ALGO ({self.account.user.username}): sector {sector}")
-                        if sector in top_gaining_sector_names:  # Check if it's in top gaining sectors
-                            filtered_gainers.append(stock)  # If yes, keep the stock
-                            logger.info(f"ALGO ({self.account.user.username}): stock, sector {stock,sector}")
-
-                    gainer_candidates = filtered_gainers  # Replace the original list with the filtered one
-                    logger.info(f"ALGO ({self.account.user.username}): gainer_candidates after filtration {gainer_candidates}")
-                    if not gainer_candidates:
+                    filtered_gainers = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
+                    if not filtered_gainers:
+                        redis_client.delete(self.gainer_watchlist_key)
                         logger.warning(f"ALGO ({self.account.user.username}): No gainer candidates after sector filter. Filtered sectors: {top_gaining_sector_names}")
+                    gainer_candidates = filtered_gainers
                 with redis_client.pipeline() as pipe:
                     for gainer in gainer_candidates:
                         pipe.hset(self.gainer_watchlist_key, gainer['symbol'], json.dumps(gainer))
@@ -235,6 +235,7 @@ class TradingClient:
                 time.sleep(0.1)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error in populate_long_watchlist: {e}")
+                redis_client.delete(self.gainer_watchlist_key)
                 time.sleep(0.1)
 
     def check_for_breakouts(self, ticks, instrument_map, today_traded_symbols, trade_counts):
@@ -247,30 +248,38 @@ class TradingClient:
                     tick_symbol = instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol')
                     if not tick_symbol or tick_symbol in today_traded_symbols:
                         continue
-                    # BUY Logic
-                    if trade_counts['BUY'] < self.account.max_buy_trades_per_day:
-                        stock_data_raw = redis_client.hget(self.gainer_watchlist_key, tick_symbol)
-                        if stock_data_raw and tick['last_price'] >= json.loads(stock_data_raw)['day_high']:
-                            limits = self.circuit_limits.get(tick_symbol)
-                            if limits and tick['last_price'] >= limits['upper']:
-                                logger.warning(f"ALGO ({self.account.user.username}): SKIPPING BUY for {tick_symbol} - Upper circuit")
-                                redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
-                                continue
-                            if self.increment_trade_count('BUY'):
-                                self.place_algo_trade(json.loads(stock_data_raw), 'BUY')
-                                redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
-                    # SELL Logic
-                    if trade_counts['SELL'] < self.account.max_sell_trades_per_day:
-                        stock_data_raw = redis_client.hget(self.loser_watchlist_key, tick_symbol)
-                        if stock_data_raw and tick['last_price'] <= json.loads(stock_data_raw)['day_low']:
-                            limits = self.circuit_limits.get(tick_symbol)
-                            if limits and tick['last_price'] <= limits['lower']:
-                                logger.warning(f"ALGO ({self.account.user.username}): SKIPPING SELL for {tick_symbol} - Lower circuit")
-                                redis_client.hdel(self.loser_watchlist_key, tick_symbol)
-                                continue
-                            if self.increment_trade_count('SELL'):
-                                self.place_algo_trade(json.loads(stock_data_raw), 'SELL')
-                                redis_client.hdel(self.loser_watchlist_key, tick_symbol)
+                    symbol_lock_key = f"symbol_lock:{tick_symbol}"
+                    lock = redis_client.lock(symbol_lock_key, timeout=10)
+                    try:
+                        with lock:
+                            # BUY Logic
+                            if trade_counts['BUY'] < self.account.max_buy_trades_per_day:
+                                stock_data_raw = redis_client.hget(self.gainer_watchlist_key, tick_symbol)
+                                if stock_data_raw and tick['last_price'] >= json.loads(stock_data_raw)['day_high']:
+                                    limits = self.circuit_limits.get(tick_symbol)
+                                    if limits and tick['last_price'] >= limits['upper']:
+                                        logger.warning(f"ALGO ({self.account.user.username}): SKIPPING BUY for {tick_symbol} - Upper circuit")
+                                        redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
+                                        continue
+                                    if self.increment_trade_count('BUY'):
+                                        self.place_algo_trade(json.loads(stock_data_raw), 'BUY')
+                                        redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
+                            # SELL Logic
+                            if trade_counts['SELL'] < self.account.max_sell_trades_per_day:
+                                stock_data_raw = redis_client.hget(self.loser_watchlist_key, tick_symbol)
+                                if stock_data_raw and tick['last_price'] <= json.loads(stock_data_raw)['day_low']:
+                                    limits = self.circuit_limits.get(tick_symbol)
+                                    if limits and tick['last_price'] <= limits['lower']:
+                                        logger.warning(f"ALGO ({self.account.user.username}): SKIPPING SELL for {tick_symbol} - Lower circuit")
+                                        redis_client.hdel(self.loser_watchlist_key, tick_symbol)
+                                        continue
+                                    if self.increment_trade_count('SELL'):
+                                        self.place_algo_trade(json.loads(stock_data_raw), 'SELL')
+                                        redis_client.hdel(self.loser_watchlist_key, tick_symbol)
+                    except redis.exceptions.LockError as e:
+                        logger.warning(f"ALGO ({self.account.user.username}): Failed to acquire symbol lock for {tick_symbol}: {e}")
+                    finally:
+                        lock.release()
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}")
 
@@ -467,70 +476,76 @@ class TradingClient:
         while self.is_running:
             if is_trading_window_open(self.account):
                 self.reconcile_trades()
-            time.sleep(1)
+            time.sleep(0.1)
 
-def master_tick_listener():
+async def process_client_ticks(client_instance, ticks, instrument_map, today_traded_symbols, trade_counts):
+    with client_instance.lock:
+        await asyncio.to_thread(client_instance.check_for_breakouts, ticks, instrument_map, today_traded_symbols, trade_counts)
+        await asyncio.to_thread(client_instance.monitor_trades, ticks, instrument_map)
+
+async def master_tick_listener():
     if not redis_client:
         return
+    pubsub = redis_client.pubsub()
+    pubsub.subscribe(f'ticks_channel')
+    logger.info("ALGO: Master Tick Listener subscribed to Redis channel.")
+    instrument_map_raw = redis_client.get('instrument_map')
+    instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
     while True:
         try:
-            pubsub = redis_client.pubsub()
-            pubsub.subscribe('ticks_channel')
-            logger.info("ALGO: Master Tick Listener subscribed to Redis channel.")
-            instrument_map_raw = redis_client.get('instrument_map')
-            instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
-            for message in pubsub.listen():
-                if message['type'] == 'message':
+            with master_lock:
+                message = await asyncio.to_thread(pubsub.get_message, timeout=1.0)
+                if message and message['type'] == 'message':
                     ticks = json.loads(message['data'])
-                    with master_lock:
-                        active_clients = list(running_client_threads.values())
-                        if not active_clients:
-                            continue
-                        pipe = redis_client.pipeline()
-                        today = date.today()
+                    active_clients = list(running_client_threads.values())
+                    if not active_clients:
+                        continue
+                    pipe = redis_client.pipeline()
+                    today = date.today()
+                    for client_data in active_clients:
+                        acc_id = client_data['instance'].account.id
+                        pipe.smembers(f"watchlist:gainer:{acc_id}")
+                        pipe.smembers(f"watchlist:loser:{acc_id}")
+                        pipe.smembers(f"monitored_symbols:{acc_id}")
+                        pipe.get(f"trade_count:{acc_id}:{today}:BUY")
+                        pipe.get(f"trade_count:{acc_id}:{today}:SELL")
+                        pipe.get(f"total_trades:{acc_id}:{today}")
+                        pipe.smembers(f"traded_symbols:{acc_id}:{today}")
+                    results = pipe.execute()
+                    all_watched_symbols = set()
+                    traded_symbols_by_account = {}
+                    trade_counts_by_account = {}
+                    for i, client_data in enumerate(active_clients):
+                        acc_id = client_data['instance'].account.id
+                        all_watched_symbols.update(results[i*7])
+                        all_watched_symbols.update(results[i*7+1])
+                        all_watched_symbols.update(results[i*7+2])
+                        trade_counts_by_account[acc_id] = {
+                            'BUY': int(results[i*7+3]) if results[i*7+3] else 0,
+                            'SELL': int(results[i*7+4]) if results[i*7+4] else 0,
+                            'TOTAL': int(results[i*7+5]) if results[i*7+5] else 0,
+                        }
+                        traded_symbols_by_account[acc_id] = results[i*7+6]
+                    relevant_ticks = [tick for tick in ticks if instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol') in all_watched_symbols]
+                    if relevant_ticks:
+                        tasks = []
                         for client_data in active_clients:
-                            acc_id = client_data['instance'].account.id
-                            pipe.smembers(f"watchlist:gainer:{acc_id}")
-                            pipe.smembers(f"watchlist:loser:{acc_id}")
-                            pipe.smembers(f"monitored_symbols:{acc_id}")
-                            pipe.get(f"trade_count:{acc_id}:{today}:BUY")
-                            pipe.get(f"trade_count:{acc_id}:{today}:SELL")
-                            pipe.get(f"total_trades:{acc_id}:{today}")
-                            pipe.smembers(f"traded_symbols:{acc_id}:{today}")
-                        results = pipe.execute()
-                        all_watched_symbols = set()
-                        traded_symbols_by_account = {}
-                        trade_counts_by_account = {}
-                        for i, client_data in enumerate(active_clients):
-                            acc_id = client_data['instance'].account.id
-                            all_watched_symbols.update(results[i*7])
-                            all_watched_symbols.update(results[i*7+1])
-                            all_watched_symbols.update(results[i*7+2])
-                            trade_counts_by_account[acc_id] = {
-                                'BUY': int(results[i*7+3]) if results[i*7+3] else 0,
-                                'SELL': int(results[i*7+4]) if results[i*7+4] else 0,
-                                'TOTAL': int(results[i*7+5]) if results[i*7+5] else 0,
-                            }
-                            traded_symbols_by_account[acc_id] = results[i*7+6]
-                        relevant_ticks = [tick for tick in ticks if instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol') in all_watched_symbols]
-                        if relevant_ticks:
-                            for client_data in active_clients:
-                                client_instance = client_data['instance']
-                                if is_trading_window_open(client_instance.account):
-                                    client_instance.check_for_breakouts(
-                                        relevant_ticks, instrument_map,
-                                        traded_symbols_by_account.get(client_instance.account.id, set()),
-                                        trade_counts_by_account.get(client_instance.account.id, {})
-                                    )
-                                    client_instance.monitor_trades(relevant_ticks, instrument_map)
+                            client_instance = client_data['instance']
+                            if is_trading_window_open(client_instance.account):
+                                tasks.append(process_client_ticks(client_instance, relevant_ticks, instrument_map, traded_symbols_by_account.get(client_instance.account.id, set()), trade_counts_by_account.get(client_instance.account.id, {})))
+                        await asyncio.gather(*tasks)
         except redis.exceptions.ConnectionError as e:
             logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
-            time.sleep(5)
+            await asyncio.sleep(1)
             pubsub.close()
+            pubsub = redis_client.pubsub()
+            pubsub.subscribe(f'ticks_channel')
         except Exception as e:
             logger.error(f"ALGO: Unexpected error in tick listener: {e}. Restarting...")
-            time.sleep(10)
+            await asyncio.sleep(1)
             pubsub.close()
+            pubsub = redis_client.pubsub()
+            pubsub.subscribe(f'ticks_channel')
 
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant, Multi-Strategy Algotrading Engine'
@@ -538,7 +553,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         logger.info("ALGO: Starting Command.handle")
         self.stdout.write(self.style.SUCCESS("Starting Multi-Strategy Algotrading Engine..."))
-        threading.Thread(target=master_tick_listener, daemon=True).start()
+        asyncio.run(master_tick_listener())
         with ThreadPoolExecutor(max_workers=100) as executor:
             while True:
                 with master_lock:
