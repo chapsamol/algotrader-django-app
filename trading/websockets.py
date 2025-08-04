@@ -27,65 +27,63 @@ def json_datetime_serializer(obj):
     raise TypeError(f"Type {type(obj)} not serializable")
 
 def fetch_and_prepare_instruments(kite):
-    """Fetch and prepare instrument data, storing it in Redis."""
-    if not redis_client:
-        logger.error("Redis client not available. Skipping instrument preparation.")
-        return
+    instruments = kite.instruments("NSE")
+    inst_types = {'EQ', 'INDEX'}  
+    # build your prefix‐set once:
+    index_prefixes = {f"NSE:{idx}" for idx in settings.INDEX_SYMBOLS}
 
-    logger.info("Fetching instruments and initial OHLC data...")
-    try:
-        instruments = kite.instruments("NSE")
-        circuit_limits = {
-            inst['tradingsymbol']: {
-                'upper': inst.get('upper_circuit_limit', float('inf')),
-                'lower': inst.get('lower_circuit_limit', -float('inf'))
-            }
-            for inst in instruments if inst['instrument_type'] == 'EQ'
+    circuit_limits = {}
+    instrument_map = {}
+    live_data = {}
+
+    for inst in instruments:
+        typ = inst['instrument_type']
+        if typ not in inst_types:
+            continue
+
+        full_symbol = f"{inst['exchange']}:{inst['tradingsymbol']}"
+        token = str(inst['instrument_token'])
+
+        # mark index vs stock
+        is_index = full_symbol in index_prefixes
+        instrument_map[token] = {
+            'symbol': inst['tradingsymbol'],
+            'full_symbol': full_symbol,
+            'is_index': is_index
         }
-        stock_symbols = list(settings.STOCK_INDEX_MAPPING.keys())
-        all_symbols_to_track = settings.INDEX_SYMBOLS + [f"NSE:{s}" for s in stock_symbols]
-        relevant_instruments = [
-            inst for inst in instruments 
-            if f"{inst['exchange']}:{inst['tradingsymbol']}" in all_symbols_to_track
-        ]
-        quotes = kite.quote([f"{inst['exchange']}:{inst['tradingsymbol']}" for inst in relevant_instruments])
 
-        instrument_map = {}
-        live_data = {}
+        # get quote only for relevant ones
+        # (you can build a list and call kite.quote in batch here)
+        # ...
+        # then for each quote:
+      if quotes and full_symbol in quotes:
+        quote_data = quotes[full_symbol]
+        prev_close = quote_data['ohlc']['close']
+        ltp = quote_data['last_price']
+        change = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
+        prev_close = quote_data['ohlc']['close']
+        ltp = quote_data['last_price']
+        change = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
+  
+        live_data[token] = {
+            'symbol': inst['tradingsymbol'],
+            'ltp': ltp,
+            'change': change,
+            'day_high': quote_data['ohlc']['high'],
+            'day_low': quote_data['ohlc']['low'],
+            'prev_close': prev_close,
+            'sector': settings.STOCK_INDEX_MAPPING.get(inst['tradingsymbol'], 'N/A')
+        }
+  
+        circuit_limits[token] = {
+            'upper': inst.get('upper_circuit_limit', float('inf')),
+            'lower': inst.get('lower_circuit_limit', -float('inf'))
+        }
 
-        for inst in relevant_instruments:
-            token = str(inst['instrument_token'])
-            full_symbol = f"{inst['exchange']}:{inst['tradingsymbol']}"
-
-            instrument_map[token] = {
-                'symbol': inst['tradingsymbol'],
-                'full_symbol': full_symbol,
-                'is_index': full_symbol in settings.INDEX_SYMBOLS
-            }
-
-            if quotes and full_symbol in quotes:
-                quote_data = quotes[full_symbol]
-                prev_close = quote_data['ohlc']['close']
-                ltp = quote_data['last_price']
-                change = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
-
-                live_data[token] = {
-                    'symbol': inst['tradingsymbol'],
-                    'ltp': ltp,
-                    'change': change,
-                    'day_high': quote_data['ohlc']['high'],
-                    'day_low': quote_data['ohlc']['low'],
-                    'prev_close': prev_close,
-                    'sector': settings.STOCK_INDEX_MAPPING.get(inst['tradingsymbol'], 'N/A')
-                }
-
-        redis_client.set('instrument_map', json.dumps(instrument_map))
-        redis_client.set('live_data', json.dumps(live_data))
-        redis_client.set('circuit_limits', json.dumps(circuit_limits))
-        logger.info(f"Prepared and stored {len(instrument_map)} instruments in Redis.")
-    except Exception as e:
-        logger.error(f"Error in fetch_and_prepare_instruments: {e}", exc_info=True)
-        raise
+    # store in Redis
+    redis_client.set('instrument_map', json.dumps(instrument_map))
+    redis_client.set('live_data',    json.dumps(live_data))
+    redis_client.set('circuit_limits', json.dumps(circuit_limits))
 
 def process_data_for_dashboard():
     """Periodically process live data to update dashboard metrics."""
