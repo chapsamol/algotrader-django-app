@@ -234,6 +234,7 @@ def on_ticks(ws, ticks):
                         'sector': settings.STOCK_INDEX_MAPPING.get(instrument_map[token]['symbol'], 'N/A')
                     }
             elif token in live_data:
+                logger.debug(f"Token {token} - Symbol: {live_data[token]['symbol']}, Sector: {live_data[token]['sector']}")
                 prev_close = live_data[token]['prev_close']
                 live_data[token]['ltp'] = ltp
                 live_data[token]['change'] = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
@@ -247,25 +248,37 @@ def on_ticks(ws, ticks):
                 pipe.set('live_data', json.dumps(live_data))
                 pipe.execute()
 
-            # Real-time trading data updates
-            all_stocks_data = [data for data in live_data.values() if not instrument_map.get(str(token), {}).get('is_index', False)]
-            if all_stocks_data:
-                sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
-                with redis_client.pipeline() as pipe:
-                    pipe.set('top_gainers', json.dumps(sorted_stocks[:10]))
-                    pipe.set('top_losers', json.dumps(sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]))
-                    pipe.execute()
+            def on_ticks(ws, ticks):
+    # ... existing code ...
+    # Real-time trading data updates
+    all_stocks_data = [data for data in live_data.values() if not instrument_map.get(str(token), {}).get('is_index', False)]
+    if all_stocks_data:
+        sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
+        with redis_client.pipeline() as pipe:
+            pipe.set('top_gainers', json.dumps(sorted_stocks[:10]))
+            pipe.set('top_losers', json.dumps(sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]))
+            pipe.execute()
 
-            # Sector data (for trading filters)
-            sector_data_list = [data for data in live_data.values() if data.get('sector') and data.get('sector') != 'N/A']
-            if sector_data_list:
-                sorted_sectors = sorted(sector_data_list, key=lambda x: x.get('change', 0), reverse=True)
-                with redis_client.pipeline() as pipe:
-                    pipe.set('top_sectors', json.dumps(sorted_sectors[:5]))
-                    pipe.set('bottom_sectors', json.dumps(sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]))
-                    pipe.execute()
+    # Sector data (for trading filters) - Use only index sectors or aggregated stock sectors
+    sector_data_list = []
+    sector_aggregation = {}
+    for data in live_data.values():
+        if data.get('sector') and data.get('sector') != 'N/A':
+            sector = data['sector']
+            if sector not in sector_aggregation:
+                sector_aggregation[sector] = {'sector': sector, 'change': 0, 'count': 0}
+            sector_aggregation[sector]['change'] += data.get('change', 0)
+            sector_aggregation[sector]['count'] += 1
+    sector_data_list = [{'sector': s, 'change': d['change'] / d['count']} for s, d in sector_aggregation.items()]
+    
+    if sector_data_list:
+        sorted_sectors = sorted(sector_data_list, key=lambda x: x.get('change', 0), reverse=True)
+        with redis_client.pipeline() as pipe:
+            pipe.set('top_sectors', json.dumps(sorted_sectors[:5]))
+            pipe.set('bottom_sectors', json.dumps(sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]))
+            pipe.execute()
 
-            logger.debug(f"Processed {len(ticks)} ticks, updated live_data and trading data with {len(live_data)} entries.")
+    logger.debug(f"Processed {len(ticks)} ticks, updated live_data and trading data with {len(live_data)} entries.")
     except Exception as e:
         logger.error(f"Error in on_ticks: {e}")
 
