@@ -82,7 +82,7 @@ def fetch_and_prepare_instruments(kite):
         redis_client.set('instrument_map', json.dumps(instrument_map))
         redis_client.set('live_data', json.dumps(live_data))
         redis_client.set('circuit_limits', json.dumps(circuit_limits))
-        logger.info(f"Prepared and stored {len(instrument_map)} instruments in Redis.")
+        logger.info(f"Prepared and stored {len(instrument_map)} instruments in Redis with sector data.")
     except Exception as e:
         logger.error(f"Error in fetch_and_prepare_instruments: {e}", exc_info=True)
         raise
@@ -135,6 +135,7 @@ def process_data_for_dashboard():
                 ))
 
             redis_client.set('initial_data_loaded', 'true')
+            logger.debug(f"Dashboard data updated. Top gainers: {len(sorted_stocks[:10])}, Top losers: {len([s for s in sorted_stocks if s.get('change', 0) < 0][:10])}")
         except Exception as e:
             logger.error(f"Error in process_data_for_dashboard: {e}")
 
@@ -220,6 +221,7 @@ def on_ticks(ws, ticks):
                     live_data[token]['day_low'] = tick['ohlc']['low']
 
         redis_client.set('live_data', json.dumps(live_data))
+        logger.debug(f"Processed {len(ticks)} ticks, updated live_data with {len(live_data)} entries.")
     except Exception as e:
         logger.error(f"Error in on_ticks: {e}")
 

@@ -20,24 +20,24 @@ from concurrent.futures import ThreadPoolExecutor
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 
-# Redis Lua script for atomic trade count increment and limit check
+# Redis Lua script for atomic trade count increment and limit check with stricter enforcement
 LUA_SCRIPT = """
 local trade_count_key = KEYS[1]
 local total_trades_key = KEYS[2]
 local max_trades = tonumber(ARGV[1])
 local max_total_trades = tonumber(ARGV[2])
-local trade_count = redis.call('GET', trade_count_key) or 0
-local total_count = redis.call('GET', total_trades_key) or 0
-trade_count = tonumber(trade_count)
-total_count = tonumber(total_count)
+local trade_count = tonumber(redis.call('GET', trade_count_key) or 0)
+local total_count = tonumber(redis.call('GET', total_trades_key) or 0)
 if trade_count >= max_trades or total_count >= max_total_trades then
     return 0
+else
+    redis.call('MULTI')
+    redis.call('INCR', trade_count_key)
+    redis.call('INCR', total_trades_key)
+    redis.call('EXPIRE', trade_count_key, 86400)
+    redis.call('EXPIRE', total_trades_key, 86400)
+    return redis.call('EXEC')[1]
 end
-trade_count = redis.call('INCR', trade_count_key)
-total_count = redis.call('INCR', total_trades_key)
-redis.call('EXPIRE', trade_count_key, 86400)
-redis.call('EXPIRE', total_trades_key, 86400)
-return trade_count
 """
 
 # Global state for managing client threads
@@ -151,14 +151,26 @@ class TradingClient:
                     continue
                 top_losers_raw = redis_client.get('top_losers')
                 losers_list = json.loads(top_losers_raw) if top_losers_raw else []
+                if not losers_list:
+                    logger.warning(f"ALGO ({self.account.user.username}): No top losers data available in Redis.")
+                    time.sleep(1)
+                    continue
                 loser_candidates = [l for l in losers_list if l['change'] > self.account.loser_change_threshold][:self.account.top_n_candidates]
+                if not loser_candidates:
+                    logger.warning(f"ALGO ({self.account.user.username}): No loser candidates after threshold filter.")
                 if self.account.use_sector_filter:
                     bottom_sectors_raw = redis_client.get('bottom_sectors')
                     bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+                    if not bottom_sectors:
+                        logger.warning(f"ALGO ({self.account.user.username}): No bottom sectors data available.")
                     top_falling_sector_names = {s['symbol'] for s in bottom_sectors[:self.account.top_n_sectors]}
-                    loser_candidates = [l for l in loser_candidates if l.get('sector') in top_falling_sector_names]
+                    logger.debug(f"ALGO ({self.account.user.username}): Filtering losers with sectors: {top_falling_sector_names}")
+                    loser_candidates = [l for l in loser_candidates if l.get('sector') and l['sector'] in top_falling_sector_names]
+                    if not loser_candidates:
+                        logger.warning(f"ALGO ({self.account.user.username}): No loser candidates after sector filter.")
                 for loser in loser_candidates:
                     redis_client.hset(self.loser_watchlist_key, loser['symbol'], json.dumps(loser))
+                logger.debug(f"ALGO ({self.account.user.username}): Updated short watchlist with {len(loser_candidates)} candidates.")
                 time.sleep(0.01)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
@@ -177,27 +189,41 @@ class TradingClient:
                     continue
                 top_gainers_raw = redis_client.get('top_gainers')
                 gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
+                if not gainers_list:
+                    logger.warning(f"ALGO ({self.account.user.username}): No top gainers data available in Redis.")
+                    time.sleep(1)
+                    continue
                 gainer_candidates = [g for g in gainers_list if g['change'] < self.account.gainer_change_threshold][:self.account.top_n_candidates]
+                if not gainer_candidates:
+                    logger.warning(f"ALGO ({self.account.user.username}): No gainer candidates after threshold filter.")
                 if self.account.use_sector_filter:
                     top_sectors_raw = redis_client.get('top_sectors')
                     top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
+                    if not top_sectors:
+                        logger.warning(f"ALGO ({self.account.user.username}): No top sectors data available.")
                     top_gaining_sector_names = {s['symbol'] for s in top_sectors[:self.account.top_n_sectors]}
-                    gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
+                    logger.debug(f"ALGO ({self.account.user.username}): Filtering gainers with sectors: {top_gaining_sector_names}")
+                    gainer_candidates = [g for g in gainer_candidates if g.get('sector') and g['sector'] in top_gaining_sector_names]
+                    if not gainer_candidates:
+                        logger.warning(f"ALGO ({self.account.user.username}): No gainer candidates after sector filter.")
                 for gainer in gainer_candidates:
                     redis_client.hset(self.gainer_watchlist_key, gainer['symbol'], json.dumps(gainer))
+                logger.debug(f"ALGO ({self.account.user.username}): Updated long watchlist with {len(gainer_candidates)} candidates.")
                 time.sleep(0.01)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
                 time.sleep(0.01)
 
     def check_for_breakouts(self, ticks, instrument_map):
-        """Checks for breakout conditions with atomic trade count checks."""
+        """Checks for breakout conditions with atomic trade count checks and per-symbol locking."""
         for tick in ticks:
             tick_symbol = instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol')
             if not tick_symbol:
                 continue
             trade_lock_key = f"trade_lock:{self.account.id}:{tick_symbol}"
-            if redis_client.set(trade_lock_key, "locked", nx=True, ex=10):
+            with self.lock:  # Additional thread safety for this account
+                if not redis_client.set(trade_lock_key, "locked", nx=True, ex=10):
+                    continue
                 try:
                     today_traded_symbols = redis_client.smembers(self.traded_symbols_key)
                     if tick_symbol in today_traded_symbols:
@@ -216,15 +242,14 @@ class TradingClient:
                                 count = redis_client.eval(LUA_SCRIPT, 2,
                                     f"trade_count:{self.account.id}:{date.today()}:BUY",
                                     f"total_trades:{self.account.id}:{date.today()}",
-                                    self.account.max_buy_trades_per_day,
-                                    self.account.max_total_trades_per_day
+                                    str(self.account.max_buy_trades_per_day),
+                                    str(self.account.max_total_trades_per_day)
                                 )
                                 if count > 0:
                                     self.place_algo_trade(stock_to_watch, 'BUY')
                                     redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
                                 else:
-                                    redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:BUY")
-                                    redis_client.decr(f"total_trades:{self.account.id}:{date.today()}")
+                                    logger.warning(f"ALGO ({self.account.user.username}): Trade limit exceeded for BUY on {tick_symbol}")
                     # SELL logic
                     if self.account.max_sell_trades_per_day:
                         stock_data_raw = redis_client.hget(self.loser_watchlist_key, tick_symbol)
@@ -239,15 +264,14 @@ class TradingClient:
                                 count = redis_client.eval(LUA_SCRIPT, 2,
                                     f"trade_count:{self.account.id}:{date.today()}:SELL",
                                     f"total_trades:{self.account.id}:{date.today()}",
-                                    self.account.max_sell_trades_per_day,
-                                    self.account.max_total_trades_per_day
+                                    str(self.account.max_sell_trades_per_day),
+                                    str(self.account.max_total_trades_per_day)
                                 )
                                 if count > 0:
                                     self.place_algo_trade(stock_to_watch, 'SELL')
                                     redis_client.hdel(self.loser_watchlist_key, tick_symbol)
                                 else:
-                                    redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:SELL")
-                                    redis_client.decr(f"total_trades:{self.account.id}:{date.today()}")
+                                    logger.warning(f"ALGO ({self.account.user.username}): Trade limit exceeded for SELL on {tick_symbol}")
                 except Exception as e:
                     logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts for {tick_symbol}: {e}")
                 finally:
@@ -536,10 +560,10 @@ def master_tick_listener():
                                     client_instance.monitor_trades(relevant_ticks, instrument_map)
         except redis.exceptions.ConnectionError as e:
             logger.error(f"ALGO: Redis connection lost in tick listener: {e}")
-            time.sleep(5)
+            time.sleep(0.1)
         except Exception as e:
             logger.error(f"ALGO: Unexpected error in tick listener: {e}")
-            time.sleep(10)
+            time.sleep(0.1)
 
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant, Multi-Strategy Algotrading Engine'
@@ -547,6 +571,14 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         logger.info("ALGO: Starting Algotrading Engine")
         self.stdout.write(self.style.SUCCESS("Starting Multi-Strategy Algotrading Engine..."))
+        # Wait until 09:14:45 IST to start logging
+        ist = pytz.timezone('Asia/Kolkata')
+        target_time = ist.localize(datetime.combine(datetime.now(ist).date(), dt_time(9, 14, 45)))
+        now = datetime.now(ist)
+        if now.time() < dt_time(9, 14, 45):
+            wait_seconds = (target_time - now).total_seconds()
+            logger.info(f"ALGO: Waiting {wait_seconds} seconds until 09:14:45 IST to start logging")
+            time.sleep(wait_seconds)
         master_tick_thread = threading.Thread(target=master_tick_listener, daemon=True)
         master_tick_thread.start()
         with ThreadPoolExecutor(max_workers=100) as executor:
