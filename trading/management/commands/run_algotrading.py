@@ -137,17 +137,22 @@ class TradingClient:
 
                 raw = redis_client.get('top_losers')
                 losers = json.loads(raw) if raw else []
+                logger.info(f"ALGO ({account.user.username}): loosers {losers}")
                 candidates = [l for l in losers
                               if l['change'] <= self.account.loser_change_threshold][:self.account.top_n_candidates]
+                logger.info(f"ALGO ({account.user.username}): candidates {candidates}")
 
                 if self.account.use_sector_filter:
                     sectors = json.loads(redis_client.get('bottom_sectors') or '[]')
+                    logger.info(f"ALGO ({account.user.username}): sectors {sectors}")
                     falling = {s['sector'] for s in sectors[:self.account.top_n_sectors]}
+                    logger.info(f"ALGO ({account.user.username}): falling sectors {falling}")
                     filtered = []
                     for st in candidates:
                         if st.get('sector') in falling:
                             filtered.append(st)
                     candidates = filtered
+                logger.info(f"ALGO ({account.user.username}): filtered candidates {candidates}")
 
                 pipe = redis_client.pipeline()
                 for stk in candidates:
@@ -170,18 +175,22 @@ class TradingClient:
 
                 raw = redis_client.get('top_gainers')
                 gainers = json.loads(raw) if raw else []
+                logger.info(f"ALGO ({self.account.user.username}): gainers {gainers}")
                 candidates = [g for g in gainers
                               if g['change'] >= self.account.gainer_change_threshold][:self.account.top_n_candidates]
+                logger.info(f"ALGO ({self.account.user.username}): candidates {candidates}")
 
                 if self.account.use_sector_filter:
                     sectors = json.loads(redis_client.get('top_sectors') or '[]')
+                    logger.info(f"ALGO ({self.account.user.username}): sectors {sectors}")
                     gaining = {s['sector'] for s in sectors[:self.account.top_n_sectors]}
+                    logger.info(f"ALGO ({self.account.user.username}): gaining sectors {gaining}")
                     filtered = []
                     for st in candidates:
                         if st.get('sector') in gaining:
                             filtered.append(st)
                     candidates = filtered
-
+                logger.info(f"ALGO ({self.account.user.username}): gainer filtered candidates {candidates}")
                 pipe = redis_client.pipeline()
                 for stk in candidates:
                     pipe.hset(self.gainer_watchlist_key, stk['symbol'], json.dumps(stk))
