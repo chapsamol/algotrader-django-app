@@ -13,12 +13,12 @@ from trading.utils import get_kite, get_redis_connection
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 
-def fetch_and_cache_start_prices(self, kite):
+def fetch_and_cache_start_prices(kite):
     """
     Performs the heavy lifting once per day to fetch and cache the historical
     start prices for all F&O stocks for each required duration.
     """
-    self.stdout.write("Performing morning setup: Fetching historical start prices...")
+    logger.info("Performing morning setup: Fetching historical start prices...")
     try:
         durations = [7, 15, 30, 90]
         nfo_instruments = kite.instruments("NFO")
@@ -43,11 +43,11 @@ def fetch_and_cache_start_prices(self, kite):
             
             # Cache the start prices in Redis
             redis_client.set(f'backtest:fno:{duration}d:start_prices', json.dumps(start_prices))
-            self.stdout.write(self.style.SUCCESS(f"Cached start prices for {duration}-day period."))
+            logger.info(f"Cached start prices for {duration}-day period.")
     except Exception as e:
-        self.stdout.write(self.style.ERROR(f"Failed to fetch start prices: {e}"))
+        logger.error(f"Failed to fetch start prices: {e}")
 
-def recalculate_with_live_data(self, kite):
+def recalculate_with_live_data(kite):
     """
     Uses the cached start prices and current live prices to quickly
     re-calculate and update the backtest results in Redis.
@@ -55,7 +55,7 @@ def recalculate_with_live_data(self, kite):
     try:
         live_data_raw = redis_client.get('live_data')
         if not live_data_raw:
-            self.stdout.write(self.style.WARNING("No live data found in Redis. Skipping update."))
+            logger.warning("No live data found in Redis. Skipping update.")
             return
         
         live_data = json.loads(live_data_raw)
@@ -91,26 +91,26 @@ def recalculate_with_live_data(self, kite):
             redis_client.set(f'backtest:fno:{duration}d:losers', json.dumps(top_10_losers))
 
     except Exception as e:
-        self.stdout.write(self.style.ERROR(f"Failed to recalculate with live data: {e}"))
+        logger.error(f"Failed to recalculate with live data: {e}")
 
 def backtester_updater_main(kite):
     """The main entry point for the rolling backtester, designed to be run in a thread."""
     logger.info("Rolling Backtester Updater thread started.")
 
     # --- Phase 1: Morning Setup (Run once) ---
-    fetch_and_cache_start_prices(None, kite)  # Pass None for self since it's not a class method here
+    fetch_and_cache_start_prices(kite)
 
     # --- Phase 2: Intraday Update Loop ---
     while True:
         try:
             ist = pytz.timezone('Asia/Kolkata')
             now = datetime.now(ist)
-            market_open = dt_time(9, 15)  # Using dt_time instead of datetime.strptime for clarity
+            market_open = dt_time(9, 15)
             market_close = dt_time(15, 30)
 
             if market_open <= now.time() <= market_close and now.weekday() < 5:
                 logger.info("Market is open. Re-calculating backtest results...")
-                recalculate_with_live_data(None, kite)  # Pass None for self
+                recalculate_with_live_data(kite)
                 logger.info("Successfully updated backtest results. Sleeping for 30 minutes.")
                 time.sleep(1800)  # Sleep for 30 minutes
             else:
