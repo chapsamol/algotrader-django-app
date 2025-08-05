@@ -659,68 +659,75 @@ def master_tick_listener():
     if not redis_client:
         return
     
-    while True:
-        try:
-            pubsub = redis_client.pubsub()
-            pubsub.subscribe('ticks_channel')
-            logger.debug("ALGO: Master Tick Listener subscribed to Redis channel.")
+    pubsub = None
+    try:
+        pubsub = redis_client.pubsub()
+        pubsub.subscribe('ticks_channel')
+        logger.debug("ALGO: Master Tick Listener subscribed to Redis channel.")
 
-            instrument_map_raw = redis_client.get('instrument_map')
-            instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+        instrument_map_raw = redis_client.get('instrument_map')
+        instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
 
-            for message in pubsub.listen():
-                if message['type'] == 'message':
-                    ticks = json.loads(message['data'])
-                    
-                    client_payloads = {}
-                    with master_lock:
-                        active_clients = list(running_client_threads.values())
-                        pipe = redis_client.pipeline()
-                        today = date.today()
-                        for client_data in active_clients:
-                            acc_id = client_data['instance'].account.id
-                            pipe.hkeys(client_data['instance'].gainer_watchlist_key)
-                            pipe.hkeys(client_data['instance'].loser_watchlist_key)
-                            pipe.smembers(client_data['instance'].monitored_symbols_key)
-                            pipe.hgetall(f"trade_counts:{acc_id}:{today}")
-                            pipe.smembers(f"traded_symbols:{acc_id}:{today}")
-                        
-                        results = pipe.execute()
-                        
-                        for i, client_data in enumerate(active_clients):
-                            acc_id = client_data['instance'].account.id
-                            all_watched_symbols = set(results[i*5] + results[i*5+1] + results[i*5+2])
-                            trade_counts = {k.decode(): int(v.decode()) for k, v in results[i*5+3].items()} if results[i*5+3] else {}
-                            traded_symbols = results[i*5+4]
-                            relevant_ticks = [tick for tick in ticks if instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol') in all_watched_symbols]
-                            client_payloads[acc_id] = {
-                                'ticks': relevant_ticks,
-                                'instrument_map': instrument_map,
-                                'traded_symbols': traded_symbols,
-                                'trade_counts': trade_counts
-                            }
-
+        for message in pubsub.listen():
+            if message['type'] == 'message':
+                ticks = json.loads(message['data'])
+                
+                client_payloads = {}
+                with master_lock:
+                    active_clients = list(running_client_threads.values())
+                    pipe = redis_client.pipeline()
+                    today = date.today()
                     for client_data in active_clients:
                         acc_id = client_data['instance'].account.id
-                        payload = client_payloads.get(acc_id, {})
-                        if payload['ticks'] and is_trading_window_open(client_data['instance'].account):
-                            client_data['instance'].check_for_breakouts(
-                                payload['ticks'],
-                                payload['instrument_map'],
-                                payload['traded_symbols'],
-                                payload['trade_counts']
-                            )
-                            client_data['instance'].monitor_trades(
-                                payload['ticks'],
-                                payload['instrument_map']
-                            )
-        
-        except redis.exceptions.ConnectionError as e:
-            logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
-            time.sleep(5)
-        except Exception as e:
-            logger.error(f"ALGO: An unexpected error occurred in tick listener: {e}. Restarting...")
-            time.sleep(10)
+                        pipe.hkeys(client_data['instance'].gainer_watchlist_key)
+                        pipe.hkeys(client_data['instance'].loser_watchlist_key)
+                        pipe.smembers(client_data['instance'].monitored_symbols_key)
+                        pipe.hgetall(f"trade_counts:{acc_id}:{today}")
+                        pipe.smembers(f"traded_symbols:{acc_id}:{today}")
+                    
+                    results = pipe.execute()
+                    
+                    for i, client_data in enumerate(active_clients):
+                        acc_id = client_data['instance'].account.id
+                        all_watched_symbols = set()
+                        all_watched_symbols.update(results[i*5])  # gainer watchlist keys
+                        all_watched_symbols.update(results[i*5+1])  # loser watchlist keys
+                        all_watched_symbols.update(results[i*5+2])  # monitored symbols
+                        trade_counts = {k.decode(): int(v.decode()) for k, v in results[i*5+3].items()} if results[i*5+3] else {}
+                        traded_symbols = results[i*5+4]
+                        relevant_ticks = [tick for tick in ticks if instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol') in all_watched_symbols]
+                        client_payloads[acc_id] = {
+                            'ticks': relevant_ticks,
+                            'instrument_map': instrument_map,
+                            'traded_symbols': traded_symbols,
+                            'trade_counts': trade_counts
+                        }
+
+                for client_data in active_clients:
+                    acc_id = client_data['instance'].account.id
+                    payload = client_payloads.get(acc_id, {})
+                    if payload['ticks'] and is_trading_window_open(client_data['instance'].account):
+                        client_data['instance'].check_for_breakouts(
+                            payload['ticks'],
+                            payload['instrument_map'],
+                            payload['traded_symbols'],
+                            payload['trade_counts']
+                        )
+                        client_data['instance'].monitor_trades(
+                            payload['ticks'],
+                            payload['instrument_map']
+                        )
+    
+    except redis.exceptions.ConnectionError as e:
+        logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
+        time.sleep(5)
+    except Exception as e:
+        logger.error(f"ALGO: An unexpected error occurred in tick listener: {e}. Restarting...")
+        time.sleep(10)
+    finally:
+        if pubsub:
+            pubsub.unsubscribe()
+            logger.debug("ALGO: Master Tick Listener unsubscribed from Redis channel")
 
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant, Multi-Strategy Algotrading Engine'
