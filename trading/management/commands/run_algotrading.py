@@ -153,22 +153,48 @@ class TradingClient:
         
         while self.is_running:
             try:
-                if self.increment_trade_count('SELL') > self.account.max_sell_trades_per_day:
+                if self.increment_trade_count('SELL') is None:
                     redis_client.delete(self.loser_watchlist_key)
                     time.sleep(60)
                     continue
 
                 top_losers_raw = redis_client.get('top_losers')
-                losers_list = json.loads(top_losers_raw) if top_losers_raw else []
+                if not top_losers_raw:
+                    logger.warning(f"ALGO ({self.account.user.username}): top_losers key is missing in Redis")
+                    time.sleep(30)
+                    continue
+                try:
+                    losers_list = json.loads(top_losers_raw)
+                    if not isinstance(losers_list, list):
+                        logger.error(f"ALGO ({self.account.user.username}): top_losers is not a list: {type(losers_list)}")
+                        time.sleep(30)
+                        continue
+                except json.JSONDecodeError as e:
+                    logger.error(f"ALGO ({self.account.user.username}): Invalid JSON in top_losers: {e}")
+                    time.sleep(30)
+                    continue
+
                 logger.debug(f"ALGO ({self.account.user.username}): Retrieved {len(losers_list)} losers from Redis")
-                
                 loser_candidates = [l for l in losers_list if l['change'] < -self.account.loser_change_threshold][:self.account.top_n_candidates]
                 logger.debug(f"ALGO ({self.account.user.username}): Filtered {len(loser_candidates)} loser candidates with change < -{self.account.loser_change_threshold}, limited to {self.account.top_n_candidates}")
                 
                 if self.account.use_sector_filter:
                     logger.debug(f"ALGO ({self.account.user.username}): Applying sector filter")
                     bottom_sectors_raw = redis_client.get('bottom_sectors')
-                    bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+                    if not bottom_sectors_raw:
+                        logger.warning(f"ALGO ({self.account.user.username}): bottom_sectors key is missing in Redis")
+                        time.sleep(30)
+                        continue
+                    try:
+                        bottom_sectors = json.loads(bottom_sectors_raw)
+                        if not isinstance(bottom_sectors, list):
+                            logger.error(f"ALGO ({self.account.user.username}): bottom_sectors is not a list: {type(bottom_sectors)}")
+                            time.sleep(30)
+                            continue
+                    except json.JSONDecodeError as e:
+                        logger.error(f"ALGO ({self.account.user.username}): Invalid JSON in bottom_sectors: {e}")
+                        time.sleep(30)
+                        continue
                     top_falling_sector_names = {s['symbol'] for s in bottom_sectors[:self.account.top_n_sectors]}
                     logger.debug(f"ALGO ({self.account.user.username}): Top {self.account.top_n_sectors} falling sectors: {top_falling_sector_names}")
                     loser_candidates = [l for l in loser_candidates if l.get('sector') in top_falling_sector_names]
@@ -179,8 +205,11 @@ class TradingClient:
                     redis_client.hset(self.loser_watchlist_key, loser['symbol'], json.dumps(loser))
                     logger.debug(f"ALGO ({self.account.user.username}): Added {loser['symbol']} to {self.loser_watchlist_key}")
                 time.sleep(15)
+            except redis.exceptions.ResponseError as e:
+                logger.error(f"ALGO ({self.account.user.username}): Redis ResponseError in populate_short_watchlist: {e}")
+                time.sleep(30)
             except Exception as e:
-                logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
+                logger.error(f"ALGO ({self.account.user.username}): Error in populate_short_watchlist: {e}")
                 time.sleep(30)
 
     def populate_long_watchlist(self):
@@ -191,13 +220,27 @@ class TradingClient:
 
         while self.is_running:
             try:
-                if self.increment_trade_count('BUY') > self.account.max_buy_trades_per_day:
+                if self.increment_trade_count('BUY') is None:
                     redis_client.delete(self.gainer_watchlist_key)
                     time.sleep(60)
                     continue
 
                 top_gainers_raw = redis_client.get('top_gainers')
-                gainers_list = json.loads(top_gainers_raw) if top_gainers_raw else []
+                if not top_gainers_raw:
+                    logger.warning(f"ALGO ({self.account.user.username}): top_gainers key is missing in Redis")
+                    time.sleep(30)
+                    continue
+                try:
+                    gainers_list = json.loads(top_gainers_raw)
+                    if not isinstance(gainers_list, list):
+                        logger.error(f"ALGO ({self.account.user.username}): top_gainers is not a list: {type(gainers_list)}")
+                        time.sleep(30)
+                        continue
+                except json.JSONDecodeError as e:
+                    logger.error(f"ALGO ({self.account.user.username}): Invalid JSON in top_gainers: {e}")
+                    time.sleep(30)
+                    continue
+
                 logger.debug(f"ALGO ({self.account.user.username}): Retrieved {len(gainers_list)} gainers from Redis")
                 gainer_candidates = [g for g in gainers_list if g['change'] > self.account.gainer_change_threshold][:self.account.top_n_candidates]
                 logger.debug(f"ALGO ({self.account.user.username}): Filtered {len(gainer_candidates)} gainer candidates with change > {self.account.gainer_change_threshold}, limited to {self.account.top_n_candidates}")
@@ -205,7 +248,20 @@ class TradingClient:
                 if self.account.use_sector_filter:
                     logger.debug(f"ALGO ({self.account.user.username}): Applying sector filter")
                     top_sectors_raw = redis_client.get('top_sectors')
-                    top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
+                    if not top_sectors_raw:
+                        logger.warning(f"ALGO ({self.account.user.username}): top_sectors key is missing in Redis")
+                        time.sleep(30)
+                        continue
+                    try:
+                        top_sectors = json.loads(top_sectors_raw)
+                        if not isinstance(top_sectors, list):
+                            logger.error(f"ALGO ({self.account.user.username}): top_sectors is not a list: {type(top_sectors)}")
+                            time.sleep(30)
+                            continue
+                    except json.JSONDecodeError as e:
+                        logger.error(f"ALGO ({self.account.user.username}): Invalid JSON in top_sectors: {e}")
+                        time.sleep(30)
+                        continue
                     top_gaining_sector_names = {s['symbol'] for s in top_sectors[:self.account.top_n_sectors]}
                     logger.debug(f"ALGO ({self.account.user.username}): Top {self.account.top_n_sectors} gaining sectors: {top_gaining_sector_names}")
                     gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
@@ -216,8 +272,11 @@ class TradingClient:
                     redis_client.hset(self.gainer_watchlist_key, gainer['symbol'], json.dumps(gainer))
                     logger.debug(f"ALGO ({self.account.user.username}): Added {gainer['symbol']} to {self.gainer_watchlist_key}")
                 time.sleep(15)
+            except redis.exceptions.ResponseError as e:
+                logger.error(f"ALGO ({self.account.user.username}): Redis ResponseError in populate_long_watchlist: {e}")
+                time.sleep(30)
             except Exception as e:
-                logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
+                logger.error(f"ALGO ({self.account.user.username}): Error in populate_long_watchlist: {e}")
                 time.sleep(30)
 
     def check_for_breakouts(self, ticks, instrument_map, today_traded_symbols, trade_counts):
@@ -370,24 +429,31 @@ class TradingClient:
 
                 exiting_trades = redis_client.smembers(self.exiting_trades_key)
                 pipe = redis_client.pipeline()
+                ltp_keys = []
                 for trade in open_trades:
+                    ltp_keys.append(f"ltp:{trade.symbol}")
                     pipe.get(f"ltp:{trade.symbol}")
-                    if trade.index_symbol:
+                    if self.account.use_index_exit and trade.index_symbol:
+                        ltp_keys.append(f"ltp:{trade.index_symbol}")
                         pipe.get(f"ltp:{trade.index_symbol}")
+                    else:
+                        ltp_keys.append(None)
                 ltps = pipe.execute()
 
                 for i, trade in enumerate(open_trades):
                     if str(trade.id) in exiting_trades:
                         continue
 
-                    stock_ltp = float(ltps[i * 2]) if ltps[i * 2] else None
+                    stock_ltp_idx = i * 2
+                    stock_ltp = float(ltps[stock_ltp_idx]) if ltps[stock_ltp_idx] else None
                     if stock_ltp:
                         self.monitor_stock_exit(trade, stock_ltp)
 
                     if self.account.use_index_exit and trade.index_symbol:
                         if str(trade.id) in redis_client.smembers(self.exiting_trades_key):
                             continue
-                        index_ltp = float(ltps[i * 2 + 1]) if ltps[i * 2 + 1] else None
+                        index_ltp_idx = i * 2 + 1
+                        index_ltp = float(ltps[index_ltp_idx]) if ltps[index_ltp_idx] else None
                         if index_ltp:
                             self.monitor_index_exit(trade, index_ltp)
             except Exception as e:
