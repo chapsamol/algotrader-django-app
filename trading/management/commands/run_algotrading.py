@@ -136,23 +136,23 @@ class TradingClient:
 
     def increment_trade_count(self, trade_type):
     """Atomically increments the trade count using Lua script."""
-    key = f"trade_count:{self.account.id}:{date.today()}:{trade_type}"  # Fixed f-string
-    max_trades = self.account.max_buy_trades_per_day if trade_type == 'BUY' else self.account.max_sell_trades_per_day
-    try:
-        with redis_connection() as client:
-            if not atomic_increment_script:
-                raise redis.exceptions.ConnectionError("Lua script not registered")
-            success, new_count = atomic_increment_script(keys=[key], args=[max_trades, 86400])
-            if success == 1:
-                logger.info(f"ALGO ({self.account.user.username}): Incremented {trade_type} trade count to {new_count}")
-                return True, new_count
-            else:
-                logger.warning(f"ALGO ({self.account.user.username}): {trade_type} trade limit reached ({new_count}/{max_trades})")
-                return False, new_count
-    except redis.exceptions.ConnectionError as e:
-        logger.error(f"ALGO ({self.account.user.username}): Redis error in increment_trade_count: {e}")
-        self.health_status["errors"] += 1
-        return False, self.get_trade_count(trade_type)
+        key = f"trade_count:{self.account.id}:{date.today()}:{trade_type}"  # Fixed f-string
+        max_trades = self.account.max_buy_trades_per_day if trade_type == 'BUY' else self.account.max_sell_trades_per_day
+        try:
+            with redis_connection() as client:
+                if not atomic_increment_script:
+                    raise redis.exceptions.ConnectionError("Lua script not registered")
+                success, new_count = atomic_increment_script(keys=[key], args=[max_trades, 86400])
+                if success == 1:
+                    logger.info(f"ALGO ({self.account.user.username}): Incremented {trade_type} trade count to {new_count}")
+                    return True, new_count
+                else:
+                    logger.warning(f"ALGO ({self.account.user.username}): {trade_type} trade limit reached ({new_count}/{max_trades})")
+                    return False, new_count
+        except redis.exceptions.ConnectionError as e:
+            logger.error(f"ALGO ({self.account.user.username}): Redis error in increment_trade_count: {e}")
+            self.health_status["errors"] += 1
+            return False, self.get_trade_count(trade_type)
 
     def wait_until(self, target_time):
         """Waits until the specified time in IST, respecting weekends and shutdown."""
