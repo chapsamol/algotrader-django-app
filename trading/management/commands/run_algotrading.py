@@ -85,7 +85,6 @@ class TradingClient:
         count = redis_client.incr(key)
         redis_client.expire(key, 86400)
         return count
-
     def wait_until(self, target_time):
         """Waits until the specified time in IST, respecting weekends."""
         ist = pytz.timezone('Asia/Kolkata')
