@@ -135,7 +135,7 @@ class TradingClient:
         return int(count) if count else 0
 
     def increment_trade_count(self, trade_type):
-    """Atomically increments the trade count using Lua script."""
+        """Atomically increments the trade count using Lua script."""
         key = f"trade_count:{self.account.id}:{date.today()}:{trade_type}"  # Fixed f-string
         max_trades = self.account.max_buy_trades_per_day if trade_type == 'BUY' else self.account.max_sell_trades_per_day
         try:
