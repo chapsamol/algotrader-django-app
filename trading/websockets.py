@@ -27,100 +27,100 @@ def json_datetime_serializer(obj):
         return obj.isoformat()
     raise TypeError(f"Type {type(obj)} not serializable")
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=3))
 def fetch_and_prepare_instruments(kite):
-    """
-    Fetch NSE instruments (equities and indices), prepare mappings, circuit limits,
-    and initial live data, then store in Redis. Includes F&O status.
-    """
+    """Fetch and prepare instrument data, including F&O status, storing it in Redis."""
     if not redis_client:
+        logger.error("Redis client not available. Skipping instrument preparation.")
         raise Exception("Redis client not available.")
-    
+
     logger.info("Fetching instruments, initial OHLC, F&O status, and circuit limits...")
-    
-    # Fetch instrument lists
-    nse_instruments = kite.instruments("NSE")
-    nfo_instruments = kite.instruments("NFO")
-    fno_symbols = {inst['name'] for inst in nfo_instruments if inst['instrument_type'] in ['FUT', 'CE', 'PE']}
-
-    # Build symbol sets
-    inst_types = {"EQ", "INDICES", "INDEX"}
-    index_full_symbols = {f"NSE:{idx}" for idx in settings.INDEX_SYMBOLS}
-    stock_full_symbols = {f"NSE:{sym}" for sym in settings.STOCK_INDEX_MAPPING.keys()}
-    relevant_symbols = index_full_symbols.union(stock_full_symbols)
-
-    circuit_limits = {}
-    instrument_map = {}
-    live_data = {}
-
-    # Filter relevant instruments
-    relevant_instruments = [
-        inst for inst in nse_instruments
-        if inst.get('instrument_type') in inst_types
-           and f"{inst['exchange']}:{inst['tradingsymbol']}" in relevant_symbols
-    ]
-
-    # Batch-fetch quotes
-    full_symbol_list = [f"{inst['exchange']}:{inst['tradingsymbol']}" for inst in relevant_instruments]
-    quotes = {}
     try:
-        quotes = kite.quote(full_symbol_list) or {}
-        logger.info(f"Fetched quotes for {len(quotes)} symbols")
-    except Exception as e:
-        logger.error(f"Error fetching quotes: {e}", exc_info=True)
+        # Fetch NSE and NFO instruments
+        nse_instruments = kite.instruments("NSE")
+        nfo_instruments = kite.instruments("NFO")
+        fno_symbols = {inst['name'] for inst in nfo_instruments if inst['instrument_type'] in ['FUT', 'CE', 'PE']}
 
-    for inst in relevant_instruments:
-        full_symbol = f"{inst['exchange']}:{inst['tradingsymbol']}"
-        token = str(inst['instrument_token'])
-        is_index = full_symbol in index_full_symbols
-        
-        instrument_map[token] = {
-            'symbol': inst['tradingsymbol'],
-            'full_symbol': full_symbol,
-            'is_index': is_index
-        }
+        # Build symbol sets
+        inst_types = {"EQ", "INDICES", "INDEX"}
+        index_full_symbols = {f"NSE:{idx}" for idx in settings.INDEX_SYMBOLS}
+        stock_full_symbols = {f"NSE:{sym}" for sym in settings.STOCK_INDEX_MAPPING.keys()}
+        all_symbols_to_track = index_full_symbols.union(stock_full_symbols)
 
-        circuit_limits[inst['tradingsymbol']] = {
-            'upper': inst.get('upper_circuit_limit', float('inf')),
-            'lower': inst.get('lower_circuit_limit', -float('inf'))
-        }
+        # Filter relevant instruments
+        relevant_instruments = [
+            inst for inst in nse_instruments
+            if inst.get('instrument_type') in inst_types
+               and f"{inst['exchange']}:{inst['tradingsymbol']}" in all_symbols_to_track
+        ]
 
-        if full_symbol in quotes:
-            q = quotes[full_symbol]
-            ohlc = q.get('ohlc', {})
-            prev_close = ohlc.get('close', 0)
-            ltp = q.get('last_price', 0)
-            change = ((ltp - prev_close) / prev_close * 100) if prev_close else 0
+        # Batch-fetch quotes
+        full_symbol_list = [f"{inst['exchange']}:{inst['tradingsymbol']}" for inst in relevant_instruments]
+        quotes = {}
+        try:
+            quotes = kite.quote(full_symbol_list) or {}
+            logger.info(f"Fetched quotes for {len(quotes)} symbols")
+        except Exception as e:
+            logger.error(f"Error fetching quotes: {e}", exc_info=True)
 
-            live_data[token] = {
+        circuit_limits = {}
+        instrument_map = {}
+        live_data = {}
+
+        for inst in relevant_instruments:
+            token = str(inst['instrument_token'])
+            full_symbol = f"{inst['exchange']}:{inst['tradingsymbol']}"
+            is_index = full_symbol in index_full_symbols
+
+            instrument_map[token] = {
                 'symbol': inst['tradingsymbol'],
-                'ltp': ltp,
-                'change': change,
-                'day_high': ohlc.get('high', 0),
-                'day_low': ohlc.get('low', 0),
-                'prev_close': prev_close,
-                'is_fno': inst['tradingsymbol'] in fno_symbols,
-                'sector': inst['tradingsymbol'] if is_index else settings.STOCK_INDEX_MAPPING.get(inst['tradingsymbol'], 'N/A'),
+                'full_symbol': full_symbol,
                 'is_index': is_index
             }
 
-    # Store in Redis using pipeline
-    try:
+            if inst['instrument_type'] == 'EQ':
+                circuit_limits[inst['tradingsymbol']] = {
+                    'upper': inst.get('upper_circuit_limit', float('inf')),
+                    'lower': inst.get('lower_circuit_limit', -float('inf'))
+                }
+
+            if full_symbol in quotes:
+                quote_data = quotes[full_symbol]
+                ohlc = quote_data.get('ohlc', {})
+                prev_close = ohlc.get('close', 0)
+                ltp = quote_data.get('last_price', 0)
+                change = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
+
+                live_data[token] = {
+                    'symbol': inst['tradingsymbol'],
+                    'ltp': ltp,
+                    'change': change,
+                    'day_high': ohlc.get('high', 0),
+                    'day_low': ohlc.get('low', 0),
+                    'prev_close': prev_close,
+                    'is_fno': inst['tradingsymbol'] in fno_symbols,
+                    'sector': inst['tradingsymbol'] if is_index else settings.STOCK_INDEX_MAPPING.get(inst['tradingsymbol'], 'N/A'),
+                    'is_index': is_index
+                }
+
+        # Store in Redis using pipeline
         pipe = redis_client.pipeline()
         pipe.set('instrument_map', json.dumps(instrument_map))
         pipe.set('live_data', json.dumps(live_data))
         pipe.set('circuit_limits', json.dumps(circuit_limits))
         pipe.execute()
-        logger.info(f"Prepared and stored {len(instrument_map)} instruments in Redis")
+        logger.info(f"Prepared and stored {len(instrument_map)} instruments in Redis (indices: {len(index_full_symbols)}, stocks: {len(stock_full_symbols)})")
+        return instrument_map
     except Exception as e:
-        logger.error(f"Error storing instrument data in Redis: {e}", exc_info=True)
-    return instrument_map
+        logger.error(f"Error in fetch_and_prepare_instruments: {e}", exc_info=True)
+        raise
 
 def process_data_for_dashboard():
     """Periodically process live data to update dashboard metrics."""
     while True:
         time.sleep(5)
         if not redis_client:
+            logger.warning("Redis client not available")
             continue
 
         try:
@@ -165,15 +165,16 @@ def process_data_for_dashboard():
                 ))
 
             redis_client.set('initial_data_loaded', 'true')
-            logger.debug("Updated dashboard data in Redis")
+            logger.debug(f"Updated dashboard data: {len(all_stocks_data)} stocks, {len(sector_data_list)} sectors")
         except Exception as e:
             logger.error(f"Error in process_data_for_dashboard: {e}", exc_info=True)
 
 def process_data_for_live_scanner():
-    """Track top gainers and losers from Nifty 50 stocks daily, using Redis and in-memory state."""
+    """Track top gainers and losers from Nifty 50 stocks daily."""
     while True:
         time.sleep(1)
         if not redis_client:
+            logger.warning("Redis client not available")
             continue
 
         try:
@@ -253,7 +254,7 @@ def process_data_for_live_scanner():
         except Exception as e:
             logger.error(f"Error in process_data_for_live_scanner: {e}", exc_info=True)
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=5))
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=3))
 def on_ticks(ws, ticks):
     """Handle incoming WebSocket ticks and update live data in Redis efficiently."""
     if not redis_client:
@@ -280,7 +281,7 @@ def on_ticks(ws, ticks):
             if 'ohlc' in tick:
                 live_data[token]['day_high'] = tick['ohlc']['high']
                 live_data[token]['day_low'] = tick['ohlc']['low']
-        
+
         pipe.set('live_data', json.dumps(live_data))
         pipe.execute()
         logger.debug("Updated live_data in Redis")
@@ -288,12 +289,18 @@ def on_ticks(ws, ticks):
         logger.error(f"Error in on_ticks: {e}", exc_info=True)
 
 def on_connect(ws, response, instruments_to_subscribe):
-    """Handle WebSocket connection and subscribe to instruments."""
+    """Handle WebSocket connection and subscribe to instruments in batches."""
     logger.info("WebSocket Connected Successfully")
     redis_client.set('websocket_status', 'running')
-    ws.subscribe(instruments_to_subscribe)
-    ws.set_mode(ws.MODE_FULL, instruments_to_subscribe)
-    logger.info(f"Subscribed to {len(instruments_to_subscribe)} instruments")
+    
+    batch_size = 100
+    for i in range(0, len(instruments_to_subscribe), batch_size):
+        batch = instruments_to_subscribe[i:i + batch_size]
+        ws.subscribe(batch)
+        ws.set_mode(ws.MODE_FULL, batch)
+        logger.info(f"Subscribed to {len(batch)} instruments in batch {i//batch_size + 1}")
+        time.sleep(0.01)  # Delay to avoid overwhelming server
+    logger.info(f"Total subscribed to {len(instruments_to_subscribe)} instruments")
 
 def on_close(ws, code, reason):
     """Handle WebSocket closure."""
@@ -305,15 +312,61 @@ def on_error(ws, code, reason):
     logger.error(f"WebSocket error: {code} - {reason}")
     redis_client.set('websocket_status', f'error: {reason}')
 
+def fallback_data_update(account):
+    """Periodically refresh live_data via REST API if WebSocket is down."""
+    while True:
+        time.sleep(60)
+        if redis_client.get('websocket_status') != b'running':
+            logger.warning("WebSocket not running, refreshing live_data via REST API")
+            try:
+                kite = get_kite(account)
+                instrument_map_raw = redis_client.get('instrument_map')
+                if not instrument_map_raw:
+                    logger.warning("No instrument_map for fallback update")
+                    continue
+                instrument_map = json.loads(instrument_map_raw)
+                full_symbol_list = [data['full_symbol'] for data in instrument_map.values()]
+                
+                quotes = kite.quote(full_symbol_list) or {}
+                live_data_raw = redis_client.get('live_data')
+                live_data = json.loads(live_data_raw) if live_data_raw else {}
+                
+                for token, data in instrument_map.items():
+                    full_symbol = data['full_symbol']
+                    if full_symbol in quotes:
+                        q = quotes[full_symbol]
+                        ohlc = q.get('ohlc', {})
+                        prev_close = ohlc.get('close', 0)
+                        ltp = q.get('last_price', 0)
+                        live_data[token] = {
+                            'symbol': data['symbol'],
+                            'ltp': ltp,
+                            'change': ((ltp - prev_close) / prev_close) * 100 if prev_close else 0,
+                            'day_high': ohlc.get('high', 0),
+                            'day_low': ohlc.get('low', 0),
+                            'prev_close': prev_close,
+                            'is_fno': live_data.get(token, {}).get('is_fno', False),
+                            'sector': live_data.get(token, {}).get('sector', 'N/A'),
+                            'is_index': data['is_index']
+                        }
+                
+                redis_client.set('live_data', json.dumps(live_data))
+                logger.info("Refreshed live_data via REST API")
+            except Exception as e:
+                logger.error(f"Error in fallback_data_update: {e}", exc_info=True)
+
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=3))
 def start_websocket_thread(account):
     """Start WebSocket client and background processing threads."""
     logger.info(f"Starting WebSocket for account {account.id} ({account.user.username})")
     
     dashboard_thread = threading.Thread(target=process_data_for_dashboard, daemon=True)
     live_scanner_thread = threading.Thread(target=process_data_for_live_scanner, daemon=True)
+    fallback_thread = threading.Thread(target=fallback_data_update, args=(account,), daemon=True)
     dashboard_thread.start()
     live_scanner_thread.start()
-    logger.info("Started dashboard and live scanner threads")
+    fallback_thread.start()
+    logger.info("Started dashboard, live scanner, and fallback threads")
 
     while True:
         try:
@@ -327,16 +380,22 @@ def start_websocket_thread(account):
                 raise RuntimeError("Failed to prepare instruments")
             
             instrument_tokens = [int(token) for token in instrument_map.keys()]
-            logger.info(f"Subscribing to {len(instrument_tokens)} instrument tokens")
+            logger.info(f"Attempting to subscribe to {len(instrument_tokens)} instrument tokens")
 
-            kws = KiteTicker(account.api_key, account.access_token)
+            kws = KiteTicker(
+                api_key=account.api_key,
+                access_token=account.access_token,
+                reconnect=True,
+                reconnect_max_tries=10,
+                reconnect_max_delay=30
+            )
             kws.on_ticks = on_ticks
             kws.on_connect = lambda ws, resp: on_connect(ws, resp, instrument_tokens)
             kws.on_close = on_close
             kws.on_error = on_error
 
-            logger.info("Connecting to KiteTicker...")
-            kws.connect(threaded=True)
+            logger.info("Connecting to KiteTicker with timeout=10s...")
+            kws.connect(threaded=True, ssl_verify=True, timeout=10)
             logger.info("KiteTicker is running in a background thread")
 
             while kws.is_connected():
