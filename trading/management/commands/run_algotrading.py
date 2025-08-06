@@ -1,4 +1,4 @@
-```python
+
 # =============================================================================
 # trading/management/commands/run_algotrading.py
 # =============================================================================
@@ -697,4 +697,3 @@ class Command(BaseCommand):
                                 logger.info(f"ALGO: Started trading thread for {account.user.username}")
                 self.stdout.write(f"Currently managing {len(running_client_threads)} active client threads.")
                 time.sleep(60)
-```
