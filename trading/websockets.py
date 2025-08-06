@@ -3,16 +3,20 @@ import threading
 import time
 import json
 import redis
-import ssl
 from datetime import date, datetime
 from kiteconnect import KiteTicker, KiteConnect
 from django.conf import settings
 from trading.utils import get_redis_connection, get_kite
 from tenacity import retry, stop_after_attempt, wait_exponential
+import pkg_resources
 
 # Initialize logger and Redis client
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
+
+# Check kiteconnect version
+kiteconnect_version = pkg_resources.get_distribution("kiteconnect").version
+logger.info(f"Using kiteconnect version {kiteconnect_version}")
 
 # State for Live Scanner
 live_scanner_state = {
@@ -27,7 +31,7 @@ def json_datetime_serializer(obj):
         return obj.isoformat()
     raise TypeError(f"Type {type(obj)} not serializable")
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=3))
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
 def fetch_and_prepare_instruments(kite):
     """Fetch and prepare instrument data, including F&O status, storing it in Redis."""
     if not redis_client:
@@ -254,7 +258,7 @@ def process_data_for_live_scanner():
         except Exception as e:
             logger.error(f"Error in process_data_for_live_scanner: {e}", exc_info=True)
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=3))
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=5))
 def on_ticks(ws, ticks):
     """Handle incoming WebSocket ticks and update live data in Redis efficiently."""
     if not redis_client:
@@ -262,7 +266,7 @@ def on_ticks(ws, ticks):
         return
 
     try:
-        logger.debug(f"Received {len(ticks)} ticks")
+        logger.info(f"Publishing {len(ticks)} ticks to ticks_channel")
         redis_client.publish('ticks_channel', json.dumps(ticks, default=json_datetime_serializer))
         
         pipe = redis_client.pipeline()
@@ -355,7 +359,7 @@ def fallback_data_update(account):
             except Exception as e:
                 logger.error(f"Error in fallback_data_update: {e}", exc_info=True)
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=3))
+@retry(stop=stop_after_attempt(5), wait=wait_exponential(multiplier=2, min=5, max=30))
 def start_websocket_thread(account):
     """Start WebSocket client and background processing threads."""
     logger.info(f"Starting WebSocket for account {account.id} ({account.user.username})")
@@ -395,7 +399,7 @@ def start_websocket_thread(account):
             kws.on_error = on_error
 
             logger.info("Connecting to KiteTicker with timeout=10s...")
-            kws.connect(threaded=True, ssl_verify=True, timeout=10)
+            kws.connect(threaded=True, timeout=10)
             logger.info("KiteTicker is running in a background thread")
 
             while kws.is_connected():
