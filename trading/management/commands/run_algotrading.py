@@ -202,7 +202,7 @@ class TradingClient:
                         logger.debug(f"ALGO ({self.account.user.username}): Added {loser['symbol']} to {self.loser_watchlist_key}")
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
-                time.sleep(1)
+                time.sleep(0.5)
 
     def populate_long_watchlist(self):
         logger.debug(f"ALGO ({self.account.user.username}): Entering populate_long_watchlist")
@@ -239,7 +239,7 @@ class TradingClient:
                         logger.debug(f"ALGO ({self.account.user.username}): Added {gainer['symbol']} to {self.gainer_watchlist_key}")
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
-                time.sleep(1)
+                time.sleep(0.5)
 
     def check_for_breakouts(self, ticks, instrument_map, today_traded_symbols, trade_counts):
         """
@@ -437,7 +437,7 @@ class TradingClient:
                             self.monitor_index_exit(trade_id, trade_data, index_ltp)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error in monitor_trades_periodic: {e}")
-            time.sleep(1)
+            time.sleep(0.5)
 
     def monitor_stock_exit(self, trade_id, trade_data, stock_ltp):
         logger.debug(f"ALGO ({self.account.user.username}): Entering monitor_stock_exit for {trade_data['symbol']}, trade_id: {trade_id}, stock_ltp: {stock_ltp}")
@@ -650,7 +650,7 @@ class TradingClient:
                 self.reconcile_trades()
             else:
                 logger.debug(f"ALGO ({self.account.user.username}): Trading window closed. Skipping reconcile_trades")
-            time.sleep(10)
+            time.sleep(0.5)
         
         logger.debug(f"ALGO ({self.account.user.username}): Stopping trading thread")
 
@@ -720,10 +720,10 @@ def master_tick_listener():
     
     except redis.exceptions.ConnectionError as e:
         logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
-        time.sleep(5)
+        time.sleep(1)
     except Exception as e:
         logger.error(f"ALGO: An unexpected error occurred in tick listener: {e}. Restarting...")
-        time.sleep(10)
+        time.sleep(1)
     finally:
         if pubsub:
             pubsub.unsubscribe()
