@@ -447,7 +447,7 @@ class TradingClient:
             try:
                 if is_trading_window_open(self.account):
                     self.reconcile_trades()
-                time.sleep(10)
+                time.sleep(0.1)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Unhandled error in run loop: {e}")
                 time.sleep(30)
