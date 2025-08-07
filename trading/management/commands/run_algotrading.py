@@ -69,17 +69,17 @@ class TradingClient:
                     f"trade_count:{self.account.id}:{today}:SELL",
                     f"traded_symbols:{self.account.id}:{today - timedelta(days=1)}"
                 )
-                pipe.expire(self.gainer_watchlist_key, 86400)
-                pipe.expire(self.loser_watchlist_key, 86400)
-                pipe.expire(self.exiting_trades_key, 86400)
-                pipe.expire(self.monitored_symbols_key, 86400)
-                pipe.expire(self.traded_symbols_key, 86400)
+                pipe.expire(self.gainer_watchlist_key, 35000)
+                pipe.expire(self.loser_watchlist_key, 35000)
+                pipe.expire(self.exiting_trades_key, 35000)
+                pipe.expire(self.monitored_symbols_key, 35000)
+                pipe.expire(self.traded_symbols_key, 35000)
                 pipe.execute()
                 self.last_reset_date = today
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis connection error during daily reset: {e}")
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=5))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
     def check_and_increment_trade_count(self, trade_type):
         """
         Atomically checks and increments trade count using Redis Lua script.
@@ -94,7 +94,7 @@ class TradingClient:
         count = count and tonumber(count) or 0
         if count < max_trades then
             redis.call('INCR', key)
-            redis.call('EXPIRE', key, 86400)
+            redis.call('EXPIRE', key, 35000)
             return 1
         end
         return 0
@@ -115,7 +115,7 @@ class TradingClient:
                 return False
             if now.time() >= target_time:
                 return True
-            time.sleep(getattr(settings, 'WAIT_CHECK_INTERVAL', 1))
+            time.sleep(getattr(settings, 'WAIT_CHECK_INTERVAL', 0.1))
         return False
 
     def populate_short_watchlist(self):
@@ -127,7 +127,7 @@ class TradingClient:
             try:
                 if self.get_trade_count('SELL') >= self.account.max_sell_trades_per_day:
                     redis_client.delete(self.loser_watchlist_key)
-                    time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 15))
+                    time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.1))
                     continue
 
                 top_losers_raw = redis_client.get('top_losers')
@@ -143,15 +143,15 @@ class TradingClient:
                 pipe = redis_client.pipeline()
                 for loser in loser_candidates:
                     pipe.hset(self.loser_watchlist_key, loser['symbol'], json.dumps(loser))
-                pipe.expire(self.loser_watchlist_key, 86400)
+                pipe.expire(self.loser_watchlist_key, 35000)
                 pipe.execute()
-                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 15))
+                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.1))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_short_watchlist: {e}")
-                time.sleep(30)
+                time.sleep(0.1)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}")
-                time.sleep(30)
+                time.sleep(0.1)
 
     def populate_long_watchlist(self):
         """Populates the long watchlist based on top gainers."""
@@ -162,7 +162,7 @@ class TradingClient:
             try:
                 if self.get_trade_count('BUY') >= self.account.max_buy_trades_per_day:
                     redis_client.delete(self.gainer_watchlist_key)
-                    time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 15))
+                    time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.1))
                     continue
 
                 top_gainers_raw = redis_client.get('top_gainers')
@@ -178,15 +178,15 @@ class TradingClient:
                 pipe = redis_client.pipeline()
                 for gainer in gainer_candidates:
                     pipe.hset(self.gainer_watchlist_key, gainer['symbol'], json.dumps(gainer))
-                pipe.expire(self.gainer_watchlist_key, 86400)
+                pipe.expire(self.gainer_watchlist_key, 35000)
                 pipe.execute()
-                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 15))
+                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.1))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_long_watchlist: {e}")
-                time.sleep(30)
+                time.sleep(0.1)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}")
-                time.sleep(30)
+                time.sleep(0.1)
 
     def get_trade_count(self, trade_type):
         """Gets the current trade count from Redis."""
@@ -240,7 +240,7 @@ class TradingClient:
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}")
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10), reraise=True)
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
     def place_order_with_retry(self, **kwargs):
         """Places an order with retry logic."""
         return self.kite.place_order(**kwargs)
@@ -294,7 +294,7 @@ class TradingClient:
                     status='PENDING_ENTRY', index_symbol=index_symbol, index_at_entry=index_at_entry,
                 )
             redis_client.sadd(self.traded_symbols_key, symbol)
-            redis_client.expire(self.traded_symbols_key, 86400)
+            redis_client.expire(self.traded_symbols_key, 35000)
             logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}")
         except redis.exceptions.ConnectionError as e:
             logger.error(f"ALGO ({self.account.user.username}): Redis error in place_algo_trade: {e}")
@@ -535,10 +535,10 @@ class TradingClient:
                 time.sleep(getattr(settings, 'RECONCILE_INTERVAL', 10))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in run loop: {e}")
-                time.sleep(30)
+                time.sleep(0.1)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Unhandled error in run loop: {e}")
-                time.sleep(30)
+                time.sleep(0.1)
 
         logger.info(f"ALGO: Stopping trading thread for user {self.account.user.username}")
 
@@ -616,10 +616,10 @@ def master_tick_listener():
 
         except redis.exceptions.ConnectionError as e:
             logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
-            time.sleep(getattr(settings, 'TICK_LISTENER_RECONNECT_INTERVAL', 5))
+            time.sleep(getattr(settings, 'TICK_LISTENER_RECONNECT_INTERVAL', 0.5))
         except Exception as e:
             logger.error(f"ALGO: An unexpected error occurred in tick listener: {e}. Restarting...")
-            time.sleep(getattr(settings, 'TICK_LISTENER_RECONNECT_INTERVAL', 10))
+            time.sleep(getattr(settings, 'TICK_LISTENER_RECONNECT_INTERVAL', 1))
 
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant, Multi-Strategy Algotrading Engine'
