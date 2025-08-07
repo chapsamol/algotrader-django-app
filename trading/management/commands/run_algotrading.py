@@ -596,7 +596,11 @@ def master_tick_listener():
                         client_data = next(c for c in active_clients if c['instance'].account.id == acc_id)
                         client_instance = client_data['instance']
                         idx = list(client_data_map.keys()).index(acc_id) * 6
-                        watched_symbols = set(results[idx] + results[idx + 1] + results[idx + 2])
+                        # Convert all results to lists and combine into a set
+                        gainer_keys = results[idx] or []  # hkeys returns list
+                        loser_keys = results[idx + 1] or []  # hkeys returns list
+                        monitored_symbols = list(results[idx + 2] or [])  # smembers returns set, convert to list
+                        watched_symbols = set(gainer_keys + loser_keys + monitored_symbols)
                         relevant_ticks = [
                             tick for tick in ticks
                             if instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol') in watched_symbols
@@ -609,7 +613,7 @@ def master_tick_listener():
                             client_instance.check_for_breakouts(
                                 relevant_ticks,
                                 instrument_map,
-                                set(results[idx + 5]),
+                                set(results[idx + 5] or []),
                                 trade_counts
                             )
                             client_instance.monitor_trades(relevant_ticks, instrument_map)
