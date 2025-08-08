@@ -165,13 +165,13 @@ class TradingClient:
                     pipe.expire(self.loser_watchlist_key, 3600)
                 pipe.execute()
                 
-                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 1))
+                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_short_watchlist: {e}")
-                time.sleep(1)
+                time.sleep(0.1)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}", exc_info=True)
-                time.sleep(1)
+                time.sleep(0.1)
 
     def populate_long_watchlist(self):
         """
@@ -184,7 +184,7 @@ class TradingClient:
             try:
                 if self.get_trade_count('BUY') >= self.account.max_buy_trades_per_day:
                     redis_client.delete(self.gainer_watchlist_key)
-                    time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 1))
+                    time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 15))
                     continue
 
                 top_gainers_raw = redis_client.get('top_gainers')
@@ -207,7 +207,7 @@ class TradingClient:
                     pipe.expire(self.gainer_watchlist_key, 3600)
                 pipe.execute()
 
-                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 15))
+                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_long_watchlist: {e}")
                 time.sleep(1)
@@ -281,7 +281,7 @@ class TradingClient:
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
     def place_order_with_retry(self, **kwargs):
         """Places a broker order with retry logic."""
         return self.kite.place_order(**kwargs)
@@ -336,7 +336,7 @@ class TradingClient:
             logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}", exc_info=True)
             redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
     def get_open_trades_from_db(self):
         """Fetches open trades from the database with retry logic."""
         return AlgoTrade.objects.filter(account=self.account, status='OPEN')
@@ -679,10 +679,10 @@ def master_tick_listener():
 
         except redis.exceptions.ConnectionError as e:
             logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
-            time.sleep(5)
+            time.sleep(1)
         except Exception as e:
             logger.error(f"ALGO: An unexpected error occurred in tick listener: {e}. Restarting...", exc_info=True)
-            time.sleep(5)
+            time.sleep(1)
 
 
 class Command(BaseCommand):

@@ -67,6 +67,29 @@
     </header>
 
     <main class="py-8">
+         <div class="card" style="margin-bottom: 2rem;">
+            <h2 class="card-header">Live Nifty 50 Momentum Leaderboard</h2>
+            <div class="grid-container">
+                <div>
+                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--green-color);">Top Gainers (Today)</h3>
+                    <div class="table-container">
+                        <table id="live-gainers-table">
+                            <thead><tr><th>#</th><th>Symbol</th><th>% Change</th><th>First Seen</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div>
+                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--red-color);">Top Losers (Today)</h3>
+                    <div class="table-container">
+                        <table id="live-losers-table">
+                            <thead><tr><th>#</th><th>Symbol</th><th>% Change</th><th>First Seen</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <!-- F&O Performance Card -->
             <div class="card rounded-lg shadow-md mb-8 p-6">
