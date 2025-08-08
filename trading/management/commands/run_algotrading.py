@@ -15,6 +15,8 @@ from trading.utils import get_redis_connection, get_kite
 from django.conf import settings
 from django.utils import timezone
 from tenacity import retry, stop_after_attempt, wait_exponential
+# from kiteconnect import exceptions as kite_exceptions
+from kiteconnect.exceptions import TokenException
 
 # --- Logger Setup ---
 logger = logging.getLogger(__name__)
