@@ -58,6 +58,10 @@ class TradingClient:
         
         self.last_reset_date = None
 
+        # --- OPTIMIZATION: In-memory cache for open trades and watermarks ---
+        self.open_trades = {} # Key: trade.id, Value: AlgoTrade object
+        self.last_watermark_update_time = time.time()
+
         if not redis_client:
             logger.error(f"ALGO ({self.account.user.username}): Redis client unavailable. Disabling thread.")
             self.is_running = False
@@ -162,16 +166,16 @@ class TradingClient:
                     pipe.hset(self.loser_watchlist_key, mapping={
                         loser['symbol']: json.dumps(loser) for loser in loser_candidates
                     })
-                    pipe.expire(self.loser_watchlist_key, 3600)
+                    pipe.expire(self.loser_watchlist_key, 28800) # 8-hour expiry
                 pipe.execute()
                 
                 time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_short_watchlist: {e}")
-                time.sleep(0.1)
+                time.sleep(5)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}", exc_info=True)
-                time.sleep(0.1)
+                time.sleep(5)
 
     def populate_long_watchlist(self):
         """
@@ -204,16 +208,16 @@ class TradingClient:
                     pipe.hset(self.gainer_watchlist_key, mapping={
                         gainer['symbol']: json.dumps(gainer) for gainer in gainer_candidates
                     })
-                    pipe.expire(self.gainer_watchlist_key, 3600)
+                    pipe.expire(self.gainer_watchlist_key, 28800) # 8-hour expiry
                 pipe.execute()
 
                 time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_long_watchlist: {e}")
-                time.sleep(1)
+                time.sleep(5)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}", exc_info=True)
-                time.sleep(1)
+                time.sleep(5)
 
     def get_trade_count(self, trade_type):
         """Gets the current trade count from Redis."""
@@ -227,7 +231,7 @@ class TradingClient:
 
     def check_for_breakouts(self, ticks, instrument_map, circuit_limits, today_traded_symbols, trade_counts):
         """
-        Checks for breakout conditions, now including a circuit limit check.
+        Checks for breakout conditions, including circuit limit check.
         """
         with self.lock:
             try:
@@ -240,17 +244,15 @@ class TradingClient:
                     if not tick_symbol or tick_symbol in today_traded_symbols:
                         continue
 
-                    # --- Check for Long (BUY) Breakout ---
                     if trade_counts.get('BUY', 0) < self.account.max_buy_trades_per_day:
                         stock_data_raw = redis_client.hget(self.gainer_watchlist_key, tick_symbol)
                         if stock_data_raw:
                             stock_to_watch = json.loads(stock_data_raw)
                             if tick['last_price'] >= stock_to_watch['day_high']:
-                                # --- NEW: Circuit Limit Check ---
                                 limits = circuit_limits.get(tick_symbol)
                                 if limits and tick['last_price'] >= limits.get('upper', float('inf')):
                                     logger.warning(f"ALGO ({self.account.user.username}): BUY for {tick_symbol} blocked. Stock at upper circuit.")
-                                    continue # Skip this tick
+                                    continue
 
                                 if self.check_and_increment_trade_count('BUY'):
                                     self.place_algo_trade(stock_to_watch, 'BUY')
@@ -258,17 +260,15 @@ class TradingClient:
                                 else:
                                     logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit check failed for {tick_symbol}")
 
-                    # --- Check for Short (SELL) Breakout ---
                     if trade_counts.get('SELL', 0) < self.account.max_sell_trades_per_day:
                         stock_data_raw = redis_client.hget(self.loser_watchlist_key, tick_symbol)
                         if stock_data_raw:
                             stock_to_watch = json.loads(stock_data_raw)
                             if tick['last_price'] <= stock_to_watch['day_low']:
-                                # --- NEW: Circuit Limit Check ---
                                 limits = circuit_limits.get(tick_symbol)
                                 if limits and tick['last_price'] <= limits.get('lower', -float('inf')):
                                     logger.warning(f"ALGO ({self.account.user.username}): SELL for {tick_symbol} blocked. Stock at lower circuit.")
-                                    continue # Skip this tick
+                                    continue
 
                                 if self.check_and_increment_trade_count('SELL'):
                                     self.place_algo_trade(stock_to_watch, 'SELL')
@@ -281,7 +281,7 @@ class TradingClient:
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2))
     def place_order_with_retry(self, **kwargs):
         """Places a broker order with retry logic."""
         return self.kite.place_order(**kwargs)
@@ -336,23 +336,19 @@ class TradingClient:
             logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}", exc_info=True)
             redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
-    def get_open_trades_from_db(self):
-        """Fetches open trades from the database with retry logic."""
-        return AlgoTrade.objects.filter(account=self.account, status='OPEN')
-
     def monitor_trades(self, ticks, instrument_map):
         """
-        Monitors all open trades for this client for exit conditions.
+        Monitors all open trades from the in-memory cache for exit conditions.
         """
         try:
-            open_trades = self.get_open_trades_from_db()
-            if not open_trades:
+            # --- OPTIMIZATION: Read from the in-memory cache, not the database ---
+            if not self.open_trades:
                 return
 
+            open_trades_list = list(self.open_trades.values())
             exiting_trades = {t.decode('utf-8') for t in redis_client.smembers(self.exiting_trades_key)}
             
-            for trade in open_trades:
+            for trade in open_trades_list:
                 if str(trade.id) in exiting_trades:
                     continue
 
@@ -368,21 +364,18 @@ class TradingClient:
             logger.error(f"ALGO ({self.account.user.username}): Error in monitor_trades: {e}", exc_info=True)
 
     def monitor_stock_exit(self, trade, stock_ltp):
-        """Checks and acts on stock-based exit conditions."""
+        """
+        Checks exit conditions and updates the in-memory trade object.
+        Database writes are handled by a separate batch process.
+        """
         try:
-            should_exit, exit_reason = False, ""
-            
-            with transaction.atomic():
-                trade_to_update = AlgoTrade.objects.select_for_update().get(id=trade.id, status='OPEN')
-                
-                if trade_to_update.transaction_type == 'BUY':
-                    trade_to_update.high_water_mark = max(trade_to_update.high_water_mark or stock_ltp, stock_ltp)
-                else:
-                    trade_to_update.low_water_mark = min(trade_to_update.low_water_mark or stock_ltp, stock_ltp)
-                trade_to_update.save()
-                
-                trade.refresh_from_db()
+            # --- OPTIMIZATION: Update the in-memory object, not the database ---
+            if trade.transaction_type == 'BUY':
+                trade.high_water_mark = max(trade.high_water_mark or stock_ltp, stock_ltp)
+            else:
+                trade.low_water_mark = min(trade.low_water_mark or stock_ltp, stock_ltp)
 
+            should_exit, exit_reason = False, ""
             if trade.transaction_type == 'BUY':
                 target = trade.entry_price * (1 + self.account.algotrading_target_percentage / 100)
                 stop_loss = trade.entry_price * (1 - self.account.algotrading_stoploss_percentage / 100)
@@ -402,25 +395,19 @@ class TradingClient:
                 logger.info(f"ALGO ({self.account.user.username}): EXIT TRIGGERED for {trade.symbol} due to: {exit_reason}")
                 self.exit_trade(trade)
                 
-        except AlgoTrade.DoesNotExist:
-            logger.warning(f"ALGO ({self.account.user.username}): Trade {trade.id} no longer 'OPEN' for stock exit monitoring.")
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in monitor_stock_exit for {trade.symbol}: {e}", exc_info=True)
 
     def monitor_index_exit(self, trade, index_ltp):
-        """Checks and acts on index-based exit conditions."""
+        """Checks index-based exit conditions and updates the in-memory trade object."""
         try:
-            should_exit, exit_reason = False, ""
-            
-            with transaction.atomic():
-                trade_to_update = AlgoTrade.objects.select_for_update().get(id=trade.id, status='OPEN')
-                if trade_to_update.transaction_type == 'BUY':
-                    trade_to_update.index_high_water_mark = max(trade_to_update.index_high_water_mark or index_ltp, index_ltp)
-                else:
-                    trade_to_update.index_low_water_mark = min(trade_to_update.index_low_water_mark or index_ltp, index_ltp)
-                trade_to_update.save()
-                trade.refresh_from_db()
+            # --- OPTIMIZATION: Update the in-memory object ---
+            if trade.transaction_type == 'BUY':
+                trade.index_high_water_mark = max(trade.index_high_water_mark or index_ltp, index_ltp)
+            else:
+                trade.index_low_water_mark = min(trade.index_low_water_mark or index_ltp, index_ltp)
 
+            should_exit, exit_reason = False, ""
             if trade.transaction_type == 'BUY':
                 target = trade.index_at_entry * (1 + self.account.index_target_percentage / 100)
                 stop_loss = trade.index_at_entry * (1 - self.account.index_stoploss_percentage / 100)
@@ -440,8 +427,6 @@ class TradingClient:
                 logger.info(f"ALGO ({self.account.user.username}): EXIT TRIGGERED for {trade.symbol} due to: {exit_reason}")
                 self.exit_trade(trade)
 
-        except AlgoTrade.DoesNotExist:
-            logger.warning(f"ALGO ({self.account.user.username}): Trade {trade.id} no longer 'OPEN' for index exit monitoring.")
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in monitor_index_exit for {trade.symbol}: {e}", exc_info=True)
 
@@ -479,11 +464,12 @@ class TradingClient:
     @transaction.atomic
     def reconcile_trades(self):
         """
-        Periodically reconciles PENDING trades with the broker's order book.
+        Periodically reconciles PENDING trades and syncs the in-memory cache.
         """
         if not self.kite:
             return
         try:
+            # --- Reconcile PENDING_ENTRY trades ---
             pending_entries = AlgoTrade.objects.select_for_update().filter(account=self.account, status='PENDING_ENTRY')
             for trade in pending_entries:
                 try:
@@ -501,6 +487,9 @@ class TradingClient:
                             trade.index_low_water_mark = trade.index_at_entry
                         trade.save()
                         
+                        # --- OPTIMIZATION: Add newly opened trade to the cache ---
+                        self.open_trades[trade.id] = trade
+                        
                         pipe = redis_client.pipeline()
                         pipe.sadd(self.monitored_symbols_key, trade.symbol)
                         if trade.index_symbol:
@@ -516,6 +505,7 @@ class TradingClient:
                 except Exception as e:
                     logger.error(f"ALGO ({self.account.user.username}): Reconcile error for entry {trade.symbol}: {e}", exc_info=True)
 
+            # --- Reconcile PENDING_EXIT trades ---
             pending_exits = AlgoTrade.objects.select_for_update().filter(account=self.account, status='PENDING_EXIT')
             for trade in pending_exits:
                 try:
@@ -530,6 +520,9 @@ class TradingClient:
                         trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - trade.exit_price) * trade.quantity
                         trade.save()
                         
+                        # --- OPTIMIZATION: Remove closed trade from the cache ---
+                        self.open_trades.pop(trade.id, None)
+                        
                         pipe = redis_client.pipeline()
                         pipe.srem(self.exiting_trades_key, trade.id)
                         pipe.srem(self.monitored_symbols_key, trade.symbol)
@@ -543,6 +536,10 @@ class TradingClient:
                         trade.status = 'OPEN'
                         trade.exit_order_id = None
                         trade.save()
+                        
+                        # --- OPTIMIZATION: Ensure trade is still in cache if exit fails ---
+                        self.open_trades[trade.id] = trade
+
                         redis_client.srem(self.exiting_trades_key, trade.id)
                         redis_client.delete(f"exit_lock_{trade.id}")
                         logger.warning(f"ALGO ({self.account.user.username}): Exit for {trade.symbol} FAILED. Reverting to OPEN.")
@@ -550,6 +547,21 @@ class TradingClient:
                     logger.error(f"ALGO ({self.account.user.username}): Reconcile error for exit {trade.symbol}: {e}", exc_info=True)
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): General error in reconcile_trades: {e}", exc_info=True)
+
+    def _batch_update_watermarks(self):
+        """
+        Efficiently saves all watermark updates to the database in a single batch.
+        """
+        trades_to_update = list(self.open_trades.values())
+        if trades_to_update:
+            try:
+                AlgoTrade.objects.bulk_update(
+                    trades_to_update, 
+                    ['high_water_mark', 'low_water_mark', 'index_high_water_mark', 'index_low_water_mark']
+                )
+                logger.debug(f"ALGO ({self.account.user.username}): Batch updated watermarks for {len(trades_to_update)} trades.")
+            except Exception as e:
+                logger.error(f"ALGO ({self.account.user.username}): Error during batch watermark update: {e}", exc_info=True)
 
     def run(self):
         """
@@ -567,11 +579,17 @@ class TradingClient:
             try:
                 if is_trading_window_open(self.account):
                     self.reconcile_trades()
+
+                    # --- OPTIMIZATION: Periodically save watermarks ---
+                    now = time.time()
+                    if now - self.last_watermark_update_time > 3: # Update every 3 seconds
+                        self._batch_update_watermarks()
+                        self.last_watermark_update_time = now
                 
-                time.sleep(getattr(settings, 'RECONCILE_INTERVAL', 1))
+                time.sleep(getattr(settings, 'RECONCILE_INTERVAL', 5))
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Unhandled error in run loop: {e}", exc_info=True)
-                time.sleep(1)
+                time.sleep(5)
 
         logger.info(f"ALGO: Stopping trading thread for user {self.account.user.username}")
 
@@ -597,7 +615,6 @@ def master_tick_listener():
             pubsub.subscribe('ticks_channel')
             logger.info("ALGO: Master Tick Listener subscribed to Redis channel.")
 
-            # Fetch non-changing data once per connection loop
             instrument_map_raw = redis_client.get('instrument_map')
             circuit_limits_raw = redis_client.get('circuit_limits')
             
@@ -606,7 +623,7 @@ def master_tick_listener():
 
             if not instrument_map or not circuit_limits:
                 logger.warning("ALGO: Instrument map or circuit limits are empty. Trading logic may not work.")
-                time.sleep(1)
+                time.sleep(10)
                 continue
 
             for message in pubsub.listen():
@@ -664,7 +681,6 @@ def master_tick_listener():
                             }
                             today_traded_symbols = {s.decode('utf-8') for s in traded_symbols_bytes}
 
-                            # Pass all required data to the breakout check
                             client_instance.check_for_breakouts(
                                 relevant_ticks, 
                                 instrument_map, 
@@ -679,10 +695,10 @@ def master_tick_listener():
 
         except redis.exceptions.ConnectionError as e:
             logger.error(f"ALGO: Redis connection lost in tick listener: {e}. Reconnecting...")
-            time.sleep(1)
+            time.sleep(5)
         except Exception as e:
             logger.error(f"ALGO: An unexpected error occurred in tick listener: {e}. Restarting...", exc_info=True)
-            time.sleep(1)
+            time.sleep(5)
 
 
 class Command(BaseCommand):
