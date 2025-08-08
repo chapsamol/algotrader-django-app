@@ -314,7 +314,7 @@ import ssl
 from datetime import date, datetime
 from kiteconnect import KiteTicker, KiteConnect
 from django.conf import settings
-from trading.utils import get_redis_connection, get_kite
+from trading.utils import get_redis_connection, get_kite ,is_market_open
 
 # Initialize logger and Redis client
 logger = logging.getLogger(__name__)
