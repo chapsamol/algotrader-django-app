@@ -1134,25 +1134,7 @@ def square_off_trade(request, trade_group_id):
     send_telegram_message(f"✅ SQUARE OFF: Trade for <b>{symbol_to_report}</b> has been exited.")
 
     return redirect('dashboard')
-@login_required
-def get_fno_performance_data(request):
-    """
-    API endpoint to fetch the pre-calculated F&O performance results from Redis.
-    """
-    duration = request.GET.get('duration', '30')
-    data = {'top_gainers': [], 'top_losers': []}
-    try:
-        if redis_client:
-            gainers_key = f'backtest:fno:{duration}d:gainers'
-            losers_key = f'backtest:fno:{duration}d:losers'
-            
-            gainers_raw = redis_client.get(gainers_key)
-            losers_raw = redis_client.get(losers_key)
-            
-            data['top_gainers'] = json.loads(gainers_raw) if gainers_raw else []
-            data['top_losers'] = json.loads(losers_raw) if losers_raw else []
-    except Exception as e:
-        logger.error(f"API Error fetching F&O backtester data from Redis: {e}")
+
 
     return JsonResponse(data)
 @login_required
@@ -1523,141 +1505,117 @@ def api_setup_guide_view(request):
 @login_required
 def backtester_view(request):
     """
-    Renders the static shell of the backtester page.
-    It also clears any old job IDs from the session to ensure a clean state.
+    Renders the main "Analysis Hub" page. It also clears any old job IDs
+    from the session to ensure a clean state for the Nifty 50 backtester.
     """
+    # Clear out any completed or old job IDs from the session
     if 'nifty50_job_id' in request.session:
-        # Check if the user is just reloading the page vs. being redirected after starting a job.
-        # A simple way is to check the referrer, but for robustness, we'll clear it
-        # unless the user was just redirected from the run_backtester_view.
-        # For simplicity, we can let the JS handle the state.
-        # A better approach is to clear it on first load.
-        pass # The JS will handle polling for the existing job.
+        job_id = request.session['nifty50_job_id']
+        status_raw = redis_client.get(f"backtest_job:{job_id}:status")
+        if status_raw:
+            status = json.loads(status_raw)
+            if status.get('status') in ['Complete', 'Error']:
+                del request.session['nifty50_job_id']
 
     return render(request, 'trading/backtester.html')
-
-
 @login_required
-def get_backtester_data(request):
+def get_live_scanner_data(request):
     """
-    API endpoint to fetch the latest F&O performance backtester results from Redis.
+    API endpoint to fetch the live Nifty 500 momentum leaderboard data from Redis.
+    This data is continuously updated by the websockets.py worker.
     """
-    data = {
-        'top_gainers': [],
-        'top_losers': []
-    }
+    data = {'gainers': [], 'losers': []}
     try:
         if redis_client:
-            gainers_raw = redis_client.get('backtest_top_gainers')
-            losers_raw = redis_client.get('backtest_top_losers')
+            today_str = date.today().isoformat()
+            gainers_key = f"live_scanner:gainers:{today_str}"
+            losers_key = f"live_scanner:losers:{today_str}"
+
+            gainers_raw = redis_client.hgetall(gainers_key)
+            losers_raw = redis_client.hgetall(losers_key)
+
+            gainers = [json.loads(g) for g in gainers_raw.values()]
+            losers = [json.loads(l) for l in losers_raw.values()]
+
+            data['gainers'] = sorted(gainers, key=lambda x: x['first_seen'])
+            data['losers'] = sorted(losers, key=lambda x: x['first_seen'])
+    except Exception as e:
+        logger.error(f"API Error fetching live scanner data from Redis: {e}")
+
+    return JsonResponse(data)
+@login_required
+def get_fno_performance_data(request):
+    """
+    API endpoint to fetch the pre-calculated F&O performance results from Redis.
+    """
+    duration = request.GET.get('duration', '30')
+    data = {'top_gainers': [], 'top_losers': []}
+    try:
+        if redis_client:
+            gainers_key = f'backtest:fno:{duration}d:gainers'
+            losers_key = f'backtest:fno:{duration}d:losers'
+            
+            gainers_raw = redis_client.get(gainers_key)
+            losers_raw = redis_client.get(losers_key)
             
             data['top_gainers'] = json.loads(gainers_raw) if gainers_raw else []
             data['top_losers'] = json.loads(losers_raw) if losers_raw else []
     except Exception as e:
-        logger.error(f"API Error fetching backtester data from Redis: {e}")
+        logger.error(f"API Error fetching F&O backtester data from Redis: {e}")
 
     return JsonResponse(data)
-
-
-@login_required
-def run_backtester_view(request):
+    @login_required
+def run_nifty50_intraday_backtest_view(request):
     """
-    Creates a job for the backtester and adds it to the Redis queue.
-    This view handles both F&O and Nifty 50 backtest submissions.
+    Submits a new job to the Redis queue for the Nifty 50 Intraday Backtester.
     """
     if request.method == 'POST':
-        job_type = request.POST.get('job_type')
         job_id = uuid.uuid4().hex
-        
         job_data = {
+            'type': 'nifty50_intraday',
             'job_id': job_id,
-            'type': job_type,
             'user_id': request.user.id
         }
-
-        try:
-            if job_type == 'fno_performance':
-                duration = int(request.POST.get('duration', 30))
-                job_data['duration'] = duration
-                
-                # Set initial status for the F&O job
-                initial_status = {"status": f"Pending F&O scan for last {duration} days...", "progress": 0}
-                redis_client.set(f"backtest_status:{job_id}", json.dumps(initial_status), ex=3600)
-                
-                redis_client.lpush('backtest_jobs', json.dumps(job_data))
-                request.session['fno_job_id'] = job_id # Store this job ID
-                messages.success(request, f"F&O performance scan for last {duration} days has been submitted.")
-            
-            elif job_type == 'nifty50_intraday':
-                # Immediately set an initial status to prevent the "not_found" race condition
-                initial_status = {"status": "Pending...", "progress": 0}
-                redis_client.set(f"backtest_status:{job_id}", json.dumps(initial_status), ex=3600)
-                
-                # Add the job to the queue for the worker to pick up
-                redis_client.lpush('backtest_jobs', json.dumps(job_data))
-                
-                # Store the job ID in the user's session to check status on the next page load
-                request.session['nifty50_job_id'] = job_id
-                messages.info(request, "Nifty 50 backtest job has been submitted. Please wait for processing...")
         
+        try:
+            redis_client.lpush('backtest_jobs', json.dumps(job_data))
+            request.session['nifty50_job_id'] = job_id
+            messages.info(request, "Your backtest job has been submitted and is now running.")
         except Exception as e:
-            messages.error(request, f"Failed to submit backtest job: {e}")
+            messages.error(request, f"Could not submit backtest job: {e}")
+
+    return redirect('backtester')
+
+@login_required
+def check_backtest_status(request, job_id):
+    """API endpoint for the JavaScript to poll for the status of a backtest job."""
+    status_data = {'status': 'not_found', 'progress': 0}
+    try:
+        if redis_client:
+            status_raw = redis_client.get(f"backtest_job:{job_id}:status")
+            if status_raw:
+                status_data = json.loads(status_raw)
+    except Exception as e:
+        logger.error(f"API Error checking backtest status: {e}")
+        status_data['status'] = f"Error: {e}"
+
+    return JsonResponse(status_data)
+
+@login_required
+def download_backtest_result(request, job_id):
+    """Serves the generated CSV file for a completed backtest job."""
+    try:
+        if redis_client:
+            result_raw = redis_client.get(f"backtest_job:{job_id}:result")
+            if result_raw:
+                response = HttpResponse(result_raw, content_type='text/csv')
+                response['Content-Disposition'] = f'attachment; filename="nifty50_intraday_backtest_{job_id[:8]}.csv"'
+                return response
+    except Exception as e:
+        messages.error(request, f"Could not retrieve download: {e}")
     
     return redirect('backtester')
 
-
-@login_required
-def get_backtest_job_status(request, job_id):
-    """API endpoint to fetch the live status of a backtest job."""
-    data = {"status": "not_found", "progress": 0}
-    try:
-        if redis_client:
-            status_raw = redis_client.get(f"backtest_status:{job_id}")
-            if status_raw:
-                data = json.loads(status_raw)
-    except Exception as e:
-        logger.error(f"API Error fetching job status for {job_id}: {e}")
-    return JsonResponse(data)
-
-
-@login_required
-def download_backtest_csv(request, job_id):
-    """Downloads the completed backtest CSV from Redis."""
-    result_key = f"backtest_result:{job_id}"
-    status_key = f"backtest_status:{job_id}"
-    
-    status_raw = redis_client.get(status_key)
-    status_data = json.loads(status_raw) if status_raw else {}
-
-    if status_data.get('status') != 'Complete':
-        messages.error(request, "Job is not yet complete or has failed. Please wait or run again.")
-        return redirect('backtester')
-
-    csv_data = redis_client.get(result_key)
-    
-    if not csv_data:
-        messages.error(request, "Job result not found or has expired. Please run the backtest again.")
-        return redirect('backtester')
-        
-    if csv_data.startswith("Error:"):
-        messages.error(request, f"The backtest job failed: {csv_data}")
-        return redirect('backtester')
-
-    response = HttpResponse(csv_data, content_type='text/csv')
-    response['Content-Disposition'] = f'attachment; filename="nifty50_backtest_{job_id[:8]}.csv"'
-    return response
-@login_required
-def get_live_scanner_data(request):
-    """API endpoint to fetch the latest live scanner results from Redis."""
-    data = {}
-    try:
-        if redis_client:
-            scanner_data_raw = redis_client.get('live_scanner_results')
-            if scanner_data_raw:
-                data = json.loads(scanner_data_raw)
-    except Exception as e:
-        logger.error(f"API Error fetching live scanner data from Redis: {e}")
-    return JsonResponse(data)
 @login_required
 def place_basket_order(request):
     # 1. Check if the market is open before proceeding

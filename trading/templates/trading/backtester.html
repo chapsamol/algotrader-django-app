@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Performance Backtester - AlgoTrader</title>
+    <title>Analysis Hub - AlgoTrader</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -61,36 +61,33 @@
 <body class="antialiased">
     <header class="header shadow-sm">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
-            <h1 class="text-2xl font-bold text-gray-800">Performance Backtester</h1>
+            <h1 class="text-2xl font-bold text-gray-800">Analysis Hub</h1>
             <a href="{% url 'dashboard' %}" class="text-sm font-medium text-indigo-600 hover:text-indigo-800">&larr; Back to Dashboard</a>
         </div>
     </header>
 
     <main class="py-8">
-         <div class="card" style="margin-bottom: 2rem;">
-            <h2 class="card-header">Live Nifty 50 Momentum Leaderboard</h2>
-            <div class="grid-container">
-                <div>
-                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--green-color);">Top Gainers (Today)</h3>
-                    <div class="table-container">
-                        <table id="live-gainers-table">
-                            <thead><tr><th>#</th><th>Symbol</th><th>% Change</th><th>First Seen</th></tr></thead>
-                            <tbody></tbody>
-                        </table>
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            
+            <!-- Live Nifty 500 Leaderboard Card -->
+            <div class="card rounded-lg shadow-md mb-8 p-6">
+                <h2 class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-6">Live Nifty 500 Momentum Leaderboard</h2>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div>
+                        <h3 class="text-lg font-semibold text-green-600 mb-4">Top Gainers (Today)</h3>
+                        <div class="table-container overflow-x-auto" id="live-gainers-table-container">
+                            <p class="text-gray-500">Loading live data...</p>
+                        </div>
                     </div>
-                </div>
-                <div>
-                    <h3 class="card-header" style="font-size: 1.1rem; color: var(--red-color);">Top Losers (Today)</h3>
-                    <div class="table-container">
-                        <table id="live-losers-table">
-                            <thead><tr><th>#</th><th>Symbol</th><th>% Change</th><th>First Seen</th></tr></thead>
-                            <tbody></tbody>
-                        </table>
+                    <div>
+                        <h3 class="text-lg font-semibold text-red-600 mb-4">Top Losers (Today)</h3>
+                        <div class="table-container overflow-x-auto" id="live-losers-table-container">
+                            <p class="text-gray-500">Loading live data...</p>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+
             <!-- F&O Performance Card -->
             <div class="card rounded-lg shadow-md mb-8 p-6">
                 <h2 class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-6">F&O Stock Performance (Updated every 30 mins)</h2>
@@ -141,9 +138,58 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            
+            // --- Logic for Live Nifty 500 Leaderboard ---
+            async function updateLiveScannerData() {
+                try {
+                    const response = await fetch(`{% url 'get_live_scanner_data' %}`);
+                    const data = await response.json();
+                    renderLiveTable('live-gainers-table-container', data.gainers, 'gainer');
+                    renderLiveTable('live-losers-table-container', data.losers, 'loser');
+                } catch (error) {
+                    console.error("Failed to fetch live scanner data:", error);
+                }
+            }
+
+            function renderLiveTable(containerId, data, type) {
+                const container = document.getElementById(containerId);
+                if (!container) return;
+                
+                let content = `
+                    <table class="w-full text-sm text-left text-gray-500">
+                        <thead class="text-xs text-gray-700 uppercase">
+                            <tr>
+                                <th scope="col" class="py-3 px-6">#</th>
+                                <th scope="col" class="py-3 px-6">Symbol</th>
+                                <th scope="col" class="py-3 px-6">Change (%)</th>
+                                <th scope="col" class="py-3 px-6">First Seen</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+                if (data && data.length > 0) {
+                    data.forEach((item, index) => {
+                        const changeClass = type === 'gainer' ? 'positive' : 'negative';
+                        content += `
+                            <tr class="bg-white border-b">
+                                <td class="py-4 px-6 font-medium text-gray-900">${index + 1}</td>
+                                <td class="py-4 px-6 font-bold">${item.symbol}</td>
+                                <td class="py-4 px-6 ${changeClass}">${item.change.toFixed(2)}%</td>
+                                <td class="py-4 px-6">${item.first_seen}</td>
+                            </tr>
+                        `;
+                    });
+                } else {
+                    content += '<tr><td colspan="4" class="text-center py-8 text-gray-500">Waiting for market data...</td></tr>';
+                }
+                content += '</tbody></table>';
+                container.innerHTML = content;
+            }
+
+            // --- Logic for F&O Performance Backtester ---
             const durationSelect = document.getElementById('duration-select');
             
-            function renderTable(containerId, data, type) {
+            function renderFnoTable(containerId, data, type) {
                 const container = document.getElementById(containerId);
                 if (!container) return;
                 
@@ -185,8 +231,8 @@
                 try {
                     const response = await fetch(`{% url 'get_fno_performance_data' %}?duration=${duration}`);
                     const data = await response.json();
-                    renderTable('gainers-table-container', data.top_gainers, 'gainer');
-                    renderTable('losers-table-container', data.top_losers, 'loser');
+                    renderFnoTable('gainers-table-container', data.top_gainers, 'gainer');
+                    renderFnoTable('losers-table-container', data.top_losers, 'loser');
                 } catch (error) {
                     console.error("Failed to fetch F&O backtester data:", error);
                     document.getElementById('gainers-table-container').innerHTML = '<p class="text-red-500">Error loading data.</p>';
@@ -196,11 +242,7 @@
 
             durationSelect.addEventListener('change', updateFnoData);
             
-            // Load initial data and set up auto-refresh
-            updateFnoData();
-            setInterval(updateFnoData, 300000); // Refresh every 5 minutes
-
-            // --- Logic for the Nifty 50 Intraday Backtester ---
+            // --- Logic for Nifty 50 Intraday Backtester ---
             const jobStatusContainer = document.getElementById('job-status-container');
             const jobStatusText = document.getElementById('job-status-text');
             const jobProgressBar = document.getElementById('job-progress-bar');
@@ -262,6 +304,13 @@
                 exportBtn.textContent = 'Submitting Job...';
                 // In your real app, the page would reload and the `currentJobId` logic would take over.
             });
+            
+            // --- Initial Calls and Intervals ---
+            updateLiveScannerData();
+            setInterval(updateLiveScannerData, 5000); // Refresh live data every 5 seconds
+
+            updateFnoData();
+            setInterval(updateFnoData, 300000); // Refresh F&O data every 5 minutes
         });
     </script>
 </body>
