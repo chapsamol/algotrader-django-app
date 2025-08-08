@@ -308,6 +308,9 @@ class TradingClient:
                         full_index_symbol = f"NSE:{index_symbol}" if not index_symbol.startswith("NSE:") else index_symbol
                         quote = self.kite.quote(full_index_symbol)
                         index_at_entry = quote[full_index_symbol]['last_price']
+                    except TokenException:
+                        # Re-raise the token exception to be caught by the outer block
+                        raise
                     except Exception as e:
                         logger.warning(f"ALGO ({self.account.user.username}): Could not fetch index price for {index_symbol}. Error: {e}")
                         index_symbol, index_at_entry = None, None
@@ -332,21 +335,29 @@ class TradingClient:
             redis_client.expire(self.traded_symbols_key, 86400)
             logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}, Order ID: {order_id}")
 
+        # --- FIX: Gracefully handle TokenException for unauthenticated users ---
+        except TokenException as e:
+            logger.error(f"ALGO ({self.account.user.username}): TokenException for {stock['symbol']}: {e}. User's token is likely expired.")
+            logger.warning(f"ALGO ({self.account.user.username}): Deactivating trading for this user for the rest of the day.")
+            self.is_running = False # Stop this client's thread
+            # Optionally, update the database to reflect the deactivation
+            # Account.objects.filter(id=self.account.id).update(is_algotrading_active=False)
+            redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}", exc_info=True)
             redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
-
     def monitor_trades(self, ticks, instrument_map):
         """
         Monitors all open trades from the in-memory cache for exit conditions.
         """
         try:
-            # --- OPTIMIZATION: Read from the in-memory cache, not the database ---
             if not self.open_trades:
                 return
 
             open_trades_list = list(self.open_trades.values())
-            exiting_trades = {t.decode('utf-8') for t in redis_client.smembers(self.exiting_trades_key)}
+            # --- FIX: No longer need to decode, as Redis client is configured to return strings ---
+            exiting_trades = redis_client.smembers(self.exiting_trades_key)
             
             for trade in open_trades_list:
                 if str(trade.id) in exiting_trades:
@@ -362,6 +373,7 @@ class TradingClient:
                         self.monitor_index_exit(trade, index_tick['last_price'])
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in monitor_trades: {e}", exc_info=True)
+
 
     def monitor_stock_exit(self, trade, stock_ltp):
         """
