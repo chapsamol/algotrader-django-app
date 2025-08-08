@@ -34,6 +34,7 @@ import qrcode
 from io import BytesIO
 import  base64
 from django.urls import reverse
+from .utils import is_market_open
 
 from django.shortcuts  import render, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
@@ -1521,24 +1522,38 @@ def backtester_view(request):
 @login_required
 def get_live_scanner_data(request):
     """
-    API endpoint to fetch the live Nifty 500 momentum leaderboard data from Redis.
-    This data is continuously updated by the websockets.py worker.
+    API endpoint for the Nifty 500 leaderboard. It intelligently serves
+    either live "first seen" data or final "End-of-Day" performance.
     """
-    data = {'gainers': [], 'losers': []}
+    data = {'gainers': [], 'losers': [], 'market_status': 'closed'}
     try:
         if redis_client:
             today_str = date.today().isoformat()
-            gainers_key = f"live_scanner:gainers:{today_str}"
-            losers_key = f"live_scanner:losers:{today_str}"
+            
+            if is_market_open():
+                data['market_status'] = 'open'
+                gainers_key = f"live_scanner:gainers:{today_str}"
+                losers_key = f"live_scanner:losers:{today_str}"
 
-            gainers_raw = redis_client.hgetall(gainers_key)
-            losers_raw = redis_client.hgetall(losers_key)
+                gainers_raw = redis_client.hgetall(gainers_key)
+                losers_raw = redis_client.hgetall(losers_key)
 
-            gainers = [json.loads(g) for g in gainers_raw.values()]
-            losers = [json.loads(l) for l in losers_raw.values()]
+                gainers = [json.loads(g) for g in gainers_raw.values()]
+                losers = [json.loads(l) for l in losers_raw.values()]
 
-            data['gainers'] = sorted(gainers, key=lambda x: x['first_seen'])
-            data['losers'] = sorted(losers, key=lambda x: x['first_seen'])
+                data['gainers'] = sorted(gainers, key=lambda x: x.get('first_seen', ''))
+                data['losers'] = sorted(losers, key=lambda x: x.get('first_seen', ''))
+            else:
+                # Market is closed, serve the EOD results
+                gainers_key = f"eod_scanner:gainers:{today_str}"
+                losers_key = f"eod_scanner:losers:{today_str}"
+                
+                gainers_raw = redis_client.get(gainers_key)
+                losers_raw = redis_client.get(losers_key)
+
+                data['gainers'] = json.loads(gainers_raw) if gainers_raw else []
+                data['losers'] = json.loads(losers_raw) if losers_raw else []
+
     except Exception as e:
         logger.error(f"API Error fetching live scanner data from Redis: {e}")
 

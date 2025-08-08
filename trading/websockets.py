@@ -458,64 +458,131 @@ def process_data_for_dashboard():
         except Exception as e:
             logger.error(f"Error in process_data_for_dashboard: {e}")
 
+# def process_data_for_live_scanner():
+#     """Track top gainers and losers from Nifty 50 stocks daily."""
+#     while True:
+#         time.sleep(0.1)
+#         if not redis_client:
+#             continue
+
+#         try:
+#             today = date.today()
+#             if live_scanner_state["last_reset_date"] != today:
+#                 logger.info("LIVE SCANNER: New day. Resetting leaderboard.")
+#                 live_scanner_state["gainers_of_the_day"] = []
+#                 live_scanner_state["losers_of_the_day"] = []
+#                 live_scanner_state["last_reset_date"] = today
+
+#             live_data_raw = redis_client.get('live_data')
+#             if not live_data_raw:
+#                 continue
+
+#             live_data = json.loads(live_data_raw)
+#             nifty50_live_data = [data for data in live_data.values() if data['symbol'] in settings.NIFTY50_STOCKS]
+#             if not nifty50_live_data:
+#                 continue
+
+#             top_gainer = max(nifty50_live_data, key=lambda x: x.get('change', -99))
+#             top_loser = min(nifty50_live_data, key=lambda x: x.get('change', 99))
+#             now_time = datetime.now().strftime('%H:%M:%S')
+
+#             if not any(g['symbol'] == top_gainer['symbol'] for g in live_scanner_state["gainers_of_the_day"]):
+#                 live_scanner_state["gainers_of_the_day"].append({
+#                     'symbol': top_gainer['symbol'],
+#                     'change': top_gainer['change'],
+#                     'first_seen': now_time
+#                 })
+
+#             if not any(l['symbol'] == top_loser['symbol'] for l in live_scanner_state["losers_of_the_day"]):
+#                 live_scanner_state["losers_of_the_day"].append({
+#                     'symbol': top_loser['symbol'],
+#                     'change': top_loser['change'],
+#                     'first_seen': now_time
+#                 })
+
+#             for g in live_scanner_state["gainers_of_the_day"]:
+#                 if g['symbol'] == top_gainer['symbol']:
+#                     g['change'] = top_gainer['change']
+
+#             for l in live_scanner_state["losers_of_the_day"]:
+#                 if l['symbol'] == top_loser['symbol']:
+#                     l['change'] = top_loser['change']
+
+#             result = {
+#                 'gainers': sorted(live_scanner_state["gainers_of_the_day"], key=lambda x: x['first_seen']),
+#                 'losers' : sorted(live_scanner_state["losers_of_the_day"],  key=lambda x: x['first_seen'])
+#             }
+#             redis_client.set('live_scanner_results', json.dumps(result))
+#         except Exception as e:
+#             logger.error(f"Error in process_data_for_live_scanner: {e}")
+
 def process_data_for_live_scanner():
-    """Track top gainers and losers from Nifty 50 stocks daily."""
+    """
+    Tracks top gainers and losers from Nifty 500 stocks.
+    Switches between live tracking during market hours and a final EOD summary after hours.
+    """
+    eod_calculation_done_today = False
+
     while True:
-        time.sleep(0.1)
+        time.sleep(1)
         if not redis_client:
             continue
 
         try:
-            today = date.today()
-            if live_scanner_state["last_reset_date"] != today:
-                logger.info("LIVE SCANNER: New day. Resetting leaderboard.")
-                live_scanner_state["gainers_of_the_day"] = []
-                live_scanner_state["losers_of_the_day"] = []
-                live_scanner_state["last_reset_date"] = today
+            today_str = date.today().isoformat()
+            gainers_key = f"live_scanner:gainers:{today_str}"
+            losers_key = f"live_scanner:losers:{today_str}"
+            eod_gainers_key = f"eod_scanner:gainers:{today_str}"
+            eod_losers_key = f"eod_scanner:losers:{today_str}"
 
-            live_data_raw = redis_client.get('live_data')
-            if not live_data_raw:
-                continue
+            if is_market_open():
+                eod_calculation_done_today = False # Reset for the new day
+                live_data_raw = redis_client.get('live_data')
+                if not live_data_raw:
+                    continue
 
-            live_data = json.loads(live_data_raw)
-            nifty50_live_data = [data for data in live_data.values() if data['symbol'] in settings.NIFTY50_STOCKS]
-            if not nifty50_live_data:
-                continue
+                live_data = json.loads(live_data_raw)
+                nifty500_live_data = [data for data in live_data.values() if data['symbol'] in settings.NIFTY500_STOCKS]
+                if not nifty500_live_data:
+                    continue
 
-            top_gainer = max(nifty50_live_data, key=lambda x: x.get('change', -99))
-            top_loser = min(nifty50_live_data, key=lambda x: x.get('change', 99))
-            now_time = datetime.now().strftime('%H:%M:%S')
+                top_gainer = max(nifty500_live_data, key=lambda x: x.get('change', -99))
+                top_loser = min(nifty500_live_data, key=lambda x: x.get('change', 99))
+                now_time = datetime.now().strftime('%H:%M:%S')
 
-            if not any(g['symbol'] == top_gainer['symbol'] for g in live_scanner_state["gainers_of_the_day"]):
-                live_scanner_state["gainers_of_the_day"].append({
-                    'symbol': top_gainer['symbol'],
-                    'change': top_gainer['change'],
-                    'first_seen': now_time
-                })
+                if not redis_client.hexists(gainers_key, top_gainer['symbol']):
+                    logger.info(f"LIVE SCANNER: New top gainer found: {top_gainer['symbol']}")
+                    redis_client.hset(gainers_key, top_gainer['symbol'], json.dumps({'first_seen': now_time, 'change': top_gainer['change']}))
+                
+                if not redis_client.hexists(losers_key, top_loser['symbol']):
+                    logger.info(f"LIVE SCANNER: New top loser found: {top_loser['symbol']}")
+                    redis_client.hset(losers_key, top_loser['symbol'], json.dumps({'first_seen': now_time, 'change': top_loser['change']}))
 
-            if not any(l['symbol'] == top_loser['symbol'] for l in live_scanner_state["losers_of_the_day"]):
-                live_scanner_state["losers_of_the_day"].append({
-                    'symbol': top_loser['symbol'],
-                    'change': top_loser['change'],
-                    'first_seen': now_time
-                })
+            elif not eod_calculation_done_today:
+                # --- Market is closed, run the EOD calculation once ---
+                logger.info("Market is closed. Running End-of-Day Nifty 500 performance calculation...")
+                live_data_raw = redis_client.get('live_data')
+                if not live_data_raw:
+                    continue
+                
+                live_data = json.loads(live_data_raw)
+                nifty500_live_data = [data for data in live_data.values() if data['symbol'] in settings.NIFTY500_STOCKS]
+                
+                sorted_stocks = sorted(nifty500_live_data, key=lambda x: x.get('change', 0), reverse=True)
+                
+                final_top_10_gainers = sorted_stocks[:10]
+                final_top_10_losers = sorted(sorted_stocks, key=lambda x: x.get('change', 0))[:10]
 
-            for g in live_scanner_state["gainers_of_the_day"]:
-                if g['symbol'] == top_gainer['symbol']:
-                    g['change'] = top_gainer['change']
+                redis_client.set(eod_gainers_key, json.dumps(final_top_10_gainers))
+                redis_client.set(eod_losers_key, json.dumps(final_top_10_losers))
+                redis_client.expire(eod_gainers_key, 86400) # Expire after 24 hours
+                redis_client.expire(eod_losers_key, 86400)
+                
+                eod_calculation_done_today = True
+                logger.info("Successfully calculated and cached EOD Nifty 500 performance.")
 
-            for l in live_scanner_state["losers_of_the_day"]:
-                if l['symbol'] == top_loser['symbol']:
-                    l['change'] = top_loser['change']
-
-            result = {
-                'gainers': sorted(live_scanner_state["gainers_of_the_day"], key=lambda x: x['first_seen']),
-                'losers' : sorted(live_scanner_state["losers_of_the_day"],  key=lambda x: x['first_seen'])
-            }
-            redis_client.set('live_scanner_results', json.dumps(result))
         except Exception as e:
             logger.error(f"Error in process_data_for_live_scanner: {e}")
-
 def on_ticks(ws, ticks):
     """Handle incoming WebSocket ticks and update live data in Redis."""
     if not redis_client:

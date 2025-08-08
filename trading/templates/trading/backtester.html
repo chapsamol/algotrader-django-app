@@ -71,16 +71,18 @@
             
             <!-- Live Nifty 500 Leaderboard Card -->
             <div class="card rounded-lg shadow-md mb-8 p-6">
-                <h2 class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-6">Live Nifty 500 Momentum Leaderboard</h2>
+                <h2 id="live-scanner-title" class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-6">
+                    Live Nifty 500 Momentum Leaderboard
+                </h2>
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                     <div>
-                        <h3 class="text-lg font-semibold text-green-600 mb-4">Top Gainers (Today)</h3>
+                        <h3 class="text-lg font-semibold text-green-600 mb-4">Top Gainers</h3>
                         <div class="table-container overflow-x-auto" id="live-gainers-table-container">
                             <p class="text-gray-500">Loading live data...</p>
                         </div>
                     </div>
                     <div>
-                        <h3 class="text-lg font-semibold text-red-600 mb-4">Top Losers (Today)</h3>
+                        <h3 class="text-lg font-semibold text-red-600 mb-4">Top Losers</h3>
                         <div class="table-container overflow-x-auto" id="live-losers-table-container">
                             <p class="text-gray-500">Loading live data...</p>
                         </div>
@@ -139,22 +141,34 @@
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             
-            // --- Logic for Live Nifty 500 Leaderboard ---
+               // --- Logic for Live Nifty 500 Leaderboard ---
             async function updateLiveScannerData() {
                 try {
                     const response = await fetch(`{% url 'get_live_scanner_data' %}`);
                     const data = await response.json();
-                    renderLiveTable('live-gainers-table-container', data.gainers, 'gainer');
-                    renderLiveTable('live-losers-table-container', data.losers, 'loser');
+                    
+                    const titleEl = document.getElementById('live-scanner-title');
+                    if (data.market_status === 'open') {
+                        titleEl.textContent = 'Live Nifty 500 Momentum Leaderboard';
+                    } else {
+                        titleEl.textContent = 'End-of-Day Nifty 500 Performance';
+                    }
+
+                    renderLiveTable('live-gainers-table-container', data.gainers, 'gainer', data.market_status);
+                    renderLiveTable('live-losers-table-container', data.losers, 'loser', data.market_status);
                 } catch (error) {
                     console.error("Failed to fetch live scanner data:", error);
                 }
             }
 
-            function renderLiveTable(containerId, data, type) {
+            function renderLiveTable(containerId, data, type, marketStatus) {
                 const container = document.getElementById(containerId);
                 if (!container) return;
                 
+                let headerHtml = marketStatus === 'open' 
+                    ? '<th scope="col" class="py-3 px-6">First Seen</th>' 
+                    : '';
+
                 let content = `
                     <table class="w-full text-sm text-left text-gray-500">
                         <thead class="text-xs text-gray-700 uppercase">
@@ -162,7 +176,7 @@
                                 <th scope="col" class="py-3 px-6">#</th>
                                 <th scope="col" class="py-3 px-6">Symbol</th>
                                 <th scope="col" class="py-3 px-6">Change (%)</th>
-                                <th scope="col" class="py-3 px-6">First Seen</th>
+                                ${headerHtml}
                             </tr>
                         </thead>
                         <tbody>
@@ -170,14 +184,17 @@
                 if (data && data.length > 0) {
                     data.forEach((item, index) => {
                         const changeClass = type === 'gainer' ? 'positive' : 'negative';
-                        content += `
+                        let rowHtml = `
                             <tr class="bg-white border-b">
                                 <td class="py-4 px-6 font-medium text-gray-900">${index + 1}</td>
                                 <td class="py-4 px-6 font-bold">${item.symbol}</td>
                                 <td class="py-4 px-6 ${changeClass}">${item.change.toFixed(2)}%</td>
-                                <td class="py-4 px-6">${item.first_seen}</td>
-                            </tr>
                         `;
+                        if (marketStatus === 'open') {
+                            rowHtml += `<td class="py-4 px-6">${item.first_seen}</td>`;
+                        }
+                        rowHtml += '</tr>';
+                        content += rowHtml;
                     });
                 } else {
                     content += '<tr><td colspan="4" class="text-center py-8 text-gray-500">Waiting for market data...</td></tr>';
