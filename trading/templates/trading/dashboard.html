@@ -569,12 +569,21 @@
                                 <div class="actions">
                                     <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
-                                        <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}">Cash</button>
+                                        <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}"><i data-feather="dollar-sign" class="icon"></i>Cash</button>
                                     </form>
                                     <form action="{% url 'place_order_option' %}" method="post" style="display: inline;">
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                        <button type="submit" class="btn btn-purple">${type === 'gainer' ? 'Call' : 'Put'}</button>
+                                        <button type="submit" class="btn btn-purple"><i data-feather="file-text" class="icon"></i>${type === 'gainer' ? 'Call' : 'Put'}</button>
                                     </form>
+                                    <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
+                                        <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
+                                    </form>
+                                     <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
+                                        <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Option Alert</button>
+                                    </form>
+                                    <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
                                 </div>
                             </div>
                         `;
