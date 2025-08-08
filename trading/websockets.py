@@ -159,11 +159,21 @@ def process_data_for_dashboard():
                 top_falling_sectors = sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]
                 
                 pipe = redis_client.pipeline()
-                pipe.set('top_gainers', json.dumps(top_gainers))
-                pipe.set('top_losers', json.dumps(top_losers))
-                pipe.set('top_sectors', json.dumps(top_gaining_sectors))
-                pipe.set('bottom_sectors', json.dumps(top_falling_sectors))
-                pipe.execute()
+                
+                # FIX: Only update Redis keys if the calculated list is not empty.
+                # This prevents overwriting the last known data with an empty list at market close.
+                if top_gainers:
+                    pipe.set('top_gainers', json.dumps(top_gainers))
+                if top_losers:
+                    pipe.set('top_losers', json.dumps(top_losers))
+                if top_gaining_sectors:
+                    pipe.set('top_sectors', json.dumps(top_gaining_sectors))
+                if top_falling_sectors:
+                    pipe.set('bottom_sectors', json.dumps(top_falling_sectors))
+                
+                # Only execute the pipeline if there are commands to run
+                if len(pipe):
+                    pipe.execute()
 
         except Exception as e:
             logger.error(f"WEBSOCKET: Error in process_data_for_dashboard: {e}", exc_info=True)
