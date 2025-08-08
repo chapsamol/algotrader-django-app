@@ -194,3 +194,15 @@ class ClassRecording(models.Model):
 
     def __str__(self):
         return self.title
+class CustomAlgoInquiry(models.Model):
+    """Represents an inquiry submitted through the custom algo solutions page."""
+    email = models.EmailField()
+    strategy_requirements = models.TextField()
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    responded = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"Inquiry from {self.email} on {self.submitted_at.strftime('%Y-%m-%d')}"
+
+    class Meta:
+        verbose_name_plural = "Custom Algo Inquiries"

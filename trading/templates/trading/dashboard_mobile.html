@@ -203,6 +203,7 @@
       <a href="{% url 'volatility_dashboard' %}"><span class="material-icons">trending_down</span><span>Volatility</span></a>
       <a href="{% url 'class_recordings' %}"><span class="material-icons">video_library</span><span>Recordings</span></a>
       <a href="{% url 'backtester' %}"><span class="material-icons">memory</span><span>Backtester</span></a>
+      <a href="{% url 'custom_algotrading_service_page' %}"><span class="material-icons">memory</span><span>Custom AlgoTrading Service</span></a>
       <form class="logout-form" action="{% url 'logout' %}" method="post">
         {% csrf_token %}
         <button type="submit" class="logout-btn btn danger">

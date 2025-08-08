@@ -56,5 +56,7 @@ urlpatterns = [
     path('admin/verify-phrase/', views.admin_secret_phrase_verify_view, name='admin_phrase_verify'),
     path('api/fno_performance_data/', views.get_fno_performance_data, name='get_fno_performance_data'),
     path('class-recordings/', views.class_recordings, name='class_recordings'),
+    path('custom-solutions/', views.custom_solutions_view, name='custom_solutions'),
+    path('submit-inquiry/', views.submit_inquiry_view, name='submit_inquiry'),
 
 ]

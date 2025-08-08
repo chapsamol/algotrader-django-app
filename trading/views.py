@@ -35,7 +35,8 @@ from io import BytesIO
 import  base64
 from django.urls import reverse
 from .utils import is_market_open
-
+from .forms import CustomAlgoInquiryForm
+from django.contrib import messages
 from django.shortcuts  import render, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django_otp.plugins.otp_totp.models import TOTPDevice
@@ -1630,7 +1631,26 @@ def download_backtest_result(request, job_id):
         messages.error(request, f"Could not retrieve download: {e}")
     
     return redirect('backtester')
+def custom_solutions_view(request):
+    """Renders the custom algo solutions page with a blank inquiry form."""
+    form = CustomAlgoInquiryForm()
+    return render(request, 'trading/custom_algotrading_service_page.html', {'form': form})
 
+def submit_inquiry_view(request):
+    """Handles the submission of the custom algo inquiry form."""
+    if request.method == 'POST':
+        form = CustomAlgoInquiryForm(request.POST)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Thank you for your inquiry! We will get back to you shortly.")
+            return redirect('custom_solutions')
+        else:
+            # If the form is invalid, re-render the page with the errors
+            messages.error(request, "There was an error with your submission. Please check the form and try again.")
+            return render(request, 'trading/custom_algotrading_service_page.html', {'form': form})
+    
+    # Redirect GET requests back to the main page
+    return redirect('custom_solutions')
 @login_required
 def place_basket_order(request):
     # 1. Check if the market is open before proceeding

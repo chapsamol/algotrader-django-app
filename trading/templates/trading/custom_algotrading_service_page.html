@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Custom AlgoTrading Solutions - Ionealgosolution</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/feather-icons"></script>
+    <style>
+        :root {
+            --bg-color: #0d1117;
+            --card-color: #161b22;
+            --border-color: #30363d;
+            --text-color: #c9d1d9;
+            --text-heading: #f0f6fc;
+            --primary-color: #58a6ff;
+            --primary-hover: #79c0ff;
+            --green-color: #3fb950;
+        }
+        html {
+            scroll-behavior: smooth;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+        }
+        .gradient-text {
+            background: linear-gradient(to right, var(--primary-color), #a371f7);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .feature-card {
+            background-color: var(--card-color);
+            border: 1px solid var(--border-color);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .feature-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+        }
+        /* Style the form rendered by Django's form.as_p */
+        .form-container p {
+            display: flex;
+            flex-direction: column;
+            margin-bottom: 1.5rem;
+        }
+        .form-container label {
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+            text-align: left;
+        }
+        .form-container input, .form-container textarea {
+            background-color: #0d1117;
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            border-radius: 6px;
+            padding: 0.75rem 1rem;
+        }
+        .form-container .errorlist {
+            color: #f87171;
+            font-size: 0.875rem;
+            list-style: none;
+            padding: 0;
+            margin-top: 0.5rem;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <header class="bg-black/50 backdrop-blur-lg sticky top-0 z-50 border-b border-gray-800">
+        <nav class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
+            <div class="text-xl font-bold text-white">
+                AlgoTrader <span class="text-blue-400">Custom Solutions</span>
+            </div>
+            <a href="#get-started" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2 rounded-lg transition-colors">Get a Quote</a>
+        </nav>
+    </header>
+
+    <main>
+        <!-- Hero Section -->
+        <section class="py-20 md:py-32">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+                <h1 class="text-4xl md:text-6xl font-extrabold text-white leading-tight mb-4">
+                    Your Trading Strategy, <br> Your <span class="gradient-text">High-Performance App</span>.
+                </h1>
+                <p class="text-lg md:text-xl text-gray-400 max-w-3xl mx-auto mb-8">
+                    Stop paying recurring fees for platforms that don't fit your unique strategy. We build custom, high-performance trading applications that you own forever.
+                </p>
+                <a href="#get-started" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-lg px-8 py-4 rounded-lg transition-transform hover:scale-105 inline-block">Build Your Custom Algo Now</a>
+            </div>
+        </section>
+
+        <!-- How It Works Section -->
+        <section class="py-16 bg-gray-900/50">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center mb-12">
+                    <h2 class="text-3xl md:text-4xl font-bold text-white">From Idea to Execution in 3 Simple Steps</h2>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8 text-center">
+                    <div class="p-6">
+                        <div class="flex items-center justify-center h-16 w-16 rounded-full bg-blue-900/50 text-blue-400 mx-auto mb-4">
+                            <i data-feather="edit-3" class="w-8 h-8"></i>
+                        </div>
+                        <h3 class="text-xl font-semibold text-white mb-2">1. Define Your Strategy</h3>
+                        <p class="text-gray-400">You provide the logic. In simple terms, describe your entry conditions, exit rules, and risk management. We'll handle the technical details.</p>
+                    </div>
+                    <div class="p-6">
+                        <div class="flex items-center justify-center h-16 w-16 rounded-full bg-blue-900/50 text-blue-400 mx-auto mb-4">
+                            <i data-feather="code" class="w-8 h-8"></i>
+                        </div>
+                        <h3 class="text-xl font-semibold text-white mb-2">2. We Build Your App</h3>
+                        <p class="text-gray-400">Our expert team develops a dedicated, high-performance application tailored to your exact requirements, built on a resilient and scalable architecture.</p>
+                    </div>
+                    <div class="p-6">
+                        <div class="flex items-center justify-center h-16 w-16 rounded-full bg-blue-900/50 text-blue-400 mx-auto mb-4">
+                            <i data-feather="zap" class="w-8 h-8"></i>
+                        </div>
+                        <h3 class="text-xl font-semibold text-white mb-2">3. Deploy & Own</h3>
+                        <p class="text-gray-400">We deploy the application to your private server. You get the full source code and complete ownership. No monthly fees, ever.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- What You Get Section -->
+        <section class="py-20">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center mb-12">
+                    <h2 class="text-3xl md:text-4xl font-bold text-white">Your Custom Solution Includes:</h2>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                    <div class="feature-card p-6 rounded-lg">
+                        <i data-feather="cpu" class="w-10 h-10 text-blue-400 mb-4"></i>
+                        <h3 class="text-xl font-semibold text-white mb-2">High-Performance Engine</h3>
+                        <p class="text-gray-400">Built for speed and reliability, ensuring your orders are executed with minimal latency.</p>
+                    </div>
+                    <div class="feature-card p-6 rounded-lg">
+                        <i data-feather="dollar-sign" class="w-10 h-10 text-green-400 mb-4"></i>
+                        <h3 class="text-xl font-semibold text-white mb-2">One-Time Cost, Use Forever</h3>
+                        <p class="text-gray-400">Get rid of recurring subscription fees. Pay once for a custom-built application that you own.</p>
+                    </div>
+                    <div class="feature-card p-6 rounded-lg">
+                        <i data-feather="shield" class="w-10 h-10 text-yellow-400 mb-4"></i>
+                        <h3 class="text-xl font-semibold text-white mb-2">Full Ownership & Source Code</h3>
+                        <p class="text-gray-400">You receive the complete source code. Your strategy remains your private intellectual property.</p>
+                    </div>
+                    <div class="feature-card p-6 rounded-lg">
+                        <i data-feather="refresh-cw" class="w-10 h-10 text-purple-400 mb-4"></i>
+                        <h3 class="text-xl font-semibold text-white mb-2">Future Updates & Support</h3>
+                        <p class="text-gray-400">We provide ongoing support and can implement future enhancements to your strategy as your needs evolve.</p>
+                    </div>
+                    <div class="feature-card p-6 rounded-lg">
+                        <i data-feather="smartphone" class="w-10 h-10 text-pink-400 mb-4"></i>
+                        <h3 class="text-xl font-semibold text-white mb-2">Custom Dashboard & UI</h3>
+                        <p class="text-gray-400">Get a custom-designed dashboard to monitor your algorithm's performance and manage its settings.</p>
+                    </div>
+                    <div class="feature-card p-6 rounded-lg">
+                        <i data-feather="bell" class="w-10 h-10 text-red-400 mb-4"></i>
+                        <h3 class="text-xl font-semibold text-white mb-2">Real-Time Alerts</h3>
+                        <p class="text-gray-400">Receive instant notifications for trade entries, exits, and other critical events via Telegram or other platforms.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Strategies We Can Build Section -->
+        <section class="py-16 bg-gray-900/50">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center mb-12">
+                    <h2 class="text-3xl md:text-4xl font-bold text-white">Any Strategy, Any Market Segment</h2>
+                    <p class="text-gray-400 mt-2">If you can define the rules, we can build the bot.</p>
+                </div>
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 text-center">
+                    <div class="p-4 bg-gray-800/50 rounded-lg">Equity Cash</div>
+                    <div class="p-4 bg-gray-800/50 rounded-lg">Equity Options</div>
+                    <div class="p-4 bg-gray-800/50 rounded-lg">Equity Futures</div>
+                    <div class="p-4 bg-gray-800/50 rounded-lg">Index Options (Nifty & BankNifty)</div>
+                    <div class="p-4 bg-gray-800/50 rounded-lg">Index Futures</div>
+                    <div class="p-4 bg-gray-800/50 rounded-lg">Open Interest & IV-Based Algos</div>
+                    <div class="p-4 bg-gray-800/50 rounded-lg">Price Action & Indicator Algos</div>
+                    <div class="p-4 bg-gray-800/50 rounded-lg">Multi-Strategy Combination Algos</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Get Started Section -->
+        <section id="get-started" class="py-20">
+            <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="feature-card p-8 md:p-12 rounded-lg text-center">
+                    <h2 class="text-3xl md:text-4xl font-bold text-white mb-4">Let's Build Your Edge</h2>
+                    <p class="text-gray-400 mb-8">Describe your trading strategy below. Our team will review your requirements and get back to you with a custom quote and development plan.</p>
+                    
+                    <form action="{% url 'submit_inquiry' %}" method="POST" class="form-container">
+                        {% csrf_token %}
+                        {{ form.as_p }}
+                        <div class="mt-8">
+                            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-lg py-3 px-6 rounded-lg transition-colors">Submit My Requirement</button>
+                        </div>
+                    </form>
+                    
+                    {% if messages %}
+                        <div class="mt-6">
+                            {% for message in messages %}
+                                <p class="{% if message.tags == 'success' %}text-green-400{% else %}text-red-400{% endif %}">{{ message }}</p>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="border-t border-gray-800 mt-16">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-gray-500 text-sm">
+            <p>&copy; 2025 AlgoTrader Custom Solutions by Ionealgosolution. All Rights Reserved.</p>
+        </div>
+    </footer>
+
+    <script>
+        feather.replace();
+    </script>
+</body>
+</html>

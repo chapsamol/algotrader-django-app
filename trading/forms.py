@@ -4,6 +4,8 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm, SetPasswordForm
 from django.contrib.auth.models import User
 from .models import Account
+from .models import CustomAlgoInquiry
+
 PLACEHOLDER_SECRET = '••••••••••••••••••••SECRET••••••••••••••••••••'
 SECRET_QUESTION_CHOICES = [
     ('pet', 'What was the name of your first pet?'),
@@ -200,3 +202,23 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'algotrading_trailing_stoploss_percentage': 'Stock Trailing SL (%)',
         }
 
+class CustomAlgoInquiryForm(forms.ModelForm):
+    """A form for capturing custom algo development inquiries."""
+    class Meta:
+        model = CustomAlgoInquiry
+        fields = ['email', 'strategy_requirements']
+        widgets = {
+            'strategy_requirements': forms.Textarea(attrs={
+                'rows': 8,
+                'class': 'mt-1 block w-full rounded-md bg-gray-800 border-gray-600 text-white focus:border-blue-500 focus:ring-blue-500',
+                'placeholder': "Describe your entry conditions, exit rules, stop loss, target, and any indicators you use..."
+            }),
+            'email': forms.EmailInput(attrs={
+                'class': 'mt-1 block w-full rounded-md bg-gray-800 border-gray-600 text-white focus:border-blue-500 focus:ring-blue-500',
+                'placeholder': 'you@example.com'
+            })
+        }
+        labels = {
+            'strategy_requirements': 'Your Strategy Requirements',
+            'email': 'Your Email Address'
+        }
