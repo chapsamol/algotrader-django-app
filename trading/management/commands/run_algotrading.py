@@ -58,11 +58,12 @@ class TradingClient:
         self.monitored_symbols_key = f"monitored_symbols:{self.account.id}"
         self.traded_symbols_key = f"traded_symbols:{self.account.id}:{date.today()}"
         
-        self.last_reset_date = None
+        self.last_daily_check = None
 
-        # --- OPTIMIZATION: In-memory cache for open trades and watermarks ---
         self.open_trades = {} # Key: trade.id, Value: AlgoTrade object
         self.last_watermark_update_time = time.time()
+        # --- FIX: Added for live settings refresh ---
+        self.last_settings_refresh_time = time.time()
 
         if not redis_client:
             logger.error(f"ALGO ({self.account.user.username}): Redis client unavailable. Disabling thread.")
@@ -73,11 +74,17 @@ class TradingClient:
 
     def daily_reset(self):
         """
-        Resets all Redis state for a new trading day.
+        Resets all Redis state for a new trading day. This is now an idempotent
+        function, meaning it's safe to call multiple times but will only execute
+        its logic once per day per user.
         """
         today = date.today()
-        if self.last_reset_date != today:
-            logger.info(f"ALGO ({self.account.user.username}): New day detected. Resetting Redis state.")
+        # --- FIX: Use a Redis flag to ensure reset only runs once per day ---
+        reset_flag_key = f"daily_reset_flag:{self.account.id}:{today}"
+        
+        # Try to set the flag. If it's already set (by a previous run today), this will return 0.
+        if redis_client.set(reset_flag_key, 1, nx=True, ex=35000): # nx=True means "set only if it does not exist"
+            logger.info(f"ALGO ({self.account.user.username}): First run of the day. Performing daily reset.")
             try:
                 pipe = redis_client.pipeline()
                 keys_to_delete = [
@@ -91,10 +98,11 @@ class TradingClient:
                 ]
                 pipe.delete(*keys_to_delete)
                 pipe.execute()
-                self.last_reset_date = today
                 logger.info(f"ALGO ({self.account.user.username}): Daily reset complete.")
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis connection error during daily reset: {e}")
+        else:
+            logger.info(f"ALGO ({self.account.user.username}): Daily reset has already been performed today. Skipping.")
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
     def check_and_increment_trade_count(self, trade_type):
@@ -579,24 +587,36 @@ class TradingClient:
 
     def run(self):
         """
-        The main run loop for the client thread.
+        The main run loop for the client thread. It now handles daily resets
+        and live setting updates in addition to its core tasks.
         """
         if not self.is_running:
             return
         logger.info(f"ALGO: Starting trading thread for user {self.account.user.username}")
-        self.daily_reset()
-
+        
         watchlist_thread = threading.Thread(target=self.update_watchlist, daemon=True)
         watchlist_thread.start()
 
         while self.is_running:
             try:
+                # --- FIX: Perform daily reset check and settings refresh on each loop ---
+                now = time.time()
+                self.daily_reset()
+
+                if now - self.last_settings_refresh_time > 60: # Refresh every 60 seconds
+                    try:
+                        self.account = Account.objects.get(id=self.account.id)
+                        self.last_settings_refresh_time = now
+                        logger.info(f"ALGO ({self.account.user.username}): Refreshed account settings from DB.")
+                    except Account.DoesNotExist:
+                        logger.error(f"ALGO ({self.account.user.username}): Account no longer exists. Stopping thread.")
+                        self.is_running = False
+                        continue
+
                 if is_trading_window_open(self.account):
                     self.reconcile_trades()
 
-                    # --- OPTIMIZATION: Periodically save watermarks ---
-                    now = time.time()
-                    if now - self.last_watermark_update_time > 3: # Update every 3 seconds
+                    if now - self.last_watermark_update_time > 3:
                         self._batch_update_watermarks()
                         self.last_watermark_update_time = now
                 
@@ -606,6 +626,7 @@ class TradingClient:
                 time.sleep(5)
 
         logger.info(f"ALGO: Stopping trading thread for user {self.account.user.username}")
+
 
     def update_watchlist(self):
         """Starts the separate threads for populating long and short watchlists."""
