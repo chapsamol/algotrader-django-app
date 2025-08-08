@@ -1564,7 +1564,7 @@ def get_fno_performance_data(request):
         logger.error(f"API Error fetching F&O backtester data from Redis: {e}")
 
     return JsonResponse(data)
-    @login_required
+@login_required
 def run_nifty50_intraday_backtest_view(request):
     """
     Submits a new job to the Redis queue for the Nifty 50 Intraday Backtester.
