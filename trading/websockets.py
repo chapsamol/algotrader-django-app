@@ -129,42 +129,41 @@ def fetch_and_prepare_instruments(kite):
 def process_data_for_dashboard():
     """
     Continuously processes live data to find top/bottom performers for the dashboard.
-    This runs in a separate thread.
+    This runs in a separate thread. The data will persist after market close.
     """
     while True:
-        time.sleep(1)  # Update dashboard data every second
+        time.sleep(2)  # Update dashboard data every 2 seconds
         if not redis_client:
             continue
+        
         try:
-            live_data_raw = redis_client.get('live_data')
-            if not live_data_raw:
-                continue
+            # Only process and update if the market is open.
+            # The last calculated data will remain in Redis otherwise.
+            if is_market_open():
+                live_data_raw = redis_client.get('live_data')
+                if not live_data_raw:
+                    continue
 
-            live_data = json.loads(live_data_raw)
-            
-            # Separate stocks from indices based on the 'is_index' flag
-            all_stocks = [data for data in live_data.values() if not data.get('is_index')]
-            all_sectors = [data for data in live_data.values() if data.get('is_index')]
+                live_data = json.loads(live_data_raw)
+                
+                all_stocks = [data for data in live_data.values() if not data.get('is_index')]
+                all_sectors = [data for data in live_data.values() if data.get('is_index')]
 
-            # Sort stocks and sectors by their percentage change
-            sorted_stocks = sorted(all_stocks, key=lambda x: x.get('change', 0), reverse=True)
-            sorted_sectors = sorted(all_sectors, key=lambda x: x.get('change', 0), reverse=True)
+                sorted_stocks = sorted(all_stocks, key=lambda x: x.get('change', 0), reverse=True)
+                sorted_sectors = sorted(all_sectors, key=lambda x: x.get('change', 0), reverse=True)
 
-            # Get top 10 gainers and losers
-            top_gainers = [s for s in sorted_stocks if s.get('change', 0) > 0][:10]
-            top_losers = sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]
+                top_gainers = [s for s in sorted_stocks if s.get('change', 0) > 0][:10]
+                top_losers = sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]
 
-            # Get top 5 gaining and falling sectors
-            top_gaining_sectors = [s for s in sorted_sectors if s.get('change', 0) > 0][:5]
-            top_falling_sectors = sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]
-            
-            # Store results in Redis
-            pipe = redis_client.pipeline()
-            pipe.set('top_gainers', json.dumps(top_gainers))
-            pipe.set('top_losers', json.dumps(top_losers))
-            pipe.set('top_sectors', json.dumps(top_gaining_sectors))
-            pipe.set('bottom_sectors', json.dumps(top_falling_sectors))
-            pipe.execute()
+                top_gaining_sectors = [s for s in sorted_sectors if s.get('change', 0) > 0][:5]
+                top_falling_sectors = sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]
+                
+                pipe = redis_client.pipeline()
+                pipe.set('top_gainers', json.dumps(top_gainers))
+                pipe.set('top_losers', json.dumps(top_losers))
+                pipe.set('top_sectors', json.dumps(top_gaining_sectors))
+                pipe.set('bottom_sectors', json.dumps(top_falling_sectors))
+                pipe.execute()
 
         except Exception as e:
             logger.error(f"WEBSOCKET: Error in process_data_for_dashboard: {e}", exc_info=True)
@@ -299,7 +298,7 @@ def on_error(ws, code, reason):
 def start_websocket_thread(account):
     """
     Starts and manages the WebSocket client and all background processing threads.
-    Includes a robust reconnection loop.
+    Includes a robust reconnection loop that respects market hours.
     """
     logger.info("WEBSOCKET: Initializing background threads for dashboard and live scanner...")
     
@@ -313,6 +312,13 @@ def start_websocket_thread(account):
     # Main reconnection loop
     while True:
         try:
+            # FIX: Only attempt to connect if the market is open
+            if not is_market_open():
+                logger.info("WEBSOCKET: Market is closed. Waiting for market to open...")
+                redis_client.set('websocket_status', 'market_closed')
+                time.sleep(60) # Wait for 1 minute before checking again
+                continue
+
             kite = get_kite(account)
             if not kite:
                 raise ConnectionError("Could not initialize KiteConnect client.")
@@ -339,6 +345,11 @@ def start_websocket_thread(account):
             
             # Keep the main thread alive while the websocket is connected
             while kws.is_connected():
+                # Also check for market close while connected
+                if not is_market_open():
+                    logger.info("WEBSOCKET: Market has closed. Disconnecting.")
+                    kws.close(code=1000, reason='Market Closed')
+                    break
                 time.sleep(10)
 
             # If the loop breaks, it means we disconnected
