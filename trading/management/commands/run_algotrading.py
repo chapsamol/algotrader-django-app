@@ -657,9 +657,10 @@ def master_tick_listener():
 
                         idx = i * 6
 
-                        gainer_keys = {s.decode('utf-8') for s in (results[idx] or set())}
-                        loser_keys = {s.decode('utf-8') for s in (results[idx + 1] or set())}
-                        monitored_symbols = {s.decode('utf-8') for s in (results[idx + 2] or set())}
+                        # --- FIX: No longer need to decode, as Redis client is configured to return strings ---
+                        gainer_keys = set(results[idx] or [])
+                        loser_keys = set(results[idx + 1] or [])
+                        monitored_symbols = set(results[idx + 2] or [])
                         
                         watched_symbols = gainer_keys | loser_keys | monitored_symbols
                         if not watched_symbols:
@@ -673,13 +674,13 @@ def master_tick_listener():
                         if relevant_ticks:
                             buy_count_raw = results[idx + 3]
                             sell_count_raw = results[idx + 4]
-                            traded_symbols_bytes = results[idx + 5] or set()
+                            traded_symbols_raw = results[idx + 5] or set()
                             
                             trade_counts = {
                                 'BUY': int(buy_count_raw) if buy_count_raw else 0,
                                 'SELL': int(sell_count_raw) if sell_count_raw else 0,
                             }
-                            today_traded_symbols = {s.decode('utf-8') for s in traded_symbols_bytes}
+                            today_traded_symbols = set(traded_symbols_raw)
 
                             client_instance.check_for_breakouts(
                                 relevant_ticks, 
@@ -699,7 +700,6 @@ def master_tick_listener():
         except Exception as e:
             logger.error(f"ALGO: An unexpected error occurred in tick listener: {e}. Restarting...", exc_info=True)
             time.sleep(5)
-
 
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant, Multi-Strategy Algotrading Engine'
