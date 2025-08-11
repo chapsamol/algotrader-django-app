@@ -14,7 +14,7 @@ from trading.models import Account, AlgoTrade
 from trading.utils import get_redis_connection, get_kite
 from django.conf import settings
 from django.utils import timezone
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import retry, stop_after_attempt, wait_exponential ,retry_if_not_exception_type
 # from kiteconnect import exceptions as kite_exceptions
 from kiteconnect.exceptions import TokenException , GeneralException
 
@@ -291,7 +291,78 @@ class TradingClient:
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2))
+    # @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2))
+    # def place_order_with_retry(self, **kwargs):
+    #     """Places a broker order with retry logic."""
+    #     return self.kite.place_order(**kwargs)
+
+    # def place_algo_trade(self, stock, transaction_type):
+    #     """
+    #     Places an algo trade order and records it in the database.
+    #     """
+    #     try:
+    #         symbol = stock['symbol']
+    #         ltp = stock['ltp']
+    #         quantity = math.floor(self.account.algotrading_capital / ltp)
+            
+    #         if quantity == 0:
+    #             logger.warning(f"ALGO ({self.account.user.username}): Insufficient capital for {symbol}. Reverting trade count.")
+    #             redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+    #             return
+
+    #         index_symbol, index_at_entry = None, None
+    #         if self.account.use_index_exit:
+    #             index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
+    #             if index_symbol:
+    #                 try:
+    #                     full_index_symbol = f"NSE:{index_symbol}" if not index_symbol.startswith("NSE:") else index_symbol
+    #                     quote = self.kite.quote(full_index_symbol)
+    #                     index_at_entry = quote[full_index_symbol]['last_price']
+    #                 except TokenException:
+    #                     # Re-raise the token exception to be caught by the outer block
+    #                     raise
+    #                 except Exception as e:
+    #                     logger.warning(f"ALGO ({self.account.user.username}): Could not fetch index price for {index_symbol}. Error: {e}")
+    #                     index_symbol, index_at_entry = None, None
+    #             else:
+    #                 logger.warning(f"ALGO ({self.account.user.username}): No index mapping for {symbol}.")
+
+    #         order_id = self.place_order_with_retry(
+    #             variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
+    #             tradingsymbol=symbol, transaction_type=transaction_type,
+    #             quantity=quantity, product=self.kite.PRODUCT_MIS,
+    #             order_type=self.kite.ORDER_TYPE_MARKET,
+    #         )
+            
+    #         with transaction.atomic():
+    #             AlgoTrade.objects.create(
+    #                 account=self.account, symbol=symbol, transaction_type=transaction_type,
+    #                 entry_price=ltp, quantity=quantity, entry_order_id=order_id,
+    #                 status='PENDING_ENTRY', index_symbol=index_symbol, index_at_entry=index_at_entry,
+    #             )
+            
+    #         redis_client.sadd(self.traded_symbols_key, symbol)
+    #         redis_client.expire(self.traded_symbols_key, 86400)
+    #         logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}, Order ID: {order_id}")
+
+    #     # --- FIX: Gracefully handle TokenException for unauthenticated users ---
+    #     except TokenException as e:
+    #         logger.error(f"ALGO ({self.account.user.username}): TokenException for {stock['symbol']}: {e}. User's token is likely expired.")
+    #         logger.warning(f"ALGO ({self.account.user.username}): Deactivating trading for this user for the rest of the day.")
+    #         self.is_running = False # Stop this client's thread
+    #         # Optionally, update the database to reflect the deactivation
+    #         # Account.objects.filter(id=self.account.id).update(is_algotrading_active=False)
+    #         redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+
+    #     except Exception as e:
+    #         logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}", exc_info=True)
+    #         redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+    # --- FIX: Tell tenacity not to retry on TokenException, as it's a permanent error for the day ---
+    @retry(
+        stop=stop_after_attempt(3), 
+        wait=wait_exponential(multiplier=0.2, min=0.5, max=2),
+        retry=retry_if_not_exception_type(TokenException)
+    )
     def place_order_with_retry(self, **kwargs):
         """Places a broker order with retry logic."""
         return self.kite.place_order(**kwargs)
@@ -319,7 +390,6 @@ class TradingClient:
                         quote = self.kite.quote(full_index_symbol)
                         index_at_entry = quote[full_index_symbol]['last_price']
                     except TokenException:
-                        # Re-raise the token exception to be caught by the outer block
                         raise
                     except Exception as e:
                         logger.warning(f"ALGO ({self.account.user.username}): Could not fetch index price for {index_symbol}. Error: {e}")
@@ -341,22 +411,24 @@ class TradingClient:
                     status='PENDING_ENTRY', index_symbol=index_symbol, index_at_entry=index_at_entry,
                 )
             
-            redis_client.sadd(self.traded_symbols_key, symbol)
-            redis_client.expire(self.traded_symbols_key, 86400)
+            redis_client.sadd(f"traded_symbols:{self.account.id}:{date.today()}", symbol)
+            redis_client.expire(f"traded_symbols:{self.account.id}:{date.today()}", 86400)
             logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}, Order ID: {order_id}")
 
-        # --- FIX: Gracefully handle TokenException for unauthenticated users ---
         except TokenException as e:
             logger.error(f"ALGO ({self.account.user.username}): TokenException for {stock['symbol']}: {e}. User's token is likely expired.")
             logger.warning(f"ALGO ({self.account.user.username}): Deactivating trading for this user for the rest of the day.")
-            self.is_running = False # Stop this client's thread
-            # Optionally, update the database to reflect the deactivation
-            # Account.objects.filter(id=self.account.id).update(is_algotrading_active=False)
+            self.is_running = False
+            redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+        
+        except GeneralException as e:
+            logger.warning(f"ALGO ({self.account.user.username}): Order for {stock['symbol']} failed due to: {e}")
             redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
 
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}", exc_info=True)
             redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+
     def monitor_trades(self, ticks, instrument_map):
         """
         Monitors all open trades from the in-memory cache for exit conditions.
