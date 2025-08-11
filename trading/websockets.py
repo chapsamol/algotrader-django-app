@@ -14,6 +14,10 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 
+# --- FIX: Global state to ensure only one WebSocket instance is created ---
+WEBSOCKET_INSTANCE = None
+WEBSOCKET_LOCK = threading.Lock()
+
 # --- Helper Functions ---
 
 def json_datetime_serializer(obj):
@@ -55,6 +59,7 @@ def fetch_and_prepare_instruments(kite):
     fno_symbols = {inst['name'] for inst in nfo_instruments if inst['instrument_type'] in ['FUT', 'CE', 'PE']}
 
     # 2. Build a master list of all symbols to track from settings.py
+    # This subscribes to all stocks needed by any part of the app (dashboard, scanner, algo)
     all_stock_symbols = set(settings.STOCK_INDEX_MAPPING.keys()) | set(settings.NIFTY500_STOCKS)
     all_index_symbols = set(settings.INDEX_SYMBOLS)
 
@@ -128,8 +133,8 @@ def fetch_and_prepare_instruments(kite):
 
 def process_data_for_dashboard():
     """
-    Continuously processes live data to find top/bottom performers for the dashboard.
-    This runs in a separate thread. The data will persist after market close.
+    Continuously processes live data for the dashboard and algotrader watchlist.
+    This runs in a separate thread and ONLY considers stocks from STOCK_INDEX_MAPPING.
     """
     while True:
         time.sleep(2)  # Update dashboard data every 2 seconds
@@ -137,8 +142,6 @@ def process_data_for_dashboard():
             continue
         
         try:
-            # Only process and update if the market is open.
-            # The last calculated data will remain in Redis otherwise.
             if is_market_open():
                 live_data_raw = redis_client.get('live_data')
                 if not live_data_raw:
@@ -146,10 +149,15 @@ def process_data_for_dashboard():
 
                 live_data = json.loads(live_data_raw)
                 
-                all_stocks = [data for data in live_data.values() if not data.get('is_index')]
+                # Filter stocks to only include those with an index mapping for the dashboard/algotrader
+                mapped_symbols = set(settings.STOCK_INDEX_MAPPING.keys())
+                dashboard_stocks = [
+                    data for data in live_data.values() 
+                    if not data.get('is_index') and data['symbol'] in mapped_symbols
+                ]
                 all_sectors = [data for data in live_data.values() if data.get('is_index')]
 
-                sorted_stocks = sorted(all_stocks, key=lambda x: x.get('change', 0), reverse=True)
+                sorted_stocks = sorted(dashboard_stocks, key=lambda x: x.get('change', 0), reverse=True)
                 sorted_sectors = sorted(all_sectors, key=lambda x: x.get('change', 0), reverse=True)
 
                 top_gainers = [s for s in sorted_stocks if s.get('change', 0) > 0][:10]
@@ -160,8 +168,6 @@ def process_data_for_dashboard():
                 
                 pipe = redis_client.pipeline()
                 
-                # FIX: Only update Redis keys if the calculated list is not empty.
-                # This prevents overwriting the last known data with an empty list at market close.
                 if top_gainers:
                     pipe.set('top_gainers', json.dumps(top_gainers))
                 if top_losers:
@@ -171,7 +177,6 @@ def process_data_for_dashboard():
                 if top_falling_sectors:
                     pipe.set('bottom_sectors', json.dumps(top_falling_sectors))
                 
-                # Only execute the pipeline if there are commands to run
                 if len(pipe):
                     pipe.execute()
 
@@ -202,47 +207,48 @@ def process_data_for_live_scanner():
                 if not live_data_raw: continue
 
                 live_data = json.loads(live_data_raw)
-                # Filter for only Nifty 500 stocks
-                nifty500_live_data = [data for data in live_data.values() if data['symbol'] in settings.NIFTY500_STOCKS]
-                if not nifty500_live_data: continue
+                # FIX: Use NIFTY500_STOCKS for the live scanner
+                scanner_stocks = [
+                    data for data in live_data.values() 
+                    if not data.get('is_index') and data['symbol'] in settings.NIFTY500_STOCKS
+                ]
+                if not scanner_stocks: continue
 
-                # Find the current top gainer and loser
-                top_gainer = max(nifty500_live_data, key=lambda x: x.get('change', -999))
-                top_loser = min(nifty500_live_data, key=lambda x: x.get('change', 999))
+                top_gainer = max(scanner_stocks, key=lambda x: x.get('change', -999))
+                top_loser = min(scanner_stocks, key=lambda x: x.get('change', 999))
                 now_time = datetime.now().strftime('%H:%M:%S')
 
-                # If a new top gainer is found, add it to today's list in Redis
                 if not redis_client.hexists(gainers_key, top_gainer['symbol']):
                     logger.info(f"LIVE SCANNER: New top gainer found: {top_gainer['symbol']}")
                     redis_client.hset(gainers_key, top_gainer['symbol'], json.dumps({'first_seen': now_time, 'change': top_gainer['change']}))
                 
-                # If a new top loser is found, add it to today's list in Redis
                 if not redis_client.hexists(losers_key, top_loser['symbol']):
                     logger.info(f"LIVE SCANNER: New top loser found: {top_loser['symbol']}")
                     redis_client.hset(losers_key, top_loser['symbol'], json.dumps({'first_seen': now_time, 'change': top_loser['change']}))
 
             elif not eod_calculation_done_today:
-                # After market close, run the EOD calculation once
-                logger.info("WEBSOCKET: Market is closed. Running End-of-Day Nifty 500 performance calculation...")
+                logger.info("WEBSOCKET: Market is closed. Running End-of-Day performance calculation...")
                 live_data_raw = redis_client.get('live_data')
                 if not live_data_raw: continue
                 
                 live_data = json.loads(live_data_raw)
-                nifty500_live_data = [data for data in live_data.values() if data['symbol'] in settings.NIFTY500_STOCKS]
+                scanner_stocks = [
+                    data for data in live_data.values() 
+                    if not data.get('is_index') and data['symbol'] in settings.NIFTY500_STOCKS
+                ]
                 
-                sorted_stocks = sorted(nifty500_live_data, key=lambda x: x.get('change', 0), reverse=True)
+                sorted_stocks = sorted(scanner_stocks, key=lambda x: x.get('change', 0), reverse=True)
                 
-                # Get final top 10 gainers and losers for the day
                 final_top_10_gainers = sorted_stocks[:10]
                 final_top_10_losers = sorted(sorted_stocks, key=lambda x: x.get('change', 0))[:10]
 
                 pipe = redis_client.pipeline()
-                pipe.set(eod_gainers_key, json.dumps(final_top_10_gainers), ex=86400) # Expire in 24 hours
+                pipe.set(eod_gainers_key, json.dumps(final_top_10_gainers), ex=86400)
                 pipe.set(eod_losers_key, json.dumps(final_top_10_losers), ex=86400)
                 pipe.execute()
                 
                 eod_calculation_done_today = True
-                logger.info("WEBSOCKET: Successfully calculated and cached EOD Nifty 500 performance.")
+                logger.info("WEBSOCKET: Successfully calculated and cached EOD performance.")
 
         except Exception as e:
             logger.error(f"WEBSOCKET: Error in process_data_for_live_scanner: {e}", exc_info=True)
@@ -258,10 +264,8 @@ def on_ticks(ws, ticks):
     if not redis_client: return
 
     try:
-        # 1. Publish raw ticks for the trading bot's master listener
         redis_client.publish('ticks_channel', json.dumps(ticks, default=json_datetime_serializer))
 
-        # 2. Update the main live_data object efficiently
         pipe = redis_client.pipeline()
         live_data_raw = redis_client.get('live_data')
         live_data = json.loads(live_data_raw) if live_data_raw else {}
@@ -273,30 +277,37 @@ def on_ticks(ws, ticks):
                 prev_close = live_data[token]['prev_close']
                 live_data[token]['ltp'] = ltp
                 live_data[token]['change'] = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
-                # Update day's high and low if available in the tick
                 if 'ohlc' in tick:
                     live_data[token]['day_high'] = tick['ohlc']['high']
                     live_data[token]['day_low'] = tick['ohlc']['low']
         
-        # Atomically set the updated data back to Redis
         pipe.set('live_data', json.dumps(live_data))
         pipe.execute()
     except Exception as e:
         logger.error(f"WEBSOCKET: Error in on_ticks: {e}", exc_info=True)
-        raise # Re-raise to trigger tenacity retry
+        raise
 
 def on_connect(ws, response, instruments_to_subscribe):
     """Callback on successful WebSocket connection."""
     logger.info("--- WebSocket Connected Successfully ---")
     redis_client.set('websocket_status', 'running')
-    ws.subscribe(instruments_to_subscribe)
-    ws.set_mode(ws.MODE_FULL, instruments_to_subscribe)
-    logger.info(f"WEBSOCKET: Subscribed to {len(instruments_to_subscribe)} instruments.")
+
+    batch_size = 400
+    for i in range(0, len(instruments_to_subscribe), batch_size):
+        batch = instruments_to_subscribe[i:i + batch_size]
+        ws.subscribe(batch)
+        ws.set_mode(ws.MODE_FULL, batch)
+        logger.info(f"WEBSOCKET: Subscribed to batch {i//batch_size + 1} with {len(batch)} instruments.")
+        time.sleep(0.5)
 
 def on_close(ws, code, reason):
     """Callback on WebSocket closure."""
+    global WEBSOCKET_INSTANCE
     logger.warning(f"WebSocket Closed: {code} - {reason}")
     redis_client.set('websocket_status', 'stopped')
+    # FIX: Reset the global instance on close to allow reconnection
+    with WEBSOCKET_LOCK:
+        WEBSOCKET_INSTANCE = None
 
 def on_error(ws, code, reason):
     """Callback on WebSocket error."""
@@ -307,68 +318,88 @@ def on_error(ws, code, reason):
 
 def start_websocket_thread(account):
     """
-    Starts and manages the WebSocket client and all background processing threads.
-    Includes a robust reconnection loop that respects market hours.
+    Starts and manages a SINGLE, SHARED WebSocket client.
+    Uses a lock to prevent multiple connections from being created.
     """
-    logger.info("WEBSOCKET: Initializing background threads for dashboard and live scanner...")
-    
-    dashboard_thread = threading.Thread(target=process_data_for_dashboard, daemon=True)
-    live_scanner_thread = threading.Thread(target=process_data_for_live_scanner, daemon=True)
-    dashboard_thread.start()
-    live_scanner_thread.start()
+    global WEBSOCKET_INSTANCE
+    with WEBSOCKET_LOCK:
+        if WEBSOCKET_INSTANCE is not None and WEBSOCKET_INSTANCE.is_connected():
+            logger.info("WEBSOCKET: A shared connection is already running. Skipping new instance creation.")
+            return
 
-    kws = None # Initialize KiteTicker variable
-    
-    # Main reconnection loop
-    while True:
-        try:
-            # FIX: Only attempt to connect if the market is open
-            if not is_market_open():
-                logger.info("WEBSOCKET: Market is closed. Waiting for market to open...")
-                redis_client.set('websocket_status', 'market_closed')
-                time.sleep(60) # Wait for 1 minute before checking again
-                continue
+        logger.info("WEBSOCKET: No active connection found. Attempting to start a new shared instance.")
+        
+        # Start background data processors only once
+        if not any(t.name == 'dashboard_processor' for t in threading.enumerate()):
+            dashboard_thread = threading.Thread(target=process_data_for_dashboard, name='dashboard_processor', daemon=True)
+            dashboard_thread.start()
+            logger.info("WEBSOCKET: Started dashboard processing thread.")
 
-            kite = get_kite(account)
-            if not kite:
-                raise ConnectionError("Could not initialize KiteConnect client.")
+        if not any(t.name == 'scanner_processor' for t in threading.enumerate()):
+            live_scanner_thread = threading.Thread(target=process_data_for_live_scanner, name='scanner_processor', daemon=True)
+            live_scanner_thread.start()
+            logger.info("WEBSOCKET: Started live scanner processing thread.")
 
-            # Prepare all instrument data before connecting
-            instrument_map = fetch_and_prepare_instruments(kite)
-            if not instrument_map:
-                raise ValueError("Failed to prepare instruments, cannot subscribe.")
-                
-            instruments_to_subscribe = [int(token) for token in instrument_map.keys()]
+    # Main reconnection loop is now managed in a separate thread to not block
+    def connection_manager():
+        global WEBSOCKET_INSTANCE
+        while True:
+            try:
+                with WEBSOCKET_LOCK:
+                    # Check again inside the loop in case another thread started it
+                    if WEBSOCKET_INSTANCE is not None and WEBSOCKET_INSTANCE.is_connected():
+                        time.sleep(10) # Connection is fine, check again in 10s
+                        continue
 
-            # Initialize KiteTicker with the user's credentials
-            kws = KiteTicker(account.api_key, account.access_token)
-            
-            # Assign all callbacks
-            kws.on_ticks = on_ticks
-            kws.on_connect = lambda ws, response: on_connect(ws, response, instruments_to_subscribe)
-            kws.on_close = on_close
-            kws.on_error = on_error
-            
-            logger.info("WEBSOCKET: Connecting to Kite Ticker...")
-            kws.connect(threaded=True)
-            redis_client.set('websocket_status', 'connecting')
-            
-            # Keep the main thread alive while the websocket is connected
-            while kws.is_connected():
-                # Also check for market close while connected
                 if not is_market_open():
-                    logger.info("WEBSOCKET: Market has closed. Disconnecting.")
-                    kws.close(code=1000, reason='Market Closed')
-                    break
-                time.sleep(10)
+                    logger.info("WEBSOCKET: Market is closed. Waiting for market to open...")
+                    redis_client.set('websocket_status', 'market_closed')
+                    time.sleep(60)
+                    continue
 
-            # If the loop breaks, it means we disconnected
-            logger.warning("WEBSOCKET: Detected disconnection.")
+                kite = get_kite(account)
+                if not kite:
+                    raise ConnectionError("Could not initialize KiteConnect client for WebSocket.")
 
-        except Exception as e:
-            logger.error(f"WEBSOCKET: Connection failed: {e}. Retrying in 15 seconds...")
-            if kws:
-                # Ensure the old connection is properly closed before retrying
-                kws.close(code=1000, reason='reconnecting')
-            redis_client.set('websocket_status', 'error')
-            time.sleep(15)
+                instrument_map = fetch_and_prepare_instruments(kite)
+                if not instrument_map:
+                    raise ValueError("Failed to prepare instruments, cannot subscribe.")
+                    
+                instruments_to_subscribe = [int(token) for token in instrument_map.keys()]
+                
+                kws = KiteTicker(account.api_key, account.access_token)
+                kws.on_ticks = on_ticks
+                kws.on_connect = lambda ws, response: on_connect(ws, response, instruments_to_subscribe)
+                kws.on_close = on_close
+                kws.on_error = on_error
+                
+                with WEBSOCKET_LOCK:
+                    WEBSOCKET_INSTANCE = kws
+                
+                logger.info("WEBSOCKET: Connecting to Kite Ticker...")
+                kws.connect(threaded=True)
+                redis_client.set('websocket_status', 'connecting')
+                
+                while kws.is_connected():
+                    if not is_market_open():
+                        logger.info("WEBSOCKET: Market has closed. Disconnecting.")
+                        kws.close(code=1000, reason='Market Closed')
+                        break
+                    time.sleep(10)
+
+                logger.warning("WEBSOCKET: Detected disconnection.")
+
+            except Exception as e:
+                logger.error(f"WEBSOCKET: Connection manager failed: {e}. Retrying in 15 seconds...")
+                with WEBSOCKET_LOCK:
+                    if WEBSOCKET_INSTANCE:
+                        WEBSOCKET_INSTANCE.close(code=1000, reason='reconnecting')
+                    WEBSOCKET_INSTANCE = None
+                redis_client.set('websocket_status', 'error')
+                time.sleep(15)
+
+    # Start the connection manager only once
+    if not any(t.name == 'connection_manager' for t in threading.enumerate()):
+        manager_thread = threading.Thread(target=connection_manager, name='connection_manager', daemon=True)
+        manager_thread.start()
+        logger.info("WEBSOCKET: Started the master connection manager thread.")
