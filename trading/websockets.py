@@ -8,13 +8,14 @@ from datetime import date, datetime, time as dt_time
 from kiteconnect import KiteTicker
 from django.conf import settings
 from trading.utils import get_redis_connection, get_kite
+from trading.models import Account # FIX: Import the Account model
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 # --- Basic Setup ---
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 
-# --- FIX: Global state to ensure only one WebSocket instance is created ---
+# --- Global state to ensure only one WebSocket instance is created ---
 WEBSOCKET_INSTANCE = None
 WEBSOCKET_LOCK = threading.Lock()
 
@@ -320,6 +321,8 @@ def start_websocket_thread(account):
     """
     Starts and manages a SINGLE, SHARED WebSocket client.
     Uses a lock to prevent multiple connections from being created.
+    The 'account' parameter is only used to start the process, but the
+    connection itself will use a dedicated master account.
     """
     global WEBSOCKET_INSTANCE
     with WEBSOCKET_LOCK:
@@ -356,10 +359,27 @@ def start_websocket_thread(account):
                     redis_client.set('websocket_status', 'market_closed')
                     time.sleep(60)
                     continue
+                
+                # FIX: Fetch the master/superuser account directly to ensure a valid token is used.
+                master_account = None
+                try:
+                    master_account = Account.objects.filter(
+                        user__is_superuser=True, 
+                        access_token__isnull=False
+                    ).exclude(access_token__exact='').first()
+                    
+                    if not master_account:
+                        logger.error("WEBSOCKET: No active superuser account found with a valid access token. Cannot start WebSocket. Waiting...")
+                        time.sleep(60)
+                        continue
+                except Exception as e:
+                    logger.error(f"WEBSOCKET: Error fetching master account from DB: {e}. Retrying...")
+                    time.sleep(15)
+                    continue
 
-                kite = get_kite(account)
+                kite = get_kite(master_account)
                 if not kite:
-                    raise ConnectionError("Could not initialize KiteConnect client for WebSocket.")
+                    raise ConnectionError("Could not initialize KiteConnect client for WebSocket using master account.")
 
                 instrument_map = fetch_and_prepare_instruments(kite)
                 if not instrument_map:
@@ -367,7 +387,7 @@ def start_websocket_thread(account):
                     
                 instruments_to_subscribe = [int(token) for token in instrument_map.keys()]
                 
-                kws = KiteTicker(account.api_key, account.access_token)
+                kws = KiteTicker(master_account.api_key, master_account.access_token)
                 kws.on_ticks = on_ticks
                 kws.on_connect = lambda ws, response: on_connect(ws, response, instruments_to_subscribe)
                 kws.on_close = on_close
@@ -376,7 +396,7 @@ def start_websocket_thread(account):
                 with WEBSOCKET_LOCK:
                     WEBSOCKET_INSTANCE = kws
                 
-                logger.info("WEBSOCKET: Connecting to Kite Ticker...")
+                logger.info(f"WEBSOCKET: Connecting to Kite Ticker using master account: {master_account.user.username}...")
                 kws.connect(threaded=True)
                 redis_client.set('websocket_status', 'connecting')
                 
