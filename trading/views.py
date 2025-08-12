@@ -2024,6 +2024,77 @@ def terms_and_conditions_view(request):
     """Renders the terms and conditions page."""
     return render(request, 'trading/terms_and_conditions.html')
 
+# def get_dashboard_data(request):
+#     """API endpoint to fetch all live dashboard data from Redis and the database."""
+#     data = {
+#         'top_gainers': [], 'top_losers': [],
+#         'top_sectors': [], 'bottom_sectors': [],
+#         'is_ws_running': False,
+#         'grouped_trades': {},
+#         'simulation_summary': {'total_pnl': 0, 'wins': 0, 'losses': 0},
+#         'algotrades': []
+#     }
+    
+#     instrument_map = {}
+#     live_data = {}
+
+#     if redis_client:
+#         try:
+#             data['is_ws_running'] = redis_client.get('websocket_status') == b'running'
+            
+#             instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
+#             live_data = json.loads(redis_client.get('live_data') or '{}')
+            
+#             top_gainers_raw = redis_client.get('top_gainers')
+#             top_losers_raw = redis_client.get('top_losers')
+#             top_sectors_raw = redis_client.get('top_sectors')
+#             bottom_sectors_raw = redis_client.get('bottom_sectors')
+
+#             data['top_gainers'] = json.loads(top_gainers_raw) if top_gainers_raw else []
+#             data['top_losers'] = json.loads(top_losers_raw) if top_losers_raw else []
+#             data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
+#             data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+
+#         except Exception as e:
+#             logger.error(f"API Error fetching Redis data: {e}")
+
+#     if request.user.is_authenticated:
+#         open_trades_qs = Trade.objects.filter(account__user=request.user, status='OPEN')
+#         grouped_trades = {}
+#         for trade in open_trades_qs:
+#             group_id = trade.trade_group_id
+#             if group_id not in grouped_trades:
+#                 grouped_trades[group_id] = {'trades': [], 'pnl': 0}
+            
+#             token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
+#             ltp = live_data.get(token, {}).get('ltp', trade.entry_price)
+            
+#             pnl = 0
+#             if ltp and trade.entry_price:
+#                 if trade.transaction_type == 'BUY':
+#                     pnl = (ltp - trade.entry_price) * trade.quantity
+#                 else:
+#                     pnl = (trade.entry_price - ltp) * trade.quantity
+            
+#             grouped_trades[group_id]['trades'].append({
+#                 'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
+#                 'quantity': trade.quantity, 'entry_price': trade.entry_price
+#             })
+#             grouped_trades[group_id]['pnl'] += pnl
+
+#         data['grouped_trades'] = grouped_trades
+
+#         if request.user.is_superuser:
+#             sim_trades = SimulationTrade.objects.filter(user=request.user)
+#             data['simulation_summary'] = {
+#                 'total_pnl': sum(t.pnl for t in sim_trades.filter(status='CLOSED')),
+#                 'wins': sim_trades.filter(status='CLOSED', pnl__gt=0).count(),
+#                 'losses': sim_trades.filter(status='CLOSED', pnl__lte=0).count()
+#             }
+#             algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
+#             data['algotrades'] = list(algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
+
+#     return JsonResponse(data)
 def get_dashboard_data(request):
     """API endpoint to fetch all live dashboard data from Redis and the database."""
     data = {
@@ -2037,6 +2108,7 @@ def get_dashboard_data(request):
     
     instrument_map = {}
     live_data = {}
+    fno_symbols = set()
 
     if redis_client:
         try:
@@ -2045,13 +2117,25 @@ def get_dashboard_data(request):
             instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
             live_data = json.loads(redis_client.get('live_data') or '{}')
             
+            # --- FIX: Fetch F&O symbols ---
+            fno_symbols = redis_client.smembers('fno_tradable_symbols')
+            
             top_gainers_raw = redis_client.get('top_gainers')
             top_losers_raw = redis_client.get('top_losers')
             top_sectors_raw = redis_client.get('top_sectors')
             bottom_sectors_raw = redis_client.get('bottom_sectors')
 
-            data['top_gainers'] = json.loads(top_gainers_raw) if top_gainers_raw else []
-            data['top_losers'] = json.loads(top_losers_raw) if top_losers_raw else []
+            top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
+            top_losers = json.loads(top_losers_raw) if top_losers_raw else []
+
+            # --- FIX: Add is_fno flag to each stock ---
+            for stock in top_gainers:
+                stock['is_fno'] = stock['symbol'] in fno_symbols
+            for stock in top_losers:
+                stock['is_fno'] = stock['symbol'] in fno_symbols
+
+            data['top_gainers'] = top_gainers
+            data['top_losers'] = top_losers
             data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
             data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
 
