@@ -173,6 +173,17 @@
             border-radius: 15px;
         }
 
+        .fno-badge {
+            font-size: 0.65rem;
+            font-weight: 600;
+            color: #121212;
+            background-color: var(--highlight-yellow);
+            padding: 2px 6px;
+            border-radius: 8px;
+            margin-left: 0.5rem;
+            vertical-align: middle;
+        }
+
         .stock-info {
             color: var(--text-secondary);
             font-size: 0.85rem;
@@ -381,8 +392,8 @@
 
         <div class="card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-                <h3 class="card-header" style="border: none; margin: 0; padding: 0;"><i data-feather="sliders"></i> Trading Accounts</h3>
-                <a href="{% url 'add_account' %}" class="btn btn-primary"><i data-feather="plus" class="icon"></i> Add Account</a>
+                <h3 class="card-header" style="border: none; margin: 0; padding: 0;"><i data-feather="sliders"></i> Live Dashboard Trading Accounts setting</h3>
+                <!-- The "+ Add Account" button was here and has been removed -->
             </div>
             {% for account in accounts %}
             <div class="stock-card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
@@ -482,7 +493,7 @@
                 <button id="close-disclaimer-btn" class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
                 <h2 class="modal-title"><i data-feather="alert-triangle"></i> Disclaimer</h2>
                 <div class="modal-body">
-                    <p>All content, tools, and scanner results provided on this platform are for <strong>educational and informational purposes only.</strong></p>
+                    <p>curently our app supports only <strong>ZERODHA USER ONLY </strong>All content, tools, and scanner results provided on this platform are for <strong>educational and informational purposes only.</strong></p>
                     <p>We are <strong>not SEBI Registered Investment Advisors.</strong> The information provided does not constitute financial, investment, or trading advice. You are solely responsible for all trading and investment decisions you make.</p>
                     <p>By using this platform, you acknowledge that you have read and understood this disclaimer.</p>
                 </div>
@@ -491,7 +502,6 @@
 
         <div id="tv-tooltip"></div>
     </main>
-<!-- FIX: Added a new footer section -->
     <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
         <div style="margin-bottom: 0.5rem;">
             <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--primary-color);">Terms & Conditions</a>
