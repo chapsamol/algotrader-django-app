@@ -105,7 +105,19 @@ class TradingClient:
                 logger.error(f"ALGO ({self.account.user.username}): Redis connection error during daily reset: {e}")
         else:
             logger.debug(f"ALGO ({self.account.user.username}): Daily reset has already been performed today. Skipping.")
-
+    def cache_instrument_lists(self):
+        """Fetches and caches F&O symbols, banned symbols, and NFO instruments."""
+        try:
+            # Cache all NFO instruments
+            nfo_instruments = self.kite.instruments("NFO")
+            redis_client.set(self.nfo_instruments_key, json.dumps(nfo_instruments), ex=86400)
+            
+            # Cache unique F&O tradable stock symbols
+            fno_symbols = {inst['name'] for inst in nfo_instruments if inst.get('name')}
+            redis_client.sadd(self.fno_symbols_key, *fno_symbols)
+            redis_client.expire(self.fno_symbols_key, 86400)
+        except Exception as e:
+            logger.error(f"ALGO ({self.account.user.username}): Failed to cache instrument lists: {e}")
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
     def check_and_increment_trade_count(self, trade_type):
         """
