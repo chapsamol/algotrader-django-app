@@ -561,13 +561,14 @@
                         const changeColor = type === 'gainer' ? 'var(--positive-green)' : 'var(--negative-red)';
                         const changePrefix = type === 'gainer' ? '+' : '';
                         const highLowText = type === 'gainer' ? `H: ${stock.day_high}` : `L: ${stock.day_low}`;
-                        
+                        // --- FIX: Create the F&O indicator if the stock is F&O enabled ---
+                        const fnoIndicator = stock.is_fno ? `<span class="fno-badge">F&O</span>` : '';
                         content += `
                             <div class="stock-card" data-symbol="${stock.symbol}">
                                 <div class="stock-title">
                                     <div class="symbol">
                                         <i data-feather="bell" class="icon"></i>
-                                        <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>
+                                        <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>${fnoIndicator}
                                     </div>
                                     <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
                                 </div>
