@@ -286,7 +286,7 @@ def start_websocket_thread(account):
 
             logger.info("Connecting to KiteTicker…")
             kws.connect(threaded=True)
-            while True:
+            while kws.is_connected():
                 time.sleep(0.1)
 
         except Exception as e:
