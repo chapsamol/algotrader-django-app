@@ -109,22 +109,25 @@ def process_data_for_dashboard():
 
             live_data = json.loads(live_data_raw)
             
+            # --- FIX: Separate stocks and sectors BEFORE processing ---
             all_stocks = [data for data in live_data.values() if not data.get('is_index')]
             all_sectors = [data for data in live_data.values() if data.get('is_index')]
 
-            sorted_stocks = sorted(all_stocks, key=lambda x: x.get('change', 0), reverse=True)
-            sorted_sectors = sorted(all_sectors, key=lambda x: x.get('change', 0), reverse=True)
+            # Process stocks
+            if all_stocks:
+                sorted_stocks = sorted(all_stocks, key=lambda x: x.get('change', 0), reverse=True)
+                top_gainers = [s for s in sorted_stocks if s.get('change', 0) > 0][:10]
+                top_losers = sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]
+                redis_client.set('top_gainers', json.dumps(top_gainers))
+                redis_client.set('top_losers', json.dumps(top_losers))
 
-            top_gainers = [s for s in sorted_stocks if s.get('change', 0) > 0][:10]
-            top_losers = sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]
-
-            top_gaining_sectors = [s for s in sorted_sectors if s.get('change', 0) > 0][:5]
-            top_falling_sectors = sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]
-            
-            redis_client.set('top_gainers', json.dumps(top_gainers))
-            redis_client.set('top_losers', json.dumps(top_losers))
-            redis_client.set('top_sectors', json.dumps(top_gaining_sectors))
-            redis_client.set('bottom_sectors', json.dumps(top_falling_sectors))
+            # Process sectors
+            if all_sectors:
+                sorted_sectors = sorted(all_sectors, key=lambda x: x.get('change', 0), reverse=True)
+                top_gaining_sectors = [s for s in sorted_sectors if s.get('change', 0) > 0][:5]
+                top_falling_sectors = sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]
+                redis_client.set('top_sectors', json.dumps(top_gaining_sectors))
+                redis_client.set('bottom_sectors', json.dumps(top_falling_sectors))
 
         except Exception as e:
             logger.error(f"Error in process_data_for_dashboard: {e}")
