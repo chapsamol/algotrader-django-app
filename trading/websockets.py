@@ -1,6 +1,3 @@
-# =============================================================================
-# trading/websockets.py
-# =============================================================================
 import logging
 import threading
 import time
@@ -26,32 +23,27 @@ def json_datetime_serializer(obj):
 def fetch_and_prepare_instruments(kite):
     """
     Fetch and prepare instrument data, enrich it with sector and F&O info,
-    and store it in Redis. This now correctly processes both stocks and indices.
+    and store it in Redis.
     """
     if not redis_client:
         raise Exception("Redis client not available.")
 
     logger.info("Fetching instruments, initial OHLC, F&O status, and circuit limits...")
     
-    # --- 1. Fetch All Necessary Instrument Lists ---
     nse_instruments = kite.instruments("NSE")
     nfo_instruments = kite.instruments("NFO")
     fno_symbols = {inst['name'] for inst in nfo_instruments if inst['instrument_type'] in ['FUT', 'CE', 'PE']}
 
-    # --- 2. Build Master List of All Symbols to Track ---
     all_stock_symbols = set(settings.STOCK_INDEX_MAPPING.keys()) | set(settings.NIFTY500_STOCKS)
     all_index_symbols = set(settings.INDEX_SYMBOLS)
 
-    # --- 3. Prepare Data Dictionaries ---
     instrument_map = {}
     live_data = {}
     circuit_limits = {}
-    
     full_symbol_list_for_quote = []
 
     for inst in nse_instruments:
         symbol = inst['tradingsymbol']
-        # The Kite API can use 'INDICES' or 'INDEX' for the instrument type.
         is_stock_to_track = inst['instrument_type'] == 'EQ' and symbol in all_stock_symbols
         is_index_to_track = inst['instrument_type'] in ['INDICES', 'INDEX'] and symbol in all_index_symbols
         
@@ -71,7 +63,6 @@ def fetch_and_prepare_instruments(kite):
                     'lower': inst.get('lower_circuit_limit', 0.0)
                 }
 
-    # --- 4. Fetch Initial Prices and Enrich Data ---
     quotes = kite.quote(full_symbol_list_for_quote)
 
     for token, data in instrument_map.items():
@@ -82,7 +73,7 @@ def fetch_and_prepare_instruments(kite):
             quote_data = quotes[full_symbol]
             prev_close = quote_data['ohlc']['close']
             ltp = quote_data['last_price']
-            change = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
+            change = ((ltp - prev_close) / prev_close * 100) if prev_close else 0
 
             live_data[token] = {
                 'symbol': symbol,
@@ -96,7 +87,6 @@ def fetch_and_prepare_instruments(kite):
                 'is_index': data['is_index']
             }
 
-    # --- 5. Save Everything to Redis ---
     redis_client.set('instrument_map', json.dumps(instrument_map))
     redis_client.set('live_data', json.dumps(live_data))
     redis_client.set('circuit_limits', json.dumps(circuit_limits))
@@ -146,7 +136,6 @@ def process_data_for_live_scanner():
         time.sleep(1)
         if not redis_client:
             continue
-
         try:
             today_str = date.today().isoformat()
             gainers_key = f"live_scanner:gainers:{today_str}"
@@ -205,7 +194,8 @@ def on_ticks(ws, ticks):
     if not redis_client: return
 
     try:
-        redis_client.publish('ticks_channel', json.dumps(ticks))
+        # --- FIX: Added the custom serializer to the publish call ---
+        redis_client.publish('ticks_channel', json.dumps(ticks, default=json_datetime_serializer))
 
         pipe = redis_client.pipeline()
         live_data_raw = redis_client.get('live_data')
@@ -214,26 +204,13 @@ def on_ticks(ws, ticks):
         for tick in ticks:
             token = str(tick['instrument_token'])
             if token in live_data:
-                # Ensure day_high and day_low exist to avoid KeyErrors
-                if 'day_high' not in live_data[token] or 'day_low' not in live_data[token]:
-                    continue
-
                 ltp = tick['last_price']
                 prev_close = live_data[token]['prev_close']
-                
-                # Update core values
                 live_data[token]['ltp'] = ltp
                 live_data[token]['change'] = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
-
-                # --- FIX APPLIED HERE ---
-                # Manually update day's high and low
-                live_data[token]['day_high'] = max(live_data[token]['day_high'], ltp)
-                live_data[token]['day_low']  = min(live_data[token]['day_low'], ltp)
-
-                # You can still use the ohlc packet if it arrives, as it might be more accurate
                 if 'ohlc' in tick:
                     live_data[token]['day_high'] = tick['ohlc']['high']
-                    live_data[token]['day_low']  = tick['ohlc']['low']
+                    live_data[token]['day_low'] = tick['ohlc']['low']
         
         pipe.set('live_data', json.dumps(live_data))
         pipe.execute()
@@ -260,7 +237,10 @@ def start_websocket_thread(account):
     dashboard_thread.start()
     live_scanner_thread.start()
 
+    retry_delay = 2
+    max_delay = 60
     kws = None
+
     while True:
         try:
             kite = get_kite(account)
@@ -279,13 +259,13 @@ def start_websocket_thread(account):
             kws.on_close = on_close
             
             logger.info("Connecting to Kite Ticker...")
-            kws.connect(threaded=True)
+            kws.connect(threaded=False)
             
-            while kws.is_connected():
-                time.sleep(10)
+            retry_delay = 2
 
         except Exception as e:
-            logger.error(f"WebSocket connection failed: {e}. Retrying in 10 seconds...")
+            logger.error(f"WebSocket connection failed: {e}. Retrying in {retry_delay} seconds...")
             if kws:
                 kws.close(code=1000, reason='reconnecting')
-            time.sleep(10)
+            time.sleep(retry_delay)
+            retry_delay = min(retry_delay * 2, max_delay)
