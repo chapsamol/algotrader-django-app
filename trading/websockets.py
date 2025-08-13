@@ -104,7 +104,7 @@ def fetch_and_prepare_instruments(kite):
 def process_data_for_dashboard():
     """Periodically process live data to update dashboard metrics."""
     while True:
-        time.sleep(0.1)
+        time.sleep(0.2) # Update 5 times per second
         if not redis_client:
             continue
 
@@ -133,24 +133,25 @@ def process_data_for_dashboard():
                     all_stocks_data.append(stock_data)
 
             if all_stocks_data:
-                sorted_stocks = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
-                redis_client.set('top_gainers', json.dumps(sorted_stocks[:10]))
-                redis_client.set('top_losers', json.dumps(
-                    sorted([s for s in sorted_stocks if s.get('change', 0) < 0], 
-                           key=lambda x: x.get('change', 0))[:10]
-                ))
+                top_gainers = sorted(all_stocks_data, key=lambda x: x.get('change', 0), reverse=True)
+                redis_client.set('top_gainers', json.dumps(top_gainers[:10]))
+
+                losers_only = [s for s in all_stocks_data if s.get('change', 0) < 0]
+                top_losers = sorted(losers_only, key=lambda x: x.get('change', 0))
+                redis_client.set('top_losers', json.dumps(top_losers[:10]))
 
             if sector_data_list:
-                sorted_sectors = sorted(sector_data_list, key=lambda x: x.get('change', 0), reverse=True)
-                redis_client.set('top_sectors', json.dumps(sorted_sectors[:5]))
-                redis_client.set('bottom_sectors', json.dumps(
-                    sorted([s for s in sorted_sectors if s.get('change', 0) < 0], 
-                           key=lambda x: x.get('change', 0))[:5]
-                ))
+                top_sectors = sorted(sector_data_list, key=lambda x: x.get('change', 0), reverse=True)
+                redis_client.set('top_sectors', json.dumps(top_sectors[:5]))
+
+                falling_sectors = [s for s in sector_data_list if s.get('change', 0) < 0]
+                bottom_sectors = sorted(falling_sectors, key=lambda x: x.get('change', 0))
+                redis_client.set('bottom_sectors', json.dumps(bottom_sectors[:5]))
 
             redis_client.set('initial_data_loaded', 'true')
         except Exception as e:
             logger.error(f"Error in process_data_for_dashboard: {e}")
+
 
 def process_data_for_live_scanner():
     """Track top gainers and losers from Nifty 50 stocks daily."""
