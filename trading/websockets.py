@@ -194,7 +194,6 @@ def on_ticks(ws, ticks):
     if not redis_client: return
 
     try:
-        # --- FIX: Added the custom serializer to the publish call ---
         redis_client.publish('ticks_channel', json.dumps(ticks, default=json_datetime_serializer))
 
         pipe = redis_client.pipeline()
@@ -259,9 +258,16 @@ def start_websocket_thread(account):
             kws.on_close = on_close
             
             logger.info("Connecting to Kite Ticker...")
-            kws.connect(threaded=False)
+            # --- FIX: Use threaded=True to let the library handle threading ---
+            kws.connect(threaded=True)
             
+            # Reset the retry delay upon a successful connection attempt
             retry_delay = 2
+            
+            # --- FIX: This loop now correctly waits for the connection to drop ---
+            # It keeps this thread alive while the KiteTicker's internal thread runs.
+            while kws.is_connected():
+                time.sleep(10)
 
         except Exception as e:
             logger.error(f"WebSocket connection failed: {e}. Retrying in {retry_delay} seconds...")
