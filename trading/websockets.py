@@ -124,9 +124,12 @@ class LiveTickerManager:
 
             # 2. Separate stocks and indices for analysis.
             all_instruments = list(self.instrument_map.values())
-            # --- MODIFIED: Only include stocks that are in the STOCK_INDEX_MAPPING ---
             stocks = [inst for inst in all_instruments if inst['exchange'] == 'NSE' and inst['symbol'] in settings.STOCK_INDEX_MAPPING and inst['ltp'] > 0]
             indices = [inst for inst in all_instruments if inst['exchange'] == 'NFO-OPT' and inst['symbol'] in settings.INDEX_SYMBOLS and inst['ltp'] > 0]
+
+            # --- FIX: Add the sector name to each stock object ---
+            for stock in stocks:
+                stock['sector'] = settings.STOCK_INDEX_MAPPING.get(stock['symbol'], 'N/A')
 
             # 3. Calculate and publish top/bottom 10 lists.
             stocks.sort(key=lambda x: x['change'], reverse=True)
@@ -154,7 +157,7 @@ class LiveTickerManager:
         logger.info("WEBSOCKET: Connection to Kite Ticker successful.")
         self.redis_client.set('websocket_status', 'running')
         
-        # --- MODIFIED: Only subscribe to stocks that are in the STOCK_INDEX_MAPPING ---
+        # Only subscribe to stocks that are in the STOCK_INDEX_MAPPING
         stock_tokens = [int(token) for token, data in self.instrument_map.items() if data['symbol'] in settings.STOCK_INDEX_MAPPING]
         index_tokens = [int(token) for token, data in self.instrument_map.items() if data['symbol'] in settings.INDEX_SYMBOLS]
         
