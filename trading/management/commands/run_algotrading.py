@@ -35,7 +35,7 @@ def master_daily_setup():
     """
     logger.info("MASTER SETUP: Master daily setup thread started.")
     ist = pytz.timezone('Asia/Kolkata')
-    setup_time = dt_time(15, 0) # 8:00 AM IST
+    setup_time = dt_time(8, 0) # 8:00 AM IST
 
     while True:
         try:
