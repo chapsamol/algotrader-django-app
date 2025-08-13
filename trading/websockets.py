@@ -1,3 +1,6 @@
+# =============================================================================
+# trading/websockets.py
+# =============================================================================
 import logging
 import threading
 import time
@@ -23,27 +26,32 @@ def json_datetime_serializer(obj):
 def fetch_and_prepare_instruments(kite):
     """
     Fetch and prepare instrument data, enrich it with sector and F&O info,
-    and store it in Redis.
+    and store it in Redis. This now correctly processes both stocks and indices.
     """
     if not redis_client:
         raise Exception("Redis client not available.")
 
     logger.info("Fetching instruments, initial OHLC, F&O status, and circuit limits...")
     
+    # --- 1. Fetch All Necessary Instrument Lists ---
     nse_instruments = kite.instruments("NSE")
     nfo_instruments = kite.instruments("NFO")
     fno_symbols = {inst['name'] for inst in nfo_instruments if inst['instrument_type'] in ['FUT', 'CE', 'PE']}
 
+    # --- 2. Build Master List of All Symbols to Track ---
     all_stock_symbols = set(settings.STOCK_INDEX_MAPPING.keys()) | set(settings.NIFTY500_STOCKS)
     all_index_symbols = set(settings.INDEX_SYMBOLS)
 
+    # --- 3. Prepare Data Dictionaries ---
     instrument_map = {}
     live_data = {}
     circuit_limits = {}
+    
     full_symbol_list_for_quote = []
 
     for inst in nse_instruments:
         symbol = inst['tradingsymbol']
+        # The Kite API can use 'INDICES' or 'INDEX' for the instrument type.
         is_stock_to_track = inst['instrument_type'] == 'EQ' and symbol in all_stock_symbols
         is_index_to_track = inst['instrument_type'] in ['INDICES', 'INDEX'] and symbol in all_index_symbols
         
@@ -63,6 +71,7 @@ def fetch_and_prepare_instruments(kite):
                     'lower': inst.get('lower_circuit_limit', 0.0)
                 }
 
+    # --- 4. Fetch Initial Prices and Enrich Data ---
     quotes = kite.quote(full_symbol_list_for_quote)
 
     for token, data in instrument_map.items():
@@ -73,7 +82,7 @@ def fetch_and_prepare_instruments(kite):
             quote_data = quotes[full_symbol]
             prev_close = quote_data['ohlc']['close']
             ltp = quote_data['last_price']
-            change = ((ltp - prev_close) / prev_close * 100) if prev_close else 0
+            change = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
 
             live_data[token] = {
                 'symbol': symbol,
@@ -87,6 +96,7 @@ def fetch_and_prepare_instruments(kite):
                 'is_index': data['is_index']
             }
 
+    # --- 5. Save Everything to Redis ---
     redis_client.set('instrument_map', json.dumps(instrument_map))
     redis_client.set('live_data', json.dumps(live_data))
     redis_client.set('circuit_limits', json.dumps(circuit_limits))
@@ -109,25 +119,22 @@ def process_data_for_dashboard():
 
             live_data = json.loads(live_data_raw)
             
-            # --- FIX: Separate stocks and sectors BEFORE processing ---
             all_stocks = [data for data in live_data.values() if not data.get('is_index')]
             all_sectors = [data for data in live_data.values() if data.get('is_index')]
 
-            # Process stocks
-            if all_stocks:
-                sorted_stocks = sorted(all_stocks, key=lambda x: x.get('change', 0), reverse=True)
-                top_gainers = [s for s in sorted_stocks if s.get('change', 0) > 0][:10]
-                top_losers = sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]
-                redis_client.set('top_gainers', json.dumps(top_gainers))
-                redis_client.set('top_losers', json.dumps(top_losers))
+            sorted_stocks = sorted(all_stocks, key=lambda x: x.get('change', 0), reverse=True)
+            sorted_sectors = sorted(all_sectors, key=lambda x: x.get('change', 0), reverse=True)
 
-            # Process sectors
-            if all_sectors:
-                sorted_sectors = sorted(all_sectors, key=lambda x: x.get('change', 0), reverse=True)
-                top_gaining_sectors = [s for s in sorted_sectors if s.get('change', 0) > 0][:5]
-                top_falling_sectors = sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]
-                redis_client.set('top_sectors', json.dumps(top_gaining_sectors))
-                redis_client.set('bottom_sectors', json.dumps(top_falling_sectors))
+            top_gainers = [s for s in sorted_stocks if s.get('change', 0) > 0][:10]
+            top_losers = sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]
+
+            top_gaining_sectors = [s for s in sorted_sectors if s.get('change', 0) > 0][:5]
+            top_falling_sectors = sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]
+            
+            redis_client.set('top_gainers', json.dumps(top_gainers))
+            redis_client.set('top_losers', json.dumps(top_losers))
+            redis_client.set('top_sectors', json.dumps(top_gaining_sectors))
+            redis_client.set('bottom_sectors', json.dumps(top_falling_sectors))
 
         except Exception as e:
             logger.error(f"Error in process_data_for_dashboard: {e}")
@@ -139,6 +146,7 @@ def process_data_for_live_scanner():
         time.sleep(1)
         if not redis_client:
             continue
+
         try:
             today_str = date.today().isoformat()
             gainers_key = f"live_scanner:gainers:{today_str}"
@@ -197,7 +205,7 @@ def on_ticks(ws, ticks):
     if not redis_client: return
 
     try:
-        redis_client.publish('ticks_channel', json.dumps(ticks, default=json_datetime_serializer))
+        redis_client.publish('ticks_channel', json.dumps(ticks))
 
         pipe = redis_client.pipeline()
         live_data_raw = redis_client.get('live_data')
@@ -206,13 +214,26 @@ def on_ticks(ws, ticks):
         for tick in ticks:
             token = str(tick['instrument_token'])
             if token in live_data:
+                # Ensure day_high and day_low exist to avoid KeyErrors
+                if 'day_high' not in live_data[token] or 'day_low' not in live_data[token]:
+                    continue
+
                 ltp = tick['last_price']
                 prev_close = live_data[token]['prev_close']
+                
+                # Update core values
                 live_data[token]['ltp'] = ltp
                 live_data[token]['change'] = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
+
+                # --- FIX APPLIED HERE ---
+                # Manually update day's high and low
+                live_data[token]['day_high'] = max(live_data[token]['day_high'], ltp)
+                live_data[token]['day_low']  = min(live_data[token]['day_low'], ltp)
+
+                # You can still use the ohlc packet if it arrives, as it might be more accurate
                 if 'ohlc' in tick:
                     live_data[token]['day_high'] = tick['ohlc']['high']
-                    live_data[token]['day_low'] = tick['ohlc']['low']
+                    live_data[token]['day_low']  = tick['ohlc']['low']
         
         pipe.set('live_data', json.dumps(live_data))
         pipe.execute()
@@ -239,10 +260,7 @@ def start_websocket_thread(account):
     dashboard_thread.start()
     live_scanner_thread.start()
 
-    retry_delay = 2
-    max_delay = 60
     kws = None
-
     while True:
         try:
             kite = get_kite(account)
@@ -261,20 +279,13 @@ def start_websocket_thread(account):
             kws.on_close = on_close
             
             logger.info("Connecting to Kite Ticker...")
-            # --- FIX: Use threaded=True to let the library handle threading ---
             kws.connect(threaded=True)
             
-            # Reset the retry delay upon a successful connection attempt
-            retry_delay = 2
-            
-            # --- FIX: This loop now correctly waits for the connection to drop ---
-            # It keeps this thread alive while the KiteTicker's internal thread runs.
             while kws.is_connected():
                 time.sleep(10)
 
         except Exception as e:
-            logger.error(f"WebSocket connection failed: {e}. Retrying in {retry_delay} seconds...")
+            logger.error(f"WebSocket connection failed: {e}. Retrying in 10 seconds...")
             if kws:
                 kws.close(code=1000, reason='reconnecting')
-            time.sleep(retry_delay)
-            retry_delay = min(retry_delay * 2, max_delay)
+            time.sleep(10)

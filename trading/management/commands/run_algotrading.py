@@ -27,75 +27,7 @@ redis_client = get_redis_connection()
 running_client_threads = {}
 master_lock = threading.Lock()
 
-# --- NEW: Master function to fetch data once daily ---
-def master_daily_setup():
-    """
-    Runs in a single background thread to fetch and cache NFO instruments
-    and the F&O ban list once per day at a scheduled time.
-    """
-    logger.info("MASTER SETUP: Master daily setup thread started.")
-    ist = pytz.timezone('Asia/Kolkata')
-    setup_time = dt_time(8, 0) # 8:00 AM IST
 
-    while True:
-        try:
-            now = datetime.now(ist)
-            today_str = now.date().isoformat()
-            
-            # Wait until 8 AM
-            if now.time() < setup_time:
-                # Calculate sleep time until 8 AM
-                today_8am = ist.localize(datetime.combine(now.date(), setup_time))
-                sleep_seconds = (today_8am - now).total_seconds()
-                if sleep_seconds > 0:
-                    logger.info(f"MASTER SETUP: Sleeping for {sleep_seconds:.0f} seconds until 8:00 AM.")
-                    time.sleep(sleep_seconds)
-            
-            # Check if setup has already run today
-            setup_flag_key = f"master_setup_flag:{today_str}"
-            if not redis_client.get(setup_flag_key):
-                logger.info("MASTER SETUP: Running daily instrument fetch at 8:00 AM.")
-                
-                # Get a master account to initialize Kite
-                master_account = Account.objects.filter(is_master=True).first()
-                if not master_account:
-                    logger.error("MASTER SETUP: No master account found to perform daily setup. Retrying in 5 minutes.")
-                    time.sleep(300)
-                    continue
-                
-                kite = get_kite(master_account)
-                if not kite:
-                    logger.error("MASTER SETUP: Master account is not connected. Cannot perform daily setup. Retrying in 5 minutes.")
-                    time.sleep(300)
-                    continue
-
-                # Fetch and cache all required instrument data
-                nfo_instruments = kite.instruments("NFO")
-                redis_client.set("nfo_instruments", json.dumps(nfo_instruments), ex=86400)
-                
-                fno_symbols = {inst['name'] for inst in nfo_instruments if inst.get('name')}
-                redis_client.sadd("fno_tradable_symbols", *fno_symbols)
-                redis_client.expire("fno_tradable_symbols", 86400)
-
-                # banned_queryset = BannedInstrument.objects.filter(banned_date=date.today())
-                # banned_symbols = [b.symbol for b in banned_queryset]
-                # if banned_symbols:
-                #     redis_client.sadd(f"fno_banned_symbols:{today_str}", *banned_symbols)
-                #     redis_client.expire(f"fno_banned_symbols:{today_str}", 86400)
-                
-                # logger.info(f"MASTER SETUP: Cached {len(fno_symbols)} F&O symbols and {len(banned_symbols)} banned instruments.")
-                redis_client.set(setup_flag_key, 1, ex=86400) # Set flag to prevent re-running
-
-            # Sleep until the next day
-            tomorrow = now.date() + timedelta(days=1)
-            tomorrow_8am = ist.localize(datetime.combine(tomorrow, setup_time))
-            sleep_duration = (tomorrow_8am - datetime.now(ist)).total_seconds()
-            logger.info(f"MASTER SETUP: Daily setup complete. Sleeping for {sleep_duration:.0f} seconds until next 8:00 AM.")
-            time.sleep(sleep_duration)
-
-        except Exception as e:
-            logger.error(f"MASTER SETUP: Unhandled error in master daily setup thread: {e}", exc_info=True)
-            time.sleep(300) # Wait 5 minutes before retrying on error
 def is_trading_window_open(account):
     """
     Checks if the current time is within the user-defined trading window.
