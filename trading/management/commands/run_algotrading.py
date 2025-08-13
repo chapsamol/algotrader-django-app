@@ -554,11 +554,28 @@ class TradingClient:
 
     def exit_trade(self, trade):
         """
-        Places an exit order and uses a Redis lock to prevent duplicate exit orders.
+        Places an exit order, handling potential DB failures gracefully.
         """
         lock_key = f"exit_lock_{trade.id}"
         if redis_client.set(lock_key, 'locked', nx=True, ex=60):
             try:
+                trade_to_update = None
+                try:
+                    # Verify the trade exists in the DB before placing an order.
+                    trade_to_update = AlgoTrade.objects.get(id=trade.id)
+                except AlgoTrade.DoesNotExist:
+                    # This is a permanent error: the trade was likely deleted manually.
+                    logger.error(f"ALGO ({self.account.user.username}): Trade ID {trade.id} ({trade.symbol}) exists in memory but not in DB. Removing ghost trade.")
+                    self.open_trades.pop(trade.id, None)
+                    redis_client.delete(lock_key)
+                    return # Stop execution for this ghost trade
+                except OperationalError as e:
+                    # This is a temporary DB error (e.g., connection timeout).
+                    logger.warning(f"ALGO ({self.account.user.username}): Temporary DB error checking trade {trade.id}: {e}. Will retry on next tick.")
+                    redis_client.delete(lock_key) # Release lock to allow retry
+                    return # Stop execution, but KEEP the trade in memory to retry.
+
+                # If we get here, the trade exists in the DB. Proceed to exit.
                 redis_client.sadd(self.exiting_trades_key, trade.id)
                 
                 exit_transaction_type = 'SELL' if trade.transaction_type == 'BUY' else 'BUY'
@@ -570,15 +587,14 @@ class TradingClient:
                 )
                 
                 with transaction.atomic():
-                    trade_to_update = AlgoTrade.objects.get(id=trade.id)
                     trade_to_update.status = 'PENDING_EXIT'
                     trade_to_update.exit_order_id = order_id
                     trade_to_update.save()
                 
                 logger.info(f"ALGO ({self.account.user.username}): EXIT PLACED for {trade.symbol}, Order ID: {order_id}")
+
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Failed EXIT for {trade.symbol}: {e}", exc_info=True)
-                # Rollback redis state on failure
                 redis_client.srem(self.exiting_trades_key, trade.id)
                 redis_client.delete(lock_key)
         else:
