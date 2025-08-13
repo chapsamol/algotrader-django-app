@@ -1,271 +1,324 @@
+# trading/websocket.py
+
+import json
 import logging
 import threading
 import time
-import json
+from datetime import date
+
 import redis
-import ssl
-from datetime import date, datetime
+from asgiref.sync import async_to_sync
+from channels.generic.websocket import AsyncWebsocketConsumer
+from channels.layers import get_channel_layer
 from kiteconnect import KiteTicker
-from django.conf import settings
-from trading.utils import get_redis_connection, get_kite, is_market_open
 from tenacity import retry, stop_after_attempt, wait_exponential
 
+from django.conf import settings
+from trading.models import Account, AlgoTrade
+from trading.utils import get_kite, get_redis_connection
+
+# --- Logger Setup ---
 logger = logging.getLogger(__name__)
+
+# --- Global Redis Client ---
 redis_client = get_redis_connection()
 
-def json_datetime_serializer(obj):
-    """JSON serializer for objects not serializable by default json code."""
-    if isinstance(obj, (datetime, date)):
-        return obj.isoformat()
-    raise TypeError(f"Type {type(obj)} not serializable")
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=2, max=10))
-def fetch_and_prepare_instruments(kite):
+class LiveTickerManager:
     """
-    Fetch and prepare instrument data, enrich it with sector and F&O info,
-    and store it in Redis.
+    Manages the connection to the Kite Ticker WebSocket, processes incoming ticks,
+    and publishes consolidated market data to Redis. This class acts as the
+    single source of truth for live market data for the entire application.
     """
-    if not redis_client:
-        raise Exception("Redis client not available.")
 
-    logger.info("Fetching instruments, initial OHLC, F&O status, and circuit limits...")
-    
-    nse_instruments = kite.instruments("NSE")
-    nfo_instruments = kite.instruments("NFO")
-    fno_symbols = {inst['name'] for inst in nfo_instruments if inst['instrument_type'] in ['FUT', 'CE', 'PE']}
+    def __init__(self, api_key, access_token):
+        self.kws = KiteTicker(api_key, access_token)
+        self.redis_client = get_redis_connection()
+        self.instrument_map = {}
+        self.subscribed_tokens = set()
+        self.last_publish_time = 0
 
-    all_stock_symbols = set(settings.STOCK_INDEX_MAPPING.keys()) | set(settings.NIFTY500_STOCKS)
-    all_index_symbols = set(settings.INDEX_SYMBOLS)
+        self.kws.on_ticks = self.on_ticks
+        self.kws.on_connect = self.on_connect
+        self.kws.on_close = self.on_close
+        self.kws.on_error = self.on_error
 
-    instrument_map = {}
-    live_data = {}
-    circuit_limits = {}
-    full_symbol_list_for_quote = []
+    def _initialize_instruments(self):
+        """
+        Fetches all tradable instruments and stores them in memory and Redis.
+        This is a crucial step for mapping instrument tokens to symbols.
+        """
+        try:
+            master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
+            if not master_account:
+                logger.error("WEBSOCKET: No master account found to fetch instruments.")
+                return
 
-    for inst in nse_instruments:
-        symbol = inst['tradingsymbol']
-        is_stock_to_track = inst['instrument_type'] == 'EQ' and symbol in all_stock_symbols
-        is_index_to_track = inst['instrument_type'] in ['INDICES', 'INDEX'] and symbol in all_index_symbols
-        
-        if is_stock_to_track or is_index_to_track:
-            full_symbol = f"{inst['exchange']}:{symbol}"
-            full_symbol_list_for_quote.append(full_symbol)
+            kite = get_kite(master_account)
+            instruments = kite.instruments()
             
-            instrument_map[str(inst['instrument_token'])] = {
-                'symbol': symbol,
-                'full_symbol': full_symbol,
-                'is_index': is_index_to_track
-            }
-            
-            if is_stock_to_track:
-                circuit_limits[symbol] = {
-                    'upper': inst.get('upper_circuit_limit', float('inf')),
-                    'lower': inst.get('lower_circuit_limit', 0.0)
+            # Create a simplified map for token -> symbol and other details
+            for inst in instruments:
+                self.instrument_map[str(inst['instrument_token'])] = {
+                    'symbol': inst['tradingsymbol'],
+                    'exchange': inst['exchange'],
+                    'lot_size': inst.get('lot_size', 1),
+                    'tick_size': inst.get('tick_size', 0.05),
+                    'open': 0, 'high': 0, 'low': 0, 'close': 0, 'ltp': 0, 'change': 0
                 }
+            
+            self.redis_client.set('instrument_map', json.dumps(self.instrument_map))
+            logger.info(f"WEBSOCKET: Initialized and cached {len(self.instrument_map)} instruments.")
 
-    quotes = kite.quote(full_symbol_list_for_quote)
+        except Exception as e:
+            logger.error(f"WEBSOCKET: Failed to initialize instruments: {e}", exc_info=True)
 
-    for token, data in instrument_map.items():
-        symbol = data['symbol']
-        full_symbol = data['full_symbol']
+    def on_ticks(self, ws, ticks):
+        """
+        Primary tick handler. Processes a batch of ticks, updates the in-memory
+        instrument data, and triggers the Redis publishing logic.
+        """
+        for tick in ticks:
+            token_str = str(tick['instrument_token'])
+            if token_str in self.instrument_map:
+                instrument = self.instrument_map[token_str]
+                ltp = tick['last_price']
+                
+                # Update OHLC and LTP
+                instrument['ltp'] = ltp
+                if instrument['open'] == 0: instrument['open'] = ltp
+                instrument['high'] = max(instrument['high'], ltp)
+                instrument['low'] = min(instrument['low'], ltp) if instrument['low'] > 0 else ltp
+                
+                # Update previous day's close if available
+                if 'ohlc' in tick and tick['ohlc']['close'] > 0:
+                    instrument['close'] = tick['ohlc']['close']
+                
+                # Calculate percentage change
+                if instrument['close'] > 0:
+                    instrument['change'] = ((ltp - instrument['close']) / instrument['close']) * 100
         
-        if quotes and full_symbol in quotes:
-            quote_data = quotes[full_symbol]
-            prev_close = quote_data['ohlc']['close']
-            ltp = quote_data['last_price']
-            change = ((ltp - prev_close) / prev_close * 100) if prev_close else 0
+        # Throttle Redis updates to avoid overwhelming the system
+        now = time.time()
+        if now - self.last_publish_time > 1:
+            self.publish_to_redis()
+            self.last_publish_time = now
 
-            live_data[token] = {
-                'symbol': symbol,
-                'ltp': ltp,
-                'change': change,
-                'day_high': quote_data['ohlc']['high'],
-                'day_low': quote_data['ohlc']['low'],
-                'prev_close': prev_close,
-                'is_fno': symbol in fno_symbols,
-                'sector': settings.STOCK_INDEX_MAPPING.get(symbol, 'N/A'),
-                'is_index': data['is_index']
-            }
+    def publish_to_redis(self):
+        """
+        Calculates top gainers/losers and publishes all relevant live data
+        to various Redis keys for consumption by other parts of the application.
+        """
+        try:
+            pipe = self.redis_client.pipeline()
+            
+            # 1. Prepare live data for P&L calculation
+            live_data_for_redis = {token: {'ltp': data['ltp']} for token, data in self.instrument_map.items() if data['ltp'] > 0}
+            pipe.set('live_data', json.dumps(live_data_for_redis))
 
-    redis_client.set('instrument_map', json.dumps(instrument_map))
-    redis_client.set('live_data', json.dumps(live_data))
-    redis_client.set('circuit_limits', json.dumps(circuit_limits))
-    logger.info(f"Prepared and stored {len(instrument_map)} instruments in Redis.")
-    return instrument_map
+            # 2. Separate stocks and indices
+            all_instruments = list(self.instrument_map.values())
+            stocks = [inst for inst in all_instruments if inst['exchange'] == 'NSE' and inst['symbol'] in settings.NIFTY500_STOCKS and inst['ltp'] > 0]
+            indices = [inst for inst in all_instruments if inst['exchange'] == 'NFO-OPT' and inst['symbol'] in settings.INDEX_SYMBOLS and inst['ltp'] > 0]
 
-def process_data_for_dashboard():
+            # 3. Calculate and publish top/bottom lists
+            stocks.sort(key=lambda x: x['change'], reverse=True)
+            indices.sort(key=lambda x: x['change'], reverse=True)
+
+            pipe.set('top_gainers', json.dumps(stocks[:10]))
+            pipe.set('top_losers', json.dumps(stocks[-10:][::-1]))
+            pipe.set('top_sectors', json.dumps(indices[:10]))
+            pipe.set('bottom_sectors', json.dumps(indices[-10:][::-1]))
+            
+            # 4. Publish raw ticks for the trading engine
+            ticks_for_engine = [{'instrument_token': token, 'last_price': data['ltp']} for token, data in live_data_for_redis.items()]
+            pipe.publish('ticks_channel', json.dumps(ticks_for_engine))
+            
+            pipe.execute()
+        except Exception as e:
+            logger.error(f"WEBSOCKET: Error publishing to Redis: {e}", exc_info=True)
+
+    def on_connect(self, ws, response):
+        """
+        Handles successful connection to the Kite Ticker. Subscribes to all
+        NIFTY 500 stocks and major indices.
+        """
+        logger.info("WEBSOCKET: Connection to Kite Ticker successful.")
+        self.redis_client.set('websocket_status', 'running')
+        
+        stock_tokens = [int(token) for token, data in self.instrument_map.items() if data['symbol'] in settings.NIFTY500_STOCKS]
+        index_tokens = [int(token) for token, data in self.instrument_map.items() if data['symbol'] in settings.INDEX_SYMBOLS]
+        
+        tokens_to_subscribe = list(set(stock_tokens + index_tokens))
+        self.subscribed_tokens = set(tokens_to_subscribe)
+        
+        ws.subscribe(tokens_to_subscribe)
+        ws.set_mode(ws.MODE_FULL, tokens_to_subscribe)
+        logger.info(f"WEBSOCKET: Subscribed to {len(tokens_to_subscribe)} instrument tokens.")
+
+    def on_close(self, ws, code, reason):
+        logger.warning(f"WEBSOCKET: Connection closed - Code: {code}, Reason: {reason}")
+        self.redis_client.set('websocket_status', 'closed')
+
+    def on_error(self, ws, code, reason):
+        logger.error(f"WEBSOCKET: Connection error - Code: {code}, Reason: {reason}")
+
+    @retry(stop=stop_after_attempt(5), wait=wait_exponential(multiplier=1, min=2, max=60))
+    def start(self):
+        logger.info("WEBSOCKET: Initializing instruments before connecting...")
+        self._initialize_instruments()
+        logger.info("WEBSOCKET: Starting Kite Ticker connection...")
+        self.kws.connect(threaded=True)
+
+
+class DashboardConsumer(AsyncWebsocketConsumer):
     """
-    Continuously processes the live data to find the top 10 gainers/losers
-    and top/bottom sectors, then saves them to Redis for the dashboard.
+    Handles WebSocket connections from the user's dashboard, pushing real-time,
+    user-specific data like P&L and algo trade status.
     """
-    while True:
-        time.sleep(2)
-        if not redis_client:
-            continue
+    async def connect(self):
+        self.user = self.scope["user"]
+        if self.user.is_anonymous:
+            await self.close()
+        else:
+            self.user_group_name = f'dashboard_{self.user.id}'
+            await self.channel_layer.group_add(
+                self.user_group_name,
+                self.channel_name
+            )
+            await self.accept()
+            logger.info(f"WEBSOCKET: User {self.user.username} connected to dashboard.")
+
+    async def disconnect(self, close_code):
+        if not self.user.is_anonymous:
+            await self.channel_layer.group_discard(
+                self.user_group_name,
+                self.channel_name
+            )
+            logger.info(f"WEBSOCKET: User {self.user.username} disconnected.")
+
+    async def receive(self, text_data):
+        # This consumer is for pushing data only, so we don't process incoming messages.
+        pass
+
+    async def broadcast_message(self, event):
+        """Handler for messages sent to the user's group."""
+        message = event['message']
+        await self.send(text_data=json.dumps(message))
+
+
+def data_pusher_thread():
+    """
+    A dedicated thread that listens for ticks from Redis, processes user-specific
+    data, and pushes it to the correct user via the Channel Layer.
+    """
+    channel_layer = get_channel_layer()
+    redis_client = get_redis_connection()
+    
+    if not redis_client:
+        logger.error("PUSHER THREAD: Redis client unavailable. Thread cannot start.")
+        return
+
+    pubsub = redis_client.pubsub(ignore_subscribe_messages=True)
+    pubsub.subscribe('ticks_channel')
+    logger.info("PUSHER THREAD: Subscribed to 'ticks_channel' for pushing updates.")
+
+    for message in pubsub.listen():
         try:
             live_data_raw = redis_client.get('live_data')
-            if not live_data_raw:
-                continue
-
+            if not live_data_raw: continue
+            
             live_data = json.loads(live_data_raw)
+            instrument_map_raw = redis_client.get('instrument_map')
+            if not instrument_map_raw: continue
+            instrument_map = json.loads(instrument_map_raw)
+
+            # Fetch all active accounts in one go
+            active_accounts = Account.objects.filter(is_algotrading_active=True).select_related('user')
             
-            all_stocks = [data for data in live_data.values() if not data.get('is_index')]
-            all_sectors = [data for data in live_data.values() if data.get('is_index')]
+            for account in active_accounts:
+                user = account.user
+                user_group_name = f'dashboard_{user.id}'
+                
+                # Fetch all open AlgoTrades for this user
+                open_trades = AlgoTrade.objects.filter(account=account, status='OPEN')
+                
+                # --- Prepare Payload ---
+                algotrades_payload = []
+                total_pnl = 0
+                for trade in open_trades:
+                    token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
+                    ltp = live_data.get(token, {}).get('ltp', trade.entry_price)
+                    
+                    pnl = 0
+                    if ltp and trade.entry_price:
+                        pnl = (ltp - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - ltp) * trade.quantity
+                    
+                    total_pnl += pnl
+                    algotrades_payload.append({
+                        'symbol': trade.symbol,
+                        'transaction_type': trade.transaction_type,
+                        'quantity': trade.quantity,
+                        'entry_price': trade.entry_price,
+                        'ltp': ltp,
+                        'pnl': pnl,
+                        'status': trade.status,
+                    })
 
-            sorted_stocks = sorted(all_stocks, key=lambda x: x.get('change', 0), reverse=True)
-            sorted_sectors = sorted(all_sectors, key=lambda x: x.get('change', 0), reverse=True)
+                # Fetch watchlist data from Redis
+                gainer_watchlist_raw = redis_client.hgetall(f"watchlist:gainer:{account.id}")
+                loser_watchlist_raw = redis_client.hgetall(f"watchlist:loser:{account.id}")
+                
+                gainer_watchlist = [json.loads(v) for v in gainer_watchlist_raw.values()]
+                loser_watchlist = [json.loads(v) for v in loser_watchlist_raw.values()]
 
-            top_gainers = [s for s in sorted_stocks if s.get('change', 0) > 0][:10]
-            top_losers = sorted([s for s in sorted_stocks if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:10]
+                # Fetch trade counts
+                today_str = date.today().isoformat()
+                buy_count = redis_client.get(f"trade_count:{account.id}:{today_str}:BUY") or 0
+                sell_count = redis_client.get(f"trade_count:{account.id}:{today_str}:SELL") or 0
 
-            top_gaining_sectors = [s for s in sorted_sectors if s.get('change', 0) > 0][:5]
-            top_falling_sectors = sorted([s for s in sorted_sectors if s.get('change', 0) < 0], key=lambda x: x.get('change', 0))[:5]
-            
-            redis_client.set('top_gainers', json.dumps(top_gainers))
-            redis_client.set('top_losers', json.dumps(top_losers))
-            redis_client.set('top_sectors', json.dumps(top_gaining_sectors))
-            redis_client.set('bottom_sectors', json.dumps(top_falling_sectors))
-
+                # --- Send to Channel Layer ---
+                async_to_sync(channel_layer.group_send)(
+                    user_group_name,
+                    {
+                        'type': 'broadcast.message',
+                        'message': {
+                            'type': 'dashboard_update',
+                            'algotrades': algotrades_payload,
+                            'total_pnl': total_pnl,
+                            'gainer_watchlist': gainer_watchlist,
+                            'loser_watchlist': loser_watchlist,
+                            'trade_counts': {
+                                'buy': int(buy_count),
+                                'sell': int(sell_count),
+                                'total': int(buy_count) + int(sell_count),
+                                'max_buy': account.max_buy_trades_per_day,
+                                'max_sell': account.max_sell_trades_per_day,
+                                'max_total': account.max_total_trades_per_day
+                            }
+                        }
+                    }
+                )
         except Exception as e:
-            logger.error(f"Error in process_data_for_dashboard: {e}")
+            logger.error(f"PUSHER THREAD: Unhandled error in loop: {e}", exc_info=True)
 
-def process_data_for_live_scanner():
-    """Tracks top gainers and losers from Nifty 500 stocks daily using Redis for state."""
-    eod_calculation_done_today = False
-    while True:
-        time.sleep(1)
-        if not redis_client:
-            continue
-        try:
-            today_str = date.today().isoformat()
-            gainers_key = f"live_scanner:gainers:{today_str}"
-            losers_key = f"live_scanner:losers:{today_str}"
-            eod_gainers_key = f"eod_scanner:gainers:{today_str}"
-            eod_losers_key = f"eod_scanner:losers:{today_str}"
 
-            if is_market_open():
-                eod_calculation_done_today = False
-                live_data_raw = redis_client.get('live_data')
-                if not live_data_raw: continue
+def start_websocket_thread(master_account):
+    """
+    Main entry point called by the `run_services` command.
+    Starts the Kite Ticker manager and the user data pusher thread.
+    """
+    if not redis_client:
+        logger.error("WEBSOCKET: Cannot start, Redis client is not available.")
+        return
 
-                live_data = json.loads(live_data_raw)
-                nifty500_live_data = [data for data in live_data.values() if data['symbol'] in settings.NIFTY500_STOCKS]
-                if not nifty500_live_data: continue
+    # Start the Kite Ticker connection and data processing
+    ticker_manager = LiveTickerManager(master_account.api_key, master_account.access_token)
+    ticker_thread = threading.Thread(target=ticker_manager.start, daemon=True)
+    ticker_thread.start()
+    logger.info("WEBSOCKET: LiveTickerManager thread started.")
 
-                top_gainer = max(nifty500_live_data, key=lambda x: x.get('change', -99))
-                top_loser = min(nifty500_live_data, key=lambda x: x.get('change', 99))
-                now_time = datetime.now().strftime('%H:%M:%S')
-
-                if not redis_client.hexists(gainers_key, top_gainer['symbol']):
-                    logger.info(f"LIVE SCANNER: New top gainer found: {top_gainer['symbol']}")
-                    redis_client.hset(gainers_key, top_gainer['symbol'], json.dumps({'first_seen': now_time, 'change': top_gainer['change']}))
-                
-                if not redis_client.hexists(losers_key, top_loser['symbol']):
-                    logger.info(f"LIVE SCANNER: New top loser found: {top_loser['symbol']}")
-                    redis_client.hset(losers_key, top_loser['symbol'], json.dumps({'first_seen': now_time, 'change': top_loser['change']}))
-
-            elif not eod_calculation_done_today:
-                logger.info("Market is closed. Running End-of-Day Nifty 500 performance calculation...")
-                live_data_raw = redis_client.get('live_data')
-                if not live_data_raw: continue
-                
-                live_data = json.loads(live_data_raw)
-                nifty500_live_data = [data for data in live_data.values() if data['symbol'] in settings.NIFTY500_STOCKS]
-                
-                sorted_stocks = sorted(nifty500_live_data, key=lambda x: x.get('change', 0), reverse=True)
-                
-                final_top_10_gainers = sorted_stocks[:10]
-                final_top_10_losers = sorted(sorted_stocks, key=lambda x: x.get('change', 0))[:10]
-
-                redis_client.set(eod_gainers_key, json.dumps(final_top_10_gainers))
-                redis_client.set(eod_losers_key, json.dumps(final_top_10_losers))
-                redis_client.expire(eod_gainers_key, 86400)
-                redis_client.expire(eod_losers_key, 86400)
-                
-                eod_calculation_done_today = True
-                logger.info("Successfully calculated and cached EOD Nifty 500 performance.")
-
-        except Exception as e:
-            logger.error(f"Error in process_data_for_live_scanner: {e}")
-
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=5))
-def on_ticks(ws, ticks):
-    """Handle incoming WebSocket ticks and update live data in Redis efficiently."""
-    if not redis_client: return
-
-    try:
-        # --- FIX: Added the custom serializer to the publish call ---
-        redis_client.publish('ticks_channel', json.dumps(ticks, default=json_datetime_serializer))
-
-        pipe = redis_client.pipeline()
-        live_data_raw = redis_client.get('live_data')
-        live_data = json.loads(live_data_raw) if live_data_raw else {}
-
-        for tick in ticks:
-            token = str(tick['instrument_token'])
-            if token in live_data:
-                ltp = tick['last_price']
-                prev_close = live_data[token]['prev_close']
-                live_data[token]['ltp'] = ltp
-                live_data[token]['change'] = ((ltp - prev_close) / prev_close) * 100 if prev_close else 0
-                if 'ohlc' in tick:
-                    live_data[token]['day_high'] = tick['ohlc']['high']
-                    live_data[token]['day_low'] = tick['ohlc']['low']
-        
-        pipe.set('live_data', json.dumps(live_data))
-        pipe.execute()
-    except Exception as e:
-        logger.error(f"Error in on_ticks: {e}")
-
-def on_connect(ws, response, instruments_to_subscribe):
-    logger.info("--- WebSocket Connected Successfully ---")
-    redis_client.set('websocket_status', 'running')
-    ws.subscribe(instruments_to_subscribe)
-    ws.set_mode(ws.MODE_FULL, instruments_to_subscribe)
-    logger.info(f"Subscribed to {len(instruments_to_subscribe)} instruments.")
-
-def on_close(ws, code, reason):
-    logger.info(f"WebSocket Closed: {code} - {reason}")
-    redis_client.set('websocket_status', 'stopped')
-
-def start_websocket_thread(account):
-    """Start WebSocket client and background processing threads."""
-    logger.info("Background WebSocket thread started.")
-    
-    dashboard_thread = threading.Thread(target=process_data_for_dashboard, daemon=True)
-    live_scanner_thread = threading.Thread(target=process_data_for_live_scanner, daemon=True)
-    dashboard_thread.start()
-    live_scanner_thread.start()
-
-    retry_delay = 2
-    max_delay = 60
-    kws = None
-
-    while True:
-        try:
-            kite = get_kite(account)
-            if not kite:
-                raise Exception("Could not initialize KiteConnect.")
-
-            instrument_map = fetch_and_prepare_instruments(kite)
-            if not instrument_map:
-                raise Exception("Failed to prepare instruments.")
-                
-            instruments_to_subscribe = [int(token) for token in instrument_map.keys()]
-
-            kws = KiteTicker(account.api_key, account.access_token)
-            kws.on_ticks = on_ticks
-            kws.on_connect = lambda ws, response: on_connect(ws, response, instruments_to_subscribe)
-            kws.on_close = on_close
-            
-            logger.info("Connecting to Kite Ticker...")
-            kws.connect(threaded=False)
-            
-            retry_delay = 2
-
-        except Exception as e:
-            logger.error(f"WebSocket connection failed: {e}. Retrying in {retry_delay} seconds...")
-            if kws:
-                kws.close(code=1000, reason='reconnecting')
-            time.sleep(retry_delay)
-            retry_delay = min(retry_delay * 2, max_delay)
+    # Start the thread that pushes processed data to Django Channels
+    pusher_thread = threading.Thread(target=data_pusher_thread, daemon=True)
+    pusher_thread.start()
+    logger.info("WEBSOCKET: Data pusher thread started.")

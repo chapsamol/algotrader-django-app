@@ -1644,10 +1644,6 @@ redis_client = get_redis_connection()
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from django.contrib.auth.forms import SetPasswordForm
 
-
-
-
-
 def is_superuser(user):
     return user.is_superuser
 
