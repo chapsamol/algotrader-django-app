@@ -194,7 +194,8 @@ def on_ticks(ws, ticks):
     if not redis_client: return
 
     try:
-        redis_client.publish('ticks_channel', json.dumps(ticks))
+        # --- FIX: Added the custom serializer to the publish call ---
+        redis_client.publish('ticks_channel', json.dumps(ticks, default=json_datetime_serializer))
 
         pipe = redis_client.pipeline()
         live_data_raw = redis_client.get('live_data')
@@ -258,10 +259,8 @@ def start_websocket_thread(account):
             kws.on_close = on_close
             
             logger.info("Connecting to Kite Ticker...")
-            # --- FIX: Use threaded=False to make this a blocking call ---
             kws.connect(threaded=False)
             
-            # If we successfully connect, reset the retry delay
             retry_delay = 2
 
         except Exception as e:
