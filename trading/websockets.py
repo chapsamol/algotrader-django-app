@@ -122,9 +122,10 @@ class LiveTickerManager:
             live_data_for_redis = {token: {'ltp': data['ltp']} for token, data in self.instrument_map.items() if data['ltp'] > 0}
             pipe.set('live_data', json.dumps(live_data_for_redis))
 
-            # 2. Separate stocks (from NIFTY 500) and indices for analysis.
+            # 2. Separate stocks and indices for analysis.
             all_instruments = list(self.instrument_map.values())
-            stocks = [inst for inst in all_instruments if inst['exchange'] == 'NSE' and inst['symbol'] in settings.NIFTY500_STOCKS and inst['ltp'] > 0]
+            # --- MODIFIED: Only include stocks that are in the STOCK_INDEX_MAPPING ---
+            stocks = [inst for inst in all_instruments if inst['exchange'] == 'NSE' and inst['symbol'] in settings.STOCK_INDEX_MAPPING and inst['ltp'] > 0]
             indices = [inst for inst in all_instruments if inst['exchange'] == 'NFO-OPT' and inst['symbol'] in settings.INDEX_SYMBOLS and inst['ltp'] > 0]
 
             # 3. Calculate and publish top/bottom 10 lists.
@@ -148,12 +149,13 @@ class LiveTickerManager:
     def on_connect(self, ws, response):
         """
         Callback for a successful connection to the Kite Ticker. Subscribes to
-        all NIFTY 500 stocks and major indices defined in settings.py.
+        all stocks in the STOCK_INDEX_MAPPING and major indices defined in settings.py.
         """
         logger.info("WEBSOCKET: Connection to Kite Ticker successful.")
         self.redis_client.set('websocket_status', 'running')
         
-        stock_tokens = [int(token) for token, data in self.instrument_map.items() if data['symbol'] in settings.NIFTY500_STOCKS]
+        # --- MODIFIED: Only subscribe to stocks that are in the STOCK_INDEX_MAPPING ---
+        stock_tokens = [int(token) for token, data in self.instrument_map.items() if data['symbol'] in settings.STOCK_INDEX_MAPPING]
         index_tokens = [int(token) for token, data in self.instrument_map.items() if data['symbol'] in settings.INDEX_SYMBOLS]
         
         tokens_to_subscribe = list(set(stock_tokens + index_tokens))
@@ -202,4 +204,3 @@ def start_websocket_thread(master_account):
     ticker_manager.start()
     
     logger.info("WEBSOCKET: LiveTickerManager thread has been started.")
-
