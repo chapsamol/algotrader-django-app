@@ -1677,7 +1677,7 @@ def login_view(request):
                     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
                     if device:
                         request.session['pre_2fa_user_id'] = user.id
-                        return redirect('verify_2fa')
+                        return redirect('otp_verify')
                 
                 # Case 2: Superuser (always requires OTP, handled by admin login flow)
                 # Case 3: Regular user without 2FA
