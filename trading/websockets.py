@@ -105,7 +105,7 @@ class LiveTickerManager:
         
         # Throttle Redis updates to once per second to prevent system overload.
         now = time.time()
-        if now - self.last_publish_time > 1:
+        if now - self.last_publish_time > 0.5:
             self.publish_to_redis()
             self.last_publish_time = now
 
