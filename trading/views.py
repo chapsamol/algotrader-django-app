@@ -1659,38 +1659,39 @@ def home(request):
 
 
 def login_view(request):
-    logger.debug(f"Login view called with method: {request.method}, POST data: {request.POST}, Session: {request.session.session_key}")
-    
     if request.user.is_authenticated:
-        logger.info(f"Authenticated user {request.user.username} redirected to dashboard")
         return redirect('dashboard')
-    
+
     if request.method == 'POST':
         form = CustomAuthenticationForm(request, data=request.POST)
         if form.is_valid():
             username = form.cleaned_data.get('username')
             password = form.cleaned_data.get('password')
             user = authenticate(request, username=username, password=password)
+
             if user is not None:
+                account = Account.objects.filter(user=user).first()
+                
+                # Case 1: Regular user with 2FA enabled
+                if not user.is_superuser and account and account.is_2fa_enabled:
+                    device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+                    if device:
+                        request.session['pre_2fa_user_id'] = user.id
+                        return redirect('verify_2fa')
+                
+                # Case 2: Superuser (always requires OTP, handled by admin login flow)
+                # Case 3: Regular user without 2FA
                 login(request, user)
-                logger.info(f"User {username} logged in")
-                if user.is_superuser and not TOTPDevice.objects.filter(user=user, confirmed=True).exists():
-                    return redirect('setup_2fa')
-                elif user.is_staff and not user.is_superuser:
-                    totp_devices = list(TOTPDevice.objects.filter(user=user))
-                    if not any(device.confirmed for device in totp_devices):
-                        request.session['otp_username'] = username
-                        return redirect('setup_2fa')
-                    request.session['otp_username'] = username
-                    return render(request, 'trading/registration/otp_verify.html', {'username': username})
+                
+                if not user.is_superuser:
+                    if not TOTPDevice.objects.filter(user=user, confirmed=True).exists():
+                         request.session['show_2fa_popup'] = True
+
                 return redirect('dashboard')
             else:
                 messages.error(request, "Invalid username or password.")
-        else:
-            messages.error(request, "Invalid form submission.")
     else:
         form = CustomAuthenticationForm()
-    
     return render(request, 'registration/login.html', {'form': form})
 
 def logout_view(request):
@@ -1721,19 +1722,51 @@ def signup_view(request):
     else:
         form = CustomSignupForm()
     return render(request, 'registration/signup.html', {'form': form})
+# @login_required
+# def setup_2fa_view(request):
+#     if not request.user.is_superuser and not request.user.is_staff:
+#         messages.error(request, "Only superusers or admins can set up 2FA.")
+#         return redirect('dashboard')
+
+#     if TOTPDevice.objects.filter(user=request.user).exists():
+#         messages.error(request, "2FA is already configured for your account.")
+#         return redirect('dashboard')
+
+#     device = TOTPDevice.objects.create(user=request.user, confirmed=False, name=f"{request.user.username}@algotrader")
+#     logger.info(f"Created TOTP device for {request.user.username}")
+    
+#     otpauth_url = device.config_url
+#     img = qrcode.make(otpauth_url)
+#     buffered = BytesIO()
+#     img.save(buffered, format="PNG")
+#     img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
+#     qr_code_data = f"data:image/png;base64,{img_str}"
+
+#     return render(request, 'registration/2fa_setup.html', {'qr_code': qr_code_data, 'device_id': device.persistent_id})
 @login_required
 def setup_2fa_view(request):
-    if not request.user.is_superuser and not request.user.is_staff:
-        messages.error(request, "Only superusers or admins can set up 2FA.")
-        return redirect('dashboard')
-
-    if TOTPDevice.objects.filter(user=request.user).exists():
+    user = request.user
+    if TOTPDevice.objects.filter(user=user, confirmed=True).exists():
         messages.error(request, "2FA is already configured for your account.")
         return redirect('dashboard')
 
-    device = TOTPDevice.objects.create(user=request.user, confirmed=False, name=f"{request.user.username}@algotrader")
-    logger.info(f"Created TOTP device for {request.user.username}")
+    device = TOTPDevice.objects.create(user=user, confirmed=False, name=f"{user.username}@algotrader")
     
+    # For regular users, we need to mark their account as 2FA enabled upon successful setup
+    if request.method == 'POST':
+        token = request.POST.get('otp_token')
+        if device.verify_token(token):
+            device.confirmed = True
+            device.save()
+            if not user.is_superuser:
+                account = Account.objects.get(user=user)
+                account.is_2fa_enabled = True
+                account.save()
+            messages.success(request, "Two-Factor Authentication has been successfully enabled!")
+            return redirect('dashboard')
+        else:
+            messages.error(request, "Invalid OTP token. Please scan the QR code again and enter the new code.")
+
     otpauth_url = device.config_url
     img = qrcode.make(otpauth_url)
     buffered = BytesIO()
@@ -1741,7 +1774,31 @@ def setup_2fa_view(request):
     img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
     qr_code_data = f"data:image/png;base64,{img_str}"
 
-    return render(request, 'registration/2fa_setup.html', {'qr_code': qr_code_data, 'device_id': device.persistent_id})
+    return render(request, 'registration/2fa_setup.html', {'qr_code': qr_code_data})
+#new code below 
+def verify_2fa_view(request):
+    user_id = request.session.get('pre_2fa_user_id')
+    if not user_id:
+        return redirect('login')
+    
+    user = User.objects.get(id=user_id)
+    device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+
+    if not device:
+        messages.error(request, "2FA is not set up correctly for your account.")
+        return redirect('login')
+
+    if request.method == 'POST':
+        token = request.POST.get('otp_token')
+        if device.verify_token(token):
+            login(request, user)
+            otp_login(request, device)
+            del request.session['pre_2fa_user_id']
+            return redirect('dashboard')
+        else:
+            messages.error(request, "Invalid OTP token. Please try again.")
+    
+    return render(request, 'registration/otp_verify.html')
 
 @login_required
 def otp_verify_view(request):
@@ -1769,60 +1826,91 @@ def otp_verify_view(request):
     
     return render(request, 'registration/otp_verify.html')
 
+# def admin_login(request):
+#     if not request.user.is_authenticated:
+#         logger.info("Unauthenticated user attempted admin login, redirecting to login")
+#         return redirect('login')
+    
+#     if not (request.user.is_superuser or request.user.is_staff):
+#         logger.info(f"Regular user {request.user.username} attempted admin login, redirecting to dashboard")
+#         return redirect('dashboard')
+    
+#     if request.method == 'POST':
+#         form = CustomAuthenticationForm(request, data=request.POST)
+#         if form.is_valid():
+#             username = form.cleaned_data.get('username')
+#             password = form.cleaned_data.get('password')
+#             user = authenticate(request, username=username, password=password)
+#             if user is not None and (user.is_superuser or user.is_staff):
+#                 request.session['admin_username'] = username
+#                 device = TOTPDevice.objects.filter(user=user).first()
+#                 if not device:
+#                     return redirect('setup_2fa')
+#                 logger.info(f"Admin credentials verified for user {username}, proceeding to OTP")
+#                 return render(request, 'registration/admin_otp_verify.html')
+#             else:
+#                 messages.error(request, "Invalid admin credentials.")
+#         else:
+#             messages.error(request, "Invalid form submission.")
+#     else:
+#         form = CustomAuthenticationForm()
+    
+#     return render(request, 'registration/admin_login.html', {'form': form})
 def admin_login(request):
-    if not request.user.is_authenticated:
-        logger.info("Unauthenticated user attempted admin login, redirecting to login")
-        return redirect('login')
-    
-    if not (request.user.is_superuser or request.user.is_staff):
-        logger.info(f"Regular user {request.user.username} attempted admin login, redirecting to dashboard")
-        return redirect('dashboard')
-    
     if request.method == 'POST':
         form = CustomAuthenticationForm(request, data=request.POST)
         if form.is_valid():
-            username = form.cleaned_data.get('username')
-            password = form.cleaned_data.get('password')
-            user = authenticate(request, username=username, password=password)
-            if user is not None and (user.is_superuser or user.is_staff):
-                request.session['admin_username'] = username
-                device = TOTPDevice.objects.filter(user=user).first()
-                if not device:
-                    return redirect('setup_2fa')
-                logger.info(f"Admin credentials verified for user {username}, proceeding to OTP")
-                return render(request, 'registration/admin_otp_verify.html')
+            user = form.get_user()
+            if user is not None and user.is_superuser:
+                # Store user ID in session and proceed to OTP
+                request.session['admin_login_user_id'] = user.id
+                return redirect('admin_otp_verify')
             else:
-                messages.error(request, "Invalid admin credentials.")
-        else:
-            messages.error(request, "Invalid form submission.")
+                messages.error(request, "Invalid superuser credentials.")
     else:
         form = CustomAuthenticationForm()
-    
     return render(request, 'registration/admin_login.html', {'form': form})
 
-@login_required
+# @login_required
+# def admin_otp_verify(request):
+#     if not request.user.is_authenticated or not (request.user.is_superuser or request.user.is_staff):
+#         return redirect('dashboard')
+    
+#     device = TOTPDevice.objects.filter(user=request.user).first()
+#     if not device:
+#         return redirect('setup_2fa')
+    
+#     if request.method == 'POST':
+#         otp_token = request.POST.get('otp_token')
+#         if device.verify_token(otp_token):
+#             request.session['django_otp_verified_admin'] = True
+#             request.session.modified = True
+#             logger.info(f"Admin OTP verified for user {request.user.username}")
+#             next_url = request.session.get('next', reverse('admin:index'))
+#             return redirect(next_url)
+#         else:
+#             logger.warning(f"Invalid admin OTP for user {request.user.username}")
+#             messages.error(request, "Invalid OTP code.")
+    
+#     return render(request, 'registration/admin_otp_verify.html')
 def admin_otp_verify(request):
-    if not request.user.is_authenticated or not (request.user.is_superuser or request.user.is_staff):
-        return redirect('dashboard')
+    user_id = request.session.get('admin_login_user_id')
+    if not user_id:
+        return redirect('admin_login')
     
-    device = TOTPDevice.objects.filter(user=request.user).first()
-    if not device:
-        return redirect('setup_2fa')
-    
+    user = User.objects.get(id=user_id)
+    device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+
     if request.method == 'POST':
-        otp_token = request.POST.get('otp_token')
-        if device.verify_token(otp_token):
-            request.session['django_otp_verified_admin'] = True
-            request.session.modified = True
-            logger.info(f"Admin OTP verified for user {request.user.username}")
-            next_url = request.session.get('next', reverse('admin:index'))
-            return redirect(next_url)
+        token = request.POST.get('otp_token')
+        if device and device.verify_token(token):
+            # Mark OTP as verified and proceed to phrase verification
+            request.session['admin_otp_verified'] = True
+            return redirect('admin_phrase_verify')
         else:
-            logger.warning(f"Invalid admin OTP for user {request.user.username}")
-            messages.error(request, "Invalid OTP code.")
+            messages.error(request, "Invalid OTP token.")
     
     return render(request, 'registration/admin_otp_verify.html')
-
 
 def forgot_password_step1(request):
     """
@@ -1936,29 +2024,59 @@ def superuser_password_reset_step3_confirm(request):
         form = SetPasswordForm(user)
     
     return render(request, 'registration/superuser_password_reset_step3.html', {'form': form})
-@login_required
-def admin_secret_phrase_verify_view(request):
-    """The final, third step of admin authentication: secret phrase."""
-    if not request.user.is_superuser or not request.session.get('admin_2fa_verified'):
-        return redirect('admin:login')
+# @login_required
+# def admin_secret_phrase_verify_view(request):
+#     """The final, third step of admin authentication: secret phrase."""
+#     if not request.user.is_superuser or not request.session.get('admin_2fa_verified'):
+#         return redirect('admin:login')
 
-    account = Account.objects.filter(user=request.user, is_master=True).first()
-    if not account or not account.secret_phrase:
-        messages.error(request, "No secret phrase is configured for the superuser account.")
-        return redirect('dashboard')
+#     account = Account.objects.filter(user=request.user, is_master=True).first()
+#     if not account or not account.secret_phrase:
+#         messages.error(request, "No secret phrase is configured for the superuser account.")
+#         return redirect('dashboard')
+
+#     if request.method == 'POST':
+#         phrase_words = [request.POST.get(f'word_{i}', '') for i in range(1, 16)]
+#         secret_phrase = ' '.join(phrase_words).strip()
+        
+#         if account.check_secret_phrase(secret_phrase):
+#             request.session['admin_3fa_verified'] = True
+#             messages.success(request, "Admin access granted.")
+#             return redirect('admin:index')
+#         else:
+#             messages.error(request, "The secret phrase is incorrect.")
+
+#     return render(request, 'registration/admin_phrase_verify.html')
+def admin_secret_phrase_verify_view(request):
+    user_id = request.session.get('admin_login_user_id')
+    otp_verified = request.session.get('admin_otp_verified')
+    
+    if not user_id or not otp_verified:
+        return redirect('admin_login')
+
+    user = User.objects.get(id=user_id)
+    account = Account.objects.filter(user=user, is_master=True).first()
 
     if request.method == 'POST':
         phrase_words = [request.POST.get(f'word_{i}', '') for i in range(1, 16)]
         secret_phrase = ' '.join(phrase_words).strip()
         
-        if account.check_secret_phrase(secret_phrase):
-            request.session['admin_3fa_verified'] = True
+        if account and account.check_secret_phrase(secret_phrase):
+            # All checks passed, log the user in
+            login(request, user)
+            otp_login(request, TOTPDevice.objects.get(user=user, confirmed=True))
+            
+            # Clean up session
+            del request.session['admin_login_user_id']
+            del request.session['admin_otp_verified']
+            
             messages.success(request, "Admin access granted.")
             return redirect('admin:index')
         else:
             messages.error(request, "The secret phrase is incorrect.")
 
     return render(request, 'registration/admin_phrase_verify.html')
+    
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 

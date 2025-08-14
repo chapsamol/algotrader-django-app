@@ -40,6 +40,21 @@ INSTALLED_APPS = [
     'trading',
 ]
 
+# MIDDLEWARE = [
+#     'django.middleware.security.SecurityMiddleware',
+#     'whitenoise.middleware.WhiteNoiseMiddleware',
+#     'django.contrib.sessions.middleware.SessionMiddleware',
+#     'django.middleware.common.CommonMiddleware',
+#     'django.middleware.csrf.CsrfViewMiddleware',
+#     'django.contrib.auth.middleware.AuthenticationMiddleware',
+#     'django_otp.middleware.OTPMiddleware',
+#     'django.contrib.messages.middleware.MessageMiddleware',
+#     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+#     'trading.middleware.SubscriptionCheckMiddleware',
+#     'trading.middleware.OTPVerificationMiddleware',
+#     'axes.middleware.AxesMiddleware',
+#     'trading.middleware.AdminOTPMiddleware',
+# ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -51,10 +66,11 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'trading.middleware.SubscriptionCheckMiddleware',
-    'trading.middleware.OTPVerificationMiddleware',
+    # --- MODIFIED: Use the new AdminSessionTimeoutMiddleware ---
+    'trading.middleware.AdminSessionTimeoutMiddleware',
     'axes.middleware.AxesMiddleware',
-    'trading.middleware.AdminOTPMiddleware',
 ]
+
 
 AUTHENTICATION_BACKENDS = [
     'axes.backends.AxesBackend',
@@ -85,7 +101,13 @@ if REDIS_URL and REDIS_URL.startswith("rediss://"):
     CACHES["default"]["OPTIONS"]["CONNECTION_KWARGS"] = {
         "ssl_cert_reqs": None
     }
+# --- NEW: Session Settings for Admin Auto-Logout ---
 
+SESSION_COOKIE_AGE = 1209600  # Default: 2 weeks for regular users
+SESSION_SAVE_EVERY_REQUEST = True # Important for updating the idle timer
+
+# Custom setting for admin session timeout (in seconds)
+ADMIN_SESSION_TIMEOUT_MINUTES = 10
 SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
 SESSION_CACHE_ALIAS = 'default'
 # --- Brute-Force Protection Settings ---

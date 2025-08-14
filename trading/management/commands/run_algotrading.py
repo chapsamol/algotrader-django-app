@@ -205,10 +205,10 @@ class TradingClient:
                 time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_short_watchlist: {e}")
-                time.sleep(5)
+                time.sleep(1)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating short watchlist: {e}", exc_info=True)
-                time.sleep(5)
+                time.sleep(1)
 
     def populate_long_watchlist(self):
         """
@@ -248,10 +248,10 @@ class TradingClient:
                 time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_long_watchlist: {e}")
-                time.sleep(5)
+                time.sleep(1)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating long watchlist: {e}", exc_info=True)
-                time.sleep(5)
+                time.sleep(1)
 
     def get_trade_count(self, trade_type):
         """Gets the current trade count from Redis."""
@@ -762,7 +762,7 @@ class TradingClient:
                 time.sleep(getattr(settings, 'RECONCILE_INTERVAL', 5))
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Unhandled error in run loop: {e}", exc_info=True)
-                time.sleep(5)
+                time.sleep(1)
 
         logger.info(f"ALGO: Stopping trading thread for user {self.account.user.username}")
 
@@ -797,7 +797,7 @@ def master_tick_listener():
 
             if not instrument_map or not circuit_limits:
                 logger.warning("ALGO: Instrument map or circuit limits are empty. Trading logic may not work.")
-                time.sleep(10)
+                time.sleep(1)
                 continue
 
             for message in pubsub.listen():

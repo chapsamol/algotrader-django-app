@@ -505,7 +505,21 @@
                 </div>
             </div>
         </div>
-
+        <!-- Add this modal anywhere inside the <body> tag of your dashboard.html -->
+        {% if request.session.show_2fa_popup %}
+        <div id="2fa-prompt-modal" class="modal-overlay active">
+            <div class="modal-content">
+                <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account</h2>
+                <div class="modal-body">
+                    <p>For enhanced security, we highly recommend setting up Two-Factor Authentication (2FA). It adds an extra layer of protection to your account.</p>
+                    <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
+                        <button id="remind-later-btn" class="btn btn-secondary">Remind Me Later</button>
+                        <a href="{% url 'setup_2fa' %}" class="btn btn-primary">Set Up 2FA Now</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
         <div id="tv-tooltip"></div>
     </main>
     <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
@@ -721,7 +735,21 @@
                     disclaimerModal.classList.remove('active');
                 }
             });
+             // --- NEW: 2FA Prompt Modal Logic ---
+        const modal = document.getElementById('2fa-prompt-modal');
+        const remindBtn = document.getElementById('remind-later-btn');
 
+        if (modal && remindBtn) {
+            remindBtn.addEventListener('click', () => {
+                modal.classList.remove('active');
+            });
+
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    modal.classList.remove('active');
+                }
+            });
+        }
             // Initial load and interval
             updateDashboardData();
             setInterval(updateDashboardData, 5000);

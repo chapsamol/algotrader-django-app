@@ -1,97 +1,179 @@
-# =============================================================================
+# # =============================================================================
+# # trading/middleware.py
+# # =============================================================================
+# from django.shortcuts import redirect
+# from django.contrib.auth import logout
+# from .models import Account
+# from django.urls import reverse
+# import logging
+# logger = logging.getLogger(__name__)
+# class OTPVerificationMiddleware:
+#     def __init__(self, get_response):
+#         self.get_response = get_response
+
+#     def __call__(self, request):
+#         if request.user.is_authenticated and request.user.is_superuser:
+#             # If the superuser is not OTP-verified for this session
+#             if not request.user.is_verified():
+#                 allowed_paths = [
+#                     reverse('otp_verify'),
+#                     reverse('setup_2fa'),
+#                     reverse('logout'),
+#                     # Allow admin paths to be handled by OTPAdminSite
+#                     reverse('admin:login'),
+#                 ]
+#                 if request.path not in allowed_paths and not request.path.startswith('/admin/'):
+#                     return redirect('otp_verify')
+#         return self.get_response(request)
+# class AdminOTPMiddleware:
+#     def __init__(self, get_response):
+#         self.get_response = get_response
+
+#     def __call__(self, request):
+#         if request.path.startswith('/admin/'):
+#             if not request.user.is_authenticated:
+#                 logger.info("Unauthenticated user attempted to access admin, redirecting to login")
+#                 return redirect(reverse('login'))
+#             if not (request.user.is_superuser or request.user.is_staff):
+#                 logger.info(f"Regular user {request.user.username} attempted to access admin, redirecting to dashboard")
+#                 return redirect(reverse('dashboard'))
+#             if not request.session.get('django_otp_verified_admin'):
+#                 logger.info(f"User {request.user.username} accessing admin without OTP, redirecting to admin_login")
+#                 request.session['next'] = request.path
+#                 return redirect(reverse('admin_login'))
+#         return self.get_response(request)       
+
+# class SubscriptionCheckMiddleware:
+#     def __init__(self, get_response):
+#         self.get_response = get_response
+
+#     def __call__(self, request):
+#         path = request.path_info
+        
+#         # Define allowed URL prefixes directly as strings.
+#         # This is more robust and avoids the NoReverseMatch error at startup.
+#         allowed_prefixes = [
+#             '/login/',
+#             '/logout/',
+#             '/signup/',
+#             '/subscription/',
+#             '/admin/',
+#             '/callback/', # Allow the broker login callback
+#             '/password_reset/', # Allows all password reset URLs
+#         ]
+
+#         # Check if the current path is the home page or starts with any of the allowed prefixes
+#         if path == '/' or any(path.startswith(prefix) for prefix in allowed_prefixes):
+#             return self.get_response(request)
+
+#         # If the user is not authenticated, the @login_required decorator will handle it.
+#         # We only proceed if they are authenticated.
+#         if not request.user.is_authenticated:
+#             return self.get_response(request)
+
+#         # Superusers always have access
+#         if request.user.is_superuser:
+#             return self.get_response(request)
+
+#         try:
+#             # FIX: Use .filter().order_by('-is_master').first() instead of .get() 
+#             # to handle multiple accounts and prioritize the master account for checks.
+#             user_account = Account.objects.filter(user=request.user).order_by('-is_master').first()
+
+#             if not user_account:
+#                 # This is an edge case. If the user is logged in but has no account,
+#                 # log them out to prevent a redirect loop.
+#                 logout(request)
+#                 return redirect('login')
+
+#             if not user_account.is_subscription_active:
+#                 # If their subscription is expired, send them to the subscription page.
+#                 return redirect('subscription')
+#         except Exception:
+#             # If any other unexpected error occurs, log the user out as a safety measure.
+#             logout(request)
+#             return redirect('login')
+        
+#         return self.get_response(request)
 # trading/middleware.py
-# =============================================================================
+
+import time
+from django.conf import settings
+from django.contrib import auth, messages
 from django.shortcuts import redirect
-from django.contrib.auth import logout
-from .models import Account
 from django.urls import reverse
-import logging
-logger = logging.getLogger(__name__)
-class OTPVerificationMiddleware:
+from .models import Account
+
+class AdminSessionTimeoutMiddleware:
+    """
+    Logs out superusers from the admin panel after a period of inactivity.
+    This is triggered by the ADMIN_SESSION_TIMEOUT_MINUTES setting.
+    """
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
+        # This middleware only applies to authenticated superusers
         if request.user.is_authenticated and request.user.is_superuser:
-            # If the superuser is not OTP-verified for this session
-            if not request.user.is_verified():
-                allowed_paths = [
-                    reverse('otp_verify'),
-                    reverse('setup_2fa'),
-                    reverse('logout'),
-                    # Allow admin paths to be handled by OTPAdminSite
-                    reverse('admin:login'),
-                ]
-                if request.path not in allowed_paths and not request.path.startswith('/admin/'):
-                    return redirect('otp_verify')
-        return self.get_response(request)
-class AdminOTPMiddleware:
-    def __init__(self, get_response):
-        self.get_response = get_response
+            # We only track inactivity within the /admin/ section
+            if request.path.startswith(reverse('admin:index')):
+                current_time = time.time()
+                # Get the last activity time from the session, default to now
+                last_activity = request.session.get('admin_last_activity', current_time)
+                
+                timeout_seconds = settings.ADMIN_SESSION_TIMEOUT_MINUTES * 60
 
-    def __call__(self, request):
-        if request.path.startswith('/admin/'):
-            if not request.user.is_authenticated:
-                logger.info("Unauthenticated user attempted to access admin, redirecting to login")
-                return redirect(reverse('login'))
-            if not (request.user.is_superuser or request.user.is_staff):
-                logger.info(f"Regular user {request.user.username} attempted to access admin, redirecting to dashboard")
-                return redirect(reverse('dashboard'))
-            if not request.session.get('django_otp_verified_admin'):
-                logger.info(f"User {request.user.username} accessing admin without OTP, redirecting to admin_login")
-                request.session['next'] = request.path
-                return redirect(reverse('admin_login'))
-        return self.get_response(request)       
+                if (current_time - last_activity) > timeout_seconds:
+                    # If the user has been idle for too long, log them out
+                    auth.logout(request)
+                    messages.info(request, "You have been logged out from the admin panel due to inactivity.")
+                    # Redirect them back to the admin login page
+                    return redirect('admin_login')
+                
+                # If the user is active, update the last activity timestamp in the session
+                request.session['admin_last_activity'] = current_time
+
+        response = self.get_response(request)
+        return response
 
 class SubscriptionCheckMiddleware:
+    """
+    Checks if a regular user has an active subscription before allowing
+    access to protected pages.
+    """
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         path = request.path_info
         
-        # Define allowed URL prefixes directly as strings.
-        # This is more robust and avoids the NoReverseMatch error at startup.
+        # List of URLs that are always accessible, even without a subscription
         allowed_prefixes = [
-            '/login/',
-            '/logout/',
-            '/signup/',
-            '/subscription/',
-            '/admin/',
-            '/callback/', # Allow the broker login callback
-            '/password_reset/', # Allows all password reset URLs
+            '/login/', '/logout/', '/signup/', '/subscription/', '/admin/',
+            '/callback/', '/password_reset/', '/setup-2fa/', '/verify-2fa/',
+            '/admin_login/', '/admin_otp_verify/', '/admin/verify-phrase/'
         ]
 
-        # Check if the current path is the home page or starts with any of the allowed prefixes
         if path == '/' or any(path.startswith(prefix) for prefix in allowed_prefixes):
             return self.get_response(request)
 
-        # If the user is not authenticated, the @login_required decorator will handle it.
-        # We only proceed if they are authenticated.
         if not request.user.is_authenticated:
             return self.get_response(request)
 
-        # Superusers always have access
         if request.user.is_superuser:
             return self.get_response(request)
 
         try:
-            # FIX: Use .filter().order_by('-is_master').first() instead of .get() 
-            # to handle multiple accounts and prioritize the master account for checks.
-            user_account = Account.objects.filter(user=request.user).order_by('-is_master').first()
+            user_account = Account.objects.filter(user=request.user).first()
 
             if not user_account:
-                # This is an edge case. If the user is logged in but has no account,
-                # log them out to prevent a redirect loop.
-                logout(request)
+                auth.logout(request)
                 return redirect('login')
 
             if not user_account.is_subscription_active:
-                # If their subscription is expired, send them to the subscription page.
                 return redirect('subscription')
         except Exception:
-            # If any other unexpected error occurs, log the user out as a safety measure.
-            logout(request)
+            auth.logout(request)
             return redirect('login')
         
         return self.get_response(request)

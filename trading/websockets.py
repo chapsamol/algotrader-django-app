@@ -211,7 +211,7 @@ class LiveTickerManager:
         """Callback for WebSocket errors."""
         logger.error(f"WEBSOCKET: Connection error - Code: {code}, Reason: {reason}")
 
-    @retry(stop=stop_after_attempt(5), wait=wait_exponential(multiplier=1, min=2, max=60))
+    @retry(stop=stop_after_attempt(5), wait=wait_exponential(multiplier=0.1, min=0.2, max=5))
     def start(self):
         """
         Starts the WebSocket connection process with retry logic.

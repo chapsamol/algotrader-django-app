@@ -31,6 +31,8 @@ class Account(models.Model):
     pnl_profit_target_percentage = models.FloatField(default=2.0, verbose_name="Profit Target (%)")
     pnl_stoploss_percentage = models.FloatField(default=1.5, verbose_name="Stop Loss (%)")
     brokerage_points_per_trade = models.FloatField(default=40.0, verbose_name="Brokerage (Points)")
+    # --- NEW: Field for Regular User 2FA ---
+    is_2fa_enabled = models.BooleanField(default=False)
 
     # General Trading Settings
     trade_capital = models.PositiveIntegerField(default=10000)
