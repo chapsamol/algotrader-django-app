@@ -1835,7 +1835,7 @@ def setup_2fa_view(request):
 #             messages.error(request, "Invalid OTP token. Please try again.")
     
 #     return render(request, 'registration/otp_verify.html')
-# --- FIX: Renamed view to match urls.py ---
+# --- FIX:Renamed view to match urls.py ---
 def otp_verify_view(request):
     """
     Handles OTP verification for regular users during the login process.
