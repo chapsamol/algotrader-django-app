@@ -9,7 +9,7 @@ from datetime import date, datetime, time as dt_time, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
 from django.core.management.base import BaseCommand
-from django.db import transaction
+from django.db import transaction, OperationalError
 from trading.models import Account, AlgoTrade
 from trading.utils import get_redis_connection, get_kite
 from django.conf import settings
@@ -57,12 +57,10 @@ class TradingClient:
         self.exiting_trades_key = f"exiting_trades:{self.account.id}"
         self.monitored_symbols_key = f"monitored_symbols:{self.account.id}"
         self.traded_symbols_key = f"traded_symbols:{self.account.id}:{date.today()}"
-        
-        # --- FIX: Key for storing which trade limits have been reached ---
         self.limit_reached_key = f"trade_limit_reached:{self.account.id}:{date.today()}"
 
         self.last_daily_check = None
-        self.open_trades = {}  # Key: trade.id, Value: AlgoTrade object
+        self.open_trades = {}
         self.last_watermark_update_time = time.time()
         self.last_settings_refresh_time = time.time()
 
@@ -72,16 +70,43 @@ class TradingClient:
         elif not all([self.account.algotrading_capital, self.account.max_total_trades_per_day]):
             logger.error(f"ALGO ({self.account.user.username}): Account has invalid trading configuration. Disabling thread.")
             self.is_running = False
+        
+        self._sync_trade_counts_from_db()
+
+    def _sync_trade_counts_from_db(self):
+        """
+        Syncs the daily trade counts from the database to Redis on startup.
+        This ensures persistence across application restarts.
+        """
+        today = date.today()
+        # Refresh the account object from the database to get the latest counts
+        self.account.refresh_from_db()
+
+        if self.account.last_trade_date != today:
+            # It's a new day, reset the counts in the database
+            self.account.last_trade_date = today
+            self.account.buy_trades_today = 0
+            self.account.sell_trades_today = 0
+            self.account.save(update_fields=['last_trade_date', 'buy_trades_today', 'sell_trades_today'])
+            
+            # Also clear the limit flags in Redis for the new day
+            redis_client.delete(self.limit_reached_key)
+            logger.info(f"ALGO ({self.account.user.username}): New trading day. Resetting persistent trade counts.")
+        
+        # Sync the persistent counts from the database to Redis
+        redis_client.set(f"trade_count:{self.account.id}:{today}:BUY", self.account.buy_trades_today)
+        redis_client.set(f"trade_count:{self.account.id}:{today}:SELL", self.account.sell_trades_today)
+        logger.info(f"ALGO ({self.account.user.username}): Synced trade counts from DB to Redis (BUY: {self.account.buy_trades_today}, SELL: {self.account.sell_trades_today}).")
 
     def daily_reset(self):
         """
-        Resets all Redis state for a new trading day. This is an idempotent
-        function that only executes its logic once per day per user.
+        Resets non-persistent Redis state for a new trading day.
+        The main trade counts are now handled by _sync_trade_counts_from_db.
         """
         today = date.today()
         reset_flag_key = f"daily_reset_flag:{self.account.id}:{today}"
 
-        if redis_client.set(reset_flag_key, 1, nx=True, ex=86400):  # nx=True means "set only if it does not exist"
+        if redis_client.set(reset_flag_key, 1, nx=True, ex=86400):
             logger.info(f"ALGO ({self.account.user.username}): First run of the day. Performing daily reset.")
             try:
                 pipe = redis_client.pipeline()
@@ -90,17 +115,12 @@ class TradingClient:
                     self.loser_watchlist_key,
                     self.exiting_trades_key,
                     self.monitored_symbols_key,
-                    f"trade_count:{self.account.id}:{today}:BUY",
-                    f"trade_count:{self.account.id}:{today}:SELL",
-                    # --- FIX: Add the new limit flag key to the daily reset ---
-                    self.limit_reached_key, 
-                    # Also clear yesterday's keys just in case
                     f"traded_symbols:{self.account.id}:{today - timedelta(days=1)}",
                     f"trade_limit_reached:{self.account.id}:{today - timedelta(days=1)}"
                 ]
                 pipe.delete(*keys_to_delete)
                 pipe.execute()
-                logger.info(f"ALGO ({self.account.user.username}): Daily reset complete.")
+                logger.info(f"ALGO ({self.account.user.username}): Daily Redis reset complete.")
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis connection error during daily reset: {e}")
         else:
@@ -109,8 +129,7 @@ class TradingClient:
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
     def check_and_increment_trade_count(self, trade_type):
         """
-        Atomically checks and increments trade count using a Redis Lua script.
-        This function is the final gatekeeper before a trade is attempted.
+        Atomically checks and increments trade count in Redis using a Lua script.
         """
         key = f"trade_count:{self.account.id}:{date.today()}:{trade_type}"
         max_trades = self.account.max_buy_trades_per_day if trade_type == 'BUY' else self.account.max_sell_trades_per_day
@@ -157,7 +176,6 @@ class TradingClient:
 
         while self.is_running:
             try:
-                # --- FIX: Primary check. If limit flag is set, clear watchlist and do nothing else. ---
                 limit_flags = redis_client.smembers(self.limit_reached_key)
                 if 'SELL' in limit_flags or 'TOTAL' in limit_flags:
                     redis_client.delete(self.loser_watchlist_key)
@@ -181,7 +199,7 @@ class TradingClient:
                     pipe.hset(self.loser_watchlist_key, mapping={
                         loser['symbol']: json.dumps(loser) for loser in loser_candidates
                     })
-                    pipe.expire(self.loser_watchlist_key, 28800)  # 8-hour expiry
+                    pipe.expire(self.loser_watchlist_key, 28800)
                 pipe.execute()
                 
                 time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
@@ -201,7 +219,6 @@ class TradingClient:
 
         while self.is_running:
             try:
-                # --- FIX: Primary check. If limit flag is set, clear watchlist and do nothing else. ---
                 limit_flags = redis_client.smembers(self.limit_reached_key)
                 if 'BUY' in limit_flags or 'TOTAL' in limit_flags:
                     redis_client.delete(self.gainer_watchlist_key)
@@ -225,7 +242,7 @@ class TradingClient:
                     pipe.hset(self.gainer_watchlist_key, mapping={
                         gainer['symbol']: json.dumps(gainer) for gainer in gainer_candidates
                     })
-                    pipe.expire(self.gainer_watchlist_key, 28800)  # 8-hour expiry
+                    pipe.expire(self.gainer_watchlist_key, 28800)
                 pipe.execute()
 
                 time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
@@ -244,16 +261,14 @@ class TradingClient:
             return int(count) if count else 0
         except redis.exceptions.ConnectionError as e:
             logger.error(f"ALGO ({self.account.user.username}): Redis error in get_trade_count: {e}")
-            return 999 # Return a high number to be safe
+            return 999 
 
     def check_for_breakouts(self, ticks, instrument_map, circuit_limits, today_traded_symbols, limit_flags):
         """
-        Checks for breakout conditions, now governed by the limit_flags.
-        This is the final checkpoint before a trade order is placed.
+        Checks for breakout conditions before placing a trade order.
         """
         with self.lock:
             try:
-                # --- FIX: The primary check is now against the flags. This is the hard stop for new trades. ---
                 if 'TOTAL' in limit_flags:
                     return
 
@@ -273,20 +288,17 @@ class TradingClient:
                                     logger.warning(f"ALGO ({self.account.user.username}): BUY for {tick_symbol} blocked. Stock at upper circuit.")
                                     continue
 
-                                # Final atomic check
                                 if self.check_and_increment_trade_count('BUY'):
                                     self.place_algo_trade(stock_to_watch, 'BUY')
                                     redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
                                     
-                                    # --- FIX: After successful trade, check if TOTAL limit is now hit ---
                                     buy_count = self.get_trade_count('BUY')
                                     sell_count = self.get_trade_count('SELL')
                                     if (buy_count + sell_count) >= self.account.max_total_trades_per_day:
                                         redis_client.sadd(self.limit_reached_key, 'TOTAL')
-                                        logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached. Halting all new trades for today.")
+                                        logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached.")
                                 else:
-                                    # --- FIX: If atomic check fails, the limit is hit. Set the flag immediately. ---
-                                    logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit of {self.account.max_buy_trades_per_day} reached. Halting new BUY trades.")
+                                    logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit of {self.account.max_buy_trades_per_day} reached.")
                                     redis_client.sadd(self.limit_reached_key, 'BUY')
 
                     # --- SELL LOGIC ---
@@ -300,20 +312,17 @@ class TradingClient:
                                     logger.warning(f"ALGO ({self.account.user.username}): SELL for {tick_symbol} blocked. Stock at lower circuit.")
                                     continue
 
-                                # Final atomic check
                                 if self.check_and_increment_trade_count('SELL'):
                                     self.place_algo_trade(stock_to_watch, 'SELL')
                                     redis_client.hdel(self.loser_watchlist_key, tick_symbol)
 
-                                    # --- FIX: After successful trade, check if TOTAL limit is now hit ---
                                     buy_count = self.get_trade_count('BUY')
                                     sell_count = self.get_trade_count('SELL')
                                     if (buy_count + sell_count) >= self.account.max_total_trades_per_day:
                                         redis_client.sadd(self.limit_reached_key, 'TOTAL')
-                                        logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached. Halting all new trades for today.")
+                                        logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached.")
                                 else:
-                                    # --- FIX: If atomic check fails, the limit is hit. Set the flag immediately. ---
-                                    logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit of {self.account.max_sell_trades_per_day} reached. Halting new SELL trades.")
+                                    logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit of {self.account.max_sell_trades_per_day} reached.")
                                     redis_client.sadd(self.limit_reached_key, 'SELL')
 
             except redis.exceptions.ConnectionError as e:
@@ -373,6 +382,15 @@ class TradingClient:
                     entry_price=ltp, quantity=quantity, entry_order_id=order_id,
                     status='PENDING_ENTRY', index_symbol=index_symbol, index_at_entry=index_at_entry,
                 )
+                
+                # --- FIX: Update the persistent trade count in the database ---
+                if transaction_type == 'BUY':
+                    self.account.buy_trades_today += 1
+                else: # 'SELL'
+                    self.account.sell_trades_today += 1
+                
+                self.account.last_trade_date = date.today()
+                self.account.save(update_fields=['buy_trades_today', 'sell_trades_today', 'last_trade_date'])
             
             redis_client.sadd(self.traded_symbols_key, symbol)
             redis_client.expire(self.traded_symbols_key, 86400)
@@ -390,14 +408,86 @@ class TradingClient:
 
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}", exc_info=True)
-            redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+            if 'transaction_type' in locals():
+                 redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+
+    def _check_pnl_exit_conditions(self, live_data, instrument_map):
+        """
+        NEW: Checks if the total daily P&L has hit the profit or loss target.
+        If so, it exits all positions and disables further trading for the day.
+        """
+        if not self.account.pnl_exit_enabled:
+            return
+
+        today = date.today()
+        start_of_day = timezone.make_aware(datetime.combine(today, dt_time.min))
+        end_of_day = timezone.make_aware(datetime.combine(today, dt_time.max))
+
+        # 1. Calculate realized P&L from today's closed trades
+        closed_trades = AlgoTrade.objects.filter(
+            account=self.account, 
+            status='CLOSED',
+            exit_time__range=(start_of_day, end_of_day)
+        )
+        realized_pnl = sum(trade.pnl for trade in closed_trades if trade.pnl is not None)
+        total_trades_count = closed_trades.count()
+
+        # 2. Calculate unrealized P&L from today's open trades
+        unrealized_pnl = 0
+        open_trades_list = list(self.open_trades.values())
+        total_trades_count += len(open_trades_list)
+
+        for trade in open_trades_list:
+            token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
+            ltp = live_data.get(token, {}).get('ltp', trade.entry_price)
+            
+            if ltp and trade.entry_price:
+                pnl = (ltp - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - ltp) * trade.quantity
+                unrealized_pnl += pnl
+        
+        # 3. Calculate total P&L and apply brokerage
+        total_brokerage = total_trades_count * self.account.brokerage_points_per_trade
+        net_pnl = (realized_pnl + unrealized_pnl) - total_brokerage
+
+        # 4. Check against thresholds
+        profit_target_amount = self.account.algotrading_capital * (self.account.pnl_profit_target_percentage / 100)
+        stop_loss_amount = -1 * self.account.algotrading_capital * (self.account.pnl_stoploss_percentage / 100)
+
+        should_exit_all = False
+        exit_reason = ""
+
+        if net_pnl >= profit_target_amount:
+            should_exit_all = True
+            exit_reason = f"Daily Profit Target of {profit_target_amount:.2f} Reached"
+        elif net_pnl <= stop_loss_amount:
+            should_exit_all = True
+            exit_reason = f"Daily Stop Loss of {stop_loss_amount:.2f} Reached"
+
+        # 5. Trigger exit if a condition is met
+        if should_exit_all:
+            logger.warning(f"ALGO ({self.account.user.username}): P&L EXIT TRIGGERED! Reason: {exit_reason}. Net P&L: {net_pnl:.2f}")
+            
+            # Disable further trading for the day
+            redis_client.sadd(self.limit_reached_key, 'TOTAL')
+            
+            # Exit all open positions
+            for trade in open_trades_list:
+                logger.info(f"ALGO ({self.account.user.username}): Exiting {trade.symbol} due to daily P&L limit.")
+                self.exit_trade(trade)
 
     def monitor_trades(self, ticks, instrument_map):
         """
-        Monitors all open trades from the in-memory cache for exit conditions.
-        This function is NOT affected by the trade limit flags.
+        Monitors all open trades for exit conditions and now also checks the total daily P&L.
         """
         try:
+            # First, check the overall P&L exit condition.
+            limit_flags = redis_client.smembers(self.limit_reached_key)
+            if 'TOTAL' not in limit_flags:
+                live_data_raw = redis_client.get('live_data')
+                if live_data_raw:
+                    live_data = json.loads(live_data_raw)
+                    self._check_pnl_exit_conditions(live_data, instrument_map)
+
             if not self.open_trades:
                 return
 
@@ -416,9 +506,9 @@ class TradingClient:
                     index_tick = next((t for t in ticks if instrument_map.get(str(t.get('instrument_token')), {}).get('symbol') == trade.index_symbol), None)
                     if index_tick:
                         self.monitor_index_exit(trade, index_tick['last_price'])
+
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in monitor_trades: {e}", exc_info=True)
-
 
     def monitor_stock_exit(self, trade, stock_ltp):
         """
@@ -493,21 +583,17 @@ class TradingClient:
             try:
                 trade_to_update = None
                 try:
-                    # Verify the trade exists in the DB before placing an order.
                     trade_to_update = AlgoTrade.objects.get(id=trade.id)
                 except AlgoTrade.DoesNotExist:
-                    # This is a permanent error: the trade was likely deleted manually.
                     logger.error(f"ALGO ({self.account.user.username}): Trade ID {trade.id} ({trade.symbol}) exists in memory but not in DB. Removing ghost trade.")
                     self.open_trades.pop(trade.id, None)
                     redis_client.delete(lock_key)
-                    return # Stop execution for this ghost trade
+                    return
                 except OperationalError as e:
-                    # This is a temporary DB error (e.g., connection timeout).
                     logger.warning(f"ALGO ({self.account.user.username}): Temporary DB error checking trade {trade.id}: {e}. Will retry on next tick.")
-                    redis_client.delete(lock_key) # Release lock to allow retry
-                    return # Stop execution, but KEEP the trade in memory to retry.
+                    redis_client.delete(lock_key)
+                    return
 
-                # If we get here, the trade exists in the DB. Proceed to exit.
                 redis_client.sadd(self.exiting_trades_key, trade.id)
                 
                 exit_transaction_type = 'SELL' if trade.transaction_type == 'BUY' else 'BUY'
@@ -540,7 +626,7 @@ class TradingClient:
         if not self.kite:
             return
         try:
-            # --- Reconcile PENDING_ENTRY trades ---
+            # Reconcile PENDING_ENTRY trades
             pending_entries = AlgoTrade.objects.select_for_update().filter(account=self.account, status='PENDING_ENTRY')
             for trade in pending_entries:
                 try:
@@ -575,7 +661,7 @@ class TradingClient:
                 except Exception as e:
                     logger.error(f"ALGO ({self.account.user.username}): Reconcile error for entry {trade.symbol}: {e}", exc_info=True)
 
-            # --- Reconcile PENDING_EXIT trades ---
+            # Reconcile PENDING_EXIT trades
             pending_exits = AlgoTrade.objects.select_for_update().filter(account=self.account, status='PENDING_EXIT')
             for trade in pending_exits:
                 try:
@@ -722,7 +808,6 @@ def master_tick_listener():
                     pipe.hkeys(ci.loser_watchlist_key)
                     pipe.smembers(ci.monitored_symbols_key)
                     pipe.smembers(ci.traded_symbols_key)
-                    # --- FIX: Fetch the limit flags for each client ---
                     pipe.smembers(ci.limit_reached_key)
 
                 results = pipe.execute()
@@ -733,7 +818,6 @@ def master_tick_listener():
                         if not is_trading_window_open(client_instance.account):
                             continue
 
-                        # --- FIX: Unpack the pipelined results correctly ---
                         idx = i * 5
                         gainer_keys = set(results[idx] or [])
                         loser_keys = set(results[idx + 1] or [])
@@ -751,7 +835,6 @@ def master_tick_listener():
                         ]
 
                         if relevant_ticks:
-                            # Breakout checks are now self-contained and use the limit_flags
                             client_instance.check_for_breakouts(
                                 relevant_ticks, 
                                 instrument_map, 
@@ -759,7 +842,6 @@ def master_tick_listener():
                                 today_traded_symbols, 
                                 limit_flags
                             )
-                            # Exit monitoring is separate and unaffected by limits
                             client_instance.monitor_trades(relevant_ticks, instrument_map)
 
                     except Exception as e:

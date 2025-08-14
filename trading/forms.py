@@ -169,6 +169,7 @@ class LicenseKeyForm(forms.Form):
 class AlgoTradingSettingsForm(forms.ModelForm):
     use_sector_filter = forms.BooleanField(required=False, label="Enable Sector Filter")
     use_index_exit = forms.BooleanField(required=False, label="Enable Index-based Exit")
+    pnl_exit_enabled = forms.BooleanField(required=False, label="Enable P&L Based Exit")
     class Meta:
         model = Account
         fields = [
@@ -178,6 +179,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'trading_start_time', 'trading_end_time', 'long_entry_start_time', 'short_entry_start_time',
             'use_index_exit', 'index_target_percentage', 'index_stoploss_percentage', 'index_trailing_stoploss_percentage',
             'algotrading_target_percentage', 'algotrading_stoploss_percentage', 'algotrading_trailing_stoploss_percentage',
+            'pnl_exit_enabled', 'pnl_profit_target_percentage', 'pnl_stoploss_percentage', 'brokerage_points_per_trade',
         ]
         widgets = {
             'trading_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
@@ -200,6 +202,10 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'algotrading_target_percentage': 'Stock Target (%)',
             'algotrading_stoploss_percentage': 'Stock Stop Loss (%)',
             'algotrading_trailing_stoploss_percentage': 'Stock Trailing SL (%)',
+            # --- NEW: Add labels for the new fields ---
+            'pnl_profit_target_percentage': 'Daily Profit Target (%)',
+            'pnl_stoploss_percentage': 'Daily Stop Loss (%)',
+            'brokerage_points_per_trade': 'Brokerage per Trade (₹)',
         }
 
 class CustomAlgoInquiryForm(forms.ModelForm):

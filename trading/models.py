@@ -6,7 +6,7 @@ from django.contrib.auth.models import User
 from django.utils import timezone
 from datetime import timedelta
 from django.contrib.auth.hashers import make_password, check_password
-from datetime import timedelta, time # <-- FIX: This import was missing
+from datetime import date, timedelta, time # <-- FIX: This import was missing
 # from datetime import timedelta, time as dt_time # Use an alias to avoid name collision
 
 class Account(models.Model):
@@ -22,6 +22,16 @@ class Account(models.Model):
     access_token = models.CharField(max_length=255, blank=True, null=True)
     is_master = models.BooleanField(default=False)
     is_algotrading_active = models.BooleanField(default=False, help_text="Enable the automated trading bot for this account.")
+    # --- ADD THESE NEW FIELDS ---
+    last_trade_date = models.DateField(default=date.today)
+    buy_trades_today = models.PositiveIntegerField(default=0)
+    sell_trades_today = models.PositiveIntegerField(default=0)
+    # --- NEW: Fields for P&L Based Exit Strategy ---
+    pnl_exit_enabled = models.BooleanField(default=False, verbose_name="Enable P&L Based Exit")
+    pnl_profit_target_percentage = models.FloatField(default=2.0, verbose_name="Profit Target (%)")
+    pnl_stoploss_percentage = models.FloatField(default=1.5, verbose_name="Stop Loss (%)")
+    brokerage_points_per_trade = models.FloatField(default=40.0, verbose_name="Brokerage (Points)")
+
     # General Trading Settings
     trade_capital = models.PositiveIntegerField(default=10000)
     option_lots = models.PositiveIntegerField(default=1)
