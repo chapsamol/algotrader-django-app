@@ -1776,7 +1776,60 @@ def setup_2fa_view(request):
 
     return render(request, 'registration/2fa_setup.html', {'qr_code': qr_code_data})
 #new code below 
-def verify_2fa_view(request):
+# def verify_2fa_view(request):
+#     user_id = request.session.get('pre_2fa_user_id')
+#     if not user_id:
+#         return redirect('login')
+    
+#     user = User.objects.get(id=user_id)
+#     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+
+#     if not device:
+#         messages.error(request, "2FA is not set up correctly for your account.")
+#         return redirect('login')
+
+#     if request.method == 'POST':
+#         token = request.POST.get('otp_token')
+#         if device.verify_token(token):
+#             login(request, user)
+#             otp_login(request, device)
+#             del request.session['pre_2fa_user_id']
+#             return redirect('dashboard')
+#         else:
+#             messages.error(request, "Invalid OTP token. Please try again.")
+    
+#     return render(request, 'registration/otp_verify.html')
+
+# @login_required
+# def otp_verify_view(request):
+#     if not request.user.is_superuser and not request.user.is_staff:
+#         return redirect('dashboard')
+
+#     device = TOTPDevice.objects.filter(user=request.user).first()
+#     if not device:
+#         return redirect('setup_2fa')
+
+#     if request.method == 'POST':
+#         token = request.POST.get('otp_token')
+#         if device.verify_token(token):
+#             if not device.confirmed:
+#                 device.confirmed = True
+#                 device.save()
+#             otp_login(request, device)
+#             request.session['django_otp_verified'] = True
+#             request.session.modified = True
+#             logger.info(f"OTP verified for user: {request.user.username}")
+#             messages.success(request, "Successfully verified.")
+#             return redirect('dashboard')
+#         else:
+#             messages.error(request, "Invalid OTP token. Please try again.")
+    
+#     return render(request, 'registration/otp_verify.html')
+# --- FIX: Renamed view to match urls.py ---
+def otp_verify_view(request):
+    """
+    Handles OTP verification for regular users during login.
+    """
     user_id = request.session.get('pre_2fa_user_id')
     if not user_id:
         return redirect('login')
@@ -1799,33 +1852,6 @@ def verify_2fa_view(request):
             messages.error(request, "Invalid OTP token. Please try again.")
     
     return render(request, 'registration/otp_verify.html')
-
-@login_required
-def otp_verify_view(request):
-    if not request.user.is_superuser and not request.user.is_staff:
-        return redirect('dashboard')
-
-    device = TOTPDevice.objects.filter(user=request.user).first()
-    if not device:
-        return redirect('setup_2fa')
-
-    if request.method == 'POST':
-        token = request.POST.get('otp_token')
-        if device.verify_token(token):
-            if not device.confirmed:
-                device.confirmed = True
-                device.save()
-            otp_login(request, device)
-            request.session['django_otp_verified'] = True
-            request.session.modified = True
-            logger.info(f"OTP verified for user: {request.user.username}")
-            messages.success(request, "Successfully verified.")
-            return redirect('dashboard')
-        else:
-            messages.error(request, "Invalid OTP token. Please try again.")
-    
-    return render(request, 'registration/otp_verify.html')
-
 # def admin_login(request):
 #     if not request.user.is_authenticated:
 #         logger.info("Unauthenticated user attempted admin login, redirecting to login")
