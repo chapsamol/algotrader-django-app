@@ -38,3 +38,5 @@
 2025-08-14 05:58:41,352 - Websockets: Could not connect to Redis: 'NoneType' object has no attribute 'startswith'
 2025-08-14 06:02:09,966 - Websockets: Could not connect to Redis: 'NoneType' object has no attribute 'startswith'
 2025-08-14 06:05:54,586 - Websockets: Could not connect to Redis: 'NoneType' object has no attribute 'startswith'
+2025-08-14 12:17:11,061 - Websockets: Could not connect to Redis: 'NoneType' object has no attribute 'startswith'
+2025-08-14 12:17:23,822 - Websockets: Could not connect to Redis: 'NoneType' object has no attribute 'startswith'
