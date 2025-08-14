@@ -1752,7 +1752,7 @@ def setup_2fa_view(request):
 
     device = TOTPDevice.objects.create(user=user, confirmed=False, name=f"{user.username}@algotrader")
     
-    # For regular users, we need to mark their account as 2FA enabled upon successful setup
+    # This view now correctly handles the form submission from 2fa_setup.html
     if request.method == 'POST':
         token = request.POST.get('otp_token')
         if device.verify_token(token):
@@ -1775,6 +1775,7 @@ def setup_2fa_view(request):
     qr_code_data = f"data:image/png;base64,{img_str}"
 
     return render(request, 'registration/2fa_setup.html', {'qr_code': qr_code_data})
+
 #new code below 
 # def verify_2fa_view(request):
 #     user_id = request.session.get('pre_2fa_user_id')

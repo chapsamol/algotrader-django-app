@@ -11,9 +11,9 @@
         
         <img src="{{ qr_code }}" alt="QR Code">
 
-        <form method="post" action="{% url 'otp_verify' %}">
+        <!-- FIX: The form action now correctly points to the 'setup_2fa' URL -->
+        <form method="post" action="{% url 'setup_2fa' %}">
             {% csrf_token %}
-            <input type="hidden" name="device_id" value="{{ device_id }}">
             <label for="otp_token">Verification Code:</label>
             <input type="text" name="otp_token" id="otp_token" required autofocus>
             <button type="submit">Verify & Complete Setup</button>
