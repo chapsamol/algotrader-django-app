@@ -1750,11 +1750,15 @@ def setup_2fa_view(request):
         messages.error(request, "2FA is already configured for your account.")
         return redirect('dashboard')
 
-    device = TOTPDevice.objects.create(user=user, confirmed=False, name=f"{user.username}@algotrader")
+    # --- FIX: Fetch an existing unconfirmed device or create a new one ---
+    device = TOTPDevice.objects.filter(user=user, confirmed=False).first()
+    if not device:
+        device = TOTPDevice.objects.create(user=user, confirmed=False, name=f"{user.username}@algotrader")
     
     # This view now correctly handles the form submission from 2fa_setup.html
     if request.method == 'POST':
         token = request.POST.get('otp_token')
+        # Verify the token against the fetched/created device
         if device.verify_token(token):
             device.confirmed = True
             device.save()
