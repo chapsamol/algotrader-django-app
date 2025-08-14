@@ -106,10 +106,7 @@ from .models import Account
 
 class AdminAccessMiddleware:
     """
-    A single middleware to handle all admin panel security. It:
-    1. Redirects unauthenticated users to the main login page.
-    2. Redirects non-superuser staff/regular users to the dashboard.
-    3. Enforces a session timeout for active superuser admins.
+    A single, robust middleware to handle all admin panel security.
     """
     def __init__(self, get_response):
         self.get_response = get_response
@@ -117,16 +114,21 @@ class AdminAccessMiddleware:
     def __call__(self, request):
         # This middleware only applies to paths under /admin/
         if request.path.startswith(reverse('admin:index')):
-            # Rule 2: If the user is not authenticated at all, send them to the main login page.
+            # Rule 1: If user is not authenticated, redirect to the main login page.
             if not request.user.is_authenticated:
                 return redirect('login')
 
-            # Rule 1 & 3: If the user is authenticated but is NOT a superuser, redirect them away.
+            # Rule 2: If user is authenticated but is NOT a superuser, redirect to the dashboard.
             if not request.user.is_superuser:
                 messages.error(request, "You are not authorized to access the admin panel.")
                 return redirect('dashboard')
             
-            # If we reach here, the user is an authenticated superuser. Now, check for inactivity timeout.
+            # Rule 3: If user IS a superuser but lacks the specific admin session flag,
+            # force them through the multi-step admin login process.
+            if not request.session.get('admin_access_granted'):
+                return redirect('admin_login')
+
+            # If we reach here, the user is a fully verified superuser. Now, check for inactivity timeout.
             current_time = time.time()
             last_activity = request.session.get('admin_last_activity', current_time)
             timeout_seconds = settings.ADMIN_SESSION_TIMEOUT_MINUTES * 60

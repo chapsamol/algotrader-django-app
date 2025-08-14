@@ -1694,8 +1694,14 @@ def login_view(request):
     return render(request, 'registration/login.html', {'form': form})
 
 def logout_view(request):
+    """
+    Logs the user out, clears the admin session flag, and records the event.
+    """
     if request.user.is_authenticated:
         logger.info(f"User {request.user.username} logged out")
+        if 'admin_access_granted' in request.session:
+            del request.session['admin_access_granted']
+    
     logout(request)
     return redirect('login')
 
@@ -2098,11 +2104,17 @@ def admin_secret_phrase_verify_view(request):
         secret_phrase = ' '.join(phrase_words).strip()
         
         if account and account.check_secret_phrase(secret_phrase):
-            # All checks passed, log the user in
-            login(request, user)
+            # The user is already authenticated from the main login_view,
+            # so we just need to set the admin-specific session flags.
+            user.backend = 'django.contrib.auth.backends.ModelBackend'
+            login(request, user) # Re-login to ensure the session is fresh
             otp_login(request, TOTPDevice.objects.get(user=user, confirmed=True))
             
-            # Clean up session
+            # --- NEW: Set the specific flag for admin access ---
+            request.session['admin_access_granted'] = True
+            request.session['admin_last_activity'] = time.time() # Start the inactivity timer
+            
+            # Clean up temporary session keys
             del request.session['admin_login_user_id']
             del request.session['admin_otp_verified']
             
@@ -2112,7 +2124,7 @@ def admin_secret_phrase_verify_view(request):
             messages.error(request, "The secret phrase is incorrect.")
 
     return render(request, 'registration/admin_phrase_verify.html')
-    
+
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 
