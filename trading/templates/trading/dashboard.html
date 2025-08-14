@@ -459,6 +459,12 @@
                                 <div class="form-group">{{ form.index_stoploss_percentage.label_tag }} {{ form.index_stoploss_percentage }}</div>
                                 <div class="form-group">{{ form.index_trailing_stoploss_percentage.label_tag }} {{ form.index_trailing_stoploss_percentage }}</div>
                             </fieldset>
+                            <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
+                                <div class="form-group checkbox-group">{{ form.pnl_exit_enabled }} {{ form.pnl_exit_enabled.label_tag }}</div>
+                                <div class="form-group">{{ form.pnl_profit_target_percentage.label_tag }} {{ form.pnl_profit_target_percentage }}</div>
+                                <div class="form-group">{{ form.pnl_stoploss_percentage.label_tag }} {{ form.pnl_stoploss_percentage }}</div>
+                                <div class="form-group">{{ form.brokerage_points_per_trade.label_tag }} {{ form.brokerage_points_per_trade }}</div>
+                            </fieldset>
                         </div>
                         <div style="margin-top: 1.5rem; text-align: right;">
                             <button type="submit" class="btn btn-primary">Save Algo Settings</button>
