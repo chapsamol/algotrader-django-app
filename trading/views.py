@@ -1833,7 +1833,7 @@ def setup_2fa_view(request):
 # --- FIX: Renamed view to match urls.py ---
 def otp_verify_view(request):
     """
-    Handles OTP verification for regular users during login.
+    Handles OTP verification for regular users during the login process.
     """
     user_id = request.session.get('pre_2fa_user_id')
     if not user_id:
@@ -1849,7 +1849,10 @@ def otp_verify_view(request):
     if request.method == 'POST':
         token = request.POST.get('otp_token')
         if device.verify_token(token):
+            # --- FIX: Explicitly provide the authentication backend ---
+            user.backend = 'django.contrib.auth.backends.ModelBackend'
             login(request, user)
+            
             otp_login(request, device)
             del request.session['pre_2fa_user_id']
             return redirect('dashboard')
@@ -1857,6 +1860,7 @@ def otp_verify_view(request):
             messages.error(request, "Invalid OTP token. Please try again.")
     
     return render(request, 'registration/otp_verify.html')
+
 # def admin_login(request):
 #     if not request.user.is_authenticated:
 #         logger.info("Unauthenticated user attempted admin login, redirecting to login")
