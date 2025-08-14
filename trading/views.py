@@ -2111,15 +2111,13 @@ def admin_secret_phrase_verify_view(request):
         secret_phrase = ' '.join(phrase_words).strip()
         
         if account and account.check_secret_phrase(secret_phrase):
-            # The user is already authenticated from the main login_view,
-            # so we just need to set the admin-specific session flags.
+            # --- FIX: Correctly log in the user and set the admin session flag ---
             user.backend = 'django.contrib.auth.backends.ModelBackend'
-            login(request, user) # Re-login to ensure the session is fresh
+            login(request, user)
             otp_login(request, TOTPDevice.objects.get(user=user, confirmed=True))
             
-            # --- NEW: Set the specific flag for admin access ---
             request.session['admin_access_granted'] = True
-            request.session['admin_last_activity'] = time.time() # Start the inactivity timer
+            request.session['admin_last_activity'] = time.time()
             
             # Clean up temporary session keys
             del request.session['admin_login_user_id']
