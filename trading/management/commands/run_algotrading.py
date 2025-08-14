@@ -282,7 +282,12 @@ class TradingClient:
                         stock_data_raw = redis_client.hget(self.gainer_watchlist_key, tick_symbol)
                         if stock_data_raw:
                             stock_to_watch = json.loads(stock_data_raw)
-                            if tick['last_price'] >= stock_to_watch['day_high']:
+                            
+                            # --- MODIFIED: Added Open == Low condition ---
+                            is_breakout = tick['last_price'] >= stock_to_watch.get('day_high', float('inf'))
+                            is_open_low = stock_to_watch.get('day_open') == stock_to_watch.get('day_low') and stock_to_watch.get('day_open') > 0
+
+                            if is_breakout and is_open_low:
                                 limits = circuit_limits.get(tick_symbol)
                                 if limits and tick['last_price'] >= limits.get('upper', float('inf')):
                                     logger.warning(f"ALGO ({self.account.user.username}): BUY for {tick_symbol} blocked. Stock at upper circuit.")
@@ -306,7 +311,12 @@ class TradingClient:
                         stock_data_raw = redis_client.hget(self.loser_watchlist_key, tick_symbol)
                         if stock_data_raw:
                             stock_to_watch = json.loads(stock_data_raw)
-                            if tick['last_price'] <= stock_to_watch['day_low']:
+                            
+                            # --- MODIFIED: Added Open == High condition ---
+                            is_breakdown = tick['last_price'] <= stock_to_watch.get('day_low', 0)
+                            is_open_high = stock_to_watch.get('day_open') == stock_to_watch.get('day_high') and stock_to_watch.get('day_open') > 0
+
+                            if is_breakdown and is_open_high:
                                 limits = circuit_limits.get(tick_symbol)
                                 if limits and tick['last_price'] <= limits.get('lower', -float('inf')):
                                     logger.warning(f"ALGO ({self.account.user.username}): SELL for {tick_symbol} blocked. Stock at lower circuit.")
@@ -329,7 +339,6 @@ class TradingClient:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in check_for_breakouts: {e}")
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
-
     @retry(
         stop=stop_after_attempt(3), 
         wait=wait_exponential(multiplier=0.2, min=0.5, max=2),

@@ -161,6 +161,7 @@ class LiveTickerManager:
                         'symbol': inst['symbol'],
                         'ltp': inst['ltp'],
                         'change': inst['change'],
+                        'day_open': inst['open'], # <-- ADDED THIS LINE
                         'day_high': inst['high'],  # Use key 'day_high'
                         'day_low': inst['low'],    # Use key 'day_low'
                         'sector': settings.STOCK_INDEX_MAPPING.get(inst['symbol'], 'N/A')
