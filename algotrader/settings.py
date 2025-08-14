@@ -66,8 +66,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'trading.middleware.SubscriptionCheckMiddleware',
-    # --- MODIFIED: Use the new AdminSessionTimeoutMiddleware ---
-    'trading.middleware.AdminSessionTimeoutMiddleware',
+    'trading.middleware.AdminAccessMiddleware',
     'axes.middleware.AxesMiddleware',
 ]
 

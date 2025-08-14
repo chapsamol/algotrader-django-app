@@ -104,34 +104,40 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from .models import Account
 
-class AdminSessionTimeoutMiddleware:
+class AdminAccessMiddleware:
     """
-    Logs out superusers from the admin panel after a period of inactivity.
-    This is triggered by the ADMIN_SESSION_TIMEOUT_MINUTES setting.
+    A single middleware to handle all admin panel security. It:
+    1. Redirects unauthenticated users to the main login page.
+    2. Redirects non-superuser staff/regular users to the dashboard.
+    3. Enforces a session timeout for active superuser admins.
     """
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        # This middleware only applies to authenticated superusers
-        if request.user.is_authenticated and request.user.is_superuser:
-            # We only track inactivity within the /admin/ section
-            if request.path.startswith(reverse('admin:index')):
-                current_time = time.time()
-                # Get the last activity time from the session, default to now
-                last_activity = request.session.get('admin_last_activity', current_time)
-                
-                timeout_seconds = settings.ADMIN_SESSION_TIMEOUT_MINUTES * 60
+        # This middleware only applies to paths under /admin/
+        if request.path.startswith(reverse('admin:index')):
+            # Rule 2: If the user is not authenticated at all, send them to the main login page.
+            if not request.user.is_authenticated:
+                return redirect('login')
 
-                if (current_time - last_activity) > timeout_seconds:
-                    # If the user has been idle for too long, log them out
-                    auth.logout(request)
-                    messages.info(request, "You have been logged out from the admin panel due to inactivity.")
-                    # Redirect them back to the admin login page
-                    return redirect('admin_login')
-                
-                # If the user is active, update the last activity timestamp in the session
-                request.session['admin_last_activity'] = current_time
+            # Rule 1 & 3: If the user is authenticated but is NOT a superuser, redirect them away.
+            if not request.user.is_superuser:
+                messages.error(request, "You are not authorized to access the admin panel.")
+                return redirect('dashboard')
+            
+            # If we reach here, the user is an authenticated superuser. Now, check for inactivity timeout.
+            current_time = time.time()
+            last_activity = request.session.get('admin_last_activity', current_time)
+            timeout_seconds = settings.ADMIN_SESSION_TIMEOUT_MINUTES * 60
+
+            if (current_time - last_activity) > timeout_seconds:
+                auth.logout(request)
+                messages.info(request, "You have been logged out from the admin panel due to inactivity.")
+                return redirect('admin_login')
+            
+            # Update the last activity timestamp on each request to the admin panel.
+            request.session['admin_last_activity'] = current_time
 
         response = self.get_response(request)
         return response

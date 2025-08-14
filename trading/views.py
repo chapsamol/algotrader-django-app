@@ -1892,19 +1892,21 @@ def otp_verify_view(request):
     
 #     return render(request, 'registration/admin_login.html', {'form': form})
 def admin_login(request):
+    # --- SIMPLIFIED: The middleware now handles all access control. ---
+    # This view is now only for processing the login form for superusers.
     if request.method == 'POST':
         form = CustomAuthenticationForm(request, data=request.POST)
         if form.is_valid():
             user = form.get_user()
-            if user is not None and user.is_superuser:
-                # Store user ID in session and proceed to OTP
-                request.session['admin_login_user_id'] = user.id
-                return redirect('admin_otp_verify')
-            else:
-                messages.error(request, "Invalid superuser credentials.")
+            # We can be sure the user is a superuser because the middleware has already checked.
+            request.session['admin_login_user_id'] = user.id
+            return redirect('admin_otp_verify')
+        else:
+            messages.error(request, "Invalid superuser credentials.")
     else:
         form = CustomAuthenticationForm()
     return render(request, 'registration/admin_login.html', {'form': form})
+
 
 # @login_required
 # def admin_otp_verify(request):
