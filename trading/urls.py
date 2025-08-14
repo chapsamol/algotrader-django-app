@@ -23,7 +23,7 @@ urlpatterns = [
     path('otp-verify/', views.otp_verify_view, name='otp_verify'), # Standardized name
     path('admin_login/', views.admin_login, name='admin_login'),
     path('admin_otp_verify/', views.admin_otp_verify, name='admin_otp_verify'),
-    path('admin/verify-phrase/', views.admin_secret_phrase_verify_view, name='admin_phrase_verify'),
+    path('verify-phrase/', views.admin_secret_phrase_verify_view, name='admin_phrase_verify'),
 
     # --- Password Reset URLs ---
     path('password_reset/', views.forgot_password_step1, name='password_reset'),
