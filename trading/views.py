@@ -1670,22 +1670,21 @@ def login_view(request):
             user = authenticate(request, username=username, password=password)
 
             if user is not None:
+                # --- MODIFIED: Enforce OTP for ALL users with 2FA enabled ---
+                device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
                 account = Account.objects.filter(user=user).first()
+
+                # Check if 2FA is required for this user (either superuser or regular user who has enabled it)
+                if (user.is_superuser and device) or (account and account.is_2fa_enabled and device):
+                    request.session['pre_2fa_user_id'] = user.id
+                    return redirect('otp_verify')
                 
-                # Case 1: Regular user with 2FA enabled
-                if not user.is_superuser and account and account.is_2fa_enabled:
-                    device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-                    if device:
-                        request.session['pre_2fa_user_id'] = user.id
-                        return redirect('otp_verify')
-                
-                # Case 2: Superuser (always requires OTP, handled by admin login flow)
-                # Case 3: Regular user without 2FA
+                # If no 2FA is required, log the user in directly
                 login(request, user)
                 
-                if not user.is_superuser:
-                    if not TOTPDevice.objects.filter(user=user, confirmed=True).exists():
-                         request.session['show_2fa_popup'] = True
+                # Prompt regular users to set up 2FA if they haven't
+                if not user.is_superuser and not device:
+                     request.session['show_2fa_popup'] = True
 
                 return redirect('dashboard')
             else:
