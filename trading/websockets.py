@@ -152,17 +152,27 @@ class LiveTickerManager:
             pipe.set('live_data', json.dumps(live_data_for_redis))
 
             all_instruments = list(self.instrument_map.values())
-            stocks = [inst for inst in all_instruments if inst['exchange'] == 'NSE' and inst['symbol'] in settings.STOCK_INDEX_MAPPING and inst['ltp'] > 0]
+            
+            # --- FIX: Reformat the stock data to match what run_algotrading.py expects ---
+            stocks_to_publish = []
+            for inst in all_instruments:
+                if inst['exchange'] == 'NSE' and inst['symbol'] in settings.STOCK_INDEX_MAPPING and inst['ltp'] > 0:
+                    stocks_to_publish.append({
+                        'symbol': inst['symbol'],
+                        'ltp': inst['ltp'],
+                        'change': inst['change'],
+                        'day_high': inst['high'],  # Use key 'day_high'
+                        'day_low': inst['low'],    # Use key 'day_low'
+                        'sector': settings.STOCK_INDEX_MAPPING.get(inst['symbol'], 'N/A')
+                    })
+
             indices = [inst for inst in all_instruments if inst['symbol'] in settings.INDEX_SYMBOLS and inst['ltp'] > 0]
 
-            for stock in stocks:
-                stock['sector'] = settings.STOCK_INDEX_MAPPING.get(stock['symbol'], 'N/A')
-
-            stocks.sort(key=lambda x: x['change'], reverse=True)
+            stocks_to_publish.sort(key=lambda x: x['change'], reverse=True)
             indices.sort(key=lambda x: x['change'], reverse=True)
 
-            pipe.set('top_gainers', json.dumps(stocks[:10]))
-            pipe.set('top_losers', json.dumps(stocks[-10:][::-1]))
+            pipe.set('top_gainers', json.dumps(stocks_to_publish[:10]))
+            pipe.set('top_losers', json.dumps(stocks_to_publish[-10:][::-1]))
             pipe.set('top_sectors', json.dumps(indices[:10]))
             pipe.set('bottom_sectors', json.dumps(indices[-10:][::-1]))
             
