@@ -25,6 +25,8 @@
       --topbar-height: 64px;
       --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
       --border-radius: 8px;
+      --transition-speed: 0.3s;
+      --highlight-yellow: #FFD700;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
@@ -167,6 +169,15 @@
     input:checked + .slider { background: var(--color-primary); }
     input:checked + .slider:before { transform: translateX(20px); }
 
+    /* --- NEW: Modal Styles --- */
+    .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.85); display: flex; justify-content: center; align-items: center; z-index: 2000; opacity: 0; visibility: hidden; transition: opacity var(--transition-speed) ease, visibility var(--transition-speed) ease; }
+    .modal-overlay.active { opacity: 1; visibility: visible; }
+    .modal-content { background-color: var(--color-surface); padding: 2rem; border-radius: 12px; width: 90%; max-width: 600px; box-shadow: 0 5px 20px var(--shadow-color); transform: scale(0.9); transition: transform var(--transition-speed) ease; position: relative; }
+    .modal-overlay.active .modal-content { transform: scale(1); }
+    .modal-title { font-family: var(--font-sans); font-size: 1.5rem; font-weight: 600; margin: 0 0 1rem 0; color: var(--highlight-yellow); display: flex; align-items: center; gap: 0.5rem;}
+    .modal-body p { color: var(--color-text-secondary); line-height: 1.7; font-size: 1rem; margin-bottom: 1rem; }
+
+
     /* --- Media Query for Larger Screens (Tablets and Desktops) --- */
     @media (min-width: 768px) {
       .stock-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
@@ -264,6 +275,12 @@
               <fieldset><legend>Timing</legend><div>{{ form.trading_start_time.label_tag }} {{ form.trading_start_time }}</div><div>{{ form.trading_end_time.label_tag }} {{ form.trading_end_time }}</div><div>{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div><div>{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div></fieldset>
               <fieldset><legend>Stock Exit Strategy</legend><div>{{ form.algotrading_target_percentage.label_tag }} {{ form.algotrading_target_percentage }}</div><div>{{ form.algotrading_stoploss_percentage.label_tag }} {{ form.algotrading_stoploss_percentage }}</div><div>{{ form.algotrading_trailing_stoploss_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_percentage }}</div></fieldset>
               <fieldset><legend>Index Exit Strategy</legend><div>{{ form.use_index_exit }} {{ form.use_index_exit.label_tag }}</div><div>{{ form.index_target_percentage.label_tag }} {{ form.index_target_percentage }}</div><div>{{ form.index_stoploss_percentage.label_tag }} {{ form.index_stoploss_percentage }}</div><div>{{ form.index_trailing_stoploss_percentage.label_tag }} {{ form.index_trailing_stoploss_percentage }}</div></fieldset>
+              <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
+                <div class="form-group checkbox-group">{{ form.pnl_exit_enabled }} {{ form.pnl_exit_enabled.label_tag }}</div>
+                <div class="form-group">{{ form.pnl_profit_target_percentage.label_tag }} {{ form.pnl_profit_target_percentage }}</div>
+                <div class="form-group">{{ form.pnl_stoploss_percentage.label_tag }} {{ form.pnl_stoploss_percentage }}</div>
+                <div class="form-group">{{ form.brokerage_points_per_trade.label_tag }} {{ form.brokerage_points_per_trade }}</div>
+              </fieldset>
             </div>
             <div style="text-align:right;margin-top:16px;"><button type="submit" class="btn">Save Algo Settings</button></div>{% endwith %}
           </form>
@@ -276,17 +293,31 @@
     <div class="card"><div class="card-header"><h2>Trade Simulation</h2></div><div id="simulation-summary-card"></div></div>
     <div class="card"><div class="card-header"><h2>Reconciliation</h2></div><div class="actions" style="margin-top: 0;"><a href="{% url 'reconcile_entry' %}" class="btn secondary">Entry</a><a href="{% url 'reconcile_exit' %}" class="btn secondary">Exit</a></div></div>
     {% endif %}
-  </main>
-<!-- FIX: Added a new footer section -->
-    <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
-        <div style="margin-bottom: 0.5rem;">
-            <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--primary-color);">Terms & Conditions</a>
-            <a href="{% url 'privacy_policy' %}" style="margin: 0 1rem; text-decoration: none; color: var(--primary-color);">Privacy Policy</a>
+    
+    <!-- --- NEW: 2FA Prompt Modal --- -->
+    {% if request.session.show_2fa_popup %}
+    <div id="2fa-prompt-modal" class="modal-overlay active">
+        <div class="modal-content">
+            <h2 class="modal-title"><span class="material-icons">shield</span> Secure Your Account</h2>
+            <div class="modal-body">
+                <p>For enhanced security, we highly recommend setting up Two-Factor Authentication (2FA). It adds an extra layer of protection to your account.</p>
+                <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
+                    <button id="remind-later-btn" class="btn" style="background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text-secondary);">Remind Me Later</button>
+                    <a href="{% url 'setup_2fa' %}" class="btn">Set Up 2FA Now</a>
+                </div>
+            </div>
         </div>
-        <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
-    </footer>
+    </div>
+    {% endif %}
+  </main>
+  <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: 0.9rem;">
+      <div style="margin-bottom: 0.5rem;">
+          <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--primary-color);">Terms & Conditions</a>
+          <a href="{% url 'privacy_policy' %}" style="margin: 0 1rem; text-decoration: none; color: var(--primary-color);">Privacy Policy</a>
+      </div>
+      <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
+  </footer>
 <script>
-  // --- NEW: Top Nav Menu Toggle for Mobile ---
   document.addEventListener('DOMContentLoaded', () => {
     const menuToggle = document.getElementById('menuToggle');
     const navLinks = document.getElementById('navLinks');
@@ -294,8 +325,6 @@
       navLinks.classList.toggle('is-open');
     });
 
-    // The rest of your original script remains unchanged as it's fully compatible
-    // Notification switch
     const bellIcon = document.getElementById('bellIcon');
     const notifSwitch = document.getElementById('notifSwitch');
     let soundEnabled = true;
@@ -311,13 +340,6 @@
     document.body.addEventListener('click', () => Tone.start(), { once: true });
     function play(note) { if (soundEnabled) { synth.triggerAttackRelease(note, '8n'); } }
 
-    function checkAlerts(stocks, type) { /* ... same as before ... */ }
-    function renderStockList(containerId, items, type) { /* ... same as before ... */ }
-    function renderSectorList(containerId, items, type) { /* ... same as before ... */ }
-    function renderOpenPositions(grouped) { /* ... same as before ... */ }
-    async function updateDashboardData() { /* ... same as before ... */ }
-
-    // Re-pasting the functions for completeness, no changes were needed here.
     function checkAlerts(stocks, type) {
       if (!stocks) return;
       stocks.forEach(stock => {
@@ -409,6 +431,22 @@
 
     updateDashboardData();
     setInterval(updateDashboardData, 5000);
+
+    // --- 2FA Prompt Modal Logic ---
+    const modal = document.getElementById('2fa-prompt-modal');
+    const remindBtn = document.getElementById('remind-later-btn');
+
+    if (modal && remindBtn) {
+        remindBtn.addEventListener('click', () => {
+            modal.classList.remove('active');
+        });
+
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                modal.classList.remove('active');
+            }
+        });
+    }
   });
 </script>
 
