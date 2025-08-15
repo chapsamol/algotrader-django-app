@@ -18,13 +18,14 @@ urlpatterns = [
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
     
-    # --- Security and 2FA URLs ---
+    # --- CORRECTED: Security and 2FA URLs ---
     path('setup-2fa/', views.setup_2fa_view, name='setup_2fa'),
-    path('verify-2fa/', views.verify_2fa_view, name='verify_2fa'),
+    path('otp-verify/', views.otp_verify_view, name='otp_verify'), # Standardized name
     path('admin_login/', views.admin_login, name='admin_login'),
     path('admin_otp_verify/', views.admin_otp_verify, name='admin_otp_verify'),
     path('verify-phrase/', views.admin_secret_phrase_verify_view, name='admin_phrase_verify'),
 
+    
     # --- Password Reset URLs ---
     path('password_reset/', views.forgot_password_step1, name='password_reset'),
     path('password_reset/verify/<int:user_id>/', views.forgot_password_step2, name='password_reset_step2'),
