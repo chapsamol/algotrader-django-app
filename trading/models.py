@@ -167,6 +167,11 @@ class SimulationTrade(models.Model):
     high_water_mark = models.FloatField(default=0)
     lot_size = models.IntegerField(default=1)
 
+    # --- NEW: Fields for Trade Snapshot ---
+    investment_amount = models.FloatField(default=0.0)
+    target_price = models.FloatField(default=0.0)
+    stop_loss_price = models.FloatField(default=0.0)
+    trailing_stop_loss_price = models.FloatField(default=0.0)
 
     def __str__(self):
         return f"{self.user.username} - {self.symbol} - {self.status}"

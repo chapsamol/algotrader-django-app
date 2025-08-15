@@ -1,269 +1,282 @@
-# =============================================================================
 # trading/simulation.py
-# =============================================================================
-import logging # <-- FIX: Import the logging module
+
+import logging
 import threading
 import time
 import json
-import redis
 import pytz
-import ssl
 from datetime import datetime, time as dt_time, date
 from django.utils import timezone
-from .models import SimulationTrade, Account
-from .utils import get_kite, get_strike_step, round_to_tick
+from django.db import transaction, OperationalError
+from .models import SimulationTrade, Account, User
+from .utils import get_kite, get_strike_step, get_redis_connection
 from django.conf import settings
+from tenacity import retry, stop_after_attempt, wait_exponential
 
-# FIX: Initialize the logger for this specific file
+# --- Logger and Redis Client Setup ---
 sim_logger = logging.getLogger(__name__)
-# from .utils import get_redis_connection
-# redis_client = get_redis_connection()
+redis_client = get_redis_connection()
 
-try:
-    redis_client = redis.from_url(settings.REDIS_URL,ssl_cert_reqs=ssl.CERT_NONE, decode_responses=True)
-    redis_client.ping()
-    sim_logger.info("Websockets: Successfully connected to Redis.")
-except Exception as e:
-    sim_logger.error(f"Websockets: Could not connect to Redis: {e}")
-    redis_client = None
-
-sim_state = {
+# --- Global State Management for the Simulation Thread ---
+simulation_thread_manager = {
     "lock": threading.Lock(),
-    "running": False,
-    "thread": None,
-    "user": None,
-    "master_account": None,
-    "tier": 1,
-    "daily_profit_target_hit": False,
-    "last_processed_date": None,
-    "fno_instruments": [],
-    "monitored_gainer": None,
-    "monitored_loser": None,
+    "bot_instance": None,
 }
 
-
-def daily_reset():
-    """Resets the daily state for the simulation."""
-    today = date.today()
-    if sim_state.get('last_processed_date') != today:
-        sim_logger.info(f"New day for simulation. Resetting daily state for {today}.")
-        with sim_state['lock']:
-            sim_state['tier'] = 1
-            sim_state['daily_profit_target_hit'] = False
-            sim_state['monitored_gainer'] = None
-            sim_state['monitored_loser'] = None
-            sim_state['last_processed_date'] = today
-            sim_state['fno_instruments'] = []
-
-
 def is_simulation_window_open():
-    """Checks if the current time is within the simulation window (9:15 AM to 1:00 PM IST)."""
+    """Checks if the current time is within the simulation window."""
     ist = pytz.timezone('Asia/Kolkata')
     now = datetime.now(ist)
     sim_open = dt_time(9, 15)
-    sim_close = dt_time(13, 0)
+    sim_close = dt_time(15, 30)
     return now.weekday() < 5 and sim_open <= now.time() <= sim_close
 
-
-def get_live_data_from_redis():
-    """Fetches and decodes live data from Redis."""
-    if not redis_client:
-        return {}
-    try:
-        live_data_raw = redis_client.get('live_data')
-        return json.loads(live_data_raw) if live_data_raw else {}
-    except Exception as e:
-        sim_logger.error(f"Error getting live data from Redis: {e}")
-        return {}
-
-
-def calculate_current_pnl_and_capital(open_trades, kite):
+def calculate_total_pnl(open_trades, kite):
+    """
+    Calculates the total unrealized P&L for a list of open trades.
+    """
     if not open_trades:
-        return 0, 0
+        return 0
+    
     net_pnl = 0
-    deployed_capital = 0
     symbols_to_check = [f"NFO:{trade.symbol}" for trade in open_trades]
     try:
         quotes = kite.ltp(symbols_to_check)
     except Exception as e:
         sim_logger.error(f"Could not fetch quotes for P&L calculation: {e}")
-        return 0, 0
+        return 0
+
     for trade in open_trades:
-        deployed_capital += trade.entry_price * trade.lot_size
         ltp_data = quotes.get(f"NFO:{trade.symbol}")
         if ltp_data:
             current_ltp = ltp_data['last_price']
-            net_pnl += (current_ltp - trade.entry_price) * trade.lot_size
-    return net_pnl, deployed_capital
+            pnl = (current_ltp - trade.entry_price) * trade.lot_size
+            net_pnl += pnl
+    return net_pnl
 
+class SimulationBot:
+    """
+    Encapsulates all logic for running the F&O backtesting simulation for a single user.
+    """
+    def __init__(self, user, master_account):
+        self.user = user
+        self.settings = master_account  # The master account holds the relevant settings
+        self.kite = get_kite(master_account)
+        self.is_running = True
+        self.redis_client = redis_client # Use the global redis client
+        
+        # --- State and Caches ---
+        self.nfo_instruments = []
+        self.open_trades_cache = {} # In-memory cache for open trades
+        self.capital = 200000  # 2 Lakhs capital
+        self.last_processed_date = None
+        self.daily_pnl_target_hit = False
 
-def exit_all_positions():
-    open_trades = SimulationTrade.objects.filter(user=sim_state['user'], status='OPEN')
-    for trade in open_trades:
-        trade.status = "CLOSED"
-        trade.exit_reason = "Portfolio Profit Target Hit"
-        trade.exit_time = timezone.now()
-        trade.save()
-    sim_logger.info("All open simulation positions have been marked as closed.")
+        # --- Redis Keys ---
+        self.traded_symbols_key = f"user:{self.user.id}:sim_traded_symbols:{date.today()}"
+        self.exit_lock_key_prefix = f"user:{self.user.id}:sim_exit_lock:"
 
+    def daily_reset(self):
+        """Resets the daily state for a new trading day."""
+        today = date.today()
+        if self.last_processed_date != today:
+            sim_logger.info(f"SIM ({self.user.username}): New day. Resetting daily state.")
+            self.daily_pnl_target_hit = False
+            self.last_processed_date = today
+            self.redis_client.delete(self.traded_symbols_key)
+            # Clear out trades from previous days to start fresh
+            SimulationTrade.objects.filter(user=self.user).delete()
+            self.load_open_trades_to_cache()
 
-def place_sim_trade(account, kite, stock, option_type, instruments):
-    try:
-        underlying_symbol = stock['symbol']
-        open_symbols = list(
-            SimulationTrade.objects.filter(user=sim_state['user'], status='OPEN').values_list('symbol', flat=True))
-        ltp = stock['ltp']
-        step = get_strike_step(ltp)
-        percentage = account.option_strike_percentage / 100.0
-        target_price = ltp * (1 + percentage) if option_type == 'CE' else ltp * (1 - percentage)
-        strike_price = round(target_price / step) * step
-
-        potential_options = [
-            inst for inst in instruments
-            if inst['name'] == underlying_symbol and inst['strike'] == strike_price and inst[
-                'instrument_type'] == option_type and inst['expiry'] > datetime.now().date()
-        ]
-        if not potential_options: return
-
-        potential_options.sort(key=lambda x: x['expiry'])
-        option_instrument = potential_options[0]
-
-        if option_instrument['tradingsymbol'] in open_symbols: return
-
-        option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
-        option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
-        if option_ltp == 0: return
-
-        SimulationTrade.objects.create(
-            user=sim_state['user'],
-            symbol=option_instrument['tradingsymbol'],
-            option_type=option_type,
-            entry_price=option_ltp,
-            status='OPEN',
-            lot_size=option_instrument['lot_size']
-        )
-        sim_logger.info(f"SIM ENTRY: {option_instrument['tradingsymbol']} at {option_ltp}")
-    except Exception as e:
-        sim_logger.error(f"Error entering sim trade for {stock['symbol']}: {e}")
-
-
-def update_monitored_stocks():
-    """Periodically fetches the top stocks from Redis based on the current tier."""
-    while True:
+    def fetch_nfo_instruments(self):
+        """Fetches and caches all NFO instruments for the session."""
         try:
-            with sim_state['lock']:
-                current_tier = sim_state['tier']
-
-            top_gainers_raw = redis_client.get('top_gainers')
-            top_losers_raw = redis_client.get('top_losers')
-
-            gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
-            losers = json.loads(top_losers_raw) if top_losers_raw else []
-
-            fno_gainers = [s for s in gainers if s['symbol'] in settings.SIMULATION_FNO_STOCKS]
-            fno_losers = [s for s in losers if s['symbol'] in settings.SIMULATION_FNO_STOCKS]
-
-            with sim_state['lock']:
-                if current_tier == 1:
-                    sim_state['monitored_gainer'] = fno_gainers[0] if len(fno_gainers) > 0 else None
-                    sim_state['monitored_loser'] = fno_losers[0] if len(fno_losers) > 0 else None
-                elif current_tier == 2:
-                    sim_state['monitored_gainer'] = fno_gainers[1] if len(fno_gainers) > 1 else None
-                    sim_state['monitored_loser'] = fno_losers[1] if len(fno_losers) > 1 else None
-                elif current_tier == 3:
-                    sim_state['monitored_gainer'] = fno_gainers[2] if len(fno_gainers) > 2 else None
-                    sim_state['monitored_loser'] = fno_losers[2] if len(fno_losers) > 2 else None
-                else:
-                    sim_state['monitored_gainer'] = None
-                    sim_state['monitored_loser'] = None
-
+            self.nfo_instruments = self.kite.instruments("NFO")
+            sim_logger.info(f"SIM ({self.user.username}): Fetched {len(self.nfo_instruments)} NFO instruments.")
         except Exception as e:
-            sim_logger.error(f"Error updating monitored stocks: {e}")
-        time.sleep(10)
+            sim_logger.error(f"SIM ({self.user.username}): Could not fetch NFO instruments: {e}")
+            self.is_running = False
 
+    def load_open_trades_to_cache(self):
+        """Loads all open trades from the database into the in-memory cache."""
+        open_trades = SimulationTrade.objects.filter(user=self.user, status='OPEN')
+        self.open_trades_cache = {trade.id: trade for trade in open_trades}
+        sim_logger.info(f"SIM ({self.user.username}): Loaded {len(self.open_trades_cache)} open trades into cache.")
 
-def check_for_sim_breakouts(account, kite, live_data, instruments):
-    """Checks live data for day high/low breakouts to trigger sim trades."""
-    if sim_state.get('daily_profit_target_hit'): return
+    def find_option_contract(self, underlying_symbol, ltp, option_type):
+        """Finds the nearest weekly expiry option contract for a given strike."""
+        contracts = [i for i in self.nfo_instruments if i['name'] == underlying_symbol and i['instrument_type'] == option_type]
+        if not contracts: return None, None
 
-    with sim_state['lock']:
-        gainer = sim_state.get('monitored_gainer')
-        loser = sim_state.get('monitored_loser')
+        today = date.today()
+        possible_expiries = sorted([c['expiry'] for c in contracts if c['expiry'] >= today])
+        if not possible_expiries: return None, None
+        expiry = possible_expiries[0]
 
-    today_trades = SimulationTrade.objects.filter(entry_time__date=date.today())
+        contracts = [c for c in contracts if c['expiry'] == expiry]
+        if not contracts: return None, None
 
-    if gainer and not today_trades.filter(symbol__contains=gainer['symbol']).exists():
-        if gainer['ltp'] >= gainer['day_high']:
-            sim_logger.info(f"SIM BREAKOUT: {gainer['symbol']} broke day high. Entering CE trade.")
-            place_sim_trade(account, kite, gainer, 'CE', instruments)
+        strike_step = get_strike_step(ltp)
+        target_strike = round(ltp / strike_step) * strike_step
 
-    if loser and not today_trades.filter(symbol__contains=loser['symbol']).exists():
-        if loser['ltp'] <= loser['day_low']:
-            sim_logger.info(f"SIM BREAKDOWN: {loser['symbol']} broke day low. Entering PE trade.")
-            place_sim_trade(account, kite, loser, 'PE', instruments)
+        for c in contracts:
+            if c['strike'] == target_strike:
+                return c['tradingsymbol'], c['lot_size']
+        return None, None
 
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2))
+    def get_ltp(self, symbol):
+        """Fetches the LTP for a single instrument with retry logic."""
+        return self.kite.ltp(symbol)
 
-def simulation_loop():
-    """The main loop for the simulation thread."""
-    kite = get_kite(sim_state['master_account'])
-    if not kite:
-        sim_logger.error("Simulation cannot start: Master account not connected.")
-        return
-
-    monitoring_thread = threading.Thread(target=update_monitored_stocks, daemon=True)
-    monitoring_thread.start()
-
-    while sim_state.get('running'):
-        daily_reset()
-
-        if not is_simulation_window_open() or sim_state['daily_profit_target_hit']:
-            time.sleep(10)
-            continue
-
-        if not sim_state['fno_instruments']:
-            sim_state['fno_instruments'] = kite.instruments("NFO")
-
+    def place_sim_trade(self, stock, option_type):
+        """Places a single simulated option trade based on the strategy."""
         try:
-            live_data = get_live_data_from_redis()
-            if not live_data:
-                time.sleep(2)
-                continue
+            symbol, lot_size = self.find_option_contract(stock['symbol'], stock['ltp'], option_type)
+            if not symbol:
+                sim_logger.warning(f"SIM ({self.user.username}): Could not find a suitable option for {stock['symbol']}.")
+                return
 
-            check_for_sim_breakouts(sim_state['master_account'], kite, live_data, sim_state['fno_instruments'])
+            ltp_data = self.get_ltp(f"NFO:{symbol}")
+            entry_price = ltp_data[f"NFO:{symbol}"]['last_price']
+            if entry_price == 0: return
 
-            open_trades = SimulationTrade.objects.filter(user=sim_state['user'], status='OPEN')
-            if not open_trades:
+            trade = SimulationTrade.objects.create(
+                user=self.user,
+                symbol=symbol,
+                option_type=option_type,
+                entry_price=entry_price,
+                status='OPEN',
+                lot_size=lot_size,
+                high_water_mark=entry_price
+            )
+            self.open_trades_cache[trade.id] = trade
+            self.redis_client.sadd(self.traded_symbols_key, stock['symbol'])
+            sim_logger.info(f"SIM ENTRY: {symbol} at {entry_price} for {stock['symbol']}.")
+        except Exception as e:
+            sim_logger.error(f"SIM ({self.user.username}): Error entering trade for {stock['symbol']}: {e}")
+
+    def monitor_and_manage_trades(self):
+        """Monitors open trades for exit conditions (target, SL, TSL)."""
+        if not self.open_trades_cache:
+            return
+
+        symbols_to_check = [f"NFO:{trade.symbol}" for trade in self.open_trades_cache.values()]
+        try:
+            quotes = self.kite.ltp(symbols_to_check)
+        except Exception as e:
+            sim_logger.error(f"SIM ({self.user.username}): Could not fetch quotes for monitoring: {e}")
+            return
+
+        for trade_id, trade in list(self.open_trades_cache.items()):
+            ltp_data = quotes.get(f"NFO:{trade.symbol}")
+            if not ltp_data: continue
+            
+            current_ltp = ltp_data['last_price']
+            trade.high_water_mark = max(trade.high_water_mark, current_ltp)
+
+            target_price = trade.entry_price * 1.50
+            stop_loss_price = trade.entry_price * 0.89
+            trailing_sl_price = trade.high_water_mark * 0.90
+
+            should_exit, exit_reason = False, ""
+            if current_ltp >= target_price: should_exit, exit_reason = True, "Target Hit"
+            elif current_ltp <= stop_loss_price: should_exit, exit_reason = True, "Stop Loss Hit"
+            elif current_ltp <= trailing_sl_price: should_exit, exit_reason = True, "Trailing SL Hit"
+
+            if should_exit:
+                self.exit_trade(trade, current_ltp, exit_reason)
+
+    def exit_trade(self, trade, exit_price, reason):
+        """Exits a single trade and updates the database, using a Redis lock."""
+        lock_key = f"{self.exit_lock_key_prefix}{trade.id}"
+        if self.redis_client.set(lock_key, 'locked', nx=True, ex=60):
+            try:
+                trade.exit_price = exit_price
+                trade.pnl = (trade.exit_price - trade.entry_price) * trade.lot_size
+                trade.status = "CLOSED"
+                trade.exit_reason = reason
+                trade.exit_time = timezone.now()
+                trade.save()
+                
+                self.open_trades_cache.pop(trade.id, None)
+                sim_logger.info(f"SIM EXIT: {trade.symbol} at {exit_price} due to {reason}. P&L: {trade.pnl:.2f}")
+            except Exception as e:
+                sim_logger.error(f"SIM ({self.user.username}): Error exiting trade {trade.symbol}: {e}")
+                self.redis_client.delete(lock_key) # Release lock on failure
+
+    def check_portfolio_pnl(self):
+        """Checks the total portfolio P&L against the daily limits."""
+        open_trades = list(self.open_trades_cache.values())
+        closed_trades_pnl = sum(t.pnl for t in SimulationTrade.objects.filter(user=self.user, status='CLOSED') if t.pnl is not None)
+        unrealized_pnl = calculate_total_pnl(open_trades, self.kite)
+        total_pnl = closed_trades_pnl + unrealized_pnl
+
+        profit_target = self.capital * 0.20
+        loss_limit = - (self.capital * 0.10)
+
+        if total_pnl >= profit_target:
+            sim_logger.warning(f"SIM ({self.user.username}): PORTFOLIO PROFIT TARGET HIT: {total_pnl:.2f}. Squaring off all positions.")
+            self.exit_all_positions("Portfolio Profit Target")
+            self.daily_pnl_target_hit = True
+        elif total_pnl <= loss_limit:
+            sim_logger.warning(f"SIM ({self.user.username}): PORTFOLIO STOP LOSS HIT: {total_pnl:.2f}. Squaring off all positions.")
+            self.exit_all_positions("Portfolio Stop Loss")
+            self.daily_pnl_target_hit = True
+
+    def exit_all_positions(self, reason):
+        """Exits all open simulation positions."""
+        for trade in list(self.open_trades_cache.values()):
+            ltp_data = self.get_ltp(f"NFO:{trade.symbol}")
+            exit_price = ltp_data[f"NFO:{trade.symbol}"]['last_price'] if ltp_data else trade.entry_price
+            self.exit_trade(trade, exit_price, reason)
+
+    def run(self):
+        """The main loop for the simulation thread."""
+        sim_logger.info(f"SIM: Starting for {self.user.username}")
+        self.fetch_nfo_instruments()
+
+        while self.is_running:
+            self.daily_reset()
+
+            if not is_simulation_window_open() or self.daily_pnl_target_hit:
                 time.sleep(10)
                 continue
 
-            net_pnl, deployed_capital = calculate_current_pnl_and_capital(open_trades, kite)
+            try:
+                # --- Main Logic ---
+                top_gainers_raw = self.redis_client.get('top_gainers')
+                top_losers_raw = self.redis_client.get('top_losers')
+                gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
+                losers = json.loads(top_losers_raw) if top_losers_raw else []
 
-            if deployed_capital > 0 and (net_pnl / deployed_capital) >= 0.50:
-                sim_logger.info(f"Daily profit target of 50% hit. Exiting all positions.")
-                exit_all_positions()
-                sim_state['daily_profit_target_hit'] = True
-                continue
-            if deployed_capital > 0:
-                loss_percentage = abs(net_pnl / deployed_capital) if net_pnl < 0 else 0
-                with sim_state['lock']:
-                    if sim_state['tier'] == 1 and loss_percentage >= 0.20:
-                        sim_logger.info(f"Net loss >= 20%. Advancing to Tier 2 monitoring.")
-                        sim_state['tier'] = 2
-                    elif sim_state['tier'] == 2 and loss_percentage >= 0.40:
-                        sim_logger.info(f"Net loss >= 40%. Advancing to Tier 3 monitoring.")
-                        sim_state['tier'] = 3
+                fno_gainers = [s for s in gainers if s['symbol'] in settings.SIMULATION_FNO_STOCKS][:10]
+                fno_losers = [s for s in losers if s['symbol'] in settings.SIMULATION_FNO_STOCKS][:10]
 
-        except Exception as e:
-            sim_logger.error(f"Error in main simulation loop: {e}", exc_info=True)
+                traded_today = self.redis_client.smembers(self.traded_symbols_key)
+                
+                for stock in fno_gainers:
+                    if stock['symbol'] not in traded_today and stock['day_open'] == stock['day_low'] and stock['ltp'] >= stock['day_high']:
+                        self.place_sim_trade(stock, 'CE')
+                
+                for stock in fno_losers:
+                    if stock['symbol'] not in traded_today and stock['day_open'] == stock['day_high'] and stock['ltp'] <= stock['day_low']:
+                        self.place_sim_trade(stock, 'PE')
 
-        time.sleep(10)
+                self.monitor_and_manage_trades()
+                self.check_portfolio_pnl()
 
-    sim_logger.info("Simulation loop has stopped.")
+            except Exception as e:
+                sim_logger.error(f"SIM ({self.user.username}): Unhandled error in loop: {e}", exc_info=True)
+
+            time.sleep(5)
+
+        sim_logger.info(f"SIM: Stopping for {self.user.username}")
 
 
 def start_simulation(user):
-    with sim_state['lock']:
-        if sim_state['running']:
+    with simulation_thread_manager['lock']:
+        if simulation_thread_manager.get('bot_instance'):
             sim_logger.warning("Simulation start requested, but it is already running.")
             return
 
@@ -272,22 +285,20 @@ def start_simulation(user):
             sim_logger.error("Cannot start simulation: Master account is not connected.")
             return
 
-        sim_state['user'] = user
-        sim_state['master_account'] = master_account
-        sim_state['running'] = True
-        sim_state['last_processed_date'] = None
-
-        thread = threading.Thread(target=simulation_loop, daemon=True)
+        bot = SimulationBot(user, master_account)
+        simulation_thread_manager['bot_instance'] = bot
+        
+        thread = threading.Thread(target=bot.run, daemon=True)
         thread.start()
-        sim_state['thread'] = thread
         sim_logger.info("--- Simulation Started ---")
 
 
 def stop_simulation():
-    with sim_state['lock']:
-        if sim_state['running']:
+    with simulation_thread_manager['lock']:
+        bot = simulation_thread_manager.get('bot_instance')
+        if bot:
             sim_logger.info("--- Simulation Stop Requested ---")
-            sim_state['running'] = False
-            sim_state['thread'] = None
+            bot.is_running = False
+            simulation_thread_manager['bot_instance'] = None
         else:
             sim_logger.warning("Simulation stop requested, but it was not running.")
