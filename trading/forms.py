@@ -103,6 +103,7 @@ class ForgotPasswordSecretAnswerForm(forms.Form):
             raise forms.ValidationError("Your secret answer is incorrect.", code='invalid_answer')
         return answer
 
+# --- NEW: A custom, secure form for setting a new password ---
 class CustomSetPasswordForm(forms.Form):
     """
     A custom form for setting a new password, independent of Django's token-based system.
@@ -140,6 +141,7 @@ class CustomSetPasswordForm(forms.Form):
         self.user.save()
         return self.user
 
+# --- MODIFIED: This form now inherits from our new custom form ---
 class ForgotPasswordSetPasswordForm(CustomSetPasswordForm):
     """
     Extends the custom password form to also validate the OTP token.

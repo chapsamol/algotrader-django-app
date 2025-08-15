@@ -1734,27 +1734,7 @@ def signup_view(request):
     else:
         form = CustomSignupForm()
     return render(request, 'registration/signup.html', {'form': form})
-# @login_required
-# def setup_2fa_view(request):
-#     if not request.user.is_superuser and not request.user.is_staff:
-#         messages.error(request, "Only superusers or admins can set up 2FA.")
-#         return redirect('dashboard')
 
-#     if TOTPDevice.objects.filter(user=request.user).exists():
-#         messages.error(request, "2FA is already configured for your account.")
-#         return redirect('dashboard')
-
-#     device = TOTPDevice.objects.create(user=request.user, confirmed=False, name=f"{request.user.username}@algotrader")
-#     logger.info(f"Created TOTP device for {request.user.username}")
-    
-#     otpauth_url = device.config_url
-#     img = qrcode.make(otpauth_url)
-#     buffered = BytesIO()
-#     img.save(buffered, format="PNG")
-#     img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
-#     qr_code_data = f"data:image/png;base64,{img_str}"
-
-#     return render(request, 'registration/2fa_setup.html', {'qr_code': qr_code_data, 'device_id': device.persistent_id})
 @login_required
 def setup_2fa_view(request):
     user = request.user
@@ -1792,57 +1772,7 @@ def setup_2fa_view(request):
 
     return render(request, 'registration/2fa_setup.html', {'qr_code': qr_code_data})
 
-#new code below 
-# def verify_2fa_view(request):
-#     user_id = request.session.get('pre_2fa_user_id')
-#     if not user_id:
-#         return redirect('login')
-    
-#     user = User.objects.get(id=user_id)
-#     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
-#     if not device:
-#         messages.error(request, "2FA is not set up correctly for your account.")
-#         return redirect('login')
-
-#     if request.method == 'POST':
-#         token = request.POST.get('otp_token')
-#         if device.verify_token(token):
-#             login(request, user)
-#             otp_login(request, device)
-#             del request.session['pre_2fa_user_id']
-#             return redirect('dashboard')
-#         else:
-#             messages.error(request, "Invalid OTP token. Please try again.")
-    
-#     return render(request, 'registration/otp_verify.html')
-
-# @login_required
-# def otp_verify_view(request):
-#     if not request.user.is_superuser and not request.user.is_staff:
-#         return redirect('dashboard')
-
-#     device = TOTPDevice.objects.filter(user=request.user).first()
-#     if not device:
-#         return redirect('setup_2fa')
-
-#     if request.method == 'POST':
-#         token = request.POST.get('otp_token')
-#         if device.verify_token(token):
-#             if not device.confirmed:
-#                 device.confirmed = True
-#                 device.save()
-#             otp_login(request, device)
-#             request.session['django_otp_verified'] = True
-#             request.session.modified = True
-#             logger.info(f"OTP verified for user: {request.user.username}")
-#             messages.success(request, "Successfully verified.")
-#             return redirect('dashboard')
-#         else:
-#             messages.error(request, "Invalid OTP token. Please try again.")
-    
-#     return render(request, 'registration/otp_verify.html')
-# --- FIX:Renamed view to match urls.py ---
 def otp_verify_view(request):
     """
     Handles OTP verification for regular users during the login process.
@@ -1873,36 +1803,7 @@ def otp_verify_view(request):
     
     return render(request, 'registration/otp_verify.html')
 
-# def admin_login(request):
-#     if not request.user.is_authenticated:
-#         logger.info("Unauthenticated user attempted admin login, redirecting to login")
-#         return redirect('login')
-    
-#     if not (request.user.is_superuser or request.user.is_staff):
-#         logger.info(f"Regular user {request.user.username} attempted admin login, redirecting to dashboard")
-#         return redirect('dashboard')
-    
-#     if request.method == 'POST':
-#         form = CustomAuthenticationForm(request, data=request.POST)
-#         if form.is_valid():
-#             username = form.cleaned_data.get('username')
-#             password = form.cleaned_data.get('password')
-#             user = authenticate(request, username=username, password=password)
-#             if user is not None and (user.is_superuser or user.is_staff):
-#                 request.session['admin_username'] = username
-#                 device = TOTPDevice.objects.filter(user=user).first()
-#                 if not device:
-#                     return redirect('setup_2fa')
-#                 logger.info(f"Admin credentials verified for user {username}, proceeding to OTP")
-#                 return render(request, 'registration/admin_otp_verify.html')
-#             else:
-#                 messages.error(request, "Invalid admin credentials.")
-#         else:
-#             messages.error(request, "Invalid form submission.")
-#     else:
-#         form = CustomAuthenticationForm()
-    
-#     return render(request, 'registration/admin_login.html', {'form': form})
+
 def admin_login(request):
     # --- SIMPLIFIED: The middleware now handles all access control. ---
     # This view is now only for processing the login form for superusers.
@@ -1919,29 +1820,6 @@ def admin_login(request):
         form = CustomAuthenticationForm()
     return render(request, 'registration/admin_login.html', {'form': form})
 
-
-# @login_required
-# def admin_otp_verify(request):
-#     if not request.user.is_authenticated or not (request.user.is_superuser or request.user.is_staff):
-#         return redirect('dashboard')
-    
-#     device = TOTPDevice.objects.filter(user=request.user).first()
-#     if not device:
-#         return redirect('setup_2fa')
-    
-#     if request.method == 'POST':
-#         otp_token = request.POST.get('otp_token')
-#         if device.verify_token(otp_token):
-#             request.session['django_otp_verified_admin'] = True
-#             request.session.modified = True
-#             logger.info(f"Admin OTP verified for user {request.user.username}")
-#             next_url = request.session.get('next', reverse('admin:index'))
-#             return redirect(next_url)
-#         else:
-#             logger.warning(f"Invalid admin OTP for user {request.user.username}")
-#             messages.error(request, "Invalid OTP code.")
-    
-#     return render(request, 'registration/admin_otp_verify.html')
 def admin_otp_verify(request):
     user_id = request.session.get('admin_login_user_id')
     if not user_id:
@@ -2128,29 +2006,7 @@ def superuser_password_reset_step3_confirm(request):
         form = SetPasswordForm(user)
     
     return render(request, 'registration/superuser_password_reset_step3.html', {'form': form})
-# @login_required
-# def admin_secret_phrase_verify_view(request):
-#     """The final, third step of admin authentication: secret phrase."""
-#     if not request.user.is_superuser or not request.session.get('admin_2fa_verified'):
-#         return redirect('admin:login')
 
-#     account = Account.objects.filter(user=request.user, is_master=True).first()
-#     if not account or not account.secret_phrase:
-#         messages.error(request, "No secret phrase is configured for the superuser account.")
-#         return redirect('dashboard')
-
-#     if request.method == 'POST':
-#         phrase_words = [request.POST.get(f'word_{i}', '') for i in range(1, 16)]
-#         secret_phrase = ' '.join(phrase_words).strip()
-        
-#         if account.check_secret_phrase(secret_phrase):
-#             request.session['admin_3fa_verified'] = True
-#             messages.success(request, "Admin access granted.")
-#             return redirect('admin:index')
-#         else:
-#             messages.error(request, "The secret phrase is incorrect.")
-
-#     return render(request, 'registration/admin_phrase_verify.html')
 def admin_secret_phrase_verify_view(request):
     user_id = request.session.get('admin_login_user_id')
     otp_verified = request.session.get('admin_otp_verified')
@@ -2246,77 +2102,7 @@ def terms_and_conditions_view(request):
     """Renders the terms and conditions page."""
     return render(request, 'trading/terms_and_conditions.html')
 
-# def get_dashboard_data(request):
-#     """API endpoint to fetch all live dashboard data from Redis and the database."""
-#     data = {
-#         'top_gainers': [], 'top_losers': [],
-#         'top_sectors': [], 'bottom_sectors': [],
-#         'is_ws_running': False,
-#         'grouped_trades': {},
-#         'simulation_summary': {'total_pnl': 0, 'wins': 0, 'losses': 0},
-#         'algotrades': []
-#     }
-    
-#     instrument_map = {}
-#     live_data = {}
 
-#     if redis_client:
-#         try:
-#             data['is_ws_running'] = redis_client.get('websocket_status') == b'running'
-            
-#             instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
-#             live_data = json.loads(redis_client.get('live_data') or '{}')
-            
-#             top_gainers_raw = redis_client.get('top_gainers')
-#             top_losers_raw = redis_client.get('top_losers')
-#             top_sectors_raw = redis_client.get('top_sectors')
-#             bottom_sectors_raw = redis_client.get('bottom_sectors')
-
-#             data['top_gainers'] = json.loads(top_gainers_raw) if top_gainers_raw else []
-#             data['top_losers'] = json.loads(top_losers_raw) if top_losers_raw else []
-#             data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
-#             data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
-
-#         except Exception as e:
-#             logger.error(f"API Error fetching Redis data: {e}")
-
-#     if request.user.is_authenticated:
-#         open_trades_qs = Trade.objects.filter(account__user=request.user, status='OPEN')
-#         grouped_trades = {}
-#         for trade in open_trades_qs:
-#             group_id = trade.trade_group_id
-#             if group_id not in grouped_trades:
-#                 grouped_trades[group_id] = {'trades': [], 'pnl': 0}
-            
-#             token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
-#             ltp = live_data.get(token, {}).get('ltp', trade.entry_price)
-            
-#             pnl = 0
-#             if ltp and trade.entry_price:
-#                 if trade.transaction_type == 'BUY':
-#                     pnl = (ltp - trade.entry_price) * trade.quantity
-#                 else:
-#                     pnl = (trade.entry_price - ltp) * trade.quantity
-            
-#             grouped_trades[group_id]['trades'].append({
-#                 'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
-#                 'quantity': trade.quantity, 'entry_price': trade.entry_price
-#             })
-#             grouped_trades[group_id]['pnl'] += pnl
-
-#         data['grouped_trades'] = grouped_trades
-
-#         if request.user.is_superuser:
-#             sim_trades = SimulationTrade.objects.filter(user=request.user)
-#             data['simulation_summary'] = {
-#                 'total_pnl': sum(t.pnl for t in sim_trades.filter(status='CLOSED')),
-#                 'wins': sim_trades.filter(status='CLOSED', pnl__gt=0).count(),
-#                 'losses': sim_trades.filter(status='CLOSED', pnl__lte=0).count()
-#             }
-#             algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
-#             data['algotrades'] = list(algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
-
-#     return JsonResponse(data)
 def get_dashboard_data(request):
     """API endpoint to fetch all live dashboard data from Redis and the database."""
     data = {
