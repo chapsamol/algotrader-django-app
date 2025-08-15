@@ -1629,7 +1629,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from .forms import (
     AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm, 
-    CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form,  ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm
+    CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm, CustomSetPasswordForm
 )
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording
 from .utils import (
@@ -2044,7 +2044,7 @@ def password_reset_confirm(request, user_id):
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
-    # --- FIX: Determine which custom form to use ---
+    # --- FIX: Determine which custom form to use --
     FormClass = ForgotPasswordSetPasswordForm if device else CustomSetPasswordForm
     
     if request.method == 'POST':
