@@ -31,7 +31,7 @@ urlpatterns = [
     path('password_reset/verify_secret/<int:user_id>/', views.password_reset_verify_secret, name='password_reset_verify_secret'),
     path('password_reset/setup_2fa/<int:user_id>/', views.password_reset_setup_2fa, name='password_reset_setup_2fa'),
     # --- FIX: Renamed to avoid conflicts with Django's default auth URLs ---
-    path('password_reset/confirm/<int:user_id>/', views.password_reset_confirm, name='custom_password_reset_confirm'),
+    path('password_reset/confirm/<int:user_id>/', views.custom_password_reset_confirm, name='custom_password_reset_confirm'),
     path('password_reset/done/', views.password_reset_done, name='password_reset_done'),
     
     # Superuser password reset flow remains the same

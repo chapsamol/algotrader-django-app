@@ -1907,8 +1907,8 @@ def password_reset_setup_2fa(request, user_id):
 
     return render(request, 'registration/password_reset_force_setup_2fa.html', {'qr_code': qr_code_data})
 
-
-def password_reset_confirm(request, user_id):
+# --- FIX: Renamed view to match the new URL pattern ---
+def custom_password_reset_confirm(request, user_id):
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
@@ -1927,11 +1927,8 @@ def password_reset_confirm(request, user_id):
             return redirect('login')
     else:
         form = FormClass(user)
-    context = {
-        'form': form,
-        'user': user  # Pass the user object
-        }
-    return render(request, 'registration/password_reset_confirm.html', context)
+
+    return render(request, 'registration/custom_password_reset_confirm.html', {'form': form, 'user': user})
 
 
 def superuser_password_reset_step1_totp(request):
