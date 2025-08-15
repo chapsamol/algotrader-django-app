@@ -1975,14 +1975,12 @@ def forgot_password_step1(request):
                     request.session['password_reset_user_id'] = user.id
                     return redirect('superuser_password_reset_step1')
                 
-                # For regular users, proceed to secret question verification
                 return redirect('password_reset_verify_secret', user_id=user.id)
             except User.DoesNotExist:
                 form.add_error('username', 'No user found with that email address.')
     else:
         form = ForgotPasswordStep1Form()
     return render(request, 'registration/password_reset_step1.html', {'form': form})
-
 
 def password_reset_verify_secret(request, user_id):
     """
@@ -1994,13 +1992,10 @@ def password_reset_verify_secret(request, user_id):
     if request.method == 'POST':
         form = ForgotPasswordSecretAnswerForm(user, request.POST)
         if form.is_valid():
-            # Secret answer is correct. Now check if 2FA is enabled.
             device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
             if device:
-                # If 2FA is enabled, go to the final confirmation step
                 return redirect('password_reset_confirm', user_id=user.id)
             else:
-                # If 2FA is NOT enabled, force them to set it up now
                 return redirect('password_reset_setup_2fa', user_id=user.id)
     else:
         form = ForgotPasswordSecretAnswerForm(user)
@@ -2009,6 +2004,7 @@ def password_reset_verify_secret(request, user_id):
         'form': form,
         'secret_question': account.get_secret_question_display()
     })
+
 def password_reset_setup_2fa(request, user_id):
     """
     Step 2.5: Force user to set up 2FA before they can reset their password.
@@ -2039,6 +2035,8 @@ def password_reset_setup_2fa(request, user_id):
     qr_code_data = f"data:image/png;base64,{img_str}"
 
     return render(request, 'registration/password_reset_force_setup_2fa.html', {'qr_code': qr_code_data})
+
+
 def password_reset_confirm(request, user_id):
     """
     Step 3: User sets their new password (with OTP if 2FA was already enabled).
@@ -2046,8 +2044,8 @@ def password_reset_confirm(request, user_id):
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
-    # Determine which form to use
-    FormClass = ForgotPasswordSetPasswordForm if device else SetPasswordForm
+    # --- FIX: Determine which custom form to use ---
+    FormClass = ForgotPasswordSetPasswordForm if device else CustomSetPasswordForm
     
     if request.method == 'POST':
         form = FormClass(user, request.POST)
