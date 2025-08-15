@@ -1927,10 +1927,10 @@ def password_reset_confirm(request, user_id):
             return redirect('login')
     else:
         form = FormClass(user)
-     context = {
+    context = {
         'form': form,
         'user': user  # Pass the user object
-    }
+        }
     return render(request, 'registration/password_reset_confirm.html', context)
 
 
