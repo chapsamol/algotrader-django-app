@@ -5,7 +5,7 @@ from django.contrib.auth.forms import UserCreationForm, AuthenticationForm, SetP
 from django.contrib.auth.password_validation import validate_password
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from .models import Account, User, CustomAlgoInquiry
-
+import bleach
 PLACEHOLDER_SECRET = '••••••••••••••••••••SECRET••••••••••••••••••••'
 
 class AccountForm(forms.ModelForm):
@@ -228,3 +228,11 @@ class CustomAlgoInquiryForm(forms.ModelForm):
             'strategy_requirements': 'Your Strategy Requirements',
             'email': 'Your Email Address'
         }
+    def clean_strategy_requirements(self):
+        """
+        Strips any dangerous HTML tags from the user's input,
+        ensuring only plain text is saved to the database.
+        """
+        data = self.cleaned_data['strategy_requirements']
+        # bleach.clean() removes all HTML tags by default
+        return bleach.clean(data)

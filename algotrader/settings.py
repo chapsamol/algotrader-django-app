@@ -40,21 +40,7 @@ INSTALLED_APPS = [
     'trading',
 ]
 
-# MIDDLEWARE = [
-#     'django.middleware.security.SecurityMiddleware',
-#     'whitenoise.middleware.WhiteNoiseMiddleware',
-#     'django.contrib.sessions.middleware.SessionMiddleware',
-#     'django.middleware.common.CommonMiddleware',
-#     'django.middleware.csrf.CsrfViewMiddleware',
-#     'django.contrib.auth.middleware.AuthenticationMiddleware',
-#     'django_otp.middleware.OTPMiddleware',
-#     'django.contrib.messages.middleware.MessageMiddleware',
-#     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-#     'trading.middleware.SubscriptionCheckMiddleware',
-#     'trading.middleware.OTPVerificationMiddleware',
-#     'axes.middleware.AxesMiddleware',
-#     'trading.middleware.AdminOTPMiddleware',
-# ]
+
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -68,6 +54,8 @@ MIDDLEWARE = [
     'trading.middleware.SubscriptionCheckMiddleware',
     'trading.middleware.AdminAccessMiddleware',
     'axes.middleware.AxesMiddleware',
+    'django.middleware.security.SecurityMiddleware',
+
 ]
 
 
@@ -100,10 +88,24 @@ if REDIS_URL and REDIS_URL.startswith("rediss://"):
     CACHES["default"]["OPTIONS"]["CONNECTION_KWARGS"] = {
         "ssl_cert_reqs": None
     }
+PASSWORD_HASHERS = [
+    'django.contrib.auth.hashers.Argon2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+    'django.contrib.auth.hashers.BCryptSHA256PasswordHasher',
+]
+# --- NEW: Content Security Policy Settings ---
+CSP_DEFAULT_SRC = ("'self'",)
+CSP_SCRIPT_SRC = ("'self'", "https://s3.tradingview.com", "https://cdnjs.cloudflare.com", "https://unpkg.com")
+CSP_STYLE_SRC = ("'self'", "https://fonts.googleapis.com")
+CSP_FONT_SRC = ("'self'", "https://fonts.gstatic.com")
+CSP_IMG_SRC = ("'self'", "data:") # Allows inline images like your QR codes
 # --- NEW: Session Settings for Admin Auto-Logout ---
-
+X_FRAME_OPTIONS = 'DENY'
+SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_AGE = 1209600  # Default: 2 weeks for regular users
 SESSION_SAVE_EVERY_REQUEST = True # Important for updating the idle timer
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
 
 # Custom setting for admin session timeout (in seconds)
 ADMIN_SESSION_TIMEOUT_MINUTES = 10
