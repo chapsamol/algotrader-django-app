@@ -1629,7 +1629,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from .forms import (
     AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm, 
-    CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordStep2Form
+    CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form,  ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm
 )
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording
 from .utils import (
@@ -1963,8 +1963,7 @@ def admin_otp_verify(request):
 
 def forgot_password_step1(request):
     """
-    Handles the first step of the password reset process. It now checks if
-    the user has 2FA enabled before proceeding.
+    Step 1: User enters their email address.
     """
     if request.method == 'POST':
         form = ForgotPasswordStep1Form(request.POST)
@@ -1972,21 +1971,12 @@ def forgot_password_step1(request):
             username = form.cleaned_data['username']
             try:
                 user = User.objects.get(username=username)
-                
-                # Superuser flow remains unchanged
                 if user.is_superuser:
                     request.session['password_reset_user_id'] = user.id
                     return redirect('superuser_password_reset_step1')
-
-                # --- NEW: Regular User 2FA Check ---
-                device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-                if not device:
-                    messages.error(request, "You must set up Two-Factor Authentication before you can reset your password. Please log in and enable 2FA from your dashboard.")
-                    return redirect('login') # Redirect to login to then be prompted to set up 2FA
                 
-                # If 2FA is enabled, proceed to the new verification step
-                return redirect('password_reset_step2', user_id=user.id)
-
+                # For regular users, proceed to secret question verification
+                return redirect('password_reset_verify_secret', user_id=user.id)
             except User.DoesNotExist:
                 form.add_error('username', 'No user found with that email address.')
     else:
@@ -1994,27 +1984,82 @@ def forgot_password_step1(request):
     return render(request, 'registration/password_reset_step1.html', {'form': form})
 
 
-def forgot_password_step2(request, user_id):
+def password_reset_verify_secret(request, user_id):
     """
-    Handles the new, multi-factor verification for regular users.
+    Step 2: User answers their secret question.
     """
     user = get_object_or_404(User, id=user_id)
     account = get_object_or_404(Account, user=user)
 
     if request.method == 'POST':
-        form = ForgotPasswordStep2Form(user, request.POST)
+        form = ForgotPasswordSecretAnswerForm(user, request.POST)
+        if form.is_valid():
+            # Secret answer is correct. Now check if 2FA is enabled.
+            device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+            if device:
+                # If 2FA is enabled, go to the final confirmation step
+                return redirect('password_reset_confirm', user_id=user.id)
+            else:
+                # If 2FA is NOT enabled, force them to set it up now
+                return redirect('password_reset_setup_2fa', user_id=user.id)
+    else:
+        form = ForgotPasswordSecretAnswerForm(user)
+
+    return render(request, 'registration/password_reset_step2.html', {
+        'form': form,
+        'secret_question': account.get_secret_question_display()
+    })
+def password_reset_setup_2fa(request, user_id):
+    """
+    Step 2.5: Force user to set up 2FA before they can reset their password.
+    """
+    user = get_object_or_404(User, id=user_id)
+    device = TOTPDevice.objects.filter(user=user, confirmed=False).first()
+    if not device:
+        device = TOTPDevice.objects.create(user=user, confirmed=False, name=f"{user.username}@algotrader")
+
+    if request.method == 'POST':
+        token = request.POST.get('otp_token')
+        if device.verify_token(token):
+            device.confirmed = True
+            device.save()
+            account = Account.objects.get(user=user)
+            account.is_2fa_enabled = True
+            account.save()
+            messages.success(request, "Two-Factor Authentication has been enabled. You can now set your new password.")
+            return redirect('password_reset_confirm', user_id=user.id)
+        else:
+            messages.error(request, "Invalid OTP token. Please try again.")
+
+    otpauth_url = device.config_url
+    img = qrcode.make(otpauth_url)
+    buffered = BytesIO()
+    img.save(buffered, format="PNG")
+    img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
+    qr_code_data = f"data:image/png;base64,{img_str}"
+
+    return render(request, 'registration/password_reset_force_setup_2fa.html', {'qr_code': qr_code_data})
+def password_reset_confirm(request, user_id):
+    """
+    Step 3: User sets their new password (with OTP if 2FA was already enabled).
+    """
+    user = get_object_or_404(User, id=user_id)
+    device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+
+    # Determine which form to use
+    FormClass = ForgotPasswordSetPasswordForm if device else SetPasswordForm
+    
+    if request.method == 'POST':
+        form = FormClass(user, request.POST)
         if form.is_valid():
             form.save()
             messages.success(request, "Your password has been successfully reset.")
             return redirect('login')
     else:
-        form = ForgotPasswordStep2Form(user)
+        form = FormClass(user)
 
-    context = {
-        'form': form,
-        'secret_question': account.get_secret_question_display()
-    }
-    return render(request, 'registration/password_reset_step2.html', context)
+    return render(request, 'registration/password_reset_confirm.html', {'form': form})
+
 
 def superuser_password_reset_step1_totp(request):
     """Step 1 for superuser: Verify TOTP token."""

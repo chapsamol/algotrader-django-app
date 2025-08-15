@@ -26,10 +26,14 @@ urlpatterns = [
     path('verify-phrase/', views.admin_secret_phrase_verify_view, name='admin_phrase_verify'),
 
     
-    # --- Password Reset URLs ---
+    # --- NEW: Multi-Step Password Reset URLs ---
     path('password_reset/', views.forgot_password_step1, name='password_reset'),
-    path('password_reset/verify/<int:user_id>/', views.forgot_password_step2, name='password_reset_step2'),
+    path('password_reset/verify_secret/<int:user_id>/', views.password_reset_verify_secret, name='password_reset_verify_secret'),
+    path('password_reset/setup_2fa/<int:user_id>/', views.password_reset_setup_2fa, name='password_reset_setup_2fa'),
+    path('password_reset/confirm/<int:user_id>/', views.password_reset_confirm, name='password_reset_confirm'),
     path('password_reset/done/', views.password_reset_done, name='password_reset_done'),
+    
+    # Superuser password reset flow remains the same
     path('password-reset/superuser/step1/', views.superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),
     path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
     path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
