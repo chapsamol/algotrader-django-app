@@ -1643,7 +1643,7 @@ order_logger = logging.getLogger('trading.views')
 redis_client = get_redis_connection()
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from django.contrib.auth.forms import SetPasswordForm
-
+from django.contrib.messages import get_messages
 def is_superuser(user):
     return user.is_superuser
 
