@@ -30,8 +30,15 @@ urlpatterns = [
     path('password_reset/', views.forgot_password_step1, name='password_reset'),
     path('password_reset/verify_secret/<int:user_id>/', views.password_reset_verify_secret, name='password_reset_verify_secret'),
     path('password_reset/setup_2fa/<int:user_id>/', views.password_reset_setup_2fa, name='password_reset_setup_2fa'),
-    path('password_reset/confirm/<int:user_id>/', views.password_reset_confirm, name='password_reset_confirm'),
+    # --- FIX: Renamed to avoid conflicts with Django's default auth URLs ---
+    path('password_reset/confirm/<int:user_id>/', views.password_reset_confirm, name='custom_password_reset_confirm'),
     path('password_reset/done/', views.password_reset_done, name='password_reset_done'),
+    
+    # Superuser password reset flow remains the same
+    path('password-reset/superuser/step1/', views.superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),
+    path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
+    path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
+
     
     # Superuser password reset flow remains the same
     path('password-reset/superuser/step1/', views.superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),

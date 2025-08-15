@@ -1840,9 +1840,6 @@ def admin_otp_verify(request):
     return render(request, 'registration/admin_otp_verify.html')
 
 def forgot_password_step1(request):
-    """
-    Step 1: User enters their email address.
-    """
     if request.method == 'POST':
         form = ForgotPasswordStep1Form(request.POST)
         if form.is_valid():
@@ -1861,9 +1858,6 @@ def forgot_password_step1(request):
     return render(request, 'registration/password_reset_step1.html', {'form': form})
 
 def password_reset_verify_secret(request, user_id):
-    """
-    Step 2: User answers their secret question.
-    """
     user = get_object_or_404(User, id=user_id)
     account = get_object_or_404(Account, user=user)
 
@@ -1872,7 +1866,8 @@ def password_reset_verify_secret(request, user_id):
         if form.is_valid():
             device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
             if device:
-                return redirect('password_reset_confirm', user_id=user.id)
+                # --- FIX: Redirect to the new, unique URL name ---
+                return redirect('custom_password_reset_confirm', user_id=user.id)
             else:
                 return redirect('password_reset_setup_2fa', user_id=user.id)
     else:
@@ -1884,9 +1879,6 @@ def password_reset_verify_secret(request, user_id):
     })
 
 def password_reset_setup_2fa(request, user_id):
-    """
-    Step 2.5: Force user to set up 2FA before they can reset their password.
-    """
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=False).first()
     if not device:
@@ -1901,7 +1893,8 @@ def password_reset_setup_2fa(request, user_id):
             account.is_2fa_enabled = True
             account.save()
             messages.success(request, "Two-Factor Authentication has been enabled. You can now set your new password.")
-            return redirect('password_reset_confirm', user_id=user.id)
+            # --- FIX: Redirect to the new, unique URL name ---
+            return redirect('custom_password_reset_confirm', user_id=user.id)
         else:
             messages.error(request, "Invalid OTP token. Please try again.")
 
@@ -1916,16 +1909,11 @@ def password_reset_setup_2fa(request, user_id):
 
 
 def password_reset_confirm(request, user_id):
-    """
-    Step 3: User sets their new password (with OTP if 2FA was already enabled).
-    """
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
-    # --- FIX: Clear any old, potentially confusing messages from the session ---
     storage = get_messages(request)
     for message in storage:
-        # This loop effectively clears the message queue
         pass
     storage.used = True
 
