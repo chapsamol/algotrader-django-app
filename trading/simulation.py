@@ -243,7 +243,6 @@ def simulation_loop():
                 exit_all_positions()
                 sim_state['daily_profit_target_hit'] = True
                 continue
-
             if deployed_capital > 0:
                 loss_percentage = abs(net_pnl / deployed_capital) if net_pnl < 0 else 0
                 with sim_state['lock']:

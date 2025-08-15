@@ -130,24 +130,28 @@ class ForgotPasswordStep1Form(forms.Form):
 
 class ForgotPasswordStep2Form(SetPasswordForm):
     """
-    A custom SetPasswordForm that also validates the secret answer.
+    A custom SetPasswordForm that also validates the secret answer and OTP token.
     """
     secret_answer = forms.CharField(widget=forms.TextInput, required=True, label="Your Secret Answer")
+    otp_token = forms.CharField(required=True, label="6-Digit Authenticator Code")
 
     def __init__(self, user, *args, **kwargs):
         super().__init__(user, *args, **kwargs)
         self.user = user
+        self.account = Account.objects.filter(user=user).first()
 
     def clean_secret_answer(self):
         answer = self.cleaned_data.get('secret_answer')
-        try:
-            account = Account.objects.get(user=self.user)
-            if not account.check_secret_answer(answer):
-                raise forms.ValidationError("Your secret answer is incorrect.", code='invalid_answer')
-        except Account.DoesNotExist:
-            raise forms.ValidationError("No account found for this user to verify the secret answer.",
-                                        code='no_account')
+        if not self.account or not self.account.check_secret_answer(answer):
+            raise forms.ValidationError("Your secret answer is incorrect.", code='invalid_answer')
         return answer
+
+    def clean_otp_token(self):
+        token = self.cleaned_data.get('otp_token')
+        device = TOTPDevice.objects.filter(user=self.user, confirmed=True).first()
+        if not device or not device.verify_token(token):
+            raise forms.ValidationError("The 6-digit code is invalid.", code='invalid_token')
+        return token
 
 class SecretPhraseForm(forms.Form):
     """A form for the superuser to set their 15-word secret recovery phrase."""

@@ -1963,7 +1963,8 @@ def admin_otp_verify(request):
 
 def forgot_password_step1(request):
     """
-    Directs users to the correct password reset flow based on their status.
+    Handles the first step of the password reset process. It now checks if
+    the user has 2FA enabled before proceeding.
     """
     if request.method == 'POST':
         form = ForgotPasswordStep1Form(request.POST)
@@ -1971,21 +1972,32 @@ def forgot_password_step1(request):
             username = form.cleaned_data['username']
             try:
                 user = User.objects.get(username=username)
+                
+                # Superuser flow remains unchanged
                 if user.is_superuser:
-                    # Redirect superuser to the new, secure 2FA reset flow
                     request.session['password_reset_user_id'] = user.id
                     return redirect('superuser_password_reset_step1')
-                else:
-                    # Regular users proceed to the secret question flow
-                    return redirect('password_reset_step2', user_id=user.id)
+
+                # --- NEW: Regular User 2FA Check ---
+                device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+                if not device:
+                    messages.error(request, "You must set up Two-Factor Authentication before you can reset your password. Please log in and enable 2FA from your dashboard.")
+                    return redirect('login') # Redirect to login to then be prompted to set up 2FA
+                
+                # If 2FA is enabled, proceed to the new verification step
+                return redirect('password_reset_step2', user_id=user.id)
+
             except User.DoesNotExist:
-                form.add_error('username', 'No user found with that username.')
+                form.add_error('username', 'No user found with that email address.')
     else:
         form = ForgotPasswordStep1Form()
     return render(request, 'registration/password_reset_step1.html', {'form': form})
 
 
 def forgot_password_step2(request, user_id):
+    """
+    Handles the new, multi-factor verification for regular users.
+    """
     user = get_object_or_404(User, id=user_id)
     account = get_object_or_404(Account, user=user)
 
