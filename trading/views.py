@@ -1922,7 +1922,13 @@ def password_reset_confirm(request, user_id):
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
-    # --- FIX: Determine which custom form to use --
+    # --- FIX: Clear any old, potentially confusing messages from the session ---
+    storage = get_messages(request)
+    for message in storage:
+        # This loop effectively clears the message queue
+        pass
+    storage.used = True
+
     FormClass = ForgotPasswordSetPasswordForm if device else CustomSetPasswordForm
     
     if request.method == 'POST':
