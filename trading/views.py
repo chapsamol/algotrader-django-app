@@ -1927,8 +1927,11 @@ def password_reset_confirm(request, user_id):
             return redirect('login')
     else:
         form = FormClass(user)
-
-    return render(request, 'registration/password_reset_confirm.html', {'form': form})
+     context = {
+        'form': form,
+        'user': user  # Pass the user object
+    }
+    return render(request, 'registration/password_reset_confirm.html', context)
 
 
 def superuser_password_reset_step1_totp(request):
