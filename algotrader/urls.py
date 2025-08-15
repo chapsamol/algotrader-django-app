@@ -7,8 +7,8 @@ from django_otp.admin import OTPAdminSite
 admin.site.__class__ = OTPAdminSite
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
     path('', include('trading.urls')),
+    path('admin/', admin.site.urls),
 ]
 
 if settings.DEBUG:
