@@ -174,6 +174,10 @@ def setup_2fa_view(request):
                 account.is_2fa_enabled = True
                 account.save()
             messages.success(request, "Two-Factor Authentication has been successfully enabled!")
+            # --- FIX: Set a success flag and clear the prompt flag ---
+            request.session['show_2fa_success_popup'] = True
+            if 'show_2fa_popup' in request.session:
+                del request.session['show_2fa_popup']
             return redirect('dashboard')
         else:
             messages.error(request, "Invalid OTP token. Please scan the QR code again and enter the new code.")
@@ -187,7 +191,11 @@ def setup_2fa_view(request):
 
     return render(request, 'registration/2fa_setup.html', {'qr_code': qr_code_data})
 
-
+# --- NEW: A simple view to clear the session flag via JavaScript ---
+def clear_2fa_success_flag(request):
+    if 'show_2fa_success_popup' in request.session:
+        del request.session['show_2fa_success_popup']
+    return JsonResponse({'status': 'ok'})
 def otp_verify_view(request):
     """
     Handles OTP verification for regular users during the login process.
