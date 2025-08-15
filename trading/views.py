@@ -528,7 +528,8 @@ def get_dashboard_data(request):
         'is_ws_running': False,
         'grouped_trades': {},
         'simulation_summary': {'total_pnl': 0, 'wins': 0, 'losses': 0},
-        'algotrades': []
+        'algotrades': [],
+        'simulation_trades': [] # <-- NEW: Add a key for detailed sim trades
     }
     
     instrument_map = {}
@@ -602,7 +603,12 @@ def get_dashboard_data(request):
             }
             algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
             data['algotrades'] = list(algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
-
+            # --- NEW: Fetch and serialize detailed simulation trades ---
+            sim_trades_qs = SimulationTrade.objects.filter(user=request.user).order_by('-entry_time')
+            data['simulation_trades'] = list(sim_trades_qs.values(
+                'symbol', 'option_type', 'entry_price', 'exit_price', 'pnl', 
+                'status', 'target_price', 'stop_loss_price', 'exit_reason'
+            ))
     return JsonResponse(data)
 
 
