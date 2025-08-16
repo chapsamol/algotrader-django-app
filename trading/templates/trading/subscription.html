@@ -21,17 +21,12 @@
             --primary-hover: #2563eb;
             --green-color: #22c55e;
             --purple-color: #8b5cf6;
+            --red-color: #ef4444;
             --highlight-color: #facc15;
             --shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
             --transition: all 0.2s ease;
         }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
+        * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
             font-family: 'Inter', sans-serif;
             background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
@@ -40,195 +35,38 @@
             font-size: 16px;
             line-height: 1.6;
         }
-
-        .container {
-            max-width: 1200px;
-            width: 100%;
-            padding: 2rem;
-            margin: 0 auto;
-        }
-
-        .header {
-            text-align: center;
-            margin-bottom: 3rem;
-        }
-
-        h1 {
-            font-size: 2.5rem;
-            font-weight: 700;
-            margin-bottom: 1rem;
-        }
-
-        .plans-container {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 2rem;
-            margin: 2rem 0;
-        }
-
-        .plan-card {
-            background: var(--card-color);
-            padding: 2rem;
-            border-radius: 12px;
-            border: 1px solid var(--border-color);
-            transition: var(--transition);
-            display: flex;
-            flex-direction: column;
-        }
-
-        .plan-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
-        }
-        
-        .plan-card.premium {
-            border-color: var(--purple-color);
-        }
-
-        .plan-card h3 {
-            font-size: 1.5rem;
-            font-weight: 600;
-            color: var(--primary-color);
-            margin: 0 0 1rem 0;
-        }
-        
-        .plan-card.premium h3 {
-            color: var(--purple-color);
-        }
-
-        .plan-card .price {
-            font-size: 2.5rem;
-            font-weight: 700;
-            margin: 1rem 0;
-            color: var(--text-color);
-        }
-
-        .plan-card .price small {
-            font-size: 1rem;
-            color: var(--text-secondary);
-        }
-
-        .plan-card .features {
-            list-style: none;
-            padding: 0;
-            margin: 1.5rem 0;
-            text-align: left;
-            flex-grow: 1;
-        }
-
-        .plan-card .features li {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            margin-bottom: 1rem;
-            font-size: 0.95rem;
-        }
-
-        .plan-card .features .icon {
-            color: var(--green-color);
-        }
-
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-            padding: 0.75rem 1.5rem;
-            border-radius: 8px;
-            border: none;
-            cursor: pointer;
-            font-weight: 600;
-            font-size: 1rem;
-            color: white;
-            text-decoration: none;
-            transition: var(--transition);
-            box-shadow: var(--shadow);
-        }
-
-        .btn:hover {
-            transform: translateY(-2px);
-            opacity: 0.95;
-        }
-
-        .btn-primary {
-            background-color: var(--primary-color);
-        }
-
-        .btn-primary:hover {
-            background-color: var(--primary-hover);
-        }
-        
-        .btn-secondary {
-            background-color: var(--purple-color);
-        }
-        
-        .btn-secondary:hover {
-            background-color: #7c3aed;
-        }
-
-        /* --- FIX: Removed grid-column override --- */
-        .custom-plan-card {
-            text-align: center;
-        }
-
-        .payment-section {
-            background-color: var(--card-color);
-            border-radius: 12px;
-            padding: 2rem;
-            border: 1px solid var(--border-color);
-            margin-top: 3rem;
-        }
-        
-        .payment-grid {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            align-items: center;
-            gap: 2rem;
-        }
-        
-        .upi-info {
-            text-align: center;
-        }
-
-        .upi-details {
-            display: flex;
-            flex-direction: column;
-            gap: 1rem;
-        }
-        
-        .upi-item {
-            background: var(--bg-color-start);
-            padding: 1rem;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 1rem;
-            min-width: 250px;
-        }
-        
-        .upi-item p {
-            font-size: 1.1rem;
-            font-weight: 600;
-            margin: 0;
-            color: var(--text-color);
-        }
-        
-        .btn-copy {
-            background-color: var(--border-color);
-            padding: 0.5rem;
-        }
-        
-        .qr-code img {
-            width: 200px;
-            height: 200px;
-            border-radius: 8px;
-            background: white;
-            padding: 10px;
-            box-shadow: var(--shadow);
-        }
-
+        .container { max-width: 1200px; width: 100%; padding: 2rem; margin: 0 auto; }
+        .header { text-align: center; margin-bottom: 3rem; }
+        h1 { font-size: 2.5rem; font-weight: 700; margin-bottom: 1rem; }
+        .plans-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; margin: 2rem 0; }
+        .plan-card { background: var(--card-color); padding: 2rem; border-radius: 12px; border: 1px solid var(--border-color); transition: var(--transition); display: flex; flex-direction: column; }
+        .plan-card:hover { transform: translateY(-5px); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4); }
+        .plan-card.premium { border-color: var(--purple-color); }
+        .plan-card h3 { font-size: 1.5rem; font-weight: 600; color: var(--primary-color); margin: 0 0 1rem 0; }
+        .plan-card.premium h3 { color: var(--purple-color); }
+        .plan-card .price { font-size: 2.5rem; font-weight: 700; margin: 1rem 0; color: var(--text-color); }
+        .plan-card .price small { font-size: 1rem; color: var(--text-secondary); }
+        .plan-card .features { list-style: none; padding: 0; margin: 1.5rem 0; text-align: left; flex-grow: 1; }
+        .plan-card .features li { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; font-size: 0.95rem; }
+        .plan-card .features .icon { color: var(--green-color); }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1.5rem; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; font-size: 1rem; color: white; text-decoration: none; transition: var(--transition); box-shadow: var(--shadow); }
+        .btn:hover { transform: translateY(-2px); opacity: 0.95; }
+        .btn-primary { background-color: var(--primary-color); }
+        .btn-primary:hover { background-color: var(--primary-hover); }
+        .btn-secondary { background-color: var(--purple-color); }
+        .btn-secondary:hover { background-color: #7c3aed; }
+        .custom-plan-card { text-align: center; }
+        .payment-section { background-color: var(--card-color); border-radius: 12px; padding: 2rem; border: 1px solid var(--border-color); margin-top: 3rem; }
+        .payment-grid { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2rem; }
+        .upi-info { text-align: center; }
+        .upi-details { display: flex; flex-direction: column; gap: 1rem; }
+        .upi-item { background: var(--bg-color-start); padding: 1rem; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-width: 250px; }
+        .upi-item p { font-size: 1.1rem; font-weight: 600; margin: 0; color: var(--text-color); }
+        .btn-copy { background-color: var(--border-color); padding: 0.5rem; }
+        .qr-code img { width: 200px; height: 200px; border-radius: 8px; background: white; padding: 10px; box-shadow: var(--shadow); }
+        .license-form { max-width: 500px; margin: 2rem auto 0; text-align: center; }
+        .license-form input { width: 100%; padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); background-color: var(--bg-color-start); color: var(--text-color); font-size: 1rem; margin-bottom: 1rem; }
+        .error-message { color: var(--red-color); font-size: 0.9rem; margin-top: 1rem; }
     </style>
 </head>
 <body>
@@ -275,32 +113,40 @@
         </div>
         
         <div id="payment" class="payment-section">
-            <h2>Payment Details</h2>
-            <p style="color: var(--text-secondary);">After payment, please send a screenshot to 7749995311 on WhatsApp to receive your license key.</p>
+            <h2>Payment & Activation</h2>
+            <p style="color: var(--text-secondary);">After payment, send a screenshot to 7749995311 on WhatsApp to receive your license key.</p>
             <div class="payment-grid">
                 <div class="upi-info">
                     <div class="upi-details">
                         <div class="upi-item">
                             <p id="upi-id">charpe.amol193@oksbi</p>
-                            <button class="btn btn-copy" id="copy-upi-id-btn" title="Copy UPI ID">
-                                <i data-feather="copy" class="icon"></i>
-                            </button>
+                            <button class="btn btn-copy" id="copy-upi-id-btn" title="Copy UPI ID"><i data-feather="copy" class="icon"></i></button>
                         </div>
                         <div class="upi-item">
                             <p id="upi-number">7749995311</p>
-                            <button class="btn btn-copy" id="copy-upi-number-btn" title="Copy UPI Number">
-                                <i data-feather="copy" class="icon"></i>
-                            </button>
+                            <button class="btn btn-copy" id="copy-upi-number-btn" title="Copy UPI Number"><i data-feather="copy" class="icon"></i></button>
                         </div>
                     </div>
                 </div>
                 <div class="qr-code">
-                    {% if qr_code_url %}
-                    <img src="{{ qr_code_url }}" alt="UPI QR Code">
-                    {% else %}
-                    <p style="color: var(--text-secondary);">QR code is not available.</p>
-                    {% endif %}
+                    <!-- FIX: Use the static template tag for robust file loading -->
+                    <img src="{% static 'images/upi_qr.png' %}" alt="UPI QR Code" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                    <p style="color: var(--text-secondary); display: none;">QR code not available.</p>
                 </div>
+            </div>
+            
+            <!-- FIX: Re-integrated the license activation form -->
+            <div class="license-form">
+                <h3 style="margin-bottom: 1rem; font-size: 1.25rem;">Already have a key?</h3>
+                <form method="post" name="activate_license">
+                    {% csrf_token %}
+                    <input type="hidden" name="activate_license" value="true">
+                    {{ license_form.license_key }}
+                    <button type="submit" class="btn btn-primary">Activate License</button>
+                </form>
+                {% if message %}
+                    <p class="error-message">{{ message }}</p>
+                {% endif %}
             </div>
         </div>
     </div>

@@ -778,6 +778,26 @@ def subscription_view(request):
 
 @login_required
 def class_recordings(request):
+    if request.method == 'POST' and request.user.is_superuser:
+        # Logic for adding a new recording
+        course_id = request.POST.get('course')
+        title = request.POST.get('title')
+        youtube_url = request.POST.get('youtube_url')
+
+        if course_id and title and youtube_url:
+            course = get_object_or_404(Course, id=course_id)
+            ClassRecording.objects.create(
+                course=course,
+                title=title,
+                youtube_url=youtube_url,
+                created_by=request.user
+            )
+            messages.success(request, "New class recording added successfully!")
+        else:
+            messages.error(request, "All fields are required to add a new recording.")
+        return redirect('class_recordings')
+
+    # Logic for displaying the page (GET request)
     all_courses = Course.objects.all().prefetch_related('recordings')
     user_account = Account.objects.filter(user=request.user).first()
     
@@ -803,6 +823,7 @@ def class_recordings(request):
 
 @login_required
 def delete_recording(request, recording_id):
+    """Handles the deletion of a single class recording."""
     if not request.user.is_superuser:
         return redirect('class_recordings')
     
@@ -812,6 +833,7 @@ def delete_recording(request, recording_id):
         messages.success(request, "The recording has been successfully deleted.")
     
     return redirect('class_recordings')
+
 @login_required
 def volatility_scanner(request):
     """
@@ -1220,41 +1242,41 @@ def square_off_trade(request, trade_group_id):
 
 
     return JsonResponse(data)
-@login_required
-def class_recordings(request):
-    if request.user.is_superuser:
-        if request.method == "POST":
-            title = request.POST.get('title')
-            youtube_url = request.POST.get('youtube_url')
-            if title and youtube_url:
-                ClassRecording.objects.create(title=title, youtube_url=youtube_url, created_by=request.user)
-                messages.success(request, "New class recording added successfully!")
-            elif 'delete_recording' in request.POST:
-                recording_id = request.POST.get('recording_id')
-                recording = get_object_or_404(ClassRecording, id=recording_id)
-                recording.delete()
-                messages.success(request, "Class recording deleted successfully!")
-            else:
-                messages.error(request, "Title and URL are required!")
-            return redirect('class_recordings')
+# @login_required
+# def class_recordings(request):
+#     if request.user.is_superuser:
+#         if request.method == "POST":
+#             title = request.POST.get('title')
+#             youtube_url = request.POST.get('youtube_url')
+#             if title and youtube_url:
+#                 ClassRecording.objects.create(title=title, youtube_url=youtube_url, created_by=request.user)
+#                 messages.success(request, "New class recording added successfully!")
+#             elif 'delete_recording' in request.POST:
+#                 recording_id = request.POST.get('recording_id')
+#                 recording = get_object_or_404(ClassRecording, id=recording_id)
+#                 recording.delete()
+#                 messages.success(request, "Class recording deleted successfully!")
+#             else:
+#                 messages.error(request, "Title and URL are required!")
+#             return redirect('class_recordings')
         
-        recordings = ClassRecording.objects.all().order_by('-created_at')
-        return render(request, 'trading/class_recordings.html', {
-            'recordings': recordings,
-            'is_superuser': True,
-        })
-    else:
-        # Check subscription status using the Account model
-        primary_account = Account.objects.filter(user=request.user).first()
-        if not primary_account or not primary_account.is_subscription_active:
-            messages.error(request, "You need an active subscription to access recordings!")
-            return redirect('subscription_view')
+#         recordings = ClassRecording.objects.all().order_by('-created_at')
+#         return render(request, 'trading/class_recordings.html', {
+#             'recordings': recordings,
+#             'is_superuser': True,
+#         })
+#     else:
+#         # Check subscription status using the Account model
+#         primary_account = Account.objects.filter(user=request.user).first()
+#         if not primary_account or not primary_account.is_subscription_active:
+#             messages.error(request, "You need an active subscription to access recordings!")
+#             return redirect('subscription_view')
         
-        recordings = ClassRecording.objects.all().order_by('-created_at')
-        return render(request, 'trading/class_recordings.html', {
-            'recordings': recordings,
-            'is_superuser': False,
-        })
+#         recordings = ClassRecording.objects.all().order_by('-created_at')
+#         return render(request, 'trading/class_recordings.html', {
+#             'recordings': recordings,
+#             'is_superuser': False,
+#         })
 @login_required
 def send_telegram_view(request):
     if request.method == 'POST':
