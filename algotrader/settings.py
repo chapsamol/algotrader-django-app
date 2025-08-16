@@ -5,6 +5,7 @@ import os
 import dj_database_url
 from datetime import timedelta
 import logging
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-default-key-for-local-dev')
@@ -15,8 +16,6 @@ ALLOWED_HOSTS = ['amol-algo-trader-2025-a47d0fcd03a4.herokuapp.com', 'clicktrade
 HEROKU_APP_NAME = os.environ.get('HEROKU_APP_NAME')
 if HEROKU_APP_NAME:
     ALLOWED_HOSTS.append(f"{HEROKU_APP_NAME}.herokuapp.com")
-    ALLOWED_HOSTS.append('clicktrade.live')
-    ALLOWED_HOSTS.append('www.clicktrade.live')
 else:
     ALLOWED_HOSTS.extend(['localhost', '127.0.0.1'])
 
@@ -24,8 +23,19 @@ CSRF_TRUSTED_ORIGINS = [
     f'https://{HEROKU_APP_NAME}.herokuapp.com' for HEROKU_APP_NAME in [os.environ.get('HEROKU_APP_NAME')] if HEROKU_APP_NAME
 ] + ['https://clicktrade.live', 'https://www.clicktrade.live']
 
+# --- NEW: Production Email Backend ---
+# In production, use a real email service like SendGrid or Amazon SES.
+# Store your credentials securely in environment variables.
+if not DEBUG:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+    EMAIL_HOST = os.environ.get('EMAIL_HOST')
+    EMAIL_PORT = 587
+    EMAIL_USE_TLS = True
+    EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER')
+    EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD')
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -40,7 +50,7 @@ INSTALLED_APPS = [
     'trading',
 ]
 
-
+# --- FIX: Removed duplicate SecurityMiddleware ---
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -54,8 +64,6 @@ MIDDLEWARE = [
     'trading.middleware.SubscriptionCheckMiddleware',
     'trading.middleware.AdminAccessMiddleware',
     'axes.middleware.AxesMiddleware',
-    'django.middleware.security.SecurityMiddleware',
-
 ]
 
 
@@ -74,11 +82,13 @@ else:
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
-        "LOCATION": os.getenv("REDIS_URL"),  # or your direct URL
+        "LOCATION": os.getenv("REDIS_URL"),
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
             "CONNECTION_POOL_KWARGS": {
-                "ssl_cert_reqs": None  # <-- this disables strict SSL validation
+                # --- SECURITY NOTE: This is a common requirement for Heroku Redis. ---
+                # For maximum security, you would use 'required' and provide a CA cert.
+                "ssl_cert_reqs": None 
             }
         }
     }
@@ -88,65 +98,65 @@ if REDIS_URL and REDIS_URL.startswith("rediss://"):
     CACHES["default"]["OPTIONS"]["CONNECTION_KWARGS"] = {
         "ssl_cert_reqs": None
     }
+
+# --- NEW: Upgraded Password Hasher ---
 PASSWORD_HASHERS = [
     'django.contrib.auth.hashers.Argon2PasswordHasher',
     'django.contrib.auth.hashers.PBKDF2PasswordHasher',
     'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
     'django.contrib.auth.hashers.BCryptSHA256PasswordHasher',
 ]
-# --- NEW: Content Security Policy Settings ---
-CSP_DEFAULT_SRC = ("'self'",)
-CSP_SCRIPT_SRC = ("'self'", "https://s3.tradingview.com", "https://cdnjs.cloudflare.com", "https://unpkg.com")
-CSP_STYLE_SRC = ("'self'", "https://fonts.googleapis.com")
-CSP_FONT_SRC = ("'self'", "https://fonts.gstatic.com")
-CSP_IMG_SRC = ("'self'", "data:") # Allows inline images like your QR codes
-# --- NEW: Session Settings for Admin Auto-Logout ---
-X_FRAME_OPTIONS = 'DENY'
-SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_AGE = 1209600  # Default: 2 weeks for regular users
-SESSION_SAVE_EVERY_REQUEST = True # Important for updating the idle timer
-SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
 
-# Custom setting for admin session timeout (in seconds)
-ADMIN_SESSION_TIMEOUT_MINUTES = 10
+# --- Session and Cookie Settings ---
 SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
 SESSION_CACHE_ALIAS = 'default'
-# --- Brute-Force Protection Settings ---
-# Rule for regular users on the main site
-AXES_FAILURE_LIMIT = 5
-AXES_COOLOFF_TIME = timedelta(minutes=15)
-AXES_LOCKOUT_TEMPLATE = 'trading/registration/lockout.html'
-AXES_RESET_ON_SUCCESS = True
-AXES_CACHE = 'default'
-AXES_ENABLED = True
-AXES_FAILURE_LIMIT = 5  # Lock out after 5 failed attempts
-AXES_COOLOFF_TIME = 1  # 1-hour lockout period
-AXES_LOCKOUT_PARAMETERS = ["username", "ip_address"]
-AXES_IPWARE_META_PRECEDENCE_ORDER = ["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"]
-# Stricter, separate rules for the admin login
-# AXES_META_PRECEDENCE_ORDER = ['HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR']
-AXES_HANDLER = 'axes.handlers.cache.AxesCacheHandler'
-AXES_ADMIN_LOGIN_FAILURE_LIMIT = 3
-AXES_ADMIN_LOGIN_COOLOFF_TIME = timedelta(minutes=10)
-
-# --- Production Security Settings ---
-SECURE_SSL_REDIRECT = True
-SESSION_COOKIE_SECURE = True
-CSRF_COOKIE_SECURE = True
-OTP_TOTP_ISSUER = 'AlgoTrader'
-
-AXES_LOCK_OUT_BY_COMBINATION_USER_AND_IP = True
-
-# --- Production Security Settings ---
+SESSION_COOKIE_AGE = 1209600  # 2 weeks
+SESSION_SAVE_EVERY_REQUEST = True
 SESSION_COOKIE_SECURE = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SECURE = True
+
+# --- Brute-Force Protection (Axes) ---
+# --- FIX: Removed duplicate AXES_COOLOFF_TIME ---
+AXES_FAILURE_LIMIT = 5  # Lock out after 5 failed attempts for regular users
+AXES_COOLOFF_TIME = 1  # 1-hour lockout period
+AXES_LOCKOUT_TEMPLATE = 'trading/registration/lockout.html'
+AXES_RESET_ON_SUCCESS = True
+AXES_CACHE = 'default'
+AXES_ENABLED = True
+AXES_LOCKOUT_PARAMETERS = ["username", "ip_address"]
+AXES_IPWARE_META_PRECEDENCE_ORDER = ["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"]
+AXES_HANDLER = 'axes.handlers.cache.AxesCacheHandler'
+AXES_ADMIN_LOGIN_FAILURE_LIMIT = 3
+AXES_ADMIN_LOGIN_COOLOFF_TIME = timedelta(minutes=10)
+
+# --- Production Security Headers ---
+# --- NEW: Trust proxy headers for HTTPS detection (CRITICAL for Heroku) ---
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+USE_X_FORWARDED_HOST = True
+
 SECURE_SSL_REDIRECT = True
 SECURE_HSTS_SECONDS = 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
-OTP_TOTP_ISSUER = 'Algotrader'
+X_FRAME_OPTIONS = 'DENY'
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+
+# --- Content Security Policy (CSP) ---
+CSP_DEFAULT_SRC = ("'self'",)
+CSP_SCRIPT_SRC = ("'self'", "https://s3.tradingview.com", "https://cdnjs.cloudflare.com", "https://unpkg.com")
+CSP_STYLE_SRC = ("'self'", "https://fonts.googleapis.com", "'unsafe-inline'")
+CSP_FONT_SRC = ("'self'", "https://fonts.gstatic.com")
+CSP_IMG_SRC = ("'self'", "data:")
+
+# --- Application Settings ---
+ROOT_URLCONF = 'algotrader.urls'
+WSGI_APPLICATION = 'algotrader.wsgi.application'
+ADMIN_SESSION_TIMEOUT_MINUTES = 10
+# --- FIX: Removed duplicate OTP_TOTP_ISSUER ---
+OTP_TOTP_ISSUER = 'AlgoTrader'
 
 ROOT_URLCONF = 'algotrader.urls'
 
