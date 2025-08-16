@@ -731,10 +731,7 @@ def update_user_algotrading_settings(request, account_id):
 
 @login_required
 def subscription_view(request):
-    license_form = LicenseKeyForm()
-    # qr_form = QRCodeUploadForm()
     message = None
-
     if request.method == 'POST' and 'activate_license' in request.POST:
         license_form = LicenseKeyForm(request.POST)
         if license_form.is_valid():
@@ -743,36 +740,78 @@ def subscription_view(request):
                 license_key = LicenseKey.objects.get(key=key_str, is_used=False)
                 user_account = Account.objects.filter(user=request.user).first()
 
-                if user_account.subscription_expiry and user_account.subscription_expiry > timezone.now():
-                    user_account.subscription_expiry += timedelta(days=license_key.duration_days)
-                else:
-                    user_account.subscription_expiry = timezone.now() + timedelta(days=license_key.duration_days)
+                now = timezone.now()
+
+                # --- NEW: Granular Subscription Logic ---
+                def update_expiry(current_expiry, duration_days):
+                    start_date = max(now, current_expiry) if current_expiry else now
+                    return start_date + timedelta(days=duration_days)
+
+                if license_key.dashboard_duration > 0:
+                    user_account.dashboard_expiry = update_expiry(user_account.dashboard_expiry, license_key.dashboard_duration)
+                if license_key.algotrading_duration > 0:
+                    user_account.algotrading_expiry = update_expiry(user_account.algotrading_expiry, license_key.algotrading_duration)
+                if license_key.chartink_algo_duration > 0:
+                    user_account.chartink_algo_expiry = update_expiry(user_account.chartink_algo_expiry, license_key.chartink_algo_duration)
+
+                if license_key.plan_type in ['basic', 'premium', 'one_to_one']:
+                    user_account.full_course_expiry = update_expiry(user_account.full_course_expiry, 365) # 1 year access
+                
+                if license_key.plan_type == 'individual' and license_key.course:
+                    user_account.purchased_courses.add(license_key.course)
 
                 user_account.save()
-
                 license_key.is_used = True
                 license_key.used_by = request.user
                 license_key.save()
-
+                
+                messages.success(request, "Your plan has been successfully activated!")
                 return redirect('dashboard')
             except LicenseKey.DoesNotExist:
                 message = "Invalid or already used license key."
-            except Account.DoesNotExist:
-                message = "No account found for this user."
+    else:
+        license_form = LicenseKeyForm()
 
-    qr_code_url = None
-    try:
-        qr_code_url = staticfiles_storage.url('images/upi_qr.png')
-    except ValueError:
-        qr_code_url = None
+    qr_code_url = None # Add your QR code logic here if needed
+    return render(request, 'trading/subscription.html', {'license_form': license_form, 'message': message, 'qr_code_url': qr_code_url})
 
-    return render(request, 'trading/subscription.html', {
-        'license_form': license_form,
-        # 'qr_form': qr_form,
-        'message': message,
-        'qr_code_url': qr_code_url,
-    })
 
+@login_required
+def class_recordings(request):
+    all_courses = Course.objects.all().prefetch_related('recordings')
+    user_account = Account.objects.filter(user=request.user).first()
+    
+    accessible_courses = set()
+    if user_account:
+        if user_account.full_course_expiry and user_account.full_course_expiry > timezone.now():
+            accessible_courses = {course.id for course in all_courses}
+        else:
+            accessible_courses = {course.id for course in user_account.purchased_courses.all()}
+    
+    demo_course = Course.objects.filter(is_demo_course=True).first()
+    if demo_course:
+        accessible_courses.add(demo_course.id)
+
+    for course in all_courses:
+        course.is_accessible = course.id in accessible_courses
+
+    context = {
+        'courses': all_courses,
+        'is_superuser': request.user.is_superuser
+    }
+    return render(request, 'trading/class_recordings.html', context)
+
+@login_required
+def delete_recording(request, recording_id):
+    if not request.user.is_superuser:
+        return redirect('class_recordings')
+    
+    if request.method == 'POST':
+        recording = get_object_or_404(ClassRecording, id=recording_id)
+        recording.delete()
+        messages.success(request, "The recording has been successfully deleted.")
+    
+    return redirect('class_recordings')
 @login_required
 def volatility_scanner(request):
     """

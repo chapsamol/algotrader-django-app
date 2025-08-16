@@ -92,5 +92,6 @@ urlpatterns = [
     # --- NEW: URLs for Editing and Deleting Strategies ---
     path('chartink-scanner/edit/<int:strategy_id>/', views.chartink_scanner_view, name='edit_chartink_strategy'),
     path('chartink-scanner/delete/<int:strategy_id>/', views.delete_chartink_strategy, name='delete_chartink_strategy'),
+    path('class-recordings/delete/<int:recording_id>/', views.delete_recording, name='delete_recording'),
 
 ]

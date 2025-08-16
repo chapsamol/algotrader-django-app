@@ -85,6 +85,14 @@ class Account(models.Model):
     algotrading_target_percentage = models.FloatField(default=2.0)
     algotrading_stoploss_percentage = models.FloatField(default=1.0)
     algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
+    # --- NEW: Granular Expiry Dates for Features ---
+    dashboard_expiry = models.DateTimeField(null=True, blank=True)
+    algotrading_expiry = models.DateTimeField(null=True, blank=True)
+    chartink_algo_expiry = models.DateTimeField(null=True, blank=True)
+    full_course_expiry = models.DateTimeField(null=True, blank=True)
+
+    # --- NEW: Tracks which individual courses a user has purchased ---
+    purchased_courses = models.ManyToManyField(Course, blank=True)
 
     # New fields for Secret Question password reset
     secret_question = models.CharField(max_length=255, choices=SECRET_QUESTION_CHOICES, blank=True, null=True)
@@ -125,16 +133,61 @@ class Account(models.Model):
         return 0
 
 
+# class LicenseKey(models.Model):
+#     key = models.CharField(max_length=100, unique=True)
+#     duration_days = models.PositiveIntegerField()
+#     is_used = models.BooleanField(default=False)
+#     used_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+#     created_at = models.DateTimeField(auto_now_add=True)
+
+#     def __str__(self):
+#         return f"{self.key} ({self.duration_days} days) - Used: {self.is_used}"
+class Course(models.Model):
+    """Represents a single course in the academy."""
+    title = models.CharField(max_length=200, unique=True)
+    description = models.TextField()
+    price = models.PositiveIntegerField(default=1500)
+    is_demo_course = models.BooleanField(default=False, help_text="New users get access to this course for free.")
+
+    def __str__(self):
+        return self.title
+
+class ClassRecording(models.Model):
+    """A video recording that belongs to a specific course."""
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='recordings')
+    title = models.CharField(max_length=200)
+    youtube_url = models.URLField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE)
+
+    def __str__(self):
+        return f"{self.course.title} - {self.title}"
+
 class LicenseKey(models.Model):
+    """
+    A key that grants access to specific features for a set duration.
+    """
+    PLAN_CHOICES = [
+        ('individual', 'Individual Course'),
+        ('basic', 'Basic Full Course'),
+        ('premium', 'Premium Full Course'),
+        ('one_to_one', 'One-to-One Mentorship'),
+    ]
     key = models.CharField(max_length=100, unique=True)
-    duration_days = models.PositiveIntegerField()
+    plan_type = models.CharField(max_length=20, choices=PLAN_CHOICES, default='individual')
+    course = models.ForeignKey(Course, on_delete=models.SET_NULL, null=True, blank=True, help_text="Select if this is an individual course key.")
+    
+    # Duration in days for each feature
+    dashboard_duration = models.PositiveIntegerField(default=30, help_text="Access to dashboard and all scanners.")
+    algotrading_duration = models.PositiveIntegerField(default=7, help_text="Access to the main algotrading bot.")
+    chartink_algo_duration = models.PositiveIntegerField(default=0, help_text="Access to the Chartink algo feature.")
+    
     is_used = models.BooleanField(default=False)
     used_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"{self.key} ({self.duration_days} days) - Used: {self.is_used}"
-
+        return f"{self.get_plan_type_display()} - {self.key}"
 
 class Trade(models.Model):
     account = models.ForeignKey(Account, on_delete=models.CASCADE)

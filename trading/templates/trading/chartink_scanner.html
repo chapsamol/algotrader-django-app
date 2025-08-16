@@ -8,12 +8,12 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
     <style>
         :root {
-            --color-chartink-bg: #131722;
-            --color-chartink-surface: #1e222d;
-            --color-chartink-border: #4a4a4a;
-            --color-chartink-blue: #2962ff;
-            --color-chartink-blue-hover: #1e4ed8;
-            --color-chartink-green: #22c55e;
+            --color-bg: #131722;
+            --color-surface: #1e222d;
+            --color-border: #334155;
+            --color-primary: #3b82f6;
+            --color-primary-hover: #2563eb;
+            --color-green: #22c55e;
             --color-danger: #ef4444;
             --color-text-primary: #d1d4dc;
             --color-text-secondary: #8c8e95;
@@ -21,47 +21,124 @@
         }
         body {
             font-family: var(--font-sans);
-            background-color: var(--color-chartink-bg);
+            background-color: var(--color-bg);
             color: var(--color-text-primary);
             margin: 0;
             padding: 2rem;
         }
-        .container { max-width: 900px; margin: 0 auto; }
-        .header { text-align: center; margin-bottom: 2rem; }
-        .header h1 { font-size: 2.5rem; color: var(--color-chartink-blue); margin-bottom: 0.5rem; }
-        .header p { font-size: 1.1rem; color: var(--color-text-secondary); }
-        .info-box { background-color: rgba(41, 98, 255, 0.1); border: 1px solid var(--color-chartink-blue); padding: 1.5rem; border-radius: 8px; margin-bottom: 2rem; text-align: center; }
-        .card { background-color: var(--color-chartink-surface); padding: 2rem; border-radius: 8px; margin-bottom: 2rem; border: 1px solid var(--color-chartink-border); }
-        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; }
-        .form-group { display: flex; flex-direction: column; }
-        .form-group label { margin-bottom: 0.5rem; font-weight: 500; color: var(--color-text-secondary); }
-        .form-group input, .form-group select, .form-group textarea { background-color: var(--color-chartink-bg); border: 1px solid var(--color-chartink-border); color: var(--color-text-primary); padding: 0.75rem; border-radius: 6px; font-size: 1rem; }
-        .form-group textarea { min-height: 150px; font-family: 'Roboto Mono', monospace; }
-        .btn { background-color: var(--color-chartink-blue); color: white; border: none; padding: 0.75rem 1.5rem; border-radius: 6px; font-weight: 600; cursor: pointer; transition: background-color 0.2s ease; font-size: 1rem; display: inline-flex; align-items: center; gap: 0.5rem; text-decoration: none; }
-        .btn:hover { background-color: var(--color-chartink-blue-hover); }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2rem;
+        }
+        @media (min-width: 992px) {
+            .container {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 2rem;
+            grid-column: 1 / -1;
+        }
+        .header h1 {
+            font-size: 2.5rem;
+            color: var(--color-primary);
+            margin-bottom: 0.5rem;
+        }
+        .header p {
+            font-size: 1.1rem;
+            color: var(--color-text-secondary);
+        }
+        .info-box {
+            background-color: rgba(59, 130, 246, 0.1);
+            border: 1px solid var(--color-primary);
+            padding: 1.5rem;
+            border-radius: 8px;
+            margin-bottom: 2rem;
+            text-align: center;
+            grid-column: 1 / -1;
+        }
+        .card {
+            background-color: var(--color-surface);
+            padding: 2rem;
+            border-radius: 8px;
+            border: 1px solid var(--color-border);
+        }
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+            color: var(--color-text-secondary);
+        }
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%;
+            background-color: var(--color-bg);
+            border: 1px solid var(--color-border);
+            color: var(--color-text-primary);
+            padding: 0.75rem;
+            border-radius: 6px;
+            font-size: 1rem;
+        }
+        .form-group textarea {
+            min-height: 120px;
+            font-family: 'Roboto Mono', monospace;
+        }
+        .btn {
+            background-color: var(--color-primary);
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+            font-size: 1rem;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            text-decoration: none;
+        }
+        .btn:hover {
+            background-color: var(--color-primary-hover);
+        }
         .btn.secondary { background-color: #334155; }
         .btn.secondary:hover { background-color: #475569; }
         .btn.danger { background-color: var(--color-danger); }
         .btn.danger:hover { background-color: #dc2626; }
-        .strategy-card { display: flex; justify-content: space-between; align-items: center; background-color: var(--color-chartink-surface); padding: 1.5rem; border-radius: 8px; margin-bottom: 1rem; border: 1px solid var(--color-chartink-border); }
-        .strategy-card h3 { margin: 0; font-size: 1.2rem; }
+
+        .strategy-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: var(--color-bg);
+            padding: 1rem 1.5rem;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+            border: 1px solid var(--color-border);
+        }
+        .strategy-card h3 { margin: 0; font-size: 1.1rem; }
         .strategy-actions { display: flex; gap: 1rem; align-items: center; }
-        .status-indicator { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
-        .status-dot { width: 10px; height: 10px; border-radius: 50%; background-color: var(--color-chartink-green); }
+        .status-indicator { display: flex; align-items: center; gap: 0.5rem; font-weight: 500; font-size: 0.9rem; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background-color: var(--color-green); }
         .status-dot.inactive { background-color: var(--color-danger); }
+        
         .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
         .switch input { opacity: 0; width: 0; height: 0; }
-        .slider { position: absolute; cursor: pointer; inset: 0; background: #ccc; transition: .4s; border-radius: 28px; }
+        .slider { position: absolute; cursor: pointer; inset: 0; background-color: #4a4a4a; transition: .4s; border-radius: 28px; }
         .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
-        input:checked + .slider { background-color: var(--color-chartink-blue); }
+        input:checked + .slider { background-color: var(--color-primary); }
         input:checked + .slider:before { transform: translateX(22px); }
+        
         .modal { display: none; position: fixed; z-index: 1001; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.7); }
-        .modal-content { background-color: var(--color-chartink-surface); margin: 15% auto; padding: 2rem; border: 1px solid var(--color-chartink-border); width: 90%; max-width: 500px; border-radius: 8px; text-align: center; }
+        .modal-content { background-color: var(--color-surface); margin: 15% auto; padding: 2rem; border: 1px solid var(--color-border); width: 90%; max-width: 500px; border-radius: 8px; text-align: center; }
         .modal-content h3 { margin-bottom: 1rem; }
         .modal-content p { margin-bottom: 2rem; color: var(--color-text-secondary); }
-        #id_selected_indices_container { display: none; }
-        #id_selected_indices { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.5rem; }
-        #id_selected_indices li { display: flex; align-items: center; }
     </style>
 </head>
 <body>
@@ -77,16 +154,24 @@
         </div>
 
         <div class="card">
-            <h2>{% if editing_strategy %}Edit Strategy: {{ editing_strategy.strategy_name }}{% else %}Create New Chartink Algo{% endif %}</h2>
-            <form id="strategy-form" method="POST" action="{% if editing_strategy %}{% url 'edit_chartink_strategy' editing_strategy.id %}{% else %}{% url 'chartink_scanner' %}{% endif %}" style="margin-top: 2rem;">
-                {% csrf_token %}
-                <div class="form-grid">
-                    {{ form.as_p }}
-                </div>
-                <div style="text-align: right; margin-top: 1.5rem;">
-                    <button type="submit" class="btn"><span class="material-icons">save</span> {% if editing_strategy %}Update Strategy{% else %}Launch Strategy{% endif %}</button>
-                </div>
-            </form>
+            <!-- --- FIX: Conditionally hide the 'Create New' button using a style attribute --- -->
+            <div id="create-strategy-container" {% if editing_strategy %}style="display: none;"{% endif %}>
+                <button class="btn" id="create-strategy-btn"><span class="material-icons">add</span> Create New Chartink Algo</button>
+            </div>
+            
+            <!-- --- FIX: Conditionally show the form using a style attribute --- -->
+            <div id="form-container" {% if not editing_strategy %}style="display: none;"{% endif %}>
+                <h2>{% if editing_strategy %}Edit Strategy: {{ editing_strategy.strategy_name }}{% else %}Create New Chartink Algo{% endif %}</h2>
+                <form id="strategy-form" method="POST" action="{% if editing_strategy %}{% url 'edit_chartink_strategy' editing_strategy.id %}{% else %}{% url 'chartink_scanner' %}{% endif %}" style="margin-top: 2rem;">
+                    {% csrf_token %}
+                    <div class="form-grid">
+                        {{ form.as_p }}
+                    </div>
+                    <div style="text-align: right; margin-top: 1.5rem;">
+                        <button type="submit" class="btn"><span class="material-icons">save</span> {% if editing_strategy %}Update Strategy{% else %}Launch Strategy{% endif %}</button>
+                    </div>
+                </form>
+            </div>
         </div>
 
         <div class="card">
@@ -134,8 +219,19 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
+            const createBtnContainer = document.getElementById('create-strategy-container');
+            const createBtn = document.getElementById('create-strategy-btn');
+            const formContainer = document.getElementById('form-container');
+
+            if (createBtn) {
+                createBtn.addEventListener('click', () => {
+                    formContainer.style.display = 'block';
+                    createBtnContainer.style.display = 'none';
+                });
+            }
+
             const filterToggle = document.getElementById('id_gainer_loser_filter');
-            const indicesContainer = document.getElementById('id_selected_indices').parentElement; // Get the container
+            const indicesContainer = document.getElementById('id_selected_indices').parentElement;
 
             function toggleIndicesVisibility() {
                 if (filterToggle && indicesContainer) {

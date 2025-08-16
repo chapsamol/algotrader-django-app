@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Advanced Stock Market Trading Course</title>
+    <title>AlgoTrader Academy</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -30,12 +30,12 @@
     <!-- Header Section -->
     <header class="bg-white shadow-md sticky top-0 z-50">
         <div class="container mx-auto px-6 py-4 flex justify-between items-center">
-            <h1 class="text-2xl font-bold text-gray-900">
-                <span class="gradient-text">Market Mastery</span>
-            </h1>
-            <a href="tel:9021084764" class="hidden md:flex items-center space-x-2 text-indigo-600 font-semibold hover:text-indigo-800 transition-colors">
-                <i data-lucide="phone"></i>
-                <span>Contact: 9021084764</span>
+            <a href="{% url 'home' %}" class="text-2xl font-bold text-gray-900">
+                <span class="gradient-text">AlgoTrader Academy</span>
+            </a>
+            <a href="{% url 'dashboard' %}" class="hidden md:flex items-center space-x-2 text-indigo-600 font-semibold hover:text-indigo-800 transition-colors">
+                <i data-lucide="layout-dashboard"></i>
+                <span>Back to Dashboard</span>
             </a>
         </div>
     </header>
@@ -46,46 +46,38 @@
         <!-- Hero Section -->
         <section class="text-center mb-16 md:mb-24">
             <h2 class="text-4xl md:text-6xl font-extrabold text-gray-900 leading-tight mb-4">
-                Unlock the Secrets of Professional Trading
+                Master the Markets, Your Way
             </h2>
             <p class="text-lg md:text-xl text-gray-600 max-w-3xl mx-auto">
-                An exhaustive program designed to transform you from a novice to a confident, professional-grade trader and investor.
+                Choose between personalized one-to-one mentorship or collaborative group classes. Learn proven strategies from NISM-certified experts.
             </p>
         </section>
 
-        <!-- Prime Benefits & Course Fee Section -->
+        <!-- NEW: Full Course Plans Section -->
         <section class="mb-16 md:mb-24">
-             <div class="bg-white rounded-2xl shadow-lg p-8 md:p-12 border border-gray-200">
-                <div class="grid md:grid-cols-2 gap-12 items-center">
-                    <div>
-                        <h3 class="text-3xl font-bold text-gray-900 mb-6">Prime Benefits</h3>
-                        <ul class="space-y-4 text-gray-700">
-                            <li class="flex items-start">
-                                <i data-lucide="award" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i>
-                                <span><strong class="font-semibold text-gray-800">1-Year Personal Mentorship:</strong> Direct guidance from seasoned market experts.</span>
-                            </li>
-                            <li class="flex items-start">
-                                <i data-lucide="file-text" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i>
-                                <span><strong class="font-semibold text-gray-800">1-Year Research Report Support:</strong> Access to premium, in-depth market analysis.</span>
-                            </li>
-                            <li class="flex items-start">
-                                <i data-lucide="trending-up" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i>
-                                <span><strong class="font-semibold text-gray-800">1-Year Exclusive Stock Selections:</strong> BTST, Intraday, and Long-Term picks delivered to you.</span>
-                            </li>
-                            <li class="flex items-start">
-                                <i data-lucide="cpu" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i>
-                                <span><strong class="font-semibold text-gray-800">3-Months Algorithmic Trading Access:</strong> Leverage the power of automated trading systems.</span>
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="bg-indigo-50 rounded-xl p-8 text-center">
-                        <h4 class="text-2xl font-semibold text-gray-700 mb-2">Total Course Fee</h4>
-                        <p class="text-5xl font-bold text-indigo-600 mb-6">₹30,000</p>
-                        <p class="text-lg font-semibold text-gray-800 mb-1">For Enrollment & Queries</p>
-                        <p class="text-2xl font-bold text-indigo-700 tracking-wider">
-                           Contact: 9021084764
-                        </p>
-                    </div>
+            <div class="grid md:grid-cols-2 gap-8">
+                <!-- One-to-One Plan -->
+                <div class="bg-white rounded-2xl shadow-lg p-8 border border-indigo-500 flex flex-col">
+                    <h3 class="text-3xl font-bold text-indigo-600 mb-4">One-to-One Mentorship</h3>
+                    <p class="text-5xl font-bold text-gray-900 mb-6">₹30,000</p>
+                    <ul class="space-y-4 text-gray-700 mb-8 flex-grow">
+                        <li class="flex items-start"><i data-lucide="user-check" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span><strong>Exclusive One-to-One Mentorship</strong> (No group classes)</span></li>
+                        <li class="flex items-start"><i data-lucide="calendar-days" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span><strong>1 Year Full Access</strong> to Algotrading Platform</span></li>
+                        <li class="flex items-start"><i data-lucide="bar-chart-2" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span><strong>1 Year Chartink Algo Access</strong></span></li>
+                        <li class="flex items-start"><i data-lucide="star" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span>All Algotrader benefits for one year</span></li>
+                    </ul>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-3 px-6 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
+                </div>
+                <!-- Group Classes Plan -->
+                <div class="bg-white rounded-2xl shadow-lg p-8 border border-gray-200 flex flex-col">
+                    <h3 class="text-3xl font-bold text-gray-900 mb-4">Full Course (Group Classes)</h3>
+                    <p class="text-5xl font-bold text-gray-900 mb-6">Starting from ₹4500</p>
+                    <ul class="space-y-4 text-gray-700 mb-8 flex-grow">
+                        <li class="flex items-start"><i data-lucide="users" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span>Collaborative group learning environment</span></li>
+                        <li class="flex items-start"><i data-lucide="package" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span>Includes all features from our Basic & Premium plans</span></li>
+                        <li class="flex items-start"><i data-lucide="zap" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span>Access to High-Frequency Trading Algo (Premium Plan)</span></li>
+                    </ul>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-gray-800 text-white text-center font-semibold py-3 px-6 rounded-lg hover:bg-gray-900 transition-colors">View Subscription Plans</a>
                 </div>
             </div>
         </section>
@@ -93,149 +85,99 @@
         <!-- Course Curriculum Section -->
         <section>
             <h3 class="text-3xl md:text-4xl font-bold text-center text-gray-900 mb-12">
-                Comprehensive Course Curriculum
+                Individual Course Catalog
             </h3>
             <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-                <!-- Curriculum items -->
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+                
+                <!-- Individual Course Cards -->
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
                     <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Technical Analysis</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">5 Hours</span>
+                        <h4 class="text-lg font-bold text-gray-900">Price Action & Indicator Mastery</h4>
+                        <span class="text-xl font-bold text-indigo-600">₹1999</span>
                     </div>
-                    <p class="text-gray-600">Mastering charts, patterns, and indicators.</p>
+                    <p class="text-gray-600 mb-4 flex-grow">Master chart patterns, candlestick analysis, and key indicators to read the market like a professional.</p>
+                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
                 </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
                     <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Fundamental Analysis</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">4 Hours</span>
+                        <h4 class="text-lg font-bold text-gray-900">Comprehensive Options Trading</h4>
+                        <span class="text-xl font-bold text-indigo-600">₹2499</span>
                     </div>
-                    <p class="text-gray-600">Evaluating companies and their intrinsic value.</p>
+                    <p class="text-gray-600 mb-4 flex-grow">Learn advanced derivatives trading, from basic calls and puts to complex multi-leg strategies.</p>
+                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
                 </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
                     <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Futures and Options</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">6 Hours</span>
+                        <h4 class="text-lg font-bold text-gray-900">Intraday & Swing Strategies</h4>
+                        <span class="text-xl font-bold text-indigo-600">₹1799</span>
                     </div>
-                    <p class="text-gray-600">Advanced derivatives trading strategies.</p>
+                    <p class="text-gray-600 mb-4 flex-grow">Discover proven strategies for both short-term day trading and medium-term swing trading.</p>
+                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
                 </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
                     <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Option Strategies</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">5 Hours</span>
+                        <h4 class="text-lg font-bold text-gray-900">Income Generation with Option Selling</h4>
+                        <span class="text-xl font-bold text-indigo-600">₹2199</span>
                     </div>
-                    <p class="text-gray-600">Hedging and speculating with options.</p>
+                    <p class="text-gray-600 mb-4 flex-grow">Learn to generate regular income by writing options and managing risk with our Nifty & Banknifty scanners.</p>
+                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
                 </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Risk Management</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">2 Hours</span>
-                    </div>
-                    <p class="text-gray-600">Protecting your capital effectively.</p>
-                </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Trading Psychology</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">2 Hours</span>
-                    </div>
-                    <p class="text-gray-600">Developing a winning mindset.</p>
-                </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Portfolio Management</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">3 Hours</span>
-                    </div>
-                    <p class="text-gray-600">Building and managing a diversified portfolio.</p>
-                </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Stock Selection</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">3 Hours</span>
-                    </div>
-                    <p class="text-gray-600">Strategies for finding winning stocks.</p>
-                </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Commodity Analysis</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">3 Hours</span>
-                    </div>
-                    <p class="text-gray-600">Analyzing and trading commodities markets.</p>
-                </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Financial Reports & Policy</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">2 Hours</span>
-                    </div>
-                    <p class="text-gray-600">Analyzing reports and monetary policy.</p>
-                </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Bulk & Block Deal Analysis</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">2 Hours</span>
-                    </div>
-                    <p class="text-gray-600">Interpreting institutional trading activity.</p>
-                </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Algorithmic Trading</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">3 Hours</span>
-                    </div>
-                    <p class="text-gray-600">Introduction to automated trading systems.</p>
-                </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
                     <div class="flex items-center justify-between mb-3">
                         <h4 class="text-lg font-bold text-gray-900">Smart Money Concepts</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">3 Hours</span>
+                        <span class="text-xl font-bold text-indigo-600">₹2499</span>
                     </div>
-                    <p class="text-gray-600">Track and trade alongside institutional investors.</p>
+                    <p class="text-gray-600 mb-4 flex-grow">Track and trade alongside institutional investors by understanding their market-moving strategies.</p>
+                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
                 </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
                     <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Option Selling Strategies</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">3 Hours</span>
+                        <h4 class="text-lg font-bold text-gray-900">Introduction to Algotrading</h4>
+                        <span class="text-xl font-bold text-indigo-600">₹1499</span>
                     </div>
-                    <p class="text-gray-600">Generate regular income by writing options.</p>
+                    <p class="text-gray-600 mb-4 flex-grow">Learn the fundamentals of automated trading systems and how to leverage them with Chartink.</p>
+                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
                 </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
                     <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Short Selling Analysis</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">3 Hours</span>
+                        <h4 class="text-lg font-bold text-gray-900">Commodity Trading Essentials</h4>
+                        <span class="text-xl font-bold text-indigo-600">₹1599</span>
                     </div>
-                    <p class="text-gray-600">Profit from falling markets and identify weak stocks.</p>
+                    <p class="text-gray-600 mb-4 flex-grow">Understand the dynamics of the commodities market and learn effective trading techniques.</p>
+                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
                 </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
                     <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Investing Orders & Super Orders</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">1 Hour</span>
+                        <h4 class="text-lg font-bold text-gray-900">BTST (Buy Today, Sell Tomorrow)</h4>
+                        <span class="text-xl font-bold text-indigo-600">₹1499</span>
                     </div>
-                    <p class="text-gray-600">Master advanced order types for precise execution.</p>
+                    <p class="text-gray-600 mb-4 flex-grow">Master the art of overnight trading to capitalize on short-term market movements.</p>
+                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
                 </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
                     <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">NIFTY & Banknifty Strategies</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">3 Hours</span>
+                        <h4 class="text-lg font-bold text-gray-900">Strategy Development Workshop</h4>
+                        <span class="text-xl font-bold text-indigo-600">₹2299</span>
                     </div>
-                    <p class="text-gray-600">Specialized techniques for trading major indices.</p>
-                </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Market Structure Analysis</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">2 Hours</span>
-                    </div>
-                    <p class="text-gray-600">Understand market trends, highs, and lows.</p>
-                </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Advance Intraday Strategies</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">2 Hours</span>
-                    </div>
-                    <p class="text-gray-600">Sophisticated techniques for day trading.</p>
-                </div>
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Advance Investment Strategies</h4>
-                        <span class="text-sm font-medium text-indigo-600 bg-indigo-100 py-1 px-3 rounded-full">2 Hour</span>
-                    </div>
-                    <p class="text-gray-600">Advanced methods for long-term wealth creation.</p>
+                    <p class="text-gray-600 mb-4 flex-grow">Learn to design, backtest, and deploy your own unique trading strategies from scratch.</p>
+                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
                 </div>
             </div>
         </section>
@@ -248,9 +190,9 @@
             <h3 class="text-2xl font-bold mb-4">Ready to Start Your Trading Journey?</h3>
             <p class="mb-6">Contact us today to enroll and take the first step towards financial mastery.</p>
             <div class="inline-block bg-indigo-600 text-white font-bold py-3 px-8 rounded-lg text-lg hover:bg-indigo-700 transition-colors">
-                <a href="tel:9021084764">Contact to Enroll: 9021084764</a>
+                <a href="tel:7749995311">Contact to Enroll: 7749995311</a>
             </div>
-            <p class="mt-8 text-gray-400 text-sm">&copy; 2024 Market Mastery. All Rights Reserved.</p>
+            <p class="mt-8 text-gray-400 text-sm">&copy; 2025 AlgoTrader by Ione Algo Solution. All Rights Reserved.</p>
         </div>
     </footer>
 

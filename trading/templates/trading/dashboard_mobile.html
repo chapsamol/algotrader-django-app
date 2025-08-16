@@ -228,6 +228,7 @@
       <a href="{% url 'backtester' %}"><span class="material-icons">memory</span><span>Backtester</span></a>
       <a href="{% url 'custom_solutions' %}"><span class="material-icons">memory</span><span>Custom AlgoTrading Service</span></a>
       <a href="{% url 'chartink_scanner' %}"><span class="material-icons">trending_up</span><span>Chartink Algo</span></a>
+      <a href="{% url 'subscription' %}" class="btn btn-secondary"><i data-feather="credit-card" class="icon"></i> Subscription</a>
       <form class="logout-form" action="{% url 'logout' %}" method="post">
         {% csrf_token %}
         <button type="submit" class="logout-btn btn danger">

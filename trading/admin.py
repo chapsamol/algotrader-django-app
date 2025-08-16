@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade
+from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade ,Course, ClassRecording
 import uuid
 from .forms import SecretPhraseForm
 from django.contrib import messages
@@ -79,17 +79,39 @@ class TradeAdmin(admin.ModelAdmin):
     search_fields = ('symbol', 'account__account_name')
 
 
+@admin.register(Course)
+class CourseAdmin(admin.ModelAdmin):
+    list_display = ('title', 'price', 'is_demo_course')
+
+@admin.register(ClassRecording)
+class ClassRecordingAdmin(admin.ModelAdmin):
+    list_display = ('title', 'course', 'created_at')
+    list_filter = ('course',)
+
 @admin.register(LicenseKey)
 class LicenseKeyAdmin(admin.ModelAdmin):
-    list_display = ('key', 'duration_days', 'is_used', 'used_by', 'created_at')
-    list_filter = ('is_used', 'duration_days')
+    list_display = ('key', 'plan_type', 'course', 'is_used', 'used_by', 'created_at')
+    list_filter = ('is_used', 'plan_type')
     search_fields = ('key', 'used_by__username')
+    
+    # Organize the form for easy key creation
+    fieldsets = (
+        (None, {
+            'fields': ('plan_type', 'course', 'key')
+        }),
+        ('Feature Durations (in days)', {
+            'fields': ('dashboard_duration', 'algotrading_duration', 'chartink_algo_duration')
+        }),
+        ('Status', {
+            'fields': ('is_used', 'used_by')
+        }),
+    )
 
     def save_model(self, request, obj, form, change):
         if not obj.key:
+            import uuid
             obj.key = uuid.uuid4().hex
         super().save_model(request, obj, form, change)
-
 
 @admin.register(SimulationTrade)
 class SimulationTradeAdmin(admin.ModelAdmin):

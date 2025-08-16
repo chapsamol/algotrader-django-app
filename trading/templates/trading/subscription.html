@@ -20,7 +20,6 @@
             --primary-color: #3b82f6;
             --primary-hover: #2563eb;
             --green-color: #22c55e;
-            --red-color: #ef4444;
             --purple-color: #8b5cf6;
             --highlight-color: #facc15;
             --shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
@@ -38,33 +37,8 @@
             background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
             color: var(--text-color);
             min-height: 100vh;
-            font-size: 14px;
-            line-height: 1.5;
-            overscroll-behavior: none;
-        }
-
-        .header {
-            background-color: rgba(0, 0, 0, 0.5);
-            padding: 1rem 2rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--border-color);
-            position: sticky;
-            top: 0;
-            z-index: 1000;
-        }
-
-        .header h1 {
-            font-size: 1.75rem;
-            font-weight: 700;
-            margin: 0;
-        }
-
-        .header .user-info {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
+            font-size: 16px;
+            line-height: 1.6;
         }
 
         .container {
@@ -74,78 +48,97 @@
             margin: 0 auto;
         }
 
-        .card {
-            background-color: var(--card-color);
-            border-radius: 10px;
-            padding: 1.5rem;
-            border: 1px solid var(--border-color);
-            box-shadow: var(--shadow);
-            margin-bottom: 1.5rem;
+        .header {
             text-align: center;
+            margin-bottom: 3rem;
         }
 
-        h2 {
-            font-size: 2rem;
-            font-weight: 600;
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
             margin-bottom: 1rem;
-            color: var(--highlight-color);
         }
 
         .plans-container {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 1rem;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
             margin: 2rem 0;
         }
 
         .plan-card {
-            background: rgba(255, 255, 255, 0.05);
-            padding: 1.5rem;
-            border-radius: 8px;
+            background: var(--card-color);
+            padding: 2rem;
+            border-radius: 12px;
             border: 1px solid var(--border-color);
             transition: var(--transition);
+            display: flex;
+            flex-direction: column;
         }
 
         .plan-card:hover {
-            transform: translateY(-4px);
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+            transform: translateY(-5px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+        }
+        
+        .plan-card.premium {
+            border-color: var(--purple-color);
         }
 
         .plan-card h3 {
             font-size: 1.5rem;
             font-weight: 600;
             color: var(--primary-color);
-            margin: 0 0 0.75rem 0;
+            margin: 0 0 1rem 0;
+        }
+        
+        .plan-card.premium h3 {
+            color: var(--purple-color);
         }
 
         .plan-card .price {
-            font-size: 2.25rem;
+            font-size: 2.5rem;
             font-weight: 700;
-            margin: 0.75rem 0;
+            margin: 1rem 0;
             color: var(--text-color);
         }
 
         .plan-card .price small {
-            font-size: 0.9rem;
+            font-size: 1rem;
             color: var(--text-secondary);
         }
 
-        .plan-card p {
-            font-size: 0.9rem;
-            color: var(--text-secondary);
+        .plan-card .features {
+            list-style: none;
+            padding: 0;
+            margin: 1.5rem 0;
+            text-align: left;
+            flex-grow: 1;
+        }
+
+        .plan-card .features li {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
             margin-bottom: 1rem;
+            font-size: 0.95rem;
+        }
+
+        .plan-card .features .icon {
+            color: var(--green-color);
         }
 
         .btn {
             display: inline-flex;
             align-items: center;
-            gap: 0.4rem;
-            padding: 0.6rem 1.2rem;
-            border-radius: 6px;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
             border: none;
             cursor: pointer;
-            font-weight: 500;
-            font-size: 0.9rem;
+            font-weight: 600;
+            font-size: 1rem;
             color: white;
             text-decoration: none;
             transition: var(--transition);
@@ -153,13 +146,8 @@
         }
 
         .btn:hover {
-            transform: translateY(-1px);
+            transform: translateY(-2px);
             opacity: 0.95;
-        }
-
-        .btn .icon {
-            width: 16px;
-            height: 16px;
         }
 
         .btn-primary {
@@ -169,254 +157,151 @@
         .btn-primary:hover {
             background-color: var(--primary-hover);
         }
-
+        
         .btn-secondary {
-            background-color: #4b5563;
+            background-color: var(--purple-color);
         }
-
+        
         .btn-secondary:hover {
-            background-color: #6b7280;
+            background-color: #7c3aed;
         }
 
-        .btn-copy {
-            background-color: var(--border-color);
-            padding: 0.4rem 0.8rem;
+        /* --- FIX: Removed grid-column override --- */
+        .custom-plan-card {
+            text-align: center;
         }
 
-        .btn-copy:hover {
-            background-color: #4b5563;
-        }
-
-        .license-form {
-            max-width: 500px;
-            margin: 0 auto;
-        }
-
-        .license-form input {
-            width: 100%;
-            max-width: 400px;
-            padding: 0.6rem;
-            border-radius: 6px;
+        .payment-section {
+            background-color: var(--card-color);
+            border-radius: 12px;
+            padding: 2rem;
             border: 1px solid var(--border-color);
-            background-color: rgba(255, 255, 255, 0.05);
-            color: var(--text-color);
-            font-size: 0.9rem;
-            margin-bottom: 1rem;
+            margin-top: 3rem;
         }
-
-        .license-form input:focus {
-            outline: none;
-            border-color: var(--primary-color);
-            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+        
+        .payment-grid {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 2rem;
         }
-
-        .error-message {
-            color: var(--red-color);
-            font-size: 0.9rem;
-            margin-top: 0.5rem;
+        
+        .upi-info {
+            text-align: center;
         }
 
         .upi-details {
-            margin-top: 1.5rem;
             display: flex;
-            justify-content: center;
-            gap: 1.5rem;
-            flex-wrap: wrap;
+            flex-direction: column;
+            gap: 1rem;
         }
-
+        
         .upi-item {
-            background: rgba(255, 255, 255, 0.05);
+            background: var(--bg-color-start);
             padding: 1rem;
             border-radius: 8px;
             display: flex;
             align-items: center;
+            justify-content: space-between;
             gap: 1rem;
-            min-width: 220px;
+            min-width: 250px;
         }
-
-        .upi-item h4 {
-            font-size: 0.8rem;
-            color: var(--text-secondary);
-            margin: 0 0 0.4rem 0;
-            font-weight: 500;
-        }
-
+        
         .upi-item p {
-            font-size: 1rem;
+            font-size: 1.1rem;
             font-weight: 600;
             margin: 0;
             color: var(--text-color);
         }
-
-        .qr-code-container {
-            margin-top: 1.5rem;
+        
+        .btn-copy {
+            background-color: var(--border-color);
+            padding: 0.5rem;
         }
-
-        .qr-code-container img {
-            width: 180px;
-            height: 180px;
+        
+        .qr-code img {
+            width: 200px;
+            height: 200px;
             border-radius: 8px;
             background: white;
-            padding: 8px;
+            padding: 10px;
             box-shadow: var(--shadow);
         }
 
-        .payment-info p {
-            font-size: 0.9rem;
-            color: var(--text-secondary);
-            margin: 1rem 0;
-        }
-
-        @media (max-width: 768px) {
-            .container {
-                padding: 1rem;
-            }
-
-            .header {
-                padding: 0.75rem 1rem;
-            }
-
-            .header h1 {
-                font-size: 1.5rem;
-            }
-
-            .card {
-                padding: 1rem;
-            }
-
-            h2 {
-                font-size: 1.75rem;
-            }
-
-            .plan-card {
-                padding: 1rem;
-            }
-
-            .plan-card .price {
-                font-size: 2rem;
-            }
-
-            .btn {
-                padding: 0.5rem 1rem;
-                font-size: 0.85rem;
-            }
-
-            .license-form input {
-                max-width: 100%;
-            }
-
-            .upi-details {
-                gap: 1rem;
-            }
-
-            .upi-item {
-                min-width: 100%;
-            }
-
-            .qr-code-container img {
-                width: 150px;
-                height: 150px;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .header h1 {
-                font-size: 1.25rem;
-            }
-
-            .btn {
-                padding: 0.4rem 0.8rem;
-                font-size: 0.8rem;
-            }
-
-            .plan-card h3 {
-                font-size: 1.25rem;
-            }
-
-            .plan-card .price {
-                font-size: 1.75rem;
-            }
-        }
     </style>
 </head>
 <body>
-    <div class="header">
-        <h1>AlgoTrader</h1>
-        <div class="user-info">
-            {% if user.is_authenticated %}
-                <a href="{% url 'dashboard' %}" class="btn btn-secondary"><i data-feather="grid" class="icon"></i> Dashboard</a>
-                <form action="{% url 'logout' %}" method="post">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-secondary"><i data-feather="log-out" class="icon"></i> Logout</button>
-                </form>
-            {% endif %}
-        </div>
-    </div>
-
     <div class="container">
-        <div class="card">
-            <h2>Choose Your Subscription</h2>
-            <p style="color: var(--text-secondary); font-size: 0.9rem;">Your trial has expired or your subscription is inactive. Select a plan to unlock all AlgoTrader features.</p>
-            <div class="plans-container">
-                <div class="plan-card">
-                    <h3>Full Course+ Momentum Scanner+Live Trading Dashboard + Power Algotrading (2 months)</h3>
-                    <p class="price">₹4500 <small>(all inclusive)</small></p>
-                    <p>help trader to grow faster in market.</p>
-                    <button class="btn btn-primary" disabled>Scan QR Code and Pay and contact 7749995311</button>
-                </div>
-                <div class="plan-card">
-                    <h3>Full Course+ Momentum Scanner+Live Trading Dashboard + Power Algotrading (2 months)</h3>
-                    <p class="price">₹7500 <small>+ (all inclusive)</small></p>
-                    <p>Pro Trader beleive in momentum trading.</p>
-                    <button class="btn btn-primary" disabled>Scan QR Code and Pay and contact 7749995311</button>
-                </div>
+        <div class="header">
+            <h1>Choose Your Plan</h1>
+            <p style="color: var(--text-secondary);">Unlock the full potential of algorithmic trading.</p>
+        </div>
+
+        <div class="plans-container">
+            <div class="plan-card">
+                <h3>Basic Plan</h3>
+                <p class="price">₹4500 <small>/ 2 months</small></p>
+                <ul class="features">
+                    <li><i data-feather="check-circle" class="icon"></i> Full Stock Market Course (Live & Recorded)</li>
+                    <li><i data-feather="check-circle" class="icon"></i> Live Momentum Dashboard Scanner</li>
+                    <li><i data-feather="check-circle" class="icon"></i> Nifty & Banknifty Options Selling Scanner</li>
+                    <li><i data-feather="check-circle" class="icon"></i> Chartink Algotrading (2 Months)</li>
+                    <li><i data-feather="check-circle" class="icon"></i> Spot & Future Spread Scanner</li>
+                    <li><i data-feather="check-circle" class="icon"></i> Swing Trading Scanner</li>
+                </ul>
+                <a href="#payment" class="btn btn-primary">Choose Basic</a>
             </div>
-            <div class="payment-info">
-                <p>Please make the payment via UPI using the details below:</p>
-                <div class="upi-details">
-                    <div class="upi-item">
-                        <div>
-                            <h4>UPI ID</h4>
+            <div class="plan-card premium">
+                <h3>Premium Plan</h3>
+                <p class="price">₹7500 <small>/ 3 months</small></p>
+                <ul class="features">
+                    <li><i data-feather="check-circle" class="icon"></i> <strong>Access to High-Frequency Trading Algo</strong></li>
+                    <li><i data-feather="check-circle" class="icon"></i> Full Stock Market Course (Live & Recorded)</li>
+                    <li><i data-feather="check-circle" class="icon"></i> Live Momentum Dashboard Scanner</li>
+                    <li><i data-feather="check-circle" class="icon"></i> Nifty & Banknifty Options Selling Scanner</li>
+                    <li><i data-feather="check-circle" class="icon"></i> Chartink Algotrading (3 Months)</li>
+                    <li><i data-feather="check-circle" class="icon"></i> Spot & Future Spread Scanner</li>
+                    <li><i data-feather="check-circle" class="icon"></i> Swing Trading Scanner</li>
+                </ul>
+                <a href="#payment" class="btn btn-secondary">Choose Premium</a>
+            </div>
+            <div class="plan-card custom-plan-card">
+                <h3>Custom Individual Plan</h3>
+                <p style="font-size: 1.1rem; margin-top: 1rem;">Need a bespoke solution? We build custom algotrading platforms with complex conditions and low-latency execution.</p>
+                <p>Delivery as soon as within a week based on your requirements.</p>
+                <a href="https://wa.me/917749995311" target="_blank" class="btn">Contact Our Team: 7749995311</a>
+            </div>
+        </div>
+        
+        <div id="payment" class="payment-section">
+            <h2>Payment Details</h2>
+            <p style="color: var(--text-secondary);">After payment, please send a screenshot to 7749995311 on WhatsApp to receive your license key.</p>
+            <div class="payment-grid">
+                <div class="upi-info">
+                    <div class="upi-details">
+                        <div class="upi-item">
                             <p id="upi-id">charpe.amol193@oksbi</p>
+                            <button class="btn btn-copy" id="copy-upi-id-btn" title="Copy UPI ID">
+                                <i data-feather="copy" class="icon"></i>
+                            </button>
                         </div>
-                        <button class="btn btn-copy" id="copy-upi-id-btn" title="Copy UPI ID">
-                            <i data-feather="copy" class="icon"></i>
-                        </button>
-                    </div>
-                    <div class="upi-item">
-                        <div>
-                            <h4>UPI Number</h4>
+                        <div class="upi-item">
                             <p id="upi-number">7749995311</p>
+                            <button class="btn btn-copy" id="copy-upi-number-btn" title="Copy UPI Number">
+                                <i data-feather="copy" class="icon"></i>
+                            </button>
                         </div>
-                        <button class="btn btn-copy" id="copy-upi-number-btn" title="Copy UPI Number">
-                            <i data-feather="copy" class="icon"></i>
-                        </button>
                     </div>
                 </div>
-                <div class="qr-code-container">
+                <div class="qr-code">
                     {% if qr_code_url %}
-                    <p style="margin: 1rem 0;">Or scan the QR code below:</p>
                     <img src="{{ qr_code_url }}" alt="UPI QR Code">
                     {% else %}
-                    <p style="margin: 1rem 0; color: var(--text-secondary);">QR code is not available at the moment. Please use UPI ID or Number.</p>
+                    <p style="color: var(--text-secondary);">QR code is not available.</p>
                     {% endif %}
                 </div>
-                <p style="margin-top: 1rem;">After payment, contact us on WhatsApp to receive your license key.</p>
             </div>
-        </div>
-
-        <div class="card license-form">
-            <h3>Activate License</h3>
-            <p style="color: var(--text-secondary); font-size: 0.9rem;">Enter your license key below to activate your subscription.</p>
-            <form method="post" name="activate_license">
-                {% csrf_token %}
-                <input type="hidden" name="activate_license" value="true">
-                {{ license_form.license_key }}
-                <button type="submit" class="btn btn-primary">Activate</button>
-            </form>
-            {% if message %}
-                <p class="error-message">{{ message }}</p>
-            {% endif %}
         </div>
     </div>
 
