@@ -261,7 +261,8 @@ def run_5ema_backtest(kite, job_id):
             token = instrument_map.get(symbol)
             if token:
                 try:
-                    historical_data[symbol] = kite.historical_data(token, from_date, to_date, "5minute")
+                    records = kite.historical_data(token, from_date, to_date, "5minute")
+                    historical_data[symbol] = pd.DataFrame(records)
                     time.sleep(0.3)
                 except Exception:
                     continue
@@ -271,12 +272,31 @@ def run_5ema_backtest(kite, job_id):
             current_date = from_date + timedelta(days=i)
             if current_date.weekday() >= 5: continue
 
-            # ... (Logic to determine top gaining sector for the day would go here) ...
+            # --- Logic to determine top gaining sector for the day ---
+            sector_performance = []
+            for sector in indices_to_test:
+                df = historical_data.get(sector)
+                if df is not None and not df.empty:
+                    day_data = df[df['date'].dt.date == current_date]
+                    if not day_data.empty:
+                        change = (day_data.iloc[-1]['close'] - day_data.iloc[0]['open']) / day_data.iloc[0]['open'] * 100
+                        sector_performance.append({'sector': sector, 'change': change})
+            
+            if not sector_performance: continue
+            top_sector = max(sector_performance, key=lambda x: x['change'])['sector']
+            stocks_in_top_sector = [s for s, sec in settings.STOCK_INDEX_MAPPING.items() if sec == top_sector]
 
+            # --- Run backtrader for stocks in the top sector ---
             cerebro = bt.Cerebro()
             cerebro.addstrategy(EMACrossoverStrategy)
             
-            # ... (Logic to add data feeds to cerebro would go here) ...
+            for stock_symbol in stocks_in_top_sector:
+                df = historical_data.get(stock_symbol)
+                if df is not None and not df.empty:
+                    day_data = df[df['date'].dt.date == current_date]
+                    if not day_data.empty:
+                        data_feed = bt.feeds.PandasData(dataname=day_data, datetime='date')
+                        cerebro.adddata(data_feed, name=stock_symbol)
 
             cerebro.broker.setcash(100000.0)
             cerebro.addsizer(bt.sizers.FixedSize, stake=10)
@@ -286,9 +306,9 @@ def run_5ema_backtest(kite, job_id):
 
         output = StringIO()
         writer = csv.writer(output)
-        writer.writerow(['Date', 'Symbol', 'Entry Time', 'Entry Price', 'Exit Time', 'Exit Price', 'P&L'])
+        writer.writerow(['Date', 'Symbol', 'Entry Time', 'Entry Price', 'Exit Time', 'Exit Price', 'P&L', 'Reason'])
         for trade in all_trades:
-            writer.writerow([trade['entry_time'], trade['symbol'], trade['entry_time'], trade['entry_price'], trade['exit_time'], trade['exit_price'], trade['pnl']])
+            writer.writerow([trade['entry_time'], trade['symbol'], trade['entry_time'], trade['entry_price'], trade['exit_time'], trade['exit_price'], trade['pnl'], "Backtest"])
         
         result_key = f"backtest_result:{job_id}"
         redis_client.set(result_key, output.getvalue(), ex=3600)
