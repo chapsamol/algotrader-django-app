@@ -1244,41 +1244,7 @@ def square_off_trade(request, trade_group_id):
 
 
     return JsonResponse(data)
-# @login_required
-# def class_recordings(request):
-#     if request.user.is_superuser:
-#         if request.method == "POST":
-#             title = request.POST.get('title')
-#             youtube_url = request.POST.get('youtube_url')
-#             if title and youtube_url:
-#                 ClassRecording.objects.create(title=title, youtube_url=youtube_url, created_by=request.user)
-#                 messages.success(request, "New class recording added successfully!")
-#             elif 'delete_recording' in request.POST:
-#                 recording_id = request.POST.get('recording_id')
-#                 recording = get_object_or_404(ClassRecording, id=recording_id)
-#                 recording.delete()
-#                 messages.success(request, "Class recording deleted successfully!")
-#             else:
-#                 messages.error(request, "Title and URL are required!")
-#             return redirect('class_recordings')
-        
-#         recordings = ClassRecording.objects.all().order_by('-created_at')
-#         return render(request, 'trading/class_recordings.html', {
-#             'recordings': recordings,
-#             'is_superuser': True,
-#         })
-#     else:
-#         # Check subscription status using the Account model
-#         primary_account = Account.objects.filter(user=request.user).first()
-#         if not primary_account or not primary_account.is_subscription_active:
-#             messages.error(request, "You need an active subscription to access recordings!")
-#             return redirect('subscription_view')
-        
-#         recordings = ClassRecording.objects.all().order_by('-created_at')
-#         return render(request, 'trading/class_recordings.html', {
-#             'recordings': recordings,
-#             'is_superuser': False,
-#         })
+
 @login_required
 def send_telegram_view(request):
     if request.method == 'POST':
@@ -1612,17 +1578,17 @@ def api_setup_guide_view(request):
 @login_required
 def backtester_view(request):
     """
-    Renders the main "Analysis Hub" page. It also clears any old job IDs
-    from the session to ensure a clean state for the Nifty 50 backtester.
+    Renders the main "Analysis Hub" page. It clears any old job IDs
+    from the session to ensure a clean state for new backtests.
     """
     # Clear out any completed or old job IDs from the session
-    if 'nifty50_job_id' in request.session:
-        job_id = request.session['nifty50_job_id']
+    if 'backtest_job_id' in request.session:
+        job_id = request.session['backtest_job_id']
         status_raw = redis_client.get(f"backtest_job:{job_id}:status")
         if status_raw:
             status = json.loads(status_raw)
             if status.get('status') in ['Complete', 'Error']:
-                del request.session['nifty50_job_id']
+                del request.session['backtest_job_id']
 
     return render(request, 'trading/backtester.html')
 
@@ -1653,16 +1619,39 @@ def get_live_scanner_data(request):
     return JsonResponse(data)
 
 @login_required
-def get_fno_performance_data(request):
+def get_live_nifty50_data(request):
     """
-    API endpoint to fetch the pre-calculated F&O performance results from Redis.
+    API endpoint for the Nifty 50 live leaderboard. It serves data
+    populated by the run_live_nifty50_scan function.
+    """
+    data = {'gainers': [], 'losers': [], 'market_status': 'closed'}
+    try:
+        if redis_client:
+            from .utils import is_market_open
+            data['market_status'] = 'open' if is_market_open() else 'closed'
+            
+            gainers_raw = redis_client.get('nifty50_live_gainers')
+            losers_raw = redis_client.get('nifty50_live_losers')
+            
+            data['gainers'] = json.loads(gainers_raw) if gainers_raw else []
+            data['losers'] = json.loads(losers_raw) if losers_raw else []
+
+    except Exception as e:
+        logger.error(f"API Error fetching live Nifty 50 data from Redis: {e}")
+
+    return JsonResponse(data)
+@login_required
+def get_nifty500_performance_data(request):
+    """
+    API endpoint to fetch the pre-calculated Nifty 500 performance results.
     """
     duration = request.GET.get('duration', '30')
     data = {'top_gainers': [], 'top_losers': []}
     try:
         if redis_client:
-            gainers_key = f'backtest:fno:{duration}d:gainers'
-            losers_key = f'backtest:fno:{duration}d:losers'
+            # This key should be populated by a periodic background job
+            gainers_key = f'nifty500_perf:{duration}d:gainers'
+            losers_key = f'nifty500_perf:{duration}d:losers'
             
             gainers_raw = redis_client.get(gainers_key)
             losers_raw = redis_client.get(losers_key)
@@ -1670,31 +1659,30 @@ def get_fno_performance_data(request):
             data['top_gainers'] = json.loads(gainers_raw) if gainers_raw else []
             data['top_losers'] = json.loads(losers_raw) if losers_raw else []
     except Exception as e:
-        logger.error(f"API Error fetching F&O backtester data from Redis: {e}")
+        logger.error(f"API Error fetching Nifty 500 performance data from Redis: {e}")
 
     return JsonResponse(data)
 @login_required
-def run_nifty50_intraday_backtest_view(request):
+def run_5ema_backtest_view(request):
     """
-    Submits a new job to the Redis queue for the Nifty 50 Intraday Backtester.
+    Submits a new job to the Redis queue for the 5 EMA Crossover Backtester.
     """
     if request.method == 'POST':
         job_id = uuid.uuid4().hex
         job_data = {
-            'type': 'nifty50_intraday',
+            'type': '5ema_backtest',
             'job_id': job_id,
             'user_id': request.user.id
         }
         
         try:
             redis_client.lpush('backtest_jobs', json.dumps(job_data))
-            request.session['nifty50_job_id'] = job_id
-            messages.info(request, "Your backtest job has been submitted and is now running.")
+            request.session['backtest_job_id'] = job_id
+            messages.info(request, "Your 5 EMA backtest job has been submitted and is now running.")
         except Exception as e:
             messages.error(request, f"Could not submit backtest job: {e}")
 
     return redirect('backtester')
-
 @login_required
 def check_backtest_status(request, job_id):
     """API endpoint for the JavaScript to poll for the status of a backtest job."""

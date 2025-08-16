@@ -5,8 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Analysis Hub - AlgoTrader</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -69,69 +67,73 @@
     <main class="py-8">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             
-            <!-- Live Nifty 500 Leaderboard Card -->
+            <!-- Nifty 50 Live Leaderboard -->
             <div class="card rounded-lg shadow-md mb-8 p-6">
-                <h2 id="live-scanner-title" class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-6">
-                    Live Nifty 500 Momentum Leaderboard
+                <h2 class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-6">
+                    Nifty 50 Live Momentum Leaderboard
                 </h2>
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                     <div>
                         <h3 class="text-lg font-semibold text-green-600 mb-4">Top Gainers</h3>
-                        <div class="table-container overflow-x-auto" id="live-gainers-table-container">
+                        <div class="table-container overflow-x-auto" id="nifty50-live-gainers-table">
                             <p class="text-gray-500">Loading live data...</p>
                         </div>
                     </div>
                     <div>
                         <h3 class="text-lg font-semibold text-red-600 mb-4">Top Losers</h3>
-                        <div class="table-container overflow-x-auto" id="live-losers-table-container">
+                        <div class="table-container overflow-x-auto" id="nifty50-live-losers-table">
                             <p class="text-gray-500">Loading live data...</p>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- F&O Performance Card -->
+            <!-- Nifty 500 Performance Card -->
             <div class="card rounded-lg shadow-md mb-8 p-6">
-                <h2 class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-6">F&O Stock Performance (Updated every 30 mins)</h2>
+                <h2 class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-6">Nifty 500 Stock Performance</h2>
                 <div class="flex items-center gap-4 mb-6">
                     <label for="duration-select" class="text-sm font-medium text-gray-700">Select Duration:</label>
                     <select id="duration-select" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2.5">
                         <option value="7">Last 1 Week</option>
                         <option value="15">Last 15 Days</option>
                         <option value="30" selected>Last 1 Month</option>
+                        <option value="60">Last 2 Months</option>
                         <option value="90">Last 3 Months</option>
                     </select>
                 </div>
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
                     <div>
                         <h3 class="text-lg font-semibold text-green-600 mb-4">Top 10 Gainers</h3>
-                        <div class="table-container overflow-x-auto" id="gainers-table-container">
+                        <div class="table-container overflow-x-auto" id="nifty500-gainers-table">
                             <p class="text-gray-500">Loading...</p>
                         </div>
                     </div>
                     <div>
                         <h3 class="text-lg font-semibold text-red-600 mb-4">Top 10 Losers</h3>
-                        <div class="table-container overflow-x-auto" id="losers-table-container">
+                        <div class="table-container overflow-x-auto" id="nifty500-losers-table">
                             <p class="text-gray-500">Loading...</p>
                         </div>
                     </div>
                 </div>
             </div>
             
-            <!-- Nifty 50 Intraday Backtester Card -->
+            <!-- 5 EMA Backtester Card -->
             <div class="card rounded-lg shadow-md p-6">
-                <h2 class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-4">Nifty 50 Intraday Momentum Backtest</h2>
+                <h2 class="text-xl font-semibold text-gray-800 border-b border-gray-200 pb-4 mb-4">5 EMA Crossover Backtest (Last 60 Days)</h2>
                 <p class="text-gray-600 mb-6">
-                    This tool analyzes 2 months of 5-minute data for all Nifty 50 stocks. It identifies the top gainer and loser for every 5-minute interval, calculated against the previous day's close. 
-                    <br><strong>Estimated time: ~45-60 seconds.</strong>
+                    This tool backtests a 5 EMA crossover strategy on 5-minute data for all stocks in your mapping. It identifies trades where the first two 5-min candles show specific patterns and the stock belongs to a top-gaining sector.
+                    <br><strong>Estimated time: ~2-3 minutes.</strong>
                 </p>
-                <div id="nifty50-backtester-controls">
-                    <button id="export-btn" class="btn-primary font-bold py-2 px-4 rounded-lg">Generate & Export CSV</button>
+                <div id="ema-backtester-controls">
+                    <form action="{% url 'run_5ema_backtest' %}" method="post">
+                        {% csrf_token %}
+                        <button id="run-ema-backtest-btn" type="submit" class="btn-primary font-bold py-2 px-4 rounded-lg">Run Backtest & Generate Report</button>
+                    </form>
                 </div>
-                <div id="job-status-container" class="hidden mt-6">
-                    <p id="job-status-text" class="text-gray-600 mb-2"></p>
+                <div id="ema-job-status-container" class="hidden mt-6">
+                    <p id="ema-job-status-text" class="text-gray-600 mb-2"></p>
                     <div class="progress-bar-container w-full h-2.5 rounded-full">
-                        <div id="job-progress-bar" class="progress-bar h-2.5 rounded-full"></div>
+                        <div id="ema-job-progress-bar" class="progress-bar h-2.5 rounded-full"></div>
                     </div>
                 </div>
             </div>
@@ -141,23 +143,15 @@
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             
-               // --- Logic for Live Nifty 500 Leaderboard ---
-            async function updateLiveScannerData() {
+            // --- Logic for Live Nifty 50 Leaderboard ---
+            async function updateNifty50Data() {
                 try {
-                    const response = await fetch(`{% url 'get_live_scanner_data' %}`);
+                    const response = await fetch(`{% url 'get_live_nifty50_data' %}`);
                     const data = await response.json();
-                    
-                    const titleEl = document.getElementById('live-scanner-title');
-                    if (data.market_status === 'open') {
-                        titleEl.textContent = 'Live Nifty 500 Momentum Leaderboard';
-                    } else {
-                        titleEl.textContent = 'End-of-Day Nifty 500 Performance';
-                    }
-
-                    renderLiveTable('live-gainers-table-container', data.gainers, 'gainer', data.market_status);
-                    renderLiveTable('live-losers-table-container', data.losers, 'loser', data.market_status);
+                    renderLiveTable('nifty50-live-gainers-table', data.gainers, 'gainer', data.market_status);
+                    renderLiveTable('nifty50-live-losers-table', data.losers, 'loser', data.market_status);
                 } catch (error) {
-                    console.error("Failed to fetch live scanner data:", error);
+                    console.error("Failed to fetch Nifty 50 live data:", error);
                 }
             }
 
@@ -203,10 +197,10 @@
                 container.innerHTML = content;
             }
 
-            // --- Logic for F&O Performance Backtester ---
+            // --- Logic for Nifty 500 Performance ---
             const durationSelect = document.getElementById('duration-select');
             
-            function renderFnoTable(containerId, data, type) {
+            function renderNifty500Table(containerId, data, type) {
                 const container = document.getElementById(containerId);
                 if (!container) return;
                 
@@ -217,7 +211,7 @@
                                 <th scope="col" class="py-3 px-6">Rank</th>
                                 <th scope="col" class="py-3 px-6">Symbol</th>
                                 <th scope="col" class="py-3 px-6">Start Price</th>
-                                <th scope="col" class="py-3 px-6">Current Price</th>
+                                <th scope="col" class="py-3 px-6">End Price</th>
                                 <th scope="col" class="py-3 px-6">Change (%)</th>
                             </tr>
                         </thead>
@@ -237,37 +231,34 @@
                         `;
                     });
                 } else {
-                    content += '<tr><td colspan="5" class="text-center py-8 text-gray-500">No data available. The background job may be running.</td></tr>';
+                    content += '<tr><td colspan="5" class="text-center py-8 text-gray-500">No data available.</td></tr>';
                 }
                 content += '</tbody></table>';
                 container.innerHTML = content;
             }
 
-            async function updateFnoData() {
+            async function updateNifty500Data() {
                 const duration = durationSelect.value;
                 try {
-                    const response = await fetch(`{% url 'get_fno_performance_data' %}?duration=${duration}`);
+                    const response = await fetch(`{% url 'get_nifty500_performance_data' %}?duration=${duration}`);
                     const data = await response.json();
-                    renderFnoTable('gainers-table-container', data.top_gainers, 'gainer');
-                    renderFnoTable('losers-table-container', data.top_losers, 'loser');
+                    renderNifty500Table('nifty500-gainers-table', data.top_gainers, 'gainer');
+                    renderNifty500Table('nifty500-losers-table', data.top_losers, 'loser');
                 } catch (error) {
-                    console.error("Failed to fetch F&O backtester data:", error);
-                    document.getElementById('gainers-table-container').innerHTML = '<p class="text-red-500">Error loading data.</p>';
-                    document.getElementById('losers-table-container').innerHTML = '<p class="text-red-500">Error loading data.</p>';
+                    console.error("Failed to fetch Nifty 500 performance data:", error);
                 }
             }
 
-            durationSelect.addEventListener('change', updateFnoData);
+            durationSelect.addEventListener('change', updateNifty500Data);
             
-            // --- Logic for Nifty 50 Intraday Backtester ---
-            const jobStatusContainer = document.getElementById('job-status-container');
-            const jobStatusText = document.getElementById('job-status-text');
-            const jobProgressBar = document.getElementById('job-progress-bar');
-            const nifty50Controls = document.getElementById('nifty50-backtester-controls');
-            const exportBtn = document.getElementById('export-btn');
-
+            // --- Logic for 5 EMA Backtester ---
+            const emaJobStatusContainer = document.getElementById('ema-job-status-container');
+            const emaJobStatusText = document.getElementById('ema-job-status-text');
+            const emaJobProgressBar = document.getElementById('ema-job-progress-bar');
+            const emaControls = document.getElementById('ema-backtester-controls');
+            
             let jobCheckInterval = null;
-            const currentJobId = "{{ request.session.nifty50_job_id }}";
+            const currentJobId = "{{ request.session.backtest_job_id }}";
 
             async function checkJobStatus(jobId) {
                 if (!jobId) {
@@ -275,32 +266,27 @@
                     return;
                 }
 
-                jobStatusContainer.classList.remove('hidden');
-                nifty50Controls.style.display = 'none';
+                emaJobStatusContainer.classList.remove('hidden');
+                emaControls.style.display = 'none';
                 
                 try {
                     const response = await fetch(`/api/backtest_status/${jobId}/`);
                     const data = await response.json();
 
-                    if (data.status === 'not_found' && !jobStatusText.textContent) {
-                        jobStatusText.textContent = 'Waiting for job to start...';
-                        return;
-                    }
-                    
                     jobStatusText.textContent = `Status: ${data.status}`;
-                    jobProgressBar.style.width = `${data.progress}%`;
+                    emaJobProgressBar.style.width = `${data.progress}%`;
 
                     if (data.status === 'Complete') {
                         jobStatusText.textContent = 'Backtest complete! Your download is ready.';
-                        nifty50Controls.innerHTML = 
+                        emaControls.innerHTML = 
                             `<a href="/backtester/download/${jobId}/" class="btn-primary font-bold py-2 px-4 rounded-lg bg-green-600 hover:bg-green-700">Download Result</a>
                              <a href="{% url 'backtester' %}" class="btn-primary font-bold py-2 px-4 rounded-lg ml-4">Run New Backtest</a>`;
-                        nifty50Controls.style.display = 'flex';
+                        emaControls.style.display = 'flex';
                         if(jobCheckInterval) clearInterval(jobCheckInterval);
                     } else if (data.status.startsWith('Error')) {
                         jobStatusText.innerHTML = `<p class="text-red-500">Job Failed: ${data.status}</p>`;
-                        nifty50Controls.innerHTML = `<a href="{% url 'backtester' %}" class="btn-primary font-bold py-2 px-4 rounded-lg">Try Again</a>`;
-                        nifty50Controls.style.display = 'flex';
+                        emaControls.innerHTML = `<a href="{% url 'backtester' %}" class="btn-primary font-bold py-2 px-4 rounded-lg">Try Again</a>`;
+                        emaControls.style.display = 'flex';
                         if(jobCheckInterval) clearInterval(jobCheckInterval);
                     }
                 } catch (error) {
@@ -314,20 +300,12 @@
                 jobCheckInterval = setInterval(() => checkJobStatus(currentJobId), 3000);
             }
             
-            exportBtn.addEventListener('click', () => {
-                // This would be a form submission in your real app
-                // For this example, we just show the progress bar
-                exportBtn.classList.add('disabled');
-                exportBtn.textContent = 'Submitting Job...';
-                // In your real app, the page would reload and the `currentJobId` logic would take over.
-            });
-            
             // --- Initial Calls and Intervals ---
-            updateLiveScannerData();
-            setInterval(updateLiveScannerData, 5000); // Refresh live data every 5 seconds
+            updateNifty50Data();
+            setInterval(updateNifty50Data, 5000);
 
-            updateFnoData();
-            setInterval(updateFnoData, 300000); // Refresh F&O data every 5 minutes
+            updateNifty500Data();
+            setInterval(updateNifty500Data, 300000);
         });
     </script>
 </body>

@@ -67,16 +67,34 @@ urlpatterns = [
     path('api/check_ws_status/', views.check_ws_status, name='check_ws_status'),
     path('api/volatility_scanner_data/', views.get_volatility_scanner_data, name='get_volatility_scanner_data'),
     path('api/live_scanner_data/', views.get_live_scanner_data, name='get_live_scanner_data'),
-    path('api/fno_performance_data/', views.get_fno_performance_data, name='get_fno_performance_data'),
+  
+
+# --- NEW: Analysis Hub & Backtester URLs ---
+
+    # Main page for the Analysis Hub
+    path('backtester/', views.backtester_view, name='backtester'),
+
+    # API endpoint for the live Nifty 50 leaderboard
+    path('api/live_nifty50_data/', views.get_live_nifty50_data, name='get_live_nifty50_data'),
+
+    # API endpoint for the Nifty 500 performance scanner
+    path('api/nifty500_performance_data/', views.get_nifty500_performance_data, name='get_nifty500_performance_data'),
+
+    # URL to trigger the 5 EMA backtest job
+    path('backtester/run_5ema/', views.run_5ema_backtest_view, name='run_5ema_backtest'),
+
+    # API endpoint for the frontend to poll for a job's status
     path('api/backtest_status/<str:job_id>/', views.check_backtest_status, name='check_backtest_status'),
 
+    # URL to download the final CSV report for a completed backtest
+    path('backtester/download/<str:job_id>/', views.download_backtest_result, name='download_backtest_result'),
+    
     # --- Other Feature URLs ---
     path('send_telegram/', views.send_telegram_view, name='send_telegram'),
     path('simulation/start/', views.start_simulation_view, name='start_simulation'),
     path('simulation/stop/', views.stop_simulation_view, name='stop_simulation'),
     path('simulation/export_csv/', views.export_simulation_csv, name='export_simulation_csv'),
-    path('backtester/run/', views.run_nifty50_intraday_backtest_view, name='run_nifty50_backtest'),
-    path('backtester/download/<str:job_id>/', views.download_backtest_result, name='download_backtest_result'),
+
     path('class-recordings/', views.class_recordings, name='class_recordings'),
     path('custom-solutions/', views.custom_solutions_view, name='custom_solutions'),
     path('submit-inquiry/', views.submit_inquiry_view, name='submit_inquiry'),
