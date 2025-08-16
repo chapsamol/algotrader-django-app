@@ -8,15 +8,15 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
     <style>
         :root {
-            --color-bg: #131722;
-            --color-surface: #1e222d;
-            --color-border: #334155;
+            --color-bg: #ffffff;
+            --color-surface: #f9fafb;
+            --color-border: #e5e7eb;
             --color-primary: #3b82f6;
             --color-primary-hover: #2563eb;
             --color-green: #22c55e;
             --color-danger: #ef4444;
-            --color-text-primary: #d1d4dc;
-            --color-text-secondary: #8c8e95;
+            --color-text-primary: #111827;
+            --color-text-secondary: #6b7280;
             --font-sans: 'Inter', sans-serif;
         }
         body {
@@ -35,7 +35,7 @@
         }
         @media (min-width: 992px) {
             .container {
-                grid-template-columns: 1fr 1fr;
+                grid-template-columns: 400px 1fr;
             }
         }
         .header {
@@ -53,13 +53,14 @@
             color: var(--color-text-secondary);
         }
         .info-box {
-            background-color: rgba(59, 130, 246, 0.1);
-            border: 1px solid var(--color-primary);
+            background-color: #eff6ff;
+            border: 1px solid #dbeafe;
             padding: 1.5rem;
             border-radius: 8px;
             margin-bottom: 2rem;
             text-align: center;
             grid-column: 1 / -1;
+            color: #374151;
         }
         .card {
             background-color: var(--color-surface);
@@ -78,7 +79,7 @@
         }
         .form-group input, .form-group select, .form-group textarea {
             width: 100%;
-            background-color: var(--color-bg);
+            background-color: #f3f4f6;
             border: 1px solid var(--color-border);
             color: var(--color-text-primary);
             padding: 0.75rem;
@@ -107,8 +108,8 @@
         .btn:hover {
             background-color: var(--color-primary-hover);
         }
-        .btn.secondary { background-color: #334155; }
-        .btn.secondary:hover { background-color: #475569; }
+        .btn.secondary { background-color: #e5e7eb; color: #374151; }
+        .btn.secondary:hover { background-color: #d1d5db; }
         .btn.danger { background-color: var(--color-danger); }
         .btn.danger:hover { background-color: #dc2626; }
 
@@ -130,7 +131,7 @@
         
         .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
         .switch input { opacity: 0; width: 0; height: 0; }
-        .slider { position: absolute; cursor: pointer; inset: 0; background-color: #4a4a4a; transition: .4s; border-radius: 28px; }
+        .slider { position: absolute; cursor: pointer; inset: 0; background-color: #ccc; transition: .4s; border-radius: 28px; }
         .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
         input:checked + .slider { background-color: var(--color-primary); }
         input:checked + .slider:before { transform: translateX(22px); }
@@ -154,24 +155,16 @@
         </div>
 
         <div class="card">
-            <!-- --- FIX: Conditionally hide the 'Create New' button using a style attribute --- -->
-            <div id="create-strategy-container" {% if editing_strategy %}style="display: none;"{% endif %}>
-                <button class="btn" id="create-strategy-btn"><span class="material-icons">add</span> Create New Chartink Algo</button>
-            </div>
-            
-            <!-- --- FIX: Conditionally show the form using a style attribute --- -->
-            <div id="form-container" {% if not editing_strategy %}style="display: none;"{% endif %}>
-                <h2>{% if editing_strategy %}Edit Strategy: {{ editing_strategy.strategy_name }}{% else %}Create New Chartink Algo{% endif %}</h2>
-                <form id="strategy-form" method="POST" action="{% if editing_strategy %}{% url 'edit_chartink_strategy' editing_strategy.id %}{% else %}{% url 'chartink_scanner' %}{% endif %}" style="margin-top: 2rem;">
-                    {% csrf_token %}
-                    <div class="form-grid">
-                        {{ form.as_p }}
-                    </div>
-                    <div style="text-align: right; margin-top: 1.5rem;">
-                        <button type="submit" class="btn"><span class="material-icons">save</span> {% if editing_strategy %}Update Strategy{% else %}Launch Strategy{% endif %}</button>
-                    </div>
-                </form>
-            </div>
+            <h2>{% if editing_strategy %}Edit Strategy: {{ editing_strategy.strategy_name }}{% else %}Create New Chartink Algo{% endif %}</h2>
+            <form id="strategy-form" method="POST" action="{% if editing_strategy %}{% url 'edit_chartink_strategy' editing_strategy.id %}{% else %}{% url 'chartink_scanner' %}{% endif %}" style="margin-top: 2rem;">
+                {% csrf_token %}
+                <div class="form-grid">
+                    {{ form.as_p }}
+                </div>
+                <div style="text-align: right; margin-top: 1.5rem;">
+                    <button type="submit" class="btn"><span class="material-icons">save</span> {% if editing_strategy %}Update Strategy{% else %}Launch Strategy{% endif %}</button>
+                </div>
+            </form>
         </div>
 
         <div class="card">
@@ -219,17 +212,6 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            const createBtnContainer = document.getElementById('create-strategy-container');
-            const createBtn = document.getElementById('create-strategy-btn');
-            const formContainer = document.getElementById('form-container');
-
-            if (createBtn) {
-                createBtn.addEventListener('click', () => {
-                    formContainer.style.display = 'block';
-                    createBtnContainer.style.display = 'none';
-                });
-            }
-
             const filterToggle = document.getElementById('id_gainer_loser_filter');
             const indicesContainer = document.getElementById('id_selected_indices').parentElement;
 
