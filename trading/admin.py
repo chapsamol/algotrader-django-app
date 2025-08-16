@@ -1,5 +1,6 @@
+
 from django.contrib import admin
-from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade ,Course, ClassRecording
+from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade, Course, ClassRecording
 import uuid
 from .forms import SecretPhraseForm
 from django.contrib import messages
@@ -7,6 +8,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django_otp.admin import OTPAdminSite
 
+# --- NEW: Register the Course and ClassRecording models ---
 class CustomOTPAdminSite(OTPAdminSite):
     
     def login(self, request, extra_context=None):
@@ -37,6 +39,25 @@ class CustomOTPAdminSite(OTPAdminSite):
                 return True
         
         return False
+@admin.register(Course)
+class CourseAdmin(admin.ModelAdmin):
+    list_display = ('title', 'price', 'is_demo_course')
+    search_fields = ('title',)
+
+@admin.register(ClassRecording)
+class ClassRecordingAdmin(admin.ModelAdmin):
+    list_display = ('title', 'course_title', 'created_at')
+    # Filter by the related Course model
+    list_filter = ('course',)
+    search_fields = ('title', 'course__title')
+
+    def course_title(self, obj):
+        # A helper method to display the course title in the list view
+        return obj.course.title
+    course_title.short_description = 'Course' # Sets the column header name
+
+# --- Existing Admin Configurations ---
+
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
     list_display = ('user', 'account_name', 'is_master', 'subscription_expiry', 'access_token')
@@ -78,15 +99,6 @@ class TradeAdmin(admin.ModelAdmin):
     list_filter = ('status', 'trade_type')
     search_fields = ('symbol', 'account__account_name')
 
-
-@admin.register(Course)
-class CourseAdmin(admin.ModelAdmin):
-    list_display = ('title', 'price', 'is_demo_course')
-
-@admin.register(ClassRecording)
-class ClassRecordingAdmin(admin.ModelAdmin):
-    list_display = ('title', 'course', 'created_at')
-    list_filter = ('course',)
 
 @admin.register(LicenseKey)
 class LicenseKeyAdmin(admin.ModelAdmin):

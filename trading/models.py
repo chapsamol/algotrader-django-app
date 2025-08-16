@@ -9,7 +9,26 @@ from django.contrib.auth.hashers import make_password, check_password
 from datetime import date, timedelta, time # <-- FIX: This import was missing
 # from datetime import timedelta, time as dt_time # Use an alias to avoid name collision
 
+class Course(models.Model):
+    """Represents a single course in the academy."""
+    title = models.CharField(max_length=200, unique=True)
+    description = models.TextField()
+    price = models.PositiveIntegerField(default=1500)
+    is_demo_course = models.BooleanField(default=False, help_text="New users get access to this course for free.")
 
+    def __str__(self):
+        return self.title
+
+class ClassRecording(models.Model):
+    """A video recording that belongs to a specific course."""
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='recordings')
+    title = models.CharField(max_length=200)
+    youtube_url = models.URLField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE)
+
+    def __str__(self):
+        return f"{self.course.title} - {self.title}"
 class Account(models.Model):
     SECRET_QUESTION_CHOICES = [
         ('pet', 'What was the name of your first pet?'),
@@ -142,26 +161,7 @@ class Account(models.Model):
 
 #     def __str__(self):
 #         return f"{self.key} ({self.duration_days} days) - Used: {self.is_used}"
-class Course(models.Model):
-    """Represents a single course in the academy."""
-    title = models.CharField(max_length=200, unique=True)
-    description = models.TextField()
-    price = models.PositiveIntegerField(default=1500)
-    is_demo_course = models.BooleanField(default=False, help_text="New users get access to this course for free.")
 
-    def __str__(self):
-        return self.title
-
-class ClassRecording(models.Model):
-    """A video recording that belongs to a specific course."""
-    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='recordings')
-    title = models.CharField(max_length=200)
-    youtube_url = models.URLField()
-    created_at = models.DateTimeField(auto_now_add=True)
-    created_by = models.ForeignKey(User, on_delete=models.CASCADE)
-
-    def __str__(self):
-        return f"{self.course.title} - {self.title}"
 
 class LicenseKey(models.Model):
     """
@@ -257,14 +257,14 @@ class AlgoTrade(models.Model):
 
     def __str__(self):
         return f"{self.transaction_type} {self.quantity} {self.symbol} @ {self.entry_price}"
-class ClassRecording(models.Model):
-    title = models.CharField(max_length=200)
-    youtube_url = models.URLField()
-    created_at = models.DateTimeField(auto_now_add=True)
-    created_by = models.ForeignKey(User, on_delete=models.CASCADE)
+# class ClassRecording(models.Model):
+#     title = models.CharField(max_length=200)
+#     youtube_url = models.URLField()
+#     created_at = models.DateTimeField(auto_now_add=True)
+#     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
 
-    def __str__(self):
-        return self.title
+#     def __str__(self):
+#         return self.title
 class CustomAlgoInquiry(models.Model):
     """Represents an inquiry submitted through the custom algo solutions page."""
     email = models.EmailField()
