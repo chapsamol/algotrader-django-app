@@ -6,6 +6,8 @@ from django.contrib.auth.password_validation import validate_password
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from .models import Account, User, CustomAlgoInquiry
 import bleach
+from django.conf import settings # <-- Import Django settings
+from .models import ChartinkStrategy
 PLACEHOLDER_SECRET = '••••••••••••••••••••SECRET••••••••••••••••••••'
 
 class AccountForm(forms.ModelForm):
@@ -241,8 +243,8 @@ class ChartinkStrategyForm(forms.ModelForm):
     A form for creating and updating Chartink-based trading strategies.
     """
     # Multiple choice field for index symbols
-    selected_indices = forms.ModelMultipleChoiceField(
-        queryset=IndexSymbol.objects.all(),
+    selected_indices = forms.MultipleChoiceField(
+        choices=[(symbol, symbol) for symbol in settings.INDEX_SYMBOLS],
         widget=forms.CheckboxSelectMultiple,
         required=False,
         label="Select Sectors to Compare"

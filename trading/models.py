@@ -9,6 +9,7 @@ from django.contrib.auth.hashers import make_password, check_password
 from datetime import date, timedelta, time # <-- FIX: This import was missing
 # from datetime import timedelta, time as dt_time # Use an alias to avoid name collision
 
+
 class Account(models.Model):
     SECRET_QUESTION_CHOICES = [
         ('pet', 'What was the name of your first pet?'),
@@ -251,7 +252,8 @@ class ChartinkStrategy(models.Model):
     gainer_loser_filter = models.BooleanField(default=True, verbose_name="Use Top Gainer/Loser Sector Filter")
     
     # --- NEW: Link to selected index symbols ---
-    selected_indices = models.ManyToManyField(IndexSymbol, blank=True)
+    # selected_indices = models.ManyToManyField(IndexSymbol, blank=True)
+    selected_indices = models.JSONField(default=list, blank=True)
     
     trade_capital = models.PositiveIntegerField(default=50000)
     total_trades_per_day = models.PositiveIntegerField(default=4)
