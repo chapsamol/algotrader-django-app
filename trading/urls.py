@@ -86,4 +86,11 @@ urlpatterns = [
     path('terms-and-conditions/', views.terms_and_conditions_view, name='terms_and_conditions'),
     path('documentation/user-guide/', views.user_guide_view, name='user_guide'),
     path('documentation/api-setup/', views.api_setup_guide_view, name='api_setup_guide'),
+     # --- Chartink Scanner URLs ---
+    path('chartink-scanner/', views.chartink_scanner_view, name='chartink_scanner'),
+    path('api/toggle_strategy_status/<int:strategy_id>/', views.toggle_strategy_status, name='toggle_strategy_status'),
+    # --- NEW: URLs for Editing and Deleting Strategies ---
+    path('chartink-scanner/edit/<int:strategy_id>/', views.chartink_scanner_view, name='edit_chartink_strategy'),
+    path('chartink-scanner/delete/<int:strategy_id>/', views.delete_chartink_strategy, name='delete_chartink_strategy'),
+
 ]

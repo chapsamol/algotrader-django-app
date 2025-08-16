@@ -223,3 +223,55 @@ class CustomAlgoInquiry(models.Model):
 
     class Meta:
         verbose_name_plural = "Custom Algo Inquiries"
+class IndexSymbol(models.Model):
+    """A simple model to store the names of tradable index symbols."""
+    name = models.CharField(max_length=100, unique=True)
+
+    def __str__(self):
+        return self.name
+
+class ChartinkStrategy(models.Model):
+    """
+    Represents a single Chartink-based trading strategy created by a user.
+    """
+    DIRECTION_CHOICES = [
+        ('long', 'Long'),
+        ('short', 'Short'),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='chartink_strategies')
+    strategy_name = models.CharField(max_length=100)
+    direction = models.CharField(max_length=5, choices=DIRECTION_CHOICES, default='long')
+    
+    start_time = models.TimeField(default=time(9, 20))
+    end_time = models.TimeField(default=time(15, 0))
+    
+    alert_name = models.CharField(max_length=100, blank=True, null=True, help_text="Optional: The exact name of the alert in Chartink.")
+    
+    gainer_loser_filter = models.BooleanField(default=True, verbose_name="Use Top Gainer/Loser Sector Filter")
+    
+    # --- NEW: Link to selected index symbols ---
+    selected_indices = models.ManyToManyField(IndexSymbol, blank=True)
+    
+    trade_capital = models.PositiveIntegerField(default=50000)
+    total_trades_per_day = models.PositiveIntegerField(default=4)
+    
+    target_percentage = models.FloatField(default=2.0)
+    stoploss_percentage = models.FloatField(default=1.0)
+    trailing_stoploss_percentage = models.FloatField(default=0.5)
+    
+    index_exit_enabled = models.BooleanField(default=False, verbose_name="Enable Index-Based Exit")
+    
+    time_based_exit_minutes = models.PositiveIntegerField(blank=True, null=True, help_text="Optional: Exit trade automatically after this many minutes.")
+    
+    chartink_conditions = models.TextField(blank=True, null=True, help_text="The raw scanner conditions pasted from Chartink.")
+    
+    is_active = models.BooleanField(default=True, help_text="Denotes if the strategy is currently live and running.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.strategy_name} ({self.user.username})"
+
+    class Meta:
+        verbose_name = "Chartink Strategy"
+        verbose_name_plural = "Chartink Strategies"

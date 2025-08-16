@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chartink Scanner Algotrading</title>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Icons" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --color-chartink-bg: #131722;
+            --color-chartink-surface: #1e222d;
+            --color-chartink-border: #4a4a4a;
+            --color-chartink-blue: #2962ff;
+            --color-chartink-blue-hover: #1e4ed8;
+            --color-chartink-green: #22c55e;
+            --color-danger: #ef4444;
+            --color-text-primary: #d1d4dc;
+            --color-text-secondary: #8c8e95;
+            --font-sans: 'Inter', sans-serif;
+        }
+        body {
+            font-family: var(--font-sans);
+            background-color: var(--color-chartink-bg);
+            color: var(--color-text-primary);
+            margin: 0;
+            padding: 2rem;
+        }
+        .container { max-width: 900px; margin: 0 auto; }
+        .header { text-align: center; margin-bottom: 2rem; }
+        .header h1 { font-size: 2.5rem; color: var(--color-chartink-blue); margin-bottom: 0.5rem; }
+        .header p { font-size: 1.1rem; color: var(--color-text-secondary); }
+        .info-box { background-color: rgba(41, 98, 255, 0.1); border: 1px solid var(--color-chartink-blue); padding: 1.5rem; border-radius: 8px; margin-bottom: 2rem; text-align: center; }
+        .card { background-color: var(--color-chartink-surface); padding: 2rem; border-radius: 8px; margin-bottom: 2rem; border: 1px solid var(--color-chartink-border); }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group label { margin-bottom: 0.5rem; font-weight: 500; color: var(--color-text-secondary); }
+        .form-group input, .form-group select, .form-group textarea { background-color: var(--color-chartink-bg); border: 1px solid var(--color-chartink-border); color: var(--color-text-primary); padding: 0.75rem; border-radius: 6px; font-size: 1rem; }
+        .form-group textarea { min-height: 150px; font-family: 'Roboto Mono', monospace; }
+        .btn { background-color: var(--color-chartink-blue); color: white; border: none; padding: 0.75rem 1.5rem; border-radius: 6px; font-weight: 600; cursor: pointer; transition: background-color 0.2s ease; font-size: 1rem; display: inline-flex; align-items: center; gap: 0.5rem; text-decoration: none; }
+        .btn:hover { background-color: var(--color-chartink-blue-hover); }
+        .btn.secondary { background-color: #334155; }
+        .btn.secondary:hover { background-color: #475569; }
+        .btn.danger { background-color: var(--color-danger); }
+        .btn.danger:hover { background-color: #dc2626; }
+        .strategy-card { display: flex; justify-content: space-between; align-items: center; background-color: var(--color-chartink-surface); padding: 1.5rem; border-radius: 8px; margin-bottom: 1rem; border: 1px solid var(--color-chartink-border); }
+        .strategy-card h3 { margin: 0; font-size: 1.2rem; }
+        .strategy-actions { display: flex; gap: 1rem; align-items: center; }
+        .status-indicator { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background-color: var(--color-chartink-green); }
+        .status-dot.inactive { background-color: var(--color-danger); }
+        .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; inset: 0; background: #ccc; transition: .4s; border-radius: 28px; }
+        .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--color-chartink-blue); }
+        input:checked + .slider:before { transform: translateX(22px); }
+        .modal { display: none; position: fixed; z-index: 1001; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.7); }
+        .modal-content { background-color: var(--color-chartink-surface); margin: 15% auto; padding: 2rem; border: 1px solid var(--color-chartink-border); width: 90%; max-width: 500px; border-radius: 8px; text-align: center; }
+        .modal-content h3 { margin-bottom: 1rem; }
+        .modal-content p { margin-bottom: 2rem; color: var(--color-text-secondary); }
+        #id_selected_indices_container { display: none; }
+        #id_selected_indices { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.5rem; }
+        #id_selected_indices li { display: flex; align-items: center; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Chartink Algotrading</h1>
+            <p>Deploy your live Chartink strategies now.</p>
+        </div>
+
+        <div class="info-box">
+            <p><strong>Note:</strong> This feature currently supports Zerodha users only. Please configure all strategy changes before market hours.</p>
+            <p>With the basic plan, you can create up to 4 live strategies. For any questions, please Call/WhatsApp us at <strong>7749995311</strong>.</p>
+        </div>
+
+        <div class="card">
+            <h2>{% if editing_strategy %}Edit Strategy: {{ editing_strategy.strategy_name }}{% else %}Create New Chartink Algo{% endif %}</h2>
+            <form id="strategy-form" method="POST" action="{% if editing_strategy %}{% url 'edit_chartink_strategy' editing_strategy.id %}{% else %}{% url 'chartink_scanner' %}{% endif %}" style="margin-top: 2rem;">
+                {% csrf_token %}
+                <div class="form-grid">
+                    {{ form.as_p }}
+                </div>
+                <div style="text-align: right; margin-top: 1.5rem;">
+                    <button type="submit" class="btn"><span class="material-icons">save</span> {% if editing_strategy %}Update Strategy{% else %}Launch Strategy{% endif %}</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>Your Live Strategies</h2>
+            <div id="strategies-list" style="margin-top: 1.5rem;">
+                {% for strategy in strategies %}
+                <div class="strategy-card">
+                    <div>
+                        <h3>{{ strategy.strategy_name }}</h3>
+                        <div class="status-indicator">
+                            <div class="status-dot {% if not strategy.is_active %}inactive{% endif %}"></div>
+                            <span id="status-text-{{ strategy.id }}">{% if strategy.is_active %}Live{% else %}Paused{% endif %}</span>
+                        </div>
+                    </div>
+                    <div class="strategy-actions">
+                        <label class="switch">
+                            <input type="checkbox" class="status-toggle" data-id="{{ strategy.id }}" {% if strategy.is_active %}checked{% endif %}>
+                            <span class="slider"></span>
+                        </label>
+                        <a href="{% url 'edit_chartink_strategy' strategy.id %}" class="btn secondary"><span class="material-icons">edit</span></a>
+                        <button type="button" class="btn danger delete-btn" data-id="{{ strategy.id }}"><span class="material-icons">delete</span></button>
+                    </div>
+                </div>
+                {% empty %}
+                <p>You have not created any strategies yet.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="delete-modal" class="modal">
+        <div class="modal-content">
+            <h3>Confirm Deletion</h3>
+            <p>Are you sure you want to delete this strategy? This action cannot be undone.</p>
+            <div class="actions" style="justify-content: center;">
+                <button id="cancel-delete" class="btn secondary">Cancel</button>
+                <form id="delete-form" method="POST" style="display: contents;">
+                    {% csrf_token %}
+                    <button type="submit" class="btn danger">Delete Strategy</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const filterToggle = document.getElementById('id_gainer_loser_filter');
+            const indicesContainer = document.getElementById('id_selected_indices').parentElement; // Get the container
+
+            function toggleIndicesVisibility() {
+                if (filterToggle && indicesContainer) {
+                    indicesContainer.style.display = filterToggle.checked ? 'block' : 'none';
+                }
+            }
+
+            if(filterToggle) {
+                toggleIndicesVisibility();
+                filterToggle.addEventListener('change', toggleIndicesVisibility);
+            }
+
+            const deleteModal = document.getElementById('delete-modal');
+            const cancelDeleteBtn = document.getElementById('cancel-delete');
+            const deleteForm = document.getElementById('delete-form');
+
+            document.querySelectorAll('.delete-btn').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const strategyId = e.currentTarget.dataset.id;
+                    deleteForm.action = `/chartink-scanner/delete/${strategyId}/`;
+                    deleteModal.style.display = 'flex';
+                });
+            });
+
+            if(cancelDeleteBtn) {
+                cancelDeleteBtn.addEventListener('click', () => {
+                    deleteModal.style.display = 'none';
+                });
+            }
+
+            window.addEventListener('click', (e) => {
+                if (e.target == deleteModal) {
+                    deleteModal.style.display = 'none';
+                }
+            });
+
+            document.querySelectorAll('.status-toggle').forEach(toggle => {
+                toggle.addEventListener('change', (e) => {
+                    const strategyId = e.currentTarget.dataset.id;
+                    const statusText = document.getElementById(`status-text-${strategyId}`);
+                    const statusDot = statusText.previousElementSibling;
+
+                    fetch(`/api/toggle_strategy_status/${strategyId}/`, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRFToken': '{{ csrf_token }}',
+                            'Content-Type': 'application/json'
+                        },
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'success') {
+                            if (data.is_active) {
+                                statusText.textContent = 'Live';
+                                statusDot.classList.remove('inactive');
+                            } else {
+                                statusText.textContent = 'Paused';
+                                statusDot.classList.add('inactive');
+                            }
+                        }
+                    });
+                });
+            });
+        });
+    </script>
+</body>
+</html>

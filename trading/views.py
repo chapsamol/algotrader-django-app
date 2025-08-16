@@ -59,6 +59,9 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.messages import get_messages
 from django_ratelimit.decorators import ratelimit
+from .models import ChartinkStrategy
+from .forms import ChartinkStrategyForm
+from .utils import send_telegram_message
 def is_superuser(user):
     return user.is_superuser
 
@@ -509,7 +512,102 @@ def dashboard(request):
         logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
         return render(request, 'trading/dashboard.html', context)
 
+@login_required
+def chartink_scanner_view(request, strategy_id=None):
+    """
+    Handles the logic for the Chartink Scanner Algotrading page.
+    - If strategy_id is provided, it handles editing an existing strategy.
+    - Otherwise, it handles creating a new strategy, enforcing a 4-strategy limit.
+    """
+    instance = None
+    if strategy_id:
+        instance = get_object_or_404(ChartinkStrategy, id=strategy_id, user=request.user)
 
+    if request.method == 'POST':
+        # --- NEW: Check the number of existing strategies before creating a new one ---
+        if not instance: # This check only applies when creating a NEW strategy
+            user_strategy_count = ChartinkStrategy.objects.filter(user=request.user).count()
+            if user_strategy_count >= 4:
+                messages.error(request, "You have reached the maximum of 4 strategies for the basic plan. Please contact 7749995311 for a custom plan.")
+                return redirect('chartink_scanner')
+
+        form = ChartinkStrategyForm(request.POST, instance=instance)
+        if form.is_valid():
+            strategy = form.save(commit=False)
+            strategy.user = request.user
+            strategy.save()
+            
+            action = "updated" if instance else "created"
+            message = (
+                f"🔔 Chartink Strategy {action.capitalize()} 🔔\n\n"
+                f"User: {request.user.username}\n"
+                f"Strategy Name: {strategy.strategy_name}\n"
+                f"Direction: {strategy.direction}\n"
+                f"Capital: {strategy.trade_capital}\n"
+                f"Total Trades: {strategy.total_trades_per_day}"
+            )
+            send_telegram_message(message)
+
+            messages.success(request, f"Strategy '{strategy.strategy_name}' has been saved successfully!")
+            return redirect('chartink_scanner')
+        else:
+            messages.error(request, "Please correct the errors below.")
+    else:
+        form = ChartinkStrategyForm(instance=instance)
+
+    user_strategies = ChartinkStrategy.objects.filter(user=request.user).order_by('-created_at')
+
+    context = {
+        'form': form,
+        'strategies': user_strategies,
+        'editing_strategy': instance
+    }
+    return render(request, 'trading/chartink_scanner.html', context)
+
+
+@login_required
+def delete_chartink_strategy(request, strategy_id):
+    """
+    Handles the deletion of a Chartink strategy.
+    """
+    if request.method == 'POST':
+        strategy = get_object_or_404(ChartinkStrategy, id=strategy_id, user=request.user)
+        strategy_name = strategy.strategy_name
+        strategy.delete()
+
+        message = (
+            f"🗑️ Chartink Strategy Deleted 🗑️\n\n"
+            f"User: {request.user.username}\n"
+            f"Strategy Name: {strategy_name}"
+        )
+        send_telegram_message(message)
+
+        messages.success(request, f"Strategy '{strategy_name}' has been deleted.")
+    return redirect('chartink_scanner')
+
+
+@login_required
+def toggle_strategy_status(request, strategy_id):
+    """
+    Handles the on/off toggle for a Chartink strategy via a fetch request.
+    """
+    if request.method == 'POST':
+        strategy = get_object_or_404(ChartinkStrategy, id=strategy_id, user=request.user)
+        strategy.is_active = not strategy.is_active
+        strategy.save()
+
+        status = "activated" if strategy.is_active else "paused"
+        message = (
+            f"⏯️ Chartink Strategy Status Changed ⏯️\n\n"
+            f"User: {request.user.username}\n"
+            f"Strategy Name: {strategy.strategy_name}\n"
+            f"New Status: {status.capitalize()}"
+        )
+        send_telegram_message(message)
+
+        return JsonResponse({'status': 'success', 'is_active': strategy.is_active})
+    
+    return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
 # New views for the legal pages
 def privacy_policy_view(request):
     """Renders the privacy policy page."""

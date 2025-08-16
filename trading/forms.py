@@ -236,3 +236,58 @@ class CustomAlgoInquiryForm(forms.ModelForm):
         data = self.cleaned_data['strategy_requirements']
         # bleach.clean() removes all HTML tags by default
         return bleach.clean(data)
+class ChartinkStrategyForm(forms.ModelForm):
+    """
+    A form for creating and updating Chartink-based trading strategies.
+    """
+    # Multiple choice field for index symbols
+    selected_indices = forms.ModelMultipleChoiceField(
+        queryset=IndexSymbol.objects.all(),
+        widget=forms.CheckboxSelectMultiple,
+        required=False,
+        label="Select Sectors to Compare"
+    )
+
+    class Meta:
+        model = ChartinkStrategy
+        fields = [
+            'strategy_name', 'direction', 'start_time', 'end_time', 
+            'alert_name', 'gainer_loser_filter', 'selected_indices',
+            'trade_capital', 'total_trades_per_day', 'target_percentage', 
+            'stoploss_percentage', 'trailing_stoploss_percentage', 
+            'index_exit_enabled', 'time_based_exit_minutes', 'chartink_conditions'
+        ]
+        widgets = {
+            'start_time': forms.TimeInput(attrs={'type': 'time'}),
+            'end_time': forms.TimeInput(attrs={'type': 'time'}),
+            'chartink_conditions': forms.Textarea(attrs={
+                'placeholder': "e.g., [0] 15 minute close > [0] 15 minute sma(close, 20)",
+                'rows': 6
+            }),
+        }
+        labels = {
+            'strategy_name': "Strategy Name",
+            'direction': "Direction of Entry",
+            'start_time': "Strategy Start Time",
+            'end_time': "Strategy End Time",
+            'alert_name': "Chartink Alert Name (Optional)",
+            'gainer_loser_filter': "Top Gainer/Loser Sector Filter",
+            'selected_indices': "Select Sectors to Compare",
+            'trade_capital': "Per Trade Capital",
+            'total_trades_per_day': "Total Trades per Day",
+            'target_percentage': "Target (%)",
+            'stoploss_percentage': "Stop Loss (%)",
+            'trailing_stoploss_percentage': "Trailing Stop Loss (%)",
+            'index_exit_enabled': "Index-Based Exit",
+            'time_based_exit_minutes': "Time-Based Exit (Minutes)",
+            'chartink_conditions': "Strategy Conditions (Paste from Chartink)",
+        }
+
+
+    def clean_chartink_conditions(self):
+        """
+        Strips any dangerous HTML tags from the user's input.
+        """
+        data = self.cleaned_data.get('chartink_conditions', '')
+        # bleach.clean() removes all HTML tags by default, preventing XSS attacks.
+        return bleach.clean(data)
