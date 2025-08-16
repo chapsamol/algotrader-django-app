@@ -165,9 +165,13 @@ def run_nifty500_performance_scan(kite, job_id, duration):
         top_10_gainers = sorted_results[:10]
         top_10_losers = sorted(sorted_results, key=lambda x: x['percent_change'])[:10]
 
-        result_key = f"backtest_result:{job_id}"
-        redis_client.set(result_key, json.dumps({'gainers': top_10_gainers, 'losers': top_10_losers}), ex=3600)
-        update_job_status(job_id, "Complete", 100, result_key)
+        # --- FIX: Use the correct, duration-specific Redis keys ---
+        gainers_key = f'nifty500_perf:{duration}d:gainers'
+        losers_key = f'nifty500_perf:{duration}d:losers'
+        redis_client.set(gainers_key, json.dumps(top_10_gainers))
+        redis_client.set(losers_key, json.dumps(top_10_losers))
+
+        update_job_status(job_id, "Complete", 100)
         logger.info(f"BACKTESTER: Job {job_id} (Nifty 500 performance) complete.")
 
     except Exception as e:
