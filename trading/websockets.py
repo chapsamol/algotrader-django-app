@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 # Ensures that a single Redis connection pool is used across the module.
 redis_client = get_redis_connection()
 
-
 class LiveTickerManager:
     """
     Manages the connection to the Kite Ticker WebSocket, processes incoming ticks,
