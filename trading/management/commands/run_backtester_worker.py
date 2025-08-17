@@ -228,17 +228,24 @@ class EMABreakoutStrategy(bt.Strategy):
             return
 
         if not self.position:
+            # Entry logic only after the first two candles
             if current_time > dt_time(9, 25):
-                candle1_open = self.data.open.get(ago=-2, size=1)[0]
-                candle1_close = self.data.close.get(ago=-2, size=1)[0]
-                candle2_open = self.data.open.get(ago=-1, size=1)[0]
-                candle2_close = self.data.close.get(ago=-1, size=1)[0]
+                # --- FIX: Check breakout against the high of the *previous* candle ---
+                day_high_so_far = self.data.high.get(ago=-1, size=len(self.data)-1)
+                if not day_high_so_far: return
+                
+                day_high = max(day_high_so_far)
+
+                candle1_open = self.data.open[-2]
+                candle1_close = self.data.close[-2]
+                candle2_open = self.data.open[-1]
+                candle2_close = self.data.close[-1]
 
                 is_pattern_match = (candle1_close < candle1_open and candle2_close < candle2_open) or \
                                    (candle1_close > candle1_open and candle2_close < candle2_open) or \
                                    (candle1_close < candle1_open and candle2_close > candle2_open)
 
-                if is_pattern_match and self.data.close[0] > self.day_high:
+                if is_pattern_match and self.data.close[0] > day_high:
                     self.order = self.buy()
                     self.entry_time = current_time
         else:
