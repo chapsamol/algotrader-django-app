@@ -280,6 +280,11 @@ def run_5ema_backtest(kite, job_id):
         all_trades = []
 
         for i, current_date in enumerate(trading_days):
+            if redis_client.exists(f"backtest_job:{job_id}:stop_flag"):
+                logger.warning(f"BACKTESTER: Stop signal received for job {job_id}.")
+                update_job_status(job_id, "Stopped")
+                redis_client.delete(f"backtest_job:{job_id}:stop_flag") # Clean up
+                return # Exit the function
             progress = 20 + int((i / len(trading_days)) * 75)
             update_job_status(job_id, f"Backtesting day {i+1}/{len(trading_days)}...", progress)
 

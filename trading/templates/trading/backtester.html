@@ -256,7 +256,7 @@
             const emaJobStatusText = document.getElementById('ema-job-status-text');
             const emaJobProgressBar = document.getElementById('ema-job-progress-bar');
             const emaControls = document.getElementById('ema-backtester-controls');
-            const emaBacktestForm = document.getElementById('ema-backtest-form');
+            const runEmaBtn = document.getElementById('run-ema-backtest-btn');
             
             let jobCheckInterval = null;
             let currentJobId = "{{ request.session.backtest_job_id|default:'' }}";
@@ -302,14 +302,12 @@
                 }
             }
             
-            emaBacktestForm.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                const runBtn = document.getElementById('run-ema-backtest-btn');
-                runBtn.classList.add('disabled');
-                runBtn.textContent = 'Submitting Job...';
+            runEmaBtn.addEventListener('click', async () => {
+                runEmaBtn.classList.add('disabled');
+                runEmaBtn.textContent = 'Submitting Job...';
 
                 try {
-                    const response = await fetch(emaBacktestForm.action, {
+                    const response = await fetch("{% url 'run_5ema_backtest' %}", {
                         method: 'POST',
                         headers: {
                             'X-CSRFToken': '{{ csrf_token }}',
