@@ -266,7 +266,7 @@ def run_5ema_backtest(kite, job_id):
         update_job_status(job_id, "Initializing backtest...", 5)
 
         to_date = date.today()
-        from_date = to_date - timedelta(days=90)
+        from_date = to_date - timedelta(days=59)
         
         update_job_status(job_id, "Loading historical data from database...", 10)
         all_symbols = list(settings.STOCK_INDEX_MAPPING.keys()) + list(set(settings.STOCK_INDEX_MAPPING.values()))

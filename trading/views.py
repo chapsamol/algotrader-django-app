@@ -526,8 +526,7 @@ def chartink_scanner_view(request, strategy_id=None):
         instance = get_object_or_404(ChartinkStrategy, id=strategy_id, user=request.user)
 
     if request.method == 'POST':
-        # --- NEW: Check the number of existing strategies before creating a new one ---
-        if not instance: # This check only applies when creating a NEW strategy
+        if not instance:
             user_strategy_count = ChartinkStrategy.objects.filter(user=request.user).count()
             if user_strategy_count >= 4:
                 messages.error(request, "You have reached the maximum of 4 strategies for the basic plan. Please contact 7749995311 for a custom plan.")
@@ -538,15 +537,40 @@ def chartink_scanner_view(request, strategy_id=None):
             strategy = form.save(commit=False)
             strategy.user = request.user
             strategy.save()
-            
+            form.save_m2m() # Important for saving ManyToManyFields
+
+            # --- NEW: Detailed Telegram Alert ---
             action = "updated" if instance else "created"
+            
+            # Handle optional/boolean fields for clear messaging
+            alert_name = strategy.alert_name or "Not set"
+            time_exit = f"{strategy.time_based_exit_minutes} mins" if strategy.time_based_exit_minutes else "Not set"
+            conditions = strategy.chartink_conditions or "Not set"
+            indices = ", ".join([index.name for index in strategy.selected_indices.all()]) if strategy.selected_indices.exists() else "None"
+            sector_filter_status = 'On' if strategy.gainer_loser_filter else 'Off'
+            index_exit_status = 'On' if strategy.index_exit_enabled else 'Off'
+
             message = (
                 f"🔔 Chartink Strategy {action.capitalize()} 🔔\n\n"
                 f"User: {request.user.username}\n"
-                f"Strategy Name: {strategy.strategy_name}\n"
-                f"Direction: {strategy.direction}\n"
-                f"Capital: {strategy.trade_capital}\n"
-                f"Total Trades: {strategy.total_trades_per_day}"
+                f"Strategy: {strategy.strategy_name}\n"
+                f"----------------------------------\n"
+                f"Direction: {strategy.get_direction_display()}\n"
+                f"Time: {strategy.start_time.strftime('%H:%M')} - {strategy.end_time.strftime('%H:%M')}\n"
+                f"Capital/Trade: ₹{strategy.trade_capital}\n"
+                f"Max Trades/Day: {strategy.total_trades_per_day}\n"
+                f"----------------------------------\n"
+                f"Target: {strategy.target_percentage}%\n"
+                f"Stop Loss: {strategy.stoploss_percentage}%\n"
+                f"Trailing SL: {strategy.trailing_stoploss_percentage}%\n"
+                f"----------------------------------\n"
+                f"Sector Filter: {sector_filter_status}\n"
+                f"Selected Sectors: {indices}\n"
+                f"Index-Based Exit: {index_exit_status}\n"
+                f"Time-Based Exit: {time_exit}\n"
+                f"----------------------------------\n"
+                f"Alert Name: {alert_name}\n"
+                f"Conditions: {conditions}"
             )
             send_telegram_message(message)
 
@@ -610,6 +634,7 @@ def toggle_strategy_status(request, strategy_id):
         return JsonResponse({'status': 'success', 'is_active': strategy.is_active})
     
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+
 # New views for the legal pages
 def privacy_policy_view(request):
     """Renders the privacy policy page."""
