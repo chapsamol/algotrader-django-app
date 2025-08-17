@@ -13,9 +13,10 @@ import backtrader as bt
 
 from django.core.management.base import BaseCommand
 from django.conf import settings
-from trading.models import Account
+from trading.models import Account,HistoricalData
 from trading.utils import get_kite, get_redis_connection
 from trading import utils
+ 
 
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
