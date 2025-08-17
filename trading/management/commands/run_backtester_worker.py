@@ -228,9 +228,7 @@ class EMABreakoutStrategy(bt.Strategy):
             return
 
         if not self.position:
-            # Entry logic only after the first two candles
             if current_time > dt_time(9, 25):
-                # --- FIX: Check breakout against the high of the *previous* candle ---
                 day_high_so_far = self.data.high.get(ago=-1, size=len(self.data)-1)
                 if not day_high_so_far: return
                 
@@ -260,7 +258,8 @@ class EMABreakoutStrategy(bt.Strategy):
 
 def run_5ema_backtest(kite, job_id):
     """
-    Runs the detailed 5 EMA crossover backtest using historical data from the local database.
+    Runs the detailed 5 EMA crossover backtest using historical data from the local database
+    and stores the results in both Redis and the database.
     """
     try:
         logger.info(f"BACKTESTER: Starting job {job_id} for 5 EMA Crossover backtest.")
@@ -272,18 +271,28 @@ def run_5ema_backtest(kite, job_id):
         update_job_status(job_id, "Loading historical data from database...", 10)
         all_symbols = list(settings.STOCK_INDEX_MAPPING.keys()) + list(set(settings.STOCK_INDEX_MAPPING.values()))
         
-        # --- FIX: Use 'timestamp' to match the model field name ---
         query = HistoricalData.objects.filter(
             symbol__in=all_symbols,
             timestamp__date__range=(from_date, to_date)
         ).values('timestamp', 'symbol', 'open', 'high', 'low', 'close', 'volume')
         
         df = pd.DataFrame.from_records(query)
-        # --- FIX: Convert the 'timestamp' column to datetime objects ---
-        df['timestamp'] = pd.to_datetime(df['timestamp'])
+        
+        # Debug: Log DataFrame columns and sample data
+        logger.info(f"BACKTESTER (Job {job_id}): DataFrame columns: {list(df.columns)}")
+        if not df.empty:
+            logger.info(f"BACKTESTER (Job {job_id}): Sample data: {df.head().to_dict()}")
+        else:
+            logger.warning(f"BACKTESTER (Job {job_id}): DataFrame is empty.")
 
         if df.empty:
             raise ValueError("No historical data found in the database for the required period.")
+
+        # Verify 'timestamp' column exists
+        if 'timestamp' not in df.columns:
+            raise KeyError("Expected 'timestamp' column not found in DataFrame. Available columns: {}".format(list(df.columns)))
+
+        df['timestamp'] = pd.to_datetime(df['timestamp'])
 
         logger.info(f"BACKTESTER (Job {job_id}): Loaded {len(df)} historical data records.")
         trading_days = sorted(list(set(df['timestamp'].dt.date)))[-60:]
@@ -320,7 +329,6 @@ def run_5ema_backtest(kite, job_id):
                 stock_df = df[df['symbol'] == stock_symbol]
                 day_data = stock_df[stock_df['timestamp'].dt.date == current_date]
                 if not day_data.empty:
-                    # --- FIX: Set the index to 'timestamp' for backtrader ---
                     data_feed = bt.feeds.PandasData(dataname=day_data.set_index('timestamp'))
                     cerebro.adddata(data_feed, name=stock_symbol)
 
@@ -331,22 +339,45 @@ def run_5ema_backtest(kite, job_id):
             all_trades.extend(results[0].trades_log)
             logger.info(f"BACKTESTER (Job {job_id}): Found {len(results[0].trades_log)} trades for {current_date}.")
 
-        update_job_status(job_id, "Generating report...", 98)
+        update_job_status(job_id, "Generating report and saving to database...", 98)
         output = StringIO()
         writer = csv.writer(output)
-        writer.writerow(['Date', 'Symbol', 'Entry Time', 'Entry Price', 'Exit Time', 'Exit Price', 'P&L'])
+        writer.writerow(['Date', 'Symbol', 'Entry Time', 'Entry Price', 'Exit Time', 'Exit Price', 'P&L', 'Job ID'])
+        
+        # Store trades in the database
         for trade in all_trades:
-            writer.writerow([trade['date'], trade['symbol'], trade['entry_time'], trade['entry_price'], trade['exit_time'], trade['exit_price'], trade['pnl']])
+            trade_timestamp = datetime.strptime(f"{trade['date']} {trade['entry_time']}", '%Y-%m-%d %H:%M:%S')
+            trade_timestamp = pytz.timezone('Asia/Kolkata').localize(trade_timestamp)
+            
+            # Save trade data as HistoricalData (repurposing the model for trade logs)
+            HistoricalData.objects.create(
+                symbol=trade['symbol'],
+                timestamp=trade_timestamp,
+                open=trade['entry_price'],  # Using 'open' for entry price
+                high=trade['exit_price'],   # Using 'high' for exit price
+                low=trade['pnl'],           # Using 'low' for P&L
+                close=0,                    # Not used for trades
+                volume=0                    # Not used for trades
+            )
+            writer.writerow([
+                trade['date'], 
+                trade['symbol'], 
+                trade['entry_time'], 
+                trade['entry_price'], 
+                trade['exit_time'], 
+                trade['exit_price'], 
+                trade['pnl'],
+                job_id
+            ])
         
         result_key = f"backtest_result:{job_id}"
         redis_client.set(result_key, output.getvalue(), ex=3600)
         update_job_status(job_id, "Complete", 100, result_key)
-        logger.info(f"BACKTESTER: Job {job_id} (5 EMA Crossover) complete.")
+        logger.info(f"BACKTESTER: Job {job_id} (5 EMA Crossover) complete. Trades saved to database and CSV generated.")
 
     except Exception as e:
         logger.error(f"BACKTESTER: Job {job_id} (5 EMA Crossover) failed: {e}", exc_info=True)
         update_job_status(job_id, f"Error: {e}", -1)
-
 
 def backtester_main(kite):
     """The main entry point for the backtester worker logic."""
