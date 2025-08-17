@@ -256,9 +256,10 @@
             const emaJobStatusText = document.getElementById('ema-job-status-text');
             const emaJobProgressBar = document.getElementById('ema-job-progress-bar');
             const emaControls = document.getElementById('ema-backtester-controls');
+            const emaBacktestForm = document.getElementById('ema-backtest-form');
             
             let jobCheckInterval = null;
-            const currentJobId = "{{ request.session.backtest_job_id }}";
+            let currentJobId = "{{ request.session.backtest_job_id|default:'' }}";
 
             async function checkJobStatus(jobId) {
                 if (!jobId) {
@@ -289,7 +290,6 @@
                         emaControls.style.display = 'flex';
                         if(jobCheckInterval) clearInterval(jobCheckInterval);
                     } else {
-                        // If the job is running, show a stop button
                         emaControls.innerHTML = `<button id="stop-btn" class="btn-primary font-bold py-2 px-4 rounded-lg bg-red-600 hover:bg-red-700">Stop Backtest</button>`;
                         emaControls.style.display = 'flex';
                         document.getElementById('stop-btn').addEventListener('click', () => {
@@ -302,11 +302,37 @@
                 }
             }
             
+            emaBacktestForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const runBtn = document.getElementById('run-ema-backtest-btn');
+                runBtn.classList.add('disabled');
+                runBtn.textContent = 'Submitting Job...';
+
+                try {
+                    const response = await fetch(emaBacktestForm.action, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRFToken': '{{ csrf_token }}',
+                            'Content-Type': 'application/json'
+                        },
+                    });
+                    const data = await response.json();
+                    if (data.status === 'ok') {
+                        currentJobId = data.job_id;
+                        checkJobStatus(currentJobId);
+                        jobCheckInterval = setInterval(() => checkJobStatus(currentJobId), 3000);
+                    } else {
+                        emaJobStatusText.textContent = `Error: ${data.message}`;
+                    }
+                } catch (error) {
+                    emaJobStatusText.textContent = 'Failed to submit the job.';
+                }
+            });
+            
             if (currentJobId) {
                 checkJobStatus(currentJobId);
                 jobCheckInterval = setInterval(() => checkJobStatus(currentJobId), 3000);
             }
-            
             // --- Initial Calls and Intervals ---
             updateNifty50Data();
             setInterval(updateNifty50Data, 5000);

@@ -1578,18 +1578,12 @@ def api_setup_guide_view(request):
 @login_required
 def backtester_view(request):
     """
-    Renders the main "Analysis Hub" page. It clears any old job IDs
-    from the session to ensure a clean state for new backtests.
+    Renders the main "Analysis Hub" page.
     """
-    # Clear out any completed or old job IDs from the session
     if 'backtest_job_id' in request.session:
-        job_id = request.session['backtest_job_id']
-        status_raw = redis_client.get(f"backtest_job:{job_id}:status")
-        if status_raw:
-            status = json.loads(status_raw)
-            if status.get('status') in ['Complete', 'Error', 'Stopped']:
-                del request.session['backtest_job_id']
-
+        # Clear any old job IDs to ensure a clean state
+        del request.session['backtest_job_id']
+        
     return render(request, 'trading/backtester.html')
 @login_required
 def stop_backtest_job(request, job_id):
@@ -1598,12 +1592,12 @@ def stop_backtest_job(request, job_id):
     """
     if request.method == 'POST':
         try:
-            # Set a "stop" flag that the backtester worker will check
             redis_client.set(f"backtest_job:{job_id}:stop_flag", "1", ex=3600)
             return JsonResponse({'status': 'ok', 'message': 'Stop signal sent.'})
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)})
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
+
 
 # --- FIX: This is the corrected function ---
 @login_required
@@ -1678,7 +1672,8 @@ def get_nifty500_performance_data(request):
 @login_required
 def run_5ema_backtest_view(request):
     """
-    Submits a new job to the Redis queue for the 5 EMA Crossover Backtester.
+    Submits a new job to the Redis queue for the 5 EMA Crossover Backtester
+    and returns the job ID to the frontend.
     """
     if request.method == 'POST':
         job_id = uuid.uuid4().hex
@@ -1691,11 +1686,12 @@ def run_5ema_backtest_view(request):
         try:
             redis_client.lpush('backtest_jobs', json.dumps(job_data))
             request.session['backtest_job_id'] = job_id
-            messages.info(request, "Your 5 EMA backtest job has been submitted and is now running.")
+            return JsonResponse({'status': 'ok', 'job_id': job_id})
         except Exception as e:
-            messages.error(request, f"Could not submit backtest job: {e}")
+            return JsonResponse({'status': 'error', 'message': str(e)})
+    return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
 
-    return redirect('backtester')
+
 @login_required
 def check_backtest_status(request, job_id):
     """API endpoint for the JavaScript to poll for the status of a backtest job."""

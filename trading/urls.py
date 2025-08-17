@@ -89,6 +89,7 @@ urlpatterns = [
     # URL to download the final CSV report for a completed backtest
     path('backtester/download/<str:job_id>/', views.download_backtest_result, name='download_backtest_result'),
     path('api/stop_backtest/<str:job_id>/', views.stop_backtest_job, name='stop_backtest_job'),
+    # path('backtester/run_5ema/', views.run_5ema_backtest_view, name='run_5ema_backtest'),
 
     
     # --- Other Feature URLs ---
