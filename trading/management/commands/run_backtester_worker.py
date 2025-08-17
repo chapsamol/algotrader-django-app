@@ -265,21 +265,21 @@ def run_5ema_backtest(kite, job_id):
         update_job_status(job_id, "Loading historical data from database...", 10)
         all_symbols = list(settings.STOCK_INDEX_MAPPING.keys()) + list(set(settings.STOCK_INDEX_MAPPING.values()))
         
-        # --- FIX: Use 'date' instead of 'timestamp' to match the likely model field name ---
+        # --- FIX: Use 'timestamp' to match the model field name ---
         query = HistoricalData.objects.filter(
             symbol__in=all_symbols,
             timestamp__date__range=(from_date, to_date)
-        ).values('date', 'symbol', 'open', 'high', 'low', 'close', 'volume')
+        ).values('timestamp', 'symbol', 'open', 'high', 'low', 'close', 'volume')
         
         df = pd.DataFrame.from_records(query)
-        # --- FIX: Convert the 'date' column to datetime objects ---
-        df['date'] = pd.to_datetime(df['date'])
+        # --- FIX: Convert the 'timestamp' column to datetime objects ---
+        df['timestamp'] = pd.to_datetime(df['timestamp'])
 
         if df.empty:
             raise ValueError("No historical data found in the database for the required period.")
 
         logger.info(f"BACKTESTER (Job {job_id}): Loaded {len(df)} historical data records.")
-        trading_days = sorted(list(set(df['date'].dt.date)))[-60:]
+        trading_days = sorted(list(set(df['timestamp'].dt.date)))[-60:]
         all_trades = []
 
         for i, current_date in enumerate(trading_days):
@@ -293,8 +293,8 @@ def run_5ema_backtest(kite, job_id):
             sector_performance = []
             for sector in list(set(settings.STOCK_INDEX_MAPPING.values())):
                 sector_df = df[df['symbol'] == sector]
-                prev_day_data = sector_df[sector_df['date'].dt.date == previous_trading_day]
-                curr_day_data = sector_df[sector_df['date'].dt.date == current_date]
+                prev_day_data = sector_df[sector_df['timestamp'].dt.date == previous_trading_day]
+                curr_day_data = sector_df[sector_df['timestamp'].dt.date == current_date]
                 if not prev_day_data.empty and not curr_day_data.empty:
                     prev_close = prev_day_data.iloc[-1]['close']
                     curr_open = curr_day_data.iloc[0]['open']
@@ -311,10 +311,10 @@ def run_5ema_backtest(kite, job_id):
             
             for stock_symbol in stocks_in_top_sector:
                 stock_df = df[df['symbol'] == stock_symbol]
-                day_data = stock_df[stock_df['date'].dt.date == current_date]
+                day_data = stock_df[stock_df['timestamp'].dt.date == current_date]
                 if not day_data.empty:
-                    # --- FIX: Set the index to 'date' for backtrader ---
-                    data_feed = bt.feeds.PandasData(dataname=day_data.set_index('date'))
+                    # --- FIX: Set the index to 'timestamp' for backtrader ---
+                    data_feed = bt.feeds.PandasData(dataname=day_data.set_index('timestamp'))
                     cerebro.adddata(data_feed, name=stock_symbol)
 
             cerebro.broker.setcash(100000.0)
