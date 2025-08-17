@@ -1587,10 +1587,23 @@ def backtester_view(request):
         status_raw = redis_client.get(f"backtest_job:{job_id}:status")
         if status_raw:
             status = json.loads(status_raw)
-            if status.get('status') in ['Complete', 'Error']:
+            if status.get('status') in ['Complete', 'Error', 'Stopped']:
                 del request.session['backtest_job_id']
 
     return render(request, 'trading/backtester.html')
+@login_required
+def stop_backtest_job(request, job_id):
+    """
+    Sets a flag in Redis to signal that a backtest job should be stopped.
+    """
+    if request.method == 'POST':
+        try:
+            # Set a "stop" flag that the backtester worker will check
+            redis_client.set(f"backtest_job:{job_id}:stop_flag", "1", ex=3600)
+            return JsonResponse({'status': 'ok', 'message': 'Stop signal sent.'})
+        except Exception as e:
+            return JsonResponse({'status': 'error', 'message': str(e)})
+    return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
 
 # --- FIX: This is the corrected function ---
 @login_required

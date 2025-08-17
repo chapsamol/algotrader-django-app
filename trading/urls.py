@@ -88,6 +88,8 @@ urlpatterns = [
 
     # URL to download the final CSV report for a completed backtest
     path('backtester/download/<str:job_id>/', views.download_backtest_result, name='download_backtest_result'),
+    path('api/stop_backtest/<str:job_id>/', views.stop_backtest_job, name='stop_backtest_job'),
+
     
     # --- Other Feature URLs ---
     path('send_telegram/', views.send_telegram_view, name='send_telegram'),
