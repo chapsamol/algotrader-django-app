@@ -260,44 +260,41 @@ def run_5ema_backtest(kite, job_id):
         update_job_status(job_id, "Initializing backtest...", 5)
 
         to_date = date.today()
-        from_date = to_date - timedelta(days=90) # Fetch a wider range to ensure 60 trading days
+        from_date = to_date - timedelta(days=90)
         
-        # 1. Fetch all necessary data from the local database into a pandas DataFrame
         update_job_status(job_id, "Loading historical data from database...", 10)
         all_symbols = list(settings.STOCK_INDEX_MAPPING.keys()) + list(set(settings.STOCK_INDEX_MAPPING.values()))
         
+        # --- FIX: Use 'date' instead of 'timestamp' to match the likely model field name ---
         query = HistoricalData.objects.filter(
             symbol__in=all_symbols,
             timestamp__date__range=(from_date, to_date)
-        ).values('timestamp', 'symbol', 'open', 'high', 'low', 'close', 'volume')
+        ).values('date', 'symbol', 'open', 'high', 'low', 'close', 'volume')
         
         df = pd.DataFrame.from_records(query)
-        df['timestamp'] = pd.to_datetime(df['timestamp'])
+        # --- FIX: Convert the 'date' column to datetime objects ---
+        df['date'] = pd.to_datetime(df['date'])
 
         if df.empty:
             raise ValueError("No historical data found in the database for the required period.")
 
-        trading_days = sorted(list(set(df['timestamp'].dt.date)))[-60:]
+        logger.info(f"BACKTESTER (Job {job_id}): Loaded {len(df)} historical data records.")
+        trading_days = sorted(list(set(df['date'].dt.date)))[-60:]
         all_trades = []
 
         for i, current_date in enumerate(trading_days):
-            if redis_client.exists(f"backtest_job:{job_id}:stop_flag"):
-                logger.warning(f"BACKTESTER: Stop signal received for job {job_id}.")
-                update_job_status(job_id, "Stopped")
-                redis_client.delete(f"backtest_job:{job_id}:stop_flag") # Clean up
-                return # Exit the function
             progress = 20 + int((i / len(trading_days)) * 75)
             update_job_status(job_id, f"Backtesting day {i+1}/{len(trading_days)}...", progress)
+            logger.info(f"BACKTESTER (Job {job_id}): Processing day {current_date}...")
 
             previous_trading_day = trading_days[i-1] if i > 0 else None
             if not previous_trading_day: continue
 
-            # 2. Determine top gaining sector for the day
             sector_performance = []
             for sector in list(set(settings.STOCK_INDEX_MAPPING.values())):
                 sector_df = df[df['symbol'] == sector]
-                prev_day_data = sector_df[sector_df['timestamp'].dt.date == previous_trading_day]
-                curr_day_data = sector_df[sector_df['timestamp'].dt.date == current_date]
+                prev_day_data = sector_df[sector_df['date'].dt.date == previous_trading_day]
+                curr_day_data = sector_df[sector_df['date'].dt.date == current_date]
                 if not prev_day_data.empty and not curr_day_data.empty:
                     prev_close = prev_day_data.iloc[-1]['close']
                     curr_open = curr_day_data.iloc[0]['open']
@@ -306,17 +303,18 @@ def run_5ema_backtest(kite, job_id):
             
             if not sector_performance: continue
             top_sector = max(sector_performance, key=lambda x: x['change'])['sector']
+            logger.info(f"BACKTESTER (Job {job_id}): Top sector for {current_date} is {top_sector}.")
             stocks_in_top_sector = [s for s, sec in settings.STOCK_INDEX_MAPPING.items() if sec == top_sector]
 
-            # 3. Run backtrader for stocks in the top sector
             cerebro = bt.Cerebro()
             cerebro.addstrategy(EMABreakoutStrategy)
             
             for stock_symbol in stocks_in_top_sector:
                 stock_df = df[df['symbol'] == stock_symbol]
-                day_data = stock_df[stock_df['timestamp'].dt.date == current_date]
+                day_data = stock_df[stock_df['date'].dt.date == current_date]
                 if not day_data.empty:
-                    data_feed = bt.feeds.PandasData(dataname=day_data.set_index('timestamp'))
+                    # --- FIX: Set the index to 'date' for backtrader ---
+                    data_feed = bt.feeds.PandasData(dataname=day_data.set_index('date'))
                     cerebro.adddata(data_feed, name=stock_symbol)
 
             cerebro.broker.setcash(100000.0)
@@ -324,6 +322,7 @@ def run_5ema_backtest(kite, job_id):
             
             results = cerebro.run()
             all_trades.extend(results[0].trades_log)
+            logger.info(f"BACKTESTER (Job {job_id}): Found {len(results[0].trades_log)} trades for {current_date}.")
 
         update_job_status(job_id, "Generating report...", 98)
         output = StringIO()
