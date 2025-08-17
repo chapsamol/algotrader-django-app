@@ -539,14 +539,17 @@ def chartink_scanner_view(request, strategy_id=None):
             strategy.save()
             form.save_m2m() # Important for saving ManyToManyFields
 
-            # --- NEW: Detailed Telegram Alert ---
+            # --- FIX: Correctly handle the list from the JSONField ---
             action = "updated" if instance else "created"
             
-            # Handle optional/boolean fields for clear messaging
             alert_name = strategy.alert_name or "Not set"
             time_exit = f"{strategy.time_based_exit_minutes} mins" if strategy.time_based_exit_minutes else "Not set"
             conditions = strategy.chartink_conditions or "Not set"
-            indices = ", ".join([index.name for index in strategy.selected_indices.all()]) if strategy.selected_indices.exists() else "None"
+            
+            # The 'selected_indices' field is now a list of strings
+            selected_indices = strategy.selected_indices
+            indices = ", ".join(selected_indices) if selected_indices else "None"
+            
             sector_filter_status = 'On' if strategy.gainer_loser_filter else 'Off'
             index_exit_status = 'On' if strategy.index_exit_enabled else 'Off'
 
@@ -634,7 +637,7 @@ def toggle_strategy_status(request, strategy_id):
         return JsonResponse({'status': 'success', 'is_active': strategy.is_active})
     
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
-
+    
 # New views for the legal pages
 def privacy_policy_view(request):
     """Renders the privacy policy page."""
