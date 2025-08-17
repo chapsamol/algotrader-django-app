@@ -283,7 +283,19 @@ class IndexSymbol(models.Model):
 
     def __str__(self):
         return self.name
+# trading/models.py
 
+class HistoricalData(models.Model):
+    symbol = models.CharField(max_length=50, db_index=True)
+    timestamp = models.DateTimeField(db_index=True)
+    open = models.FloatField()
+    high = models.FloatField()
+    low = models.FloatField()
+    close = models.FloatField()
+    volume = models.PositiveIntegerField()
+
+    class Meta:
+        unique_together = ('symbol', 'timestamp') # Prevents duplicate data
 class ChartinkStrategy(models.Model):
     """
     Represents a single Chartink-based trading strategy created by a user.

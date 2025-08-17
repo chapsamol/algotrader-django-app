@@ -178,9 +178,9 @@ def run_nifty500_performance_scan(kite, job_id, duration):
         logger.error(f"BACKTESTER: Job {job_id} (Nifty 500 performance) failed: {e}", exc_info=True)
         update_job_status(job_id, f"Error: {e}", -1)
 
-class EMACrossoverStrategy(bt.Strategy):
+class EMABreakoutStrategy(bt.Strategy):
     """
-    A Backtrader strategy that implements the 5 EMA crossover logic.
+    A Backtrader strategy that implements the 5 EMA crossover and breakout logic.
     """
     params = (
         ('target_percent', 1.5),
@@ -193,6 +193,7 @@ class EMACrossoverStrategy(bt.Strategy):
         self.trade_high = 0
         self.entry_price = 0
         self.trades_log = []
+        self.day_high = 0
 
     def notify_order(self, order):
         if order.status in [order.Submitted, order.Accepted]:
@@ -205,10 +206,11 @@ class EMACrossoverStrategy(bt.Strategy):
             elif order.issell():
                 pnl = (order.executed.price - self.entry_price) * order.executed.size
                 self.trades_log.append({
+                    'date': self.data.datetime.date(0).isoformat(),
                     'symbol': self.data._name,
-                    'entry_time': self.data.datetime.date(0),
+                    'entry_time': self.entry_time.isoformat(),
                     'entry_price': self.entry_price,
-                    'exit_time': self.data.datetime.date(0),
+                    'exit_time': self.data.datetime.time(0).isoformat(),
                     'exit_price': order.executed.price,
                     'pnl': pnl
                 })
@@ -216,19 +218,28 @@ class EMACrossoverStrategy(bt.Strategy):
         self.order = None
 
     def next(self):
+        current_time = self.data.datetime.time(0)
+        
+        if current_time >= dt_time(9, 15):
+            self.day_high = max(self.day_high, self.data.high[0])
+
         if self.order:
             return
 
         if not self.position:
-            is_pattern_match = False
-            if len(self.data) > 2:
-                if (self.data.close[-2] > self.data.open[-2] and self.data.close[-1] < self.data.open[-1]) or \
-                   (self.data.close[-2] < self.data.open[-2] and self.data.close[-1] > self.data.open[-1]) or \
-                   (self.data.close[-2] < self.data.open[-2] and self.data.close[-1] < self.data.open[-1]):
-                    is_pattern_match = True
+            if current_time > dt_time(9, 25):
+                candle1_open = self.data.open.get(ago=-2, size=1)[0]
+                candle1_close = self.data.close.get(ago=-2, size=1)[0]
+                candle2_open = self.data.open.get(ago=-1, size=1)[0]
+                candle2_close = self.data.close.get(ago=-1, size=1)[0]
 
-            if is_pattern_match and self.data.close[0] > self.data.high[-1]:
-                self.order = self.buy()
+                is_pattern_match = (candle1_close < candle1_open and candle2_close < candle2_open) or \
+                                   (candle1_close > candle1_open and candle2_close < candle2_open) or \
+                                   (candle1_close < candle1_open and candle2_close > candle2_open)
+
+                if is_pattern_match and self.data.close[0] > self.day_high:
+                    self.order = self.buy()
+                    self.entry_time = current_time
         else:
             trailing_stop = self.trade_high * (1 - self.p.trailing_stoploss_percent / 100)
             target = self.entry_price * (1 + self.p.target_percent / 100)
@@ -241,62 +252,66 @@ class EMACrossoverStrategy(bt.Strategy):
 
 def run_5ema_backtest(kite, job_id):
     """
-    Runs the detailed 5 EMA crossover backtest for all mapped stocks using backtrader.
+    Runs the detailed 5 EMA crossover backtest using historical data from the local database.
     """
     try:
         logger.info(f"BACKTESTER: Starting job {job_id} for 5 EMA Crossover backtest.")
-        update_job_status(job_id, "Initializing 5 EMA backtest...", 5)
+        update_job_status(job_id, "Initializing backtest...", 5)
 
-        nse_instruments = kite.instruments("NSE")
-        instrument_map = {inst['tradingsymbol']: inst['instrument_token'] for inst in nse_instruments}
-        
-        stocks_to_test = list(settings.STOCK_INDEX_MAPPING.keys())
-        indices_to_test = list(set(settings.STOCK_INDEX_MAPPING.values()))
-        
         to_date = date.today()
-        from_date = to_date - timedelta(days=60)
+        from_date = to_date - timedelta(days=90) # Fetch a wider range to ensure 60 trading days
         
-        historical_data = {}
-        for symbol in stocks_to_test + indices_to_test:
-            token = instrument_map.get(symbol)
-            if token:
-                try:
-                    records = kite.historical_data(token, from_date, to_date, "5minute")
-                    historical_data[symbol] = pd.DataFrame(records)
-                    time.sleep(0.3)
-                except Exception:
-                    continue
+        # 1. Fetch all necessary data from the local database into a pandas DataFrame
+        update_job_status(job_id, "Loading historical data from database...", 10)
+        all_symbols = list(settings.STOCK_INDEX_MAPPING.keys()) + list(set(settings.STOCK_INDEX_MAPPING.values()))
         
-        all_trades = []
-        for i in range(60):
-            current_date = from_date + timedelta(days=i)
-            if current_date.weekday() >= 5: continue
+        query = HistoricalData.objects.filter(
+            symbol__in=all_symbols,
+            timestamp__date__range=(from_date, to_date)
+        ).values('timestamp', 'symbol', 'open', 'high', 'low', 'close', 'volume')
+        
+        df = pd.DataFrame.from_records(query)
+        df['timestamp'] = pd.to_datetime(df['timestamp'])
 
-            # --- Logic to determine top gaining sector for the day ---
+        if df.empty:
+            raise ValueError("No historical data found in the database for the required period.")
+
+        trading_days = sorted(list(set(df['timestamp'].dt.date)))[-60:]
+        all_trades = []
+
+        for i, current_date in enumerate(trading_days):
+            progress = 20 + int((i / len(trading_days)) * 75)
+            update_job_status(job_id, f"Backtesting day {i+1}/{len(trading_days)}...", progress)
+
+            previous_trading_day = trading_days[i-1] if i > 0 else None
+            if not previous_trading_day: continue
+
+            # 2. Determine top gaining sector for the day
             sector_performance = []
-            for sector in indices_to_test:
-                df = historical_data.get(sector)
-                if df is not None and not df.empty:
-                    day_data = df[df['date'].dt.date == current_date]
-                    if not day_data.empty:
-                        change = (day_data.iloc[-1]['close'] - day_data.iloc[0]['open']) / day_data.iloc[0]['open'] * 100
-                        sector_performance.append({'sector': sector, 'change': change})
+            for sector in list(set(settings.STOCK_INDEX_MAPPING.values())):
+                sector_df = df[df['symbol'] == sector]
+                prev_day_data = sector_df[sector_df['timestamp'].dt.date == previous_trading_day]
+                curr_day_data = sector_df[sector_df['timestamp'].dt.date == current_date]
+                if not prev_day_data.empty and not curr_day_data.empty:
+                    prev_close = prev_day_data.iloc[-1]['close']
+                    curr_open = curr_day_data.iloc[0]['open']
+                    change = ((curr_open - prev_close) / prev_close) * 100
+                    sector_performance.append({'sector': sector, 'change': change})
             
             if not sector_performance: continue
             top_sector = max(sector_performance, key=lambda x: x['change'])['sector']
             stocks_in_top_sector = [s for s, sec in settings.STOCK_INDEX_MAPPING.items() if sec == top_sector]
 
-            # --- Run backtrader for stocks in the top sector ---
+            # 3. Run backtrader for stocks in the top sector
             cerebro = bt.Cerebro()
-            cerebro.addstrategy(EMACrossoverStrategy)
+            cerebro.addstrategy(EMABreakoutStrategy)
             
             for stock_symbol in stocks_in_top_sector:
-                df = historical_data.get(stock_symbol)
-                if df is not None and not df.empty:
-                    day_data = df[df['date'].dt.date == current_date]
-                    if not day_data.empty:
-                        data_feed = bt.feeds.PandasData(dataname=day_data, datetime='date')
-                        cerebro.adddata(data_feed, name=stock_symbol)
+                stock_df = df[df['symbol'] == stock_symbol]
+                day_data = stock_df[stock_df['timestamp'].dt.date == current_date]
+                if not day_data.empty:
+                    data_feed = bt.feeds.PandasData(dataname=day_data.set_index('timestamp'))
+                    cerebro.adddata(data_feed, name=stock_symbol)
 
             cerebro.broker.setcash(100000.0)
             cerebro.addsizer(bt.sizers.FixedSize, stake=10)
@@ -304,11 +319,12 @@ def run_5ema_backtest(kite, job_id):
             results = cerebro.run()
             all_trades.extend(results[0].trades_log)
 
+        update_job_status(job_id, "Generating report...", 98)
         output = StringIO()
         writer = csv.writer(output)
-        writer.writerow(['Date', 'Symbol', 'Entry Time', 'Entry Price', 'Exit Time', 'Exit Price', 'P&L', 'Reason'])
+        writer.writerow(['Date', 'Symbol', 'Entry Time', 'Entry Price', 'Exit Time', 'Exit Price', 'P&L'])
         for trade in all_trades:
-            writer.writerow([trade['entry_time'], trade['symbol'], trade['entry_time'], trade['entry_price'], trade['exit_time'], trade['exit_price'], trade['pnl'], "Backtest"])
+            writer.writerow([trade['date'], trade['symbol'], trade['entry_time'], trade['entry_price'], trade['exit_time'], trade['exit_price'], trade['pnl']])
         
         result_key = f"backtest_result:{job_id}"
         redis_client.set(result_key, output.getvalue(), ex=3600)
