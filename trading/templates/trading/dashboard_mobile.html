@@ -284,9 +284,9 @@
           <div class="actions">
                 <button type="submit" class="btn secondary"><span class="material-icons">save</span>Save Settings</button>
                 {% if account.broker == 'zerodha' %}
-                    <a href="{% url 'kite_login' %}" class="btn"><span class="material-icons">login</span>{% if account.access_token %}Refresh{% else %}Login with Kite{% endif %}</a>
+                  <a href="{% url 'kite_login' %}" class="btn"><span class="material-icons">login</span>{% if is_connected %}Refresh{% else %}Login with Kite{% endif %}</a>
                 {% elif account.broker == 'dhan' %}
-                    <a href="{% url 'dhan_login' %}" class="btn"><span class="material-icons">login</span>{% if account.access_token %}Reconnect{% else %}Login with Dhan{% endif %}</a>
+                  <a href="{% url 'dhan_login' %}" class="btn"><span class="material-icons">login</span>{% if is_connected %}Reconnect{% else %}Login with Dhan{% endif %}</a>
                 {% endif %}
             </div>
         </form>

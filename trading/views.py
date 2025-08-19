@@ -532,7 +532,14 @@ def dashboard(request):
     
     # --- SIMPLIFIED: Directly access the user's single account ---
     user_account = request.user.account
-    
+     # --- NEW: Timezone-aware connection check ---
+    is_connected = False
+    if user_account.access_token and user_account.access_token_generated_at:
+        ist = pytz.timezone('Asia/Kolkata')
+        today_in_india = datetime.now(ist).date()
+        token_date_in_india = user_account.access_token_generated_at.astimezone(ist).date()
+        if token_date_in_india == today_in_india:
+            is_connected = True
     # Determine Subscription Status
     is_on_trial = False
     has_active_subscription = False
@@ -550,6 +557,7 @@ def dashboard(request):
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
+        'is_connected': is_connected,
     }
     
     # Render the Correct Template

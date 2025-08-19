@@ -404,9 +404,10 @@
             
             <div class="stock-card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
                 <div class="stock-title" style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-size: 1.2rem; font-family: var(--font-primary);">{{ user.account.get_broker_display }} Account</span>
-                    <span class="{% if user.account.access_token %}positive-pnl{% else %}negative-pnl{% endif %}" style="font-weight: 600; display: flex; align-items: center; gap: 0.5rem;">
-                        {% if account.access_token %}
+                    <span style="font-size: 1.2rem; font-family: var(--font-primary);">{{ account.get_broker_display }} Account</span>
+                    <!-- MODIFIED: Use the new is_connected variable -->
+                    <span class="{% if is_connected %}positive-pnl{% else %}negative-pnl{% endif %}" style="font-weight: 600; display: flex; align-items: center; gap: 0.5rem;">
+                        {% if is_connected %}
                             <i data-feather="check-circle"></i> Connected
                         {% else %}
                             <i data-feather="x-circle"></i> Not Connected
@@ -428,10 +429,11 @@
                     <div class="actions" style="grid-column: 1 / -1; margin-top: 1rem;">
                         <button type="submit" class="btn btn-secondary"><i data-feather="save" class="icon"></i> Save</button>
                         
+                         <!-- MODIFIED: Use the new is_connected variable -->
                         {% if account.broker == 'zerodha' %}
-                            <a href="{% url 'kite_login' %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Refresh{% else %}Login with Kite{% endif %}</a>
+                            <a href="{% url 'kite_login' %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if is_connected %}Refresh Token{% else %}Login with Kite{% endif %}</a>
                         {% elif account.broker == 'dhan' %}
-                            <a href="{% url 'dhan_login' %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Reconnect{% else %}Login with Dhan{% endif %}</a>
+                            <a href="{% url 'dhan_login' %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if is_connected %}Reconnect{% else %}Login with Dhan{% endif %}</a>
                         {% endif %}
                     </div>
                 </form>
