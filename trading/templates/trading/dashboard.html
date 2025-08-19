@@ -394,24 +394,31 @@
         </div>
 
         <div class="card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-                <h3 class="card-header" style="border: none; margin: 0; padding: 0;"><i data-feather="sliders"></i> Live Dashboard Trading Accounts setting</h3>
-                <!-- The "+ Add Account" button was here and has been removed -->
+            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+                <h2 style="display: flex; align-items: center; gap: 0.75rem;"><i data-feather="briefcase"></i> Trading Account</h2>
+                <div>
+                    <a href="{% url 'account_settings' %}" class="btn btn-secondary"><i data-feather="settings" class="icon"></i> Settings</a>
+                    <a href="{% url 'delete_account' %}" class="btn btn-sell"><i data-feather="trash" class="icon"></i> Delete</a>
+                </div>
             </div>
-            {% for account in accounts %}
+            
             <div class="stock-card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
-                <div class="stock-title" style="margin-bottom: 1rem;">
-                    <span style="font-size: 1.2rem; font-family: var(--font-primary);">{{ account.account_name }}</span>
-                    <span class="{% if account.access_token %}positive-pnl{% else %}negative-pnl{% endif %}" style="font-weight: 600;">
-                        {% if account.access_token %} <i data-feather="check-circle"></i> Connected {% else %} <i data-feather="x-circle"></i> Not Connected {% endif %}
+                <div class="stock-title" style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 1.2rem; font-family: var(--font-primary);">{{ user.account.get_broker_display }} Account</span>
+                    <span class="{% if user.account.access_token %}positive-pnl{% else %}negative-pnl{% endif %}" style="font-weight: 600; display: flex; align-items: center; gap: 0.5rem;">
+                        {% if account.access_token %}
+                            <i data-feather="check-circle"></i> Connected
+                        {% else %}
+                            <i data-feather="x-circle"></i> Not Connected
+                        {% endif %}
                     </span>
                 </div>
                 
                 <form action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
                     {% csrf_token %}
                     <div class="form-group"><label>Live Trade Dashboard Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
-                    <div class="form-group"><label>option Lots</label><input type="number" name="option_lots" value="{{ account.option_lots }}" min="1"></div>
-                    <div class="form-group"><label>dashboard Strike %</label><input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1" title="Option Strike Distance (%)"></div>
+                    <div class="form-group"><label>Option Lots</label><input type="number" name="option_lots" value="{{ account.option_lots }}" min="1"></div>
+                    <div class="form-group"><label>Dashboard Strike %</label><input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1" title="Option Strike Distance (%)"></div>
                     <div class="form-group"><label>Telegram Bot Token</label><input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}"></div>
                     <div class="form-group"><label>Telegram Chat ID</label><input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}"></div>
                     <div class="form-group"><label>Telegram Cash Tgt %</label><input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1"></div>
@@ -420,9 +427,12 @@
                     <div class="form-group"><label>Telegram Opt SL %</label><input type="number" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1"></div>
                     <div class="actions" style="grid-column: 1 / -1; margin-top: 1rem;">
                         <button type="submit" class="btn btn-secondary"><i data-feather="save" class="icon"></i> Save</button>
-                        <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
-                        <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit" class="icon"></i> Edit</a>
-                        {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn btn-sell"><i data-feather="trash" class="icon"></i> Delete</a>{% endif %}
+                        
+                        {% if account.broker == 'zerodha' %}
+                            <a href="{% url 'kite_login' %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Refresh{% else %}Login with Kite{% endif %}</a>
+                        {% elif account.broker == 'dhan' %}
+                            <a href="{% url 'dhan_login' %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Reconnect{% else %}Login with Dhan{% endif %}</a>
+                        {% endif %}
                     </div>
                 </form>
 
@@ -430,7 +440,7 @@
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Algotrading Settings</summary>
                     <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
                         {% csrf_token %}
-                        {% with form=account_algo_forms|get_item:account.id %}
+                        {% with form=account_algo_form %}
                         <div class="algo-settings-form">
                             <fieldset class="algo-settings-fieldset"><legend>Capital & Limits</legend>
                                 <div class="form-group">{{ form.algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div>
@@ -510,7 +520,7 @@
                 <button id="close-disclaimer-btn" class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
                 <h2 class="modal-title"><i data-feather="alert-triangle"></i> Disclaimer</h2>
                 <div class="modal-body">
-                    <p>Currently our app supports only <strong>ZERODHA USERS.</strong> All content, tools, and scanner results provided on this platform are for <strong>educational and informational purposes only.</strong></p>
+                    <p>Currently our app supports only <strong> DHAN and ZERODHA USERS.</strong> All content, tools, and scanner results provided on this platform are for <strong>educational and informational purposes only.</strong></p>
                     <p>We are <strong>not SEBI Registered Investment Advisors.</strong> The information provided does not constitute financial, investment, or trading advice. You are solely responsible for all trading and investment decisions you make.</p>
                     <p>By using this platform, you acknowledge that you have read and understood this disclaimer.</p>
                 </div>

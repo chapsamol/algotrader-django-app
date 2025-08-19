@@ -256,34 +256,46 @@
     <div class="card"><div class="card-header"><h2>Sector Performance</h2></div><div class="sector-list-container"><div><h3>Top Gaining Sectors</h3><div id="top-gaining-sectors"></div></div><div><h3>Top Falling Sectors</h3><div id="top-falling-sectors"></div></div></div></div>
     <div class="card"><div class="card-header"><h2>Open Positions</h2></div><div class="table-container" id="open-positions-container"></div></div>
     <div class="card">
-      <div class="card-header"><h2>Trading Accounts</h2><a href="{% url 'add_account' %}" class="btn">Add</a></div>
-      {% for account in accounts %}
-      <div class="stock-card" data-symbol="{{ account.account_name }}" style="margin-bottom: 24px;">
-        <div class="stock-title">{{ account.account_name }} {% if account.is_master %}(Master){% endif %}</div>
-        <form action="{% url 'update_trading_settings' account.id %}" method="post">{% csrf_token %}
+      <div class="card-header">
+        <h2>Trading Account</h2>
+        <div>
+            <a href="{% url 'account_settings' %}" class="btn secondary">Settings</a>
+            <a href="{% url 'delete_account' %}" class="btn danger">Delete</a>
+        </div>
+      </div>
+      <div class="stock-card">
+        <div class="stock-title">{{ account.get_broker_display }} Account</div>
+        <form action="{% url 'update_trading_settings' account.id %}" method="post">
+            {% csrf_token %}
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px;">
-                <div class="form-group"><label for="trade_capital_{{account.id}}">Capital</label><input type="number" id="trade_capital_{{account.id}}" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
-                <div class="form-group"><label for="option_lots_{{account.id}}">Lots</label><input type="number" id="option_lots_{{account.id}}" name="option_lots" value="{{ account.option_lots }}" min="1"></div>
-                <div class="form-group"><label for="option_strike_percentage_{{account.id}}">Strike %</label><input type="number" id="option_strike_percentage_{{account.id}}" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1"></div>
-                <div class="form-group"><label for="cash_target_percentage_{{account.id}}">Cash Tgt %</label><input type="number" id="cash_target_percentage_{{account.id}}" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1"></div>
-                <div class="form-group"><label for="cash_sl_percentage_{{account.id}}">Cash SL %</label><input type="number" id="cash_sl_percentage_{{account.id}}" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1"></div>
-                <div class="form-group"><label for="option_target_percentage_{{account.id}}">Opt Tgt %</label><input type="number" id="option_target_percentage_{{account.id}}" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1"></div>
-                <div class="form-group"><label for="option_sl_percentage_{{account.id}}">Opt SL %</label><input type="number" id="option_sl_percentage_{{account.id}}" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1"></div>
+                <div class="form-group"><label>Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
+                <div class="form-group"><label>Lots</label><input type="number" name="option_lots" value="{{ account.option_lots }}" min="1"></div>
+
+                <div class="form-group"><label>Strike %</label><input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1"></div>
+                <div class="form-group"><label>Cash Tgt %</label><input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1"></div>
+                <div class="form-group"><label>Cash SL %</label><input type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1"></div>
+                <div class="form-group"><label>Opt Tgt %</label><input type="number" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1"></div>
+                <div class="form-group"><label>Opt SL %</label><input type="number" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1"></div>
             </div>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-top: 16px;">
-                <div class="form-group"><label for="telegram_bot_token_{{account.id}}">Bot Token</label><input type="text" id="telegram_bot_token_{{account.id}}" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}"></div>
-                <div class="form-group"><label for="telegram_chat_id_{{account.id}}">Chat ID</label><input type="text" id="telegram_chat_id_{{account.id}}" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}"></div>
+                <div class="form-group"><label>Bot Token</label><input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}"></div>
+                <div class="form-group"><label>Chat ID</label><input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}"></div>
             </div>
           <div class="actions">
-            <button type="submit" class="btn secondary"><span class="material-icons">save</span>Save</button>
-            <a href="{% url 'kite_login' account.id %}" class="btn"><span class="material-icons">login</span>{% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
-            <a href="{% url 'edit_account' account.id %}" class="btn secondary"><span class="material-icons">edit</span>Edit</a>
-            {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn"><span class="material-icons">delete</span>Delete</a>{% endif %}
-          </div>
+                <button type="submit" class="btn secondary"><span class="material-icons">save</span>Save Settings</button>
+                {% if account.broker == 'zerodha' %}
+                    <a href="{% url 'kite_login' %}" class="btn"><span class="material-icons">login</span>{% if account.access_token %}Refresh{% else %}Login with Kite{% endif %}</a>
+                {% elif account.broker == 'dhan' %}
+                    <a href="{% url 'dhan_login' %}" class="btn"><span class="material-icons">login</span>{% if account.access_token %}Reconnect{% else %}Login with Dhan{% endif %}</a>
+                {% endif %}
+            </div>
         </form>
-        <details style="margin-top:24px;"><summary style="cursor:pointer;font-weight:500;">Algotrading Settings</summary>
-          <form action="{% url 'update_user_algotrading_settings' account.id %}" method="post" style="margin-top:16px;">{% csrf_token %}{% with form=account_algo_forms|get_item:account.id %}
-            <div class="algo-settings-form">
+        <details style="margin-top: 1.5rem;">
+            <summary style="font-weight: 600; cursor: pointer;">Algotrading Settings</summary>
+            <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
+                {% csrf_token %}
+                {% with form=account_algo_form %}
+                <div class="algo-settings-form">
               <fieldset><legend>Capital & Limits</legend><div>{{ form.algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div><div>{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div><div>{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div><div>{{ form.max_sell_trades_per_day.label_tag }} {{ form.max_sell_trades_per_day }}</div></fieldset>
               <fieldset><legend>Entry Filters</legend><div>{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div><div>{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div><div>{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div><div>{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div><div>{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div></fieldset>
               <fieldset><legend>Timing</legend><div>{{ form.trading_start_time.label_tag }} {{ form.trading_start_time }}</div><div>{{ form.trading_end_time.label_tag }} {{ form.trading_end_time }}</div><div>{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div><div>{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div></fieldset>
@@ -313,7 +325,7 @@
             <button id="close-disclaimer-btn" class="modal-close-btn"><span class="material-icons">close</span></button>
             <h2 class="modal-title"><span class="material-icons">gavel</span> Disclaimer</h2>
             <div class="modal-body">
-                <p>Currently our app supports only <strong>ZERODHA USERS.</strong> All content is for <strong>educational purposes only.</strong></p>
+                <p>Currently our app supports only <strong>DHAN AND ZERODHA USERS.</strong> All content is for <strong>educational purposes only.</strong></p>
                 <p>We are <strong>not SEBI Registered Investment Advisors.</strong> You are solely responsible for all trading and investment decisions you make.</p>
             </div>
         </div>

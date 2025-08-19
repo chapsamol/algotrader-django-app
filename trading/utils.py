@@ -64,18 +64,33 @@ def get_redis_connection():
         return redis.Redis(connection_pool=REDIS_POOL)
     
     return None
-def get_kite(account):
-    """Initializes a KiteConnect object for a given account."""
-    if not account or not account.access_token:
-        return None
-    try:
-        kite = KiteConnect(api_key=account.api_key)
-        kite.set_access_token(account.access_token)
-        return kite
-    except Exception as e:
-        logger.error(f"Failed to initialize Kite connection for {account.account_name}: {e}")
-        return None
-        
+# def get_kite(account):
+#     """Initializes a KiteConnect object for a given account."""
+#     if not account or not account.access_token:
+#         return None
+#     try:
+#         kite = KiteConnect(api_key=account.api_key)
+#         kite.set_access_token(account.access_token)
+#         return kite
+#     except Exception as e:
+#         logger.error(f"Failed to initialize Kite connection for {account.account_name}: {e}")
+#         return None
+def get_broker_client(account):
+    """
+    Returns an initialized broker client instance based on the account's broker type.
+    This is the central function for all broker interactions.
+    """
+    if account.broker == 'zerodha':
+        if not account.api_key or not account.access_token:
+            return None
+        return KiteBroker(account)
+    elif account.broker == 'dhan':
+        if not account.dhan_client_id or not account.access_token:
+            return None
+        return DhanBroker(account)
+    else:
+        logger.error(f"Unsupported broker type specified for account: {account.id}")
+        return None        
 def is_market_open():
     """Checks if the Indian stock market is open."""
     ist = pytz.timezone('Asia/Kolkata')

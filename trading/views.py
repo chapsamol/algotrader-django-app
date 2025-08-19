@@ -48,7 +48,7 @@ from .forms import (
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording
 from .utils import (
     is_market_open, get_kite, get_strike_step, send_telegram_message, 
-    round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection
+    round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection,get_broker_client
 )
 from . import simulation
 from django_otp import login as otp_login
@@ -141,8 +141,8 @@ def signup_view(request):
             user = form.save()
             account = Account.objects.create(
                 user=user,
-                account_name=f"{user.username}-account",
-                is_master=False,
+                # account_name=f"{user.username}-account",
+                # is_master=False,
                 subscription_expiry=timezone.now() + timedelta(days=1),
                 secret_question=form.cleaned_data['secret_question']
             )
@@ -466,53 +466,89 @@ def admin_secret_phrase_verify_view(request):
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 
+# @login_required
+# def dashboard(request):
+#     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
+#         logger.info(f"Admin {request.user.username} not OTP verified, redirecting")
+#         return redirect('login')
+    
+#     # Device Detection
+#     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
+#     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
+    
+#     # Fetch Core Data
+#     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
+#     primary_account = accounts.first()
+    
+#     # Prepare User-Specific Algotrading Forms
+#     account_algo_forms = {
+#         account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}")
+#         for account in accounts
+#     }
+    
+#     # Determine Subscription Status
+#     is_on_trial = False
+#     has_active_subscription = False
+#     if primary_account and not request.user.is_superuser:
+#         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
+#         if not has_used_key and primary_account.is_subscription_active:
+#             is_on_trial = True
+#         elif has_used_key and primary_account.is_subscription_active:
+#             has_active_subscription = True
+    
+#     # Assemble the Final Context Dictionary
+#     context = {
+#         'accounts': accounts,
+#         'account_algo_forms': account_algo_forms,
+#         'primary_account': primary_account,
+#         'market_open': is_market_open(),
+#         'is_on_trial': is_on_trial,
+#         'has_active_subscription': has_active_subscription,
+#     }
+    
+#     # Render the Correct Template
+#     if is_mobile:
+#         logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
+#         return render(request, 'trading/dashboard_mobile.html', context)
+#     else:
+#         logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
+#         return render(request, 'trading/dashboard.html', context)
 @login_required
 def dashboard(request):
-    if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
-        logger.info(f"Admin {request.user.username} not OTP verified, redirecting")
-        return redirect('login')
-    
+    """
+    Displays the main dashboard for the logged-in user, now simplified
+    for a one-to-one account model.
+    """
     # Device Detection
     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
     
-    # Fetch Core Data
-    accounts = Account.objects.filter(user=request.user).order_by('-is_master')
-    primary_account = accounts.first()
-    
-    # Prepare User-Specific Algotrading Forms
-    account_algo_forms = {
-        account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}")
-        for account in accounts
-    }
+    # --- SIMPLIFIED: Directly access the user's single account ---
+    user_account = request.user.account
     
     # Determine Subscription Status
     is_on_trial = False
     has_active_subscription = False
-    if primary_account and not request.user.is_superuser:
+    if not request.user.is_superuser:
         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
-        if not has_used_key and primary_account.is_subscription_active:
+        if not has_used_key and user_account.is_subscription_active:
             is_on_trial = True
-        elif has_used_key and primary_account.is_subscription_active:
+        elif has_used_key and user_account.is_subscription_active:
             has_active_subscription = True
     
     # Assemble the Final Context Dictionary
     context = {
-        'accounts': accounts,
-        'account_algo_forms': account_algo_forms,
-        'primary_account': primary_account,
+        'account': user_account,
+        'account_algo_form': AlgoTradingSettingsForm(instance=user_account),
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
     }
     
     # Render the Correct Template
-    if is_mobile:
-        logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
-        return render(request, 'trading/dashboard_mobile.html', context)
-    else:
-        logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
-        return render(request, 'trading/dashboard.html', context)
+    template_name = 'trading/dashboard_mobile.html' if is_mobile else 'trading/dashboard.html'
+    logger.info(f"Serving {template_name} for user {request.user.username}.")
+    return render(request, template_name, context)
 
 @login_required
 def chartink_scanner_view(request, strategy_id=None):
@@ -593,7 +629,22 @@ def chartink_scanner_view(request, strategy_id=None):
     }
     return render(request, 'trading/chartink_scanner.html', context)
 
-
+@login_required
+def account_settings_view(request):
+    """
+    Handles editing the user's single trading account.
+    """
+    user_account = request.user.account
+    if request.method == 'POST':
+        form = AccountForm(request.POST, instance=user_account)
+        if form.is_valid():
+            form.save()
+            messages.success(request, "Your account settings have been updated.")
+            return redirect('dashboard')
+    else:
+        form = AccountForm(instance=user_account)
+    
+    return render(request, 'trading/account_settings.html', {'form': form})
 @login_required
 def delete_chartink_strategy(request, strategy_id):
     """
@@ -998,12 +1049,24 @@ def edit_account(request, account_id):
     return render(request, 'trading/edit_account.html', {'form': form, 'account': account})
 
 
+# @login_required
+# def delete_account(request, account_id):
+#     account = get_object_or_404(Account, id=account_id, user=request.user)
+#     if not account.is_master:
+#         account.delete()
+#     return redirect('dashboard')
 @login_required
-def delete_account(request, account_id):
-    account = get_object_or_404(Account, id=account_id, user=request.user)
-    if not account.is_master:
-        account.delete()
-    return redirect('dashboard')
+def delete_account_view(request):
+    """
+    Handles deleting the user's single trading account.
+    """
+    if request.method == 'POST':
+        request.user.account.delete()
+        # You might want to delete the user as well
+        # request.user.delete() 
+        messages.success(request, "Your account has been deleted.")
+        return redirect('home')
+    return render(request, 'trading/delete_account_confirm.html')
 
 
 @login_required
@@ -1058,6 +1121,80 @@ def check_ws_status(request):
     return JsonResponse({'ready': is_running and initial_data_loaded})
 
 
+# @login_required
+# def place_order_cash(request):
+#     if not is_market_open():
+#         messages.error(request, "Market is closed.")
+#         return redirect('dashboard')
+
+#     if request.method == 'POST':
+#         symbol = request.POST.get('symbol')
+#         transaction_type = request.POST.get('transaction_type')
+
+#         accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
+#         if not accounts_to_trade:
+#             messages.error(request, "No connected accounts to trade with.")
+#             return redirect('dashboard')
+
+#         trade_group_id = uuid.uuid4().hex
+
+#         for account in accounts_to_trade:
+#             kite = get_kite(account)
+#             if not kite: continue
+
+#             try:
+#                 ltp_data = kite.ltp(f"NSE:{symbol}")
+#                 ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+#                 if ltp == 0: raise Exception("LTP is 0")
+
+#                 quantity = math.floor(account.trade_capital / ltp)
+#                 if quantity == 0: raise Exception("Insufficient capital for 1 share")
+
+#                 order_id = kite.place_order(
+#                     variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
+#                     tradingsymbol=symbol, transaction_type=transaction_type,
+#                     quantity=quantity, product=kite.PRODUCT_MIS,
+#                     order_type=kite.ORDER_TYPE_MARKET,
+#                 )
+#                 order_logger.info(
+#                     f"PLACED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Order ID: {order_id}")
+
+#                 is_reconciled = False
+#                 for _ in range(5):
+#                     time.sleep(1)
+#                     order_history = kite.order_history(order_id)
+#                     if order_history:
+#                         last_order = order_history[-1]
+#                         if last_order['status'] == 'COMPLETE':
+#                             Trade.objects.create(
+#                                 account=account, symbol=symbol, transaction_type=transaction_type,
+#                                 trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+#                                 status='OPEN', entry_price=last_order['average_price'], trade_group_id=trade_group_id
+#                             )
+#                             messages.success(request, f"Trade for {symbol} executed successfully.")
+#                             is_reconciled = True
+#                             break
+#                         elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+#                             messages.error(request,
+#                                            f"Trade for {symbol} failed: {last_order.get('status_message', 'Unknown reason')}")
+#                             is_reconciled = True
+#                             break
+
+#                 if not is_reconciled:
+#                     Trade.objects.create(
+#                         account=account, symbol=symbol, transaction_type=transaction_type,
+#                         trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+#                         status='PENDING_ENTRY', trade_group_id=trade_group_id
+#                     )
+#                     messages.info(request, f"Trade for {symbol} placed but confirmation is pending. Please reconcile.")
+
+#             except Exception as e:
+#                 messages.error(request, f"Failed to place trade for {symbol}: {e}")
+#                 order_logger.error(
+#                     f"FAILED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Reason: {e}")
+
+#     return redirect('dashboard')
+
 @login_required
 def place_order_cash(request):
     if not is_market_open():
@@ -1067,211 +1204,239 @@ def place_order_cash(request):
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
         transaction_type = request.POST.get('transaction_type')
+        try:
+            user_account = request.user.account
+            if not user_account.access_token:
+                messages.error(request, "Your trading account is not connected.")
+                return redirect('dashboard')
 
-        accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
-        if not accounts_to_trade:
-            messages.error(request, "No connected accounts to trade with.")
-            return redirect('dashboard')
+            broker = get_broker_client(user_account)
+            ltp_data = broker.get_ltp(instrument=f"NSE:{symbol}")
+            ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+            if ltp == 0: raise Exception("LTP is 0")
 
-        trade_group_id = uuid.uuid4().hex
+            quantity = math.floor(user_account.trade_capital / ltp)
+            if quantity == 0: raise Exception("Insufficient capital for 1 share")
 
-        for account in accounts_to_trade:
-            kite = get_kite(account)
-            if not kite: continue
-
-            try:
-                ltp_data = kite.ltp(f"NSE:{symbol}")
-                ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-                if ltp == 0: raise Exception("LTP is 0")
-
-                quantity = math.floor(account.trade_capital / ltp)
-                if quantity == 0: raise Exception("Insufficient capital for 1 share")
-
-                order_id = kite.place_order(
-                    variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
-                    tradingsymbol=symbol, transaction_type=transaction_type,
-                    quantity=quantity, product=kite.PRODUCT_MIS,
-                    order_type=kite.ORDER_TYPE_MARKET,
-                )
-                order_logger.info(
-                    f"PLACED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Order ID: {order_id}")
-
-                is_reconciled = False
-                for _ in range(5):
-                    time.sleep(1)
-                    order_history = kite.order_history(order_id)
-                    if order_history:
-                        last_order = order_history[-1]
-                        if last_order['status'] == 'COMPLETE':
-                            Trade.objects.create(
-                                account=account, symbol=symbol, transaction_type=transaction_type,
-                                trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-                                status='OPEN', entry_price=last_order['average_price'], trade_group_id=trade_group_id
-                            )
-                            messages.success(request, f"Trade for {symbol} executed successfully.")
-                            is_reconciled = True
-                            break
-                        elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                            messages.error(request,
-                                           f"Trade for {symbol} failed: {last_order.get('status_message', 'Unknown reason')}")
-                            is_reconciled = True
-                            break
-
-                if not is_reconciled:
-                    Trade.objects.create(
-                        account=account, symbol=symbol, transaction_type=transaction_type,
-                        trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-                        status='PENDING_ENTRY', trade_group_id=trade_group_id
-                    )
-                    messages.info(request, f"Trade for {symbol} placed but confirmation is pending. Please reconcile.")
-
-            except Exception as e:
-                messages.error(request, f"Failed to place trade for {symbol}: {e}")
-                order_logger.error(
-                    f"FAILED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Reason: {e}")
+            order_id = broker.place_order(
+                variety='REGULAR', exchange='NSE',
+                tradingsymbol=symbol, transaction_type=transaction_type,
+                quantity=quantity, product='MIS',
+                order_type='MARKET',
+            )
+            
+            Trade.objects.create(
+                account=user_account, symbol=symbol, transaction_type=transaction_type,
+                trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+                status='PENDING', trade_group_id=uuid.uuid4().hex
+            )
+            messages.success(request, f"Order for {symbol} placed successfully.")
+            order_logger.info(f"PLACED [CASH ENTRY] - User: {request.user.username}, Symbol: {symbol}, Order ID: {order_id}")
+        
+        except Exception as e:
+            messages.error(request, f"Failed to place trade for {symbol}: {e}")
+            order_logger.error(f"FAILED [CASH ENTRY] - User: {request.user.username}, Symbol: {symbol}, Reason: {e}")
 
     return redirect('dashboard')
 
+# @login_required
+# def place_order_option(request):
+#     if not is_market_open():
+#         return HttpResponse("Market is closed. Cannot place intraday orders.", status=400)
+
+#     if request.method == 'POST':
+#         symbol = request.POST.get('symbol')
+#         option_type = request.POST.get('option_type')
+
+#         accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
+#         if not accounts_to_trade:
+#             return HttpResponse("No connected accounts to trade with.", status=400)
+
+#         trade_group_id = uuid.uuid4().hex
+
+#         primary_account = accounts_to_trade.first()
+#         kite = get_kite(primary_account)
+#         if not kite:
+#             return HttpResponse("Primary account is not connected.", status=400)
+
+#         try:
+#             instruments = kite.instruments("NFO")
+#             if not any(inst['name'] == symbol for inst in instruments):
+#                 messages.error(request, f"{symbol} is not tradable in the F&O segment.")
+#                 return redirect('dashboard')
+
+#             ltp_data = kite.ltp(f"NSE:{symbol}")
+#             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+#             step = get_strike_step(ltp)
+
+#             percentage = primary_account.option_strike_percentage / 100.0
+
+#             if option_type == 'CE':
+#                 target_price = ltp * (1 + percentage)
+#             else:
+#                 target_price = ltp * (1 - percentage)
+
+#             strike_price = round(target_price / step) * step
+
+#             potential_options = [
+#                 inst for inst in instruments
+#                 if
+#                 inst['name'] == symbol and inst['strike'] == strike_price and inst['instrument_type'] == option_type and
+#                 inst['expiry'] > datetime.now().date()
+#             ]
+#             if not potential_options: raise Exception(f"No options found for {symbol} at strike {strike_price}")
+
+#             potential_options.sort(key=lambda x: x['expiry'])
+#             option_instrument = potential_options[0]
+
+#             option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
+#             option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
+#             if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
+
+#             limit_price = round_to_tick(option_ltp * 1.05)
+
+#         except Exception as e:
+#             order_logger.error(f"FAILED [OPTION LOOKUP] - Symbol: {symbol}, Reason: {e}")
+#             messages.error(request, f"Could not find a suitable option for {symbol}. Reason: {e}")
+#             return redirect('dashboard')
+
+#         for account in accounts_to_trade:
+#             kite = get_kite(account)
+#             if not kite: continue
+
+#             try:
+#                 lot_size = option_instrument['lot_size']
+#                 quantity = account.option_lots * lot_size
+
+#                 order_id = kite.place_order(
+#                     variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
+#                     tradingsymbol=option_instrument['tradingsymbol'],
+#                     transaction_type=kite.TRANSACTION_TYPE_BUY,
+#                     quantity=quantity, product=kite.PRODUCT_MIS,
+#                     order_type=kite.ORDER_TYPE_LIMIT, price=limit_price
+#                 )
+
+#                 Trade.objects.create(
+#                     account=account, symbol=option_instrument['tradingsymbol'],
+#                     transaction_type=kite.TRANSACTION_TYPE_BUY,
+#                     trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
+#                     status='PENDING_ENTRY', trade_group_id=trade_group_id
+#                 )
+#                 order_logger.info(
+#                     f"PLACED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Order ID: {order_id}")
+#             except Exception as e:
+#                 order_logger.error(
+#                     f"FAILED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Reason: {e}")
+
+#     return redirect('dashboard')
 
 @login_required
 def place_order_option(request):
     if not is_market_open():
-        return HttpResponse("Market is closed. Cannot place intraday orders.", status=400)
+        messages.error(request, "Market is closed.")
+        return redirect('dashboard')
 
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
         option_type = request.POST.get('option_type')
-
-        accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
-        if not accounts_to_trade:
-            return HttpResponse("No connected accounts to trade with.", status=400)
-
-        trade_group_id = uuid.uuid4().hex
-
-        primary_account = accounts_to_trade.first()
-        kite = get_kite(primary_account)
-        if not kite:
-            return HttpResponse("Primary account is not connected.", status=400)
-
         try:
-            instruments = kite.instruments("NFO")
-            if not any(inst['name'] == symbol for inst in instruments):
-                messages.error(request, f"{symbol} is not tradable in the F&O segment.")
+            user_account = request.user.account
+            if not user_account.access_token:
+                messages.error(request, "Your trading account is not connected.")
                 return redirect('dashboard')
 
-            ltp_data = kite.ltp(f"NSE:{symbol}")
+            broker = get_broker_client(user_account)
+            instruments = broker.instruments("NFO")
+            ltp_data = broker.get_ltp(instrument=f"NSE:{symbol}")
             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
             step = get_strike_step(ltp)
 
-            percentage = primary_account.option_strike_percentage / 100.0
-
-            if option_type == 'CE':
-                target_price = ltp * (1 + percentage)
-            else:
-                target_price = ltp * (1 - percentage)
-
+            percentage = user_account.option_strike_percentage / 100.0
+            target_price = ltp * (1 + percentage) if option_type == 'CE' else ltp * (1 - percentage)
             strike_price = round(target_price / step) * step
 
             potential_options = [
                 inst for inst in instruments
-                if
-                inst['name'] == symbol and inst['strike'] == strike_price and inst['instrument_type'] == option_type and
-                inst['expiry'] > datetime.now().date()
+                if inst['name'] == symbol and 
+                   inst['strike'] == strike_price and 
+                   inst['instrument_type'] == option_type and
+                   inst['expiry'] > datetime.now().date()
             ]
-            if not potential_options: raise Exception(f"No options found for {symbol} at strike {strike_price}")
+
+            if not potential_options:
+                raise Exception(f"No suitable {option_type} options found for {symbol} near strike {strike_price}.")
 
             potential_options.sort(key=lambda x: x['expiry'])
             option_instrument = potential_options[0]
+            option_symbol = option_instrument['tradingsymbol']
+            quantity = user_account.option_lots * option_instrument['lot_size']
+            trade_group_id = uuid.uuid4().hex
 
-            option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
-            option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
-            if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
+            order_id = broker.place_order(
+                variety='REGULAR', exchange='NFO',
+                tradingsymbol=option_symbol, transaction_type='BUY',
+                quantity=quantity, product='MIS',
+                order_type='MARKET'
+            )
 
-            limit_price = round_to_tick(option_ltp * 1.05)
+            Trade.objects.create(
+                account=user_account, symbol=option_symbol,
+                transaction_type='BUY', trade_type='OPTION',
+                quantity=quantity, entry_order_id=order_id,
+                status='PENDING', trade_group_id=trade_group_id
+            )
+            messages.success(request, f"Option order for {option_symbol} placed successfully.")
+            order_logger.info(f"PLACED [OPTION ENTRY] - User: {request.user.username}, Symbol: {option_symbol}, Order ID: {order_id}")
 
         except Exception as e:
-            order_logger.error(f"FAILED [OPTION LOOKUP] - Symbol: {symbol}, Reason: {e}")
             messages.error(request, f"Could not find a suitable option for {symbol}. Reason: {e}")
-            return redirect('dashboard')
-
-        for account in accounts_to_trade:
-            kite = get_kite(account)
-            if not kite: continue
-
-            try:
-                lot_size = option_instrument['lot_size']
-                quantity = account.option_lots * lot_size
-
-                order_id = kite.place_order(
-                    variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
-                    tradingsymbol=option_instrument['tradingsymbol'],
-                    transaction_type=kite.TRANSACTION_TYPE_BUY,
-                    quantity=quantity, product=kite.PRODUCT_MIS,
-                    order_type=kite.ORDER_TYPE_LIMIT, price=limit_price
-                )
-
-                Trade.objects.create(
-                    account=account, symbol=option_instrument['tradingsymbol'],
-                    transaction_type=kite.TRANSACTION_TYPE_BUY,
-                    trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
-                    status='PENDING_ENTRY', trade_group_id=trade_group_id
-                )
-                order_logger.info(
-                    f"PLACED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Order ID: {order_id}")
-            except Exception as e:
-                order_logger.error(
-                    f"FAILED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Reason: {e}")
-
+            order_logger.error(f"FAILED [OPTION LOOKUP] - User: {request.user.username}, Symbol: {symbol}, Reason: {e}")
+            
     return redirect('dashboard')
-
-
 @login_required
 def square_off_trade(request, trade_group_id):
-    trades_to_close = Trade.objects.filter(trade_group_id=trade_group_id, account__user=request.user, status='OPEN')
+    """
+    Squares off all open trades within a specific trade group for the logged-in user.
+    Now fully broker-agnostic.
+    """
+    # --- SIMPLIFIED: Fetch trades for the current user's account ---
+    trades_to_close = Trade.objects.filter(trade_group_id=trade_group_id, account=request.user.account, status='OPEN')
     if not trades_to_close:
+        return redirect('dashboard')
+
+    user_account = request.user.account
+    broker = get_broker_client(user_account)
+    if not broker:
+        messages.error(request, "Your trading account is not connected.")
         return redirect('dashboard')
 
     symbol_to_report = trades_to_close.first().symbol
 
     for trade in trades_to_close:
-        kite = get_kite(trade.account)
-        if not kite: continue
-
         try:
-            exit_transaction_type = kite.TRANSACTION_TYPE_SELL if trade.transaction_type == kite.TRANSACTION_TYPE_BUY else kite.TRANSACTION_TYPE_BUY
-            exchange = kite.EXCHANGE_NFO if trade.trade_type == 'OPTION' else kite.EXCHANGE_NSE
-            ltp_data = kite.ltp(f"{exchange}:{trade.symbol}")
-            ltp = ltp_data[f"{exchange}:{trade.symbol}"]["last_price"]
-
-            if trade.trade_type == 'OPTION':
-                limit_price = round_to_tick(ltp * 0.95)
-                order_type = kite.ORDER_TYPE_LIMIT
-            else:
-                limit_price = None
-                order_type = kite.ORDER_TYPE_MARKET
-
-            order_id = kite.place_order(
-                variety=kite.VARIETY_REGULAR, exchange=exchange,
-                tradingsymbol=trade.symbol, transaction_type=exit_transaction_type,
-                quantity=trade.quantity, product=kite.PRODUCT_MIS,
-                order_type=order_type, price=limit_price
+            exit_transaction_type = 'SELL' if trade.transaction_type == 'BUY' else 'BUY'
+            exchange = 'NFO' if trade.trade_type == 'OPTION' else 'NSE'
+            
+            order_id = broker.place_order(
+                variety='REGULAR', 
+                exchange=exchange,
+                tradingsymbol=trade.symbol, 
+                transaction_type=exit_transaction_type,
+                quantity=trade.quantity, 
+                product='MIS',
+                order_type='MARKET'
             )
 
             trade.status = 'PENDING_EXIT'
             trade.exit_order_id = order_id
             trade.save()
-            order_logger.info(
-                f"PLACED [SQUARE OFF] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Exit Order ID: {order_id}")
+            order_logger.info(f"PLACED [SQUARE OFF] - User: {request.user.username}, Symbol: {trade.symbol}, Exit Order ID: {order_id}")
         except Exception as e:
-            order_logger.error(
-                f"FAILED [SQUARE OFF] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Reason: {e}")
+            order_logger.error(f"FAILED [SQUARE OFF] - User: {request.user.username}, Symbol: {trade.symbol}, Reason: {e}")
+            messages.error(request, f"Failed to square off {trade.symbol}: {e}")
 
-    send_telegram_message(f"✅ SQUARE OFF: Trade for <b>{symbol_to_report}</b> has been exited.")
-
+    messages.success(request, f"Square off order(s) for {symbol_to_report} have been placed.")
     return redirect('dashboard')
-
-
-    return JsonResponse(data)
 
 @login_required
 def send_telegram_view(request):
@@ -1411,60 +1576,73 @@ def export_simulation_csv(request):
     return response
 
 
+
 @login_required
-def reconcile_entry_orders(request):
-    pending_trades = Trade.objects.filter(account__user=request.user, status='PENDING_ENTRY')
+def reconcile_exit_orders(request):
+    """
+    Reconciles all PENDING_EXIT trades for the logged-in user's account.
+    """
+    user_account = request.user.account
+    broker = get_broker_client(user_account)
+    if not broker:
+        messages.error(request, "Your trading account is not connected.")
+        return redirect('dashboard')
+
+    pending_trades = Trade.objects.filter(account=user_account, status='PENDING_EXIT')
     for trade in pending_trades:
-        kite = get_kite(trade.account)
-        if not kite: continue
         try:
-            order_history = kite.order_history(trade.entry_order_id)
-            for order in order_history:
-                if order['status'] == 'COMPLETE':
-                    trade.status = 'OPEN'
-                    trade.entry_price = order['average_price']
-                    trade.save()
-                    order_logger.info(
-                        f"RECONCILED [ENTRY] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.entry_order_id}")
-                    break
-                elif order['status'] in ['REJECTED', 'CANCELLED']:
-                    trade.status = 'FAILED'
-                    trade.save()
-                    order_logger.error(
-                        f"RECONCILED [ENTRY FAILED] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.entry_order_id}, Reason: {order['status_message']}")
-                    break
+            order_history = broker.order_history(trade.exit_order_id)
+            if not order_history: continue
+
+            last_order = order_history[-1]
+            if last_order['status'] == 'COMPLETE':
+                trade.status = 'CLOSED'
+                trade.exit_price = last_order['average_price']
+                trade.save()
+                order_logger.info(f"RECONCILED [EXIT] - User: {request.user.username}, Symbol: {trade.symbol}")
+            elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                trade.status = 'OPEN' # Revert to open if exit fails
+                trade.exit_order_id = None
+                trade.save()
+                order_logger.warning(f"RECONCILED [EXIT FAILED] - User: {request.user.username}, Symbol: {trade.symbol}, Reason: {last_order.get('status_message')}")
         except Exception as e:
-            order_logger.error(
-                f"RECONCILE ERROR [ENTRY] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.entry_order_id}, Reason: {e}")
+            order_logger.error(f"RECONCILE ERROR [EXIT] for {trade.symbol}: {e}")
+
+    messages.success(request, "Exit reconciliation complete.")
     return redirect('dashboard')
 
 
 @login_required
-def reconcile_exit_orders(request):
-    pending_trades = Trade.objects.filter(account__user=request.user, status='PENDING_EXIT')
+def reconcile_entry_orders(request):
+    """
+    Reconciles all PENDING_ENTRY trades for the logged-in user's account.
+    """
+    user_account = request.user.account
+    broker = get_broker_client(user_account)
+    if not broker:
+        messages.error(request, "Your trading account is not connected.")
+        return redirect('dashboard')
+
+    pending_trades = Trade.objects.filter(account=user_account, status='PENDING_ENTRY')
     for trade in pending_trades:
-        kite = get_kite(trade.account)
-        if not kite: continue
         try:
-            order_history = kite.order_history(trade.exit_order_id)
-            for order in order_history:
-                if order['status'] == 'COMPLETE':
-                    trade.status = 'CLOSED'
-                    trade.exit_price = order['average_price']
-                    trade.save()
-                    order_logger.info(
-                        f"RECONCILED [EXIT] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.exit_order_id}")
-                    break
-                elif order['status'] in ['REJECTED', 'CANCELLED']:
-                    trade.status = 'OPEN'  # Revert to open if exit fails
-                    trade.exit_order_id = None
-                    trade.save()
-                    order_logger.error(
-                        f"RECONCILED [EXIT FAILED] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.exit_order_id}, Reason: {order['status_message']}")
-                    break
+            order_history = broker.order_history(trade.entry_order_id)
+            if not order_history: continue
+            
+            last_order = order_history[-1]
+            if last_order['status'] == 'COMPLETE':
+                trade.status = 'OPEN'
+                trade.entry_price = last_order['average_price']
+                trade.save()
+                order_logger.info(f"RECONCILED [ENTRY] - User: {request.user.username}, Symbol: {trade.symbol}")
+            elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                trade.status = 'FAILED'
+                trade.save()
+                order_logger.warning(f"RECONCILED [ENTRY FAILED] - User: {request.user.username}, Symbol: {trade.symbol}, Reason: {last_order.get('status_message')}")
         except Exception as e:
-            order_logger.error(
-                f"RECONCILE ERROR [EXIT] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.exit_order_id}, Reason: {e}")
+            order_logger.error(f"RECONCILE ERROR [ENTRY] for {trade.symbol}: {e}")
+            
+    messages.success(request, "Entry reconciliation complete.")
     return redirect('dashboard')
 
 

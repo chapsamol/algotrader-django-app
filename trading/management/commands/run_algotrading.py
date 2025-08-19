@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from django.core.management.base import BaseCommand
 from django.db import transaction, OperationalError
 from trading.models import Account, AlgoTrade
-from trading.utils import get_redis_connection, get_kite
+from trading.utils import get_redis_connection, get_kite , get_broker_client
 from django.conf import settings
 from django.utils import timezone
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_not_exception_type
@@ -47,17 +47,19 @@ class TradingClient:
     """
     def __init__(self, account):
         self.account = account
-        self.kite = get_kite(account)
+        # self.kite = get_kite(account)
+        self.broker = get_broker_client(account)
         self.lock = threading.Lock()
         self.is_running = True
 
         # --- Redis Keys ---
+        today_in_india = datetime.now(self.ist).date()
         self.gainer_watchlist_key = f"watchlist:gainer:{self.account.id}"
         self.loser_watchlist_key = f"watchlist:loser:{self.account.id}"
         self.exiting_trades_key = f"exiting_trades:{self.account.id}"
         self.monitored_symbols_key = f"monitored_symbols:{self.account.id}"
-        self.traded_symbols_key = f"traded_symbols:{self.account.id}:{date.today()}"
-        self.limit_reached_key = f"trade_limit_reached:{self.account.id}:{date.today()}"
+        self.traded_symbols_key = f"traded_symbols:{self.account.id}:{today_in_india}"
+        self.limit_reached_key = f"trade_limit_reached:{self.account.id}:{today_in_india}"
 
         self.last_daily_check = None
         self.open_trades = {}
@@ -75,48 +77,41 @@ class TradingClient:
 
     def _sync_trade_counts_from_db(self):
         """
-        Syncs the daily trade counts from the database to Redis on startup.
-        This ensures persistence across application restarts.
+        Syncs the daily trade counts from the database to Redis on startup,
+        based on the current date in India.
         """
-        today = date.today()
-        # Refresh the account object from the database to get the latest counts
+        today_in_india = datetime.now(self.ist).date()
         self.account.refresh_from_db()
 
-        if self.account.last_trade_date != today:
-            # It's a new day, reset the counts in the database
-            self.account.last_trade_date = today
+        if self.account.last_trade_date != today_in_india:
+            self.account.last_trade_date = today_in_india
             self.account.buy_trades_today = 0
             self.account.sell_trades_today = 0
             self.account.save(update_fields=['last_trade_date', 'buy_trades_today', 'sell_trades_today'])
             
-            # Also clear the limit flags in Redis for the new day
             redis_client.delete(self.limit_reached_key)
-            logger.info(f"ALGO ({self.account.user.username}): New trading day. Resetting persistent trade counts.")
+            logger.info(f"ALGO ({self.account.user.username}): New trading day in India. Resetting persistent trade counts.")
         
-        # Sync the persistent counts from the database to Redis
-        redis_client.set(f"trade_count:{self.account.id}:{today}:BUY", self.account.buy_trades_today)
-        redis_client.set(f"trade_count:{self.account.id}:{today}:SELL", self.account.sell_trades_today)
+        redis_client.set(f"trade_count:{self.account.id}:{today_in_india}:BUY", self.account.buy_trades_today)
+        redis_client.set(f"trade_count:{self.account.id}:{today_in_india}:SELL", self.account.sell_trades_today)
         logger.info(f"ALGO ({self.account.user.username}): Synced trade counts from DB to Redis (BUY: {self.account.buy_trades_today}, SELL: {self.account.sell_trades_today}).")
 
     def daily_reset(self):
         """
-        Resets non-persistent Redis state for a new trading day.
-        The main trade counts are now handled by _sync_trade_counts_from_db.
+        Resets non-persistent Redis state for a new trading day based on Indian time.
         """
-        today = date.today()
-        reset_flag_key = f"daily_reset_flag:{self.account.id}:{today}"
+        today_in_india = datetime.now(self.ist).date()
+        reset_flag_key = f"daily_reset_flag:{self.account.id}:{today_in_india}"
 
         if redis_client.set(reset_flag_key, 1, nx=True, ex=86400):
             logger.info(f"ALGO ({self.account.user.username}): First run of the day. Performing daily reset.")
             try:
                 pipe = redis_client.pipeline()
                 keys_to_delete = [
-                    self.gainer_watchlist_key,
-                    self.loser_watchlist_key,
-                    self.exiting_trades_key,
-                    self.monitored_symbols_key,
-                    f"traded_symbols:{self.account.id}:{today - timedelta(days=1)}",
-                    f"trade_limit_reached:{self.account.id}:{today - timedelta(days=1)}"
+                    self.gainer_watchlist_key, self.loser_watchlist_key,
+                    self.exiting_trades_key, self.monitored_symbols_key,
+                    f"traded_symbols:{self.account.id}:{today_in_india - timedelta(days=1)}",
+                    f"trade_limit_reached:{self.account.id}:{today_in_india - timedelta(days=1)}"
                 ]
                 pipe.delete(*keys_to_delete)
                 pipe.execute()
@@ -125,6 +120,7 @@ class TradingClient:
                 logger.error(f"ALGO ({self.account.user.username}): Redis connection error during daily reset: {e}")
         else:
             logger.debug(f"ALGO ({self.account.user.username}): Daily reset has already been performed today. Skipping.")
+    
     
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
     def check_and_increment_trade_count(self, trade_type):
@@ -164,7 +160,7 @@ class TradingClient:
                 return False
             if now.time() >= target_time:
                 return True
-            time.sleep(getattr(settings, 'WAIT_CHECK_INTERVAL', 1))
+            time.sleep(getattr(settings, 'WAIT_CHECK_INTERVAL', 0.1))
         return False
 
     def populate_short_watchlist(self):
@@ -179,7 +175,7 @@ class TradingClient:
                 limit_flags = redis_client.smembers(self.limit_reached_key)
                 if 'SELL' in limit_flags or 'TOTAL' in limit_flags:
                     redis_client.delete(self.loser_watchlist_key)
-                    time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 15))
+                    time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 5))
                     continue
 
                 top_losers_raw = redis_client.get('top_losers')
@@ -202,7 +198,7 @@ class TradingClient:
                     pipe.expire(self.loser_watchlist_key, 28800)
                 pipe.execute()
                 
-                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
+                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.1))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_short_watchlist: {e}")
                 time.sleep(1)
@@ -222,7 +218,7 @@ class TradingClient:
                 limit_flags = redis_client.smembers(self.limit_reached_key)
                 if 'BUY' in limit_flags or 'TOTAL' in limit_flags:
                     redis_client.delete(self.gainer_watchlist_key)
-                    time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 15))
+                    time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 5))
                     continue
 
                 top_gainers_raw = redis_client.get('top_gainers')
@@ -245,7 +241,7 @@ class TradingClient:
                     pipe.expire(self.gainer_watchlist_key, 28800)
                 pipe.execute()
 
-                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
+                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.1))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_long_watchlist: {e}")
                 time.sleep(1)
@@ -339,27 +335,116 @@ class TradingClient:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in check_for_breakouts: {e}")
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
+    # @retry(
+    #     stop=stop_after_attempt(3), 
+    #     wait=wait_exponential(multiplier=0.2, min=0.5, max=2),
+    #     retry=retry_if_not_exception_type(TokenException)
+    # )
+    # def place_order_with_retry(self, **kwargs):
+    #     """Places a broker order with retry logic."""
+    #     return self.kite.place_order(**kwargs)
     @retry(
         stop=stop_after_attempt(3), 
         wait=wait_exponential(multiplier=0.2, min=0.5, max=2),
         retry=retry_if_not_exception_type(TokenException)
     )
     def place_order_with_retry(self, **kwargs):
-        """Places a broker order with retry logic."""
-        return self.kite.place_order(**kwargs)
+        """
+        Places a broker order with robust retry logic for network issues.
+        It will not retry if the user's access token is invalid.
+        """
+        # This function directly calls the place_order method on the
+        # broker instance (either KiteBroker or DhanBroker), which was
+        # initialized in the TradingClient's __init__ method.
+        return self.broker.place_order(**kwargs)
 
+    # def place_algo_trade(self, stock, transaction_type):
+    #     """
+    #     Places an algo trade order and records it in the database.
+    #     """
+    #     try:
+    #         symbol = stock['symbol']
+    #         ltp = stock['ltp']
+    #         quantity = math.floor(self.account.algotrading_capital / ltp)
+            
+    #         if quantity == 0:
+    #             logger.warning(f"ALGO ({self.account.user.username}): Insufficient capital for {symbol}. Reverting trade count.")
+    #             redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+    #             return
+
+    #         index_symbol, index_at_entry = None, None
+    #         if self.account.use_index_exit:
+    #             index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
+    #             if index_symbol:
+    #                 try:
+    #                     full_index_symbol = f"NSE:{index_symbol}" if not index_symbol.startswith("NSE:") else index_symbol
+    #                     quote = self.kite.quote(full_index_symbol)
+    #                     index_at_entry = quote[full_index_symbol]['last_price']
+    #                 except TokenException:
+    #                     raise
+    #                 except Exception as e:
+    #                     logger.warning(f"ALGO ({self.account.user.username}): Could not fetch index price for {index_symbol}. Error: {e}")
+    #                     index_symbol, index_at_entry = None, None
+    #             else:
+    #                 logger.warning(f"ALGO ({self.account.user.username}): No index mapping for {symbol}.")
+
+    #         order_id = self.place_order_with_retry(
+    #             variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
+    #             tradingsymbol=symbol, transaction_type=transaction_type,
+    #             quantity=quantity, product=self.kite.PRODUCT_MIS,
+    #             order_type=self.kite.ORDER_TYPE_MARKET,
+    #         )
+            
+    #         with transaction.atomic():
+    #             AlgoTrade.objects.create(
+    #                 account=self.account, symbol=symbol, transaction_type=transaction_type,
+    #                 entry_price=ltp, quantity=quantity, entry_order_id=order_id,
+    #                 status='PENDING_ENTRY', index_symbol=index_symbol, index_at_entry=index_at_entry,
+    #             )
+                
+    #             # --- FIX: Update the persistent trade count in the database ---
+    #             if transaction_type == 'BUY':
+    #                 self.account.buy_trades_today += 1
+    #             else: # 'SELL'
+    #                 self.account.sell_trades_today += 1
+                
+    #             self.account.last_trade_date = date.today()
+    #             self.account.save(update_fields=['buy_trades_today', 'sell_trades_today', 'last_trade_date'])
+            
+    #         redis_client.sadd(self.traded_symbols_key, symbol)
+    #         redis_client.expire(self.traded_symbols_key, 86400)
+    #         logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}, Order ID: {order_id}")
+
+    #     except TokenException as e:
+    #         logger.error(f"ALGO ({self.account.user.username}): TokenException for {stock['symbol']}: {e}. User's token is likely expired.")
+    #         logger.warning(f"ALGO ({self.account.user.username}): Deactivating trading for this user for the rest of the day.")
+    #         self.is_running = False
+    #         redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+        
+    #     except GeneralException as e:
+    #         logger.warning(f"ALGO ({self.account.user.username}): Order for {stock['symbol']} failed due to: {e}")
+    #         redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+
+    #     except Exception as e:
+    #         logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}", exc_info=True)
+    #         if 'transaction_type' in locals():
+    #              redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
     def place_algo_trade(self, stock, transaction_type):
         """
-        Places an algo trade order and records it in the database.
+        Prepares and places an algorithmic trade order, calculates quantity,
+        fetches the index price if needed, and records the trade in the database.
         """
         try:
             symbol = stock['symbol']
             ltp = stock['ltp']
+            
+            # Calculate the trade quantity based on the user's per-trade capital
             quantity = math.floor(self.account.algotrading_capital / ltp)
             
             if quantity == 0:
                 logger.warning(f"ALGO ({self.account.user.username}): Insufficient capital for {symbol}. Reverting trade count.")
-                redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+                # If a trade can't be placed, decrement the Redis counter to allow another trade.
+                redis_client.decr(f"trade_count:{self.account.id}:{datetime.now(self.ist).date()}:{transaction_type}")
                 return
 
             index_symbol, index_at_entry = None, None
@@ -367,40 +452,51 @@ class TradingClient:
                 index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
                 if index_symbol:
                     try:
-                        full_index_symbol = f"NSE:{index_symbol}" if not index_symbol.startswith("NSE:") else index_symbol
-                        quote = self.kite.quote(full_index_symbol)
+                        full_index_symbol = f"NSE:{index_symbol}"
+                        # Uses the generic broker instance to get the quote
+                        quote = self.broker.quote(full_index_symbol)
                         index_at_entry = quote[full_index_symbol]['last_price']
-                    except TokenException:
-                        raise
                     except Exception as e:
                         logger.warning(f"ALGO ({self.account.user.username}): Could not fetch index price for {index_symbol}. Error: {e}")
                         index_symbol, index_at_entry = None, None
                 else:
                     logger.warning(f"ALGO ({self.account.user.username}): No index mapping for {symbol}.")
 
+            # Place the order using the retry mechanism
             order_id = self.place_order_with_retry(
-                variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
-                tradingsymbol=symbol, transaction_type=transaction_type,
-                quantity=quantity, product=self.kite.PRODUCT_MIS,
-                order_type=self.kite.ORDER_TYPE_MARKET,
+                variety='REGULAR', 
+                exchange='NSE',
+                tradingsymbol=symbol, 
+                transaction_type=transaction_type,
+                quantity=quantity, 
+                product='MIS',
+                order_type='MARKET',
             )
             
+            # Use a database transaction to ensure data integrity
             with transaction.atomic():
                 AlgoTrade.objects.create(
-                    account=self.account, symbol=symbol, transaction_type=transaction_type,
-                    entry_price=ltp, quantity=quantity, entry_order_id=order_id,
-                    status='PENDING_ENTRY', index_symbol=index_symbol, index_at_entry=index_at_entry,
+                    account=self.account, 
+                    symbol=symbol, 
+                    transaction_type=transaction_type,
+                    entry_price=ltp, 
+                    quantity=quantity, 
+                    entry_order_id=order_id,
+                    status='PENDING_ENTRY', 
+                    index_symbol=index_symbol, 
+                    index_at_entry=index_at_entry,
                 )
                 
-                # --- FIX: Update the persistent trade count in the database ---
+                # Update the persistent trade count in the database
                 if transaction_type == 'BUY':
                     self.account.buy_trades_today += 1
                 else: # 'SELL'
                     self.account.sell_trades_today += 1
                 
-                self.account.last_trade_date = date.today()
+                self.account.last_trade_date = datetime.now(self.ist).date()
                 self.account.save(update_fields=['buy_trades_today', 'sell_trades_today', 'last_trade_date'])
             
+            # Mark the symbol as traded for the day in Redis
             redis_client.sadd(self.traded_symbols_key, symbol)
             redis_client.expire(self.traded_symbols_key, 86400)
             logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}, Order ID: {order_id}")
@@ -409,16 +505,16 @@ class TradingClient:
             logger.error(f"ALGO ({self.account.user.username}): TokenException for {stock['symbol']}: {e}. User's token is likely expired.")
             logger.warning(f"ALGO ({self.account.user.username}): Deactivating trading for this user for the rest of the day.")
             self.is_running = False
-            redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+            redis_client.decr(f"trade_count:{self.account.id}:{datetime.now(self.ist).date()}:{transaction_type}")
         
         except GeneralException as e:
             logger.warning(f"ALGO ({self.account.user.username}): Order for {stock['symbol']} failed due to: {e}")
-            redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+            redis_client.decr(f"trade_count:{self.account.id}:{datetime.now(self.ist).date()}:{transaction_type}")
 
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {stock['symbol']}: {e}", exc_info=True)
             if 'transaction_type' in locals():
-                 redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+                 redis_client.decr(f"trade_count:{self.account.id}:{datetime.now(self.ist).date()}:{transaction_type}")
 
     def _check_pnl_exit_conditions(self, live_data, instrument_map):
         """
@@ -639,7 +735,8 @@ class TradingClient:
             pending_entries = AlgoTrade.objects.select_for_update().filter(account=self.account, status='PENDING_ENTRY')
             for trade in pending_entries:
                 try:
-                    order_history = self.kite.order_history(trade.entry_order_id)
+                    # order_history = self.kite.order_history(trade.entry_order_id)
+                    order_history = self.broker.order_history(trade.entry_order_id)
                     if not order_history: continue
                     
                     last_order = order_history[-1]
@@ -674,7 +771,8 @@ class TradingClient:
             pending_exits = AlgoTrade.objects.select_for_update().filter(account=self.account, status='PENDING_EXIT')
             for trade in pending_exits:
                 try:
-                    order_history = self.kite.order_history(trade.exit_order_id)
+                    # order_history = self.kite.order_history(trade.exit_order_id)
+                    order_history = self.broker.order_history(trade.exit_order_id)
                     if not order_history: continue
 
                     last_order = order_history[-1]
@@ -759,7 +857,7 @@ class TradingClient:
                         self._batch_update_watermarks()
                         self.last_watermark_update_time = now_ts
                 
-                time.sleep(getattr(settings, 'RECONCILE_INTERVAL', 5))
+                time.sleep(getattr(settings, 'RECONCILE_INTERVAL', 0.5))
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Unhandled error in run loop: {e}", exc_info=True)
                 time.sleep(1)

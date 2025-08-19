@@ -35,12 +35,21 @@ class Account(models.Model):
         ('city', 'In what city were you born?'),
         ('mother', "What is your mother's maiden name?"),
     ]
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accounts')
-    account_name = models.CharField(max_length=100)
+    BROKER_CHOICES = [
+        ('zerodha', 'Zerodha'),
+        ('dhan', 'Dhan'),
+    ]
+    # user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accounts')
+    # account_name = models.CharField(max_length=100)
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='account')
+    broker = models.CharField(max_length=20, choices=BROKER_CHOICES, default='zerodha')
     api_key = models.CharField(max_length=100, blank=True)
     api_secret = models.CharField(max_length=100, blank=True)
-    access_token = models.CharField(max_length=255, blank=True, null=True)
-    is_master = models.BooleanField(default=False)
+    # --- Dhan Credentials ---
+    dhan_client_id = models.CharField(max_length=100, blank=True, null=True, help_text="Dhan Client ID")
+    # --- Universal Access Token (used by both brokers) ---
+    access_token = models.CharField(max_length=512, blank=True, null=True)
+    # is_master = models.BooleanField(default=False)
     is_algotrading_active = models.BooleanField(default=False, help_text="Enable the automated trading bot for this account.")
     # --- ADD THESE NEW FIELDS ---
     last_trade_date = models.DateField(default=date.today)
@@ -134,8 +143,10 @@ class Account(models.Model):
             return False
         return check_password(raw_answer, self.secret_answer)
 
+    # def __str__(self):
+    #     return f"{self.user.username} - {self.account_name}"
     def __str__(self):
-        return f"{self.user.username} - {self.account_name}"
+        return f"{self.user.username}'s Account"
 
     @property
     def is_subscription_active(self):
