@@ -970,6 +970,14 @@ def get_volatility_scanner_data(request):
     return JsonResponse(data)
 @login_required
 def place_single_option_sell(request):
+    """
+    Handles placing a single option sell order from the volatility dashboard.
+    Now fully broker-agnostic.
+    """
+    if not is_market_open():
+        messages.error(request, "Market is closed.")
+        return redirect('volatility_dashboard')
+
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
         try:
@@ -980,16 +988,20 @@ def place_single_option_sell(request):
             user_account = request.user.account
             if not is_broker_connected(user_account):
                 messages.error(request, "Your broker connection has expired. Please refresh your token.")
-                return redirect('volatility_scanner')
+                return redirect('volatility_dashboard')
 
             broker = get_broker_client(user_account)
+            if not broker:
+                messages.error(request, "Could not initialize broker client.")
+                return redirect('volatility_dashboard')
+
             trade_group_id = uuid.uuid4().hex
             order_logger.info(f"SINGLE OPTION SELL: Initiating for {symbol} {strike} {option_type}")
 
             instruments = broker.instruments("NFO")
             expiry = get_last_thursday_of_month(datetime.now().year, datetime.now().month)
             
-            instrument = next((inst for inst in instruments if inst['name'] == symbol and inst['strike'] == strike and inst['instrument_type'] == option_type and inst['expiry'] == expiry), None)
+            instrument = next((inst for inst in instruments if inst.get('name') == symbol and inst.get('strike') == strike and inst.get('instrument_type') == option_type and inst.get('expiry') == expiry), None)
             if not instrument:
                 raise Exception(f"Could not find {option_type} instrument for {symbol} at strike {strike}.")
 
@@ -1000,27 +1012,35 @@ def place_single_option_sell(request):
             if bid_price == 0:
                 raise Exception("Option is illiquid (no buyers). Cannot place order.")
 
-            order_id = broker.place_order(
-                variety='REGULAR', exchange='NFO',
-                tradingsymbol=instrument['tradingsymbol'],
-                transaction_type='SELL',
-                quantity=lots * instrument['lot_size'],
-                product='NRML',
-                order_type='LIMIT',
-                price=bid_price
-            )
+            order_params = {
+                'variety': 'REGULAR',
+                'exchange': 'NFO',
+                'tradingsymbol': instrument['tradingsymbol'],
+                'transaction_type': 'SELL',
+                'quantity': lots * instrument['lot_size'],
+                'product': 'NRML',
+                'order_type': 'LIMIT',
+                'price': bid_price
+            }
+            
+            order_id = broker.place_order(**order_params)
+            
             order_logger.info(f"SINGLE OPTION SELL: Placed LIMIT order for {instrument['tradingsymbol']} @ {bid_price}, Order ID: {order_id}")
             Trade.objects.create(
-                account=user_account, symbol=instrument['tradingsymbol'],
-                transaction_type='SELL', trade_type='OPTION',
-                quantity=lots * instrument['lot_size'], status='PENDING_ENTRY',
-                entry_order_id=order_id, trade_group_id=trade_group_id
+                account=user_account, 
+                symbol=instrument['tradingsymbol'],
+                transaction_type='SELL', 
+                trade_type='OPTION',
+                quantity=lots * instrument['lot_size'], 
+                status='PENDING_ENTRY',
+                entry_order_id=order_id, 
+                trade_group_id=trade_group_id
             )
             messages.success(request, f"Sell order for {instrument['tradingsymbol']} placed successfully!")
         except Exception as e:
             messages.error(request, f"Error placing order: {e}")
-            order_logger.error(f"SINGLE OPTION SELL FAILED: {e}", exc_info=True)
-            return redirect('volatility_scanner')
+            order_logger.error(f"SINGLE OPTION SELL FAILED for {request.user.username}: {e}", exc_info=True)
+            return redirect('volatility_dashboard')
 
     return redirect('dashboard')
 
@@ -1182,12 +1202,18 @@ def place_order_cash(request):
             quantity = math.floor(user_account.trade_capital / ltp)
             if quantity == 0: raise Exception("Insufficient capital for 1 share")
 
-            order_id = broker.place_order(
-                variety='REGULAR', exchange='NSE',
-                tradingsymbol=symbol, transaction_type=transaction_type,
-                quantity=quantity, product='MIS',
-                order_type='MARKET',
-            )
+            # --- MODIFIED: Create a generic order dictionary ---
+            order_params = {
+                'exchange': 'NSE',
+                'tradingsymbol': symbol,
+                'transaction_type': transaction_type,
+                'quantity': quantity,
+                'product': 'MIS',
+                'order_type': 'MARKET'
+            }
+            
+            order_id = broker.place_order(**order_params)
+            
             
             Trade.objects.create(
                 account=user_account, symbol=symbol, transaction_type=transaction_type,
@@ -1208,13 +1234,18 @@ def place_order_cash(request):
 
 @login_required
 def place_order_option(request):
+    """
+    Handles placing an options order from the dashboard buttons for the logged-in user.
+    Now fully broker-agnostic.
+    """
     if not is_market_open():
         messages.error(request, "Market is closed.")
         return redirect('dashboard')
 
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
-        option_type = request.POST.get('option_type')
+        option_type = request.POST.get('option_type') # 'CE' or 'PE'
+        
         try:
             user_account = request.user.account
             if not is_broker_connected(user_account):
@@ -1222,21 +1253,30 @@ def place_order_option(request):
                 return redirect('dashboard')
 
             broker = get_broker_client(user_account)
+            if not broker:
+                messages.error(request, "Could not initialize broker client.")
+                return redirect('dashboard')
+
+            # 1. Fetch all NFO instruments using the generic broker client
             instruments = broker.instruments("NFO")
+            
+            # 2. Get the LTP of the underlying stock
             ltp_data = broker.get_ltp(instrument=f"NSE:{symbol}")
             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
             step = get_strike_step(ltp)
 
+            # 3. Calculate the desired strike price
             percentage = user_account.option_strike_percentage / 100.0
             target_price = ltp * (1 + percentage) if option_type == 'CE' else ltp * (1 - percentage)
             strike_price = round(target_price / step) * step
 
+            # 4. Find the specific, tradable option contract
             potential_options = [
                 inst for inst in instruments
-                if inst['name'] == symbol and 
-                   inst['strike'] == strike_price and 
-                   inst['instrument_type'] == option_type and
-                   inst['expiry'] > datetime.now().date()
+                if inst.get('name') == symbol and 
+                   inst.get('strike') == strike_price and 
+                   inst.get('instrument_type') == option_type and
+                   inst.get('expiry') > datetime.now().date()
             ]
 
             if not potential_options:
@@ -1246,38 +1286,57 @@ def place_order_option(request):
             option_instrument = potential_options[0]
             option_symbol = option_instrument['tradingsymbol']
             quantity = user_account.option_lots * option_instrument['lot_size']
-            trade_group_id = uuid.uuid4().hex
+            
+            # 5. Create a generic order dictionary
+            order_params = {
+                'exchange': 'NFO',
+                'tradingsymbol': option_symbol,
+                'transaction_type': 'BUY',
+                'quantity': quantity,
+                'product': 'MIS',
+                'order_type': 'MARKET'
+            }
 
-            order_id = broker.place_order(
-                variety='REGULAR', exchange='NFO',
-                tradingsymbol=option_symbol, transaction_type='BUY',
-                quantity=quantity, product='MIS',
-                order_type='MARKET'
-            )
+            # 6. Place the order using the generic broker client
+            order_id = broker.place_order(**order_params)
 
+            # 7. Save the trade to the database
             Trade.objects.create(
-                account=user_account, symbol=option_symbol,
-                transaction_type='BUY', trade_type='OPTION',
-                quantity=quantity, entry_order_id=order_id,
-                status='PENDING', trade_group_id=trade_group_id
+                account=user_account,
+                symbol=option_symbol,
+                transaction_type='BUY',
+                trade_type='OPTION',
+                quantity=quantity,
+                entry_order_id=order_id,
+                status='PENDING',
+                trade_group_id=uuid.uuid4().hex
             )
             messages.success(request, f"Option order for {option_symbol} placed successfully.")
             order_logger.info(f"PLACED [OPTION ENTRY] - User: {request.user.username}, Symbol: {option_symbol}, Order ID: {order_id}")
 
         except Exception as e:
-            messages.error(request, f"Could not find a suitable option for {symbol}. Reason: {e}")
+            messages.error(request, f"Could not place option order for {symbol}. Reason: {e}")
             order_logger.error(f"FAILED [OPTION LOOKUP] - User: {request.user.username}, Symbol: {symbol}, Reason: {e}")
             
     return redirect('dashboard')
 @login_required
 def square_off_trade(request, trade_group_id):
+    """
+    Squares off all open trades within a specific trade group for the logged-in user.
+    Now supports both Market and Limit orders.
+    """
+    if request.method != 'POST':
+        messages.error(request, "Invalid request method for squaring off a trade.")
+        return redirect('dashboard')
+
     user_account = request.user.account
     if not is_broker_connected(user_account):
         messages.error(request, "Your broker connection has expired. Please refresh your token.")
         return redirect('dashboard')
-        
+
     trades_to_close = Trade.objects.filter(trade_group_id=trade_group_id, account=user_account, status='OPEN')
     if not trades_to_close:
+        messages.warning(request, "The trade might have already been closed or does not exist.")
         return redirect('dashboard')
 
     broker = get_broker_client(user_account)
@@ -1285,27 +1344,37 @@ def square_off_trade(request, trade_group_id):
         messages.error(request, "Your trading account is not connected.")
         return redirect('dashboard')
 
+    # Get order params from the new modal form
+    order_type = request.POST.get('order_type', 'MARKET')
+    limit_price = request.POST.get('price')
     symbol_to_report = trades_to_close.first().symbol
 
     for trade in trades_to_close:
         try:
             exit_transaction_type = 'SELL' if trade.transaction_type == 'BUY' else 'BUY'
             exchange = 'NFO' if trade.trade_type == 'OPTION' else 'NSE'
-            
-            order_id = broker.place_order(
-                variety='REGULAR', 
-                exchange=exchange,
-                tradingsymbol=trade.symbol, 
-                transaction_type=exit_transaction_type,
-                quantity=trade.quantity, 
-                product='MIS',
-                order_type='MARKET'
-            )
+
+            order_params = {
+                'variety': 'REGULAR',
+                'exchange': exchange,
+                'tradingsymbol': trade.symbol,
+                'transaction_type': exit_transaction_type,
+                'quantity': trade.quantity,
+                'product': 'MIS',
+                'order_type': order_type
+            }
+
+            if order_type == 'LIMIT':
+                if not limit_price:
+                    raise ValueError("Price is required for a LIMIT order.")
+                order_params['price'] = float(limit_price)
+
+            order_id = broker.place_order(**order_params)
 
             trade.status = 'PENDING_EXIT'
             trade.exit_order_id = order_id
             trade.save()
-            order_logger.info(f"PLACED [SQUARE OFF] - User: {request.user.username}, Symbol: {trade.symbol}, Exit Order ID: {order_id}")
+            order_logger.info(f"PLACED [SQUARE OFF] - User: {request.user.username}, Symbol: {trade.symbol}, Order ID: {order_id}")
         except Exception as e:
             order_logger.error(f"FAILED [SQUARE OFF] - User: {request.user.username}, Symbol: {trade.symbol}, Reason: {e}")
             messages.error(request, f"Failed to square off {trade.symbol}: {e}")
@@ -1313,7 +1382,6 @@ def square_off_trade(request, trade_group_id):
     messages.success(request, f"Square off order(s) for {symbol_to_report} have been placed.")
     return redirect('dashboard')
 
-@login_required
 @login_required
 def send_telegram_view(request):
     if request.method == 'POST':
@@ -1373,7 +1441,7 @@ def send_telegram_view(request):
                 percentage = account.option_strike_percentage / 100.0
                 strike_price = round((ltp * (1 + percentage if option_type == 'CE' else 1 - percentage)) / step) * step
 
-                instruments = kite.instruments("NFO")
+                instruments = broker.instruments("NFO")
                 potential_options = [
                     inst for inst in instruments
                     if inst['name'] == symbol and inst['strike'] == strike_price and inst[
@@ -1384,7 +1452,7 @@ def send_telegram_view(request):
                 potential_options.sort(key=lambda x: x['expiry'])
                 option_instrument = potential_options[0]
 
-                option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
+                option_ltp_data = broker.ltp(f"NFO:{option_instrument['tradingsymbol']}")
                 option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
                 if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
 
@@ -1465,7 +1533,7 @@ def reconcile_exit_orders(request):
     if not broker:
         messages.error(request, "Your trading account is not connected.")
         return redirect('dashboard')
-
+        
     pending_trades = Trade.objects.filter(account=user_account, status='PENDING_EXIT')
     for trade in pending_trades:
         try:
@@ -1488,6 +1556,7 @@ def reconcile_exit_orders(request):
 
     messages.success(request, "Exit reconciliation complete.")
     return redirect('dashboard')
+
 
 
 @login_required
@@ -1523,7 +1592,6 @@ def reconcile_entry_orders(request):
             
     messages.success(request, "Entry reconciliation complete.")
     return redirect('dashboard')
-
 
 @login_required
 def volatility_dashboard(request):
@@ -1578,8 +1646,8 @@ def volatility_dashboard(request):
             next((inst for inst in nfo_instruments if inst['name'] == 'NIFTY' and inst['strike'] == s and inst['instrument_type'] == t and inst['expiry'] == nifty_weekly_expiry), None)
             for s, t in [(nifty_call_strike_1sd, 'CE'), (nifty_put_strike_1sd, 'PE'), (nifty_call_strike_2sd, 'CE'), (nifty_put_strike_2sd, 'PE')]
         ]
-        
-        nifty_premiums = kite.ltp([f"NFO:{inst['tradingsymbol']}" for inst in nifty_instruments_to_fetch if inst])
+
+        nifty_premiums = broker.ltp([f"NFO:{inst['tradingsymbol']}" for inst in nifty_instruments_to_fetch if inst])
 
         nifty_data = {
             'spot': nifty_spot, 'daily_vol': daily_volatility_pct,
@@ -1617,7 +1685,7 @@ def volatility_dashboard(request):
         
         banknifty_premiums = {}
         if any(banknifty_instruments_to_fetch):
-            banknifty_premiums = kite.ltp([f"NFO:{inst['tradingsymbol']}" for inst in banknifty_instruments_to_fetch if inst])
+            banknifty_premiums = broker.ltp([f"NFO:{inst['tradingsymbol']}" for inst in banknifty_instruments_to_fetch if inst])
 
         banknifty_data = {
             'spot': banknifty_spot, 'daily_vol': daily_volatility_pct,
@@ -1845,7 +1913,7 @@ def place_basket_order(request):
         try:
             user_account = request.user.account
             if not is_broker_connected(user_account):
-                messages.error(request, "Your broker connection has expired. Please refresh your token.")
+                messages.error(request, "Your broker connection has expired or is not configured. Please log in to your broker.")
                 return redirect('volatility_dashboard')
 
             broker = get_broker_client(user_account)
@@ -1853,70 +1921,39 @@ def place_basket_order(request):
             
             instruments = broker.instruments("NFO")
             today = date.today()
-            # 2. Use correct expiry logic for each index
+            
             if instrument_name == 'NIFTY':
                 expiry = min(inst['expiry'] for inst in instruments if inst['name'] == 'NIFTY' and inst['expiry'] >= today)
-            elif instrument_name == 'BANKNIFTY':
+            else: # BANKNIFTY
                 expiry = get_last_thursday_of_month(today.year, today.month)
-            else:
-                raise Exception(f"Unsupported instrument for basket order: {instrument_name}")
-            
-            order_logger.info(f"BASKET ORDER: Determined expiry for {instrument_name} as {expiry}")
 
             call_instrument = next((inst for inst in instruments if inst['name'] == instrument_name and inst['strike'] == call_strike and inst['instrument_type'] == 'CE' and inst['expiry'] == expiry), None)
             put_instrument = next((inst for inst in instruments if inst['name'] == instrument_name and inst['strike'] == put_strike and inst['instrument_type'] == 'PE' and inst['expiry'] == expiry), None)
-            
+
             if not call_instrument or not put_instrument:
                 raise Exception("Could not find one or both instruments for the basket.")
 
-            # 3. Place Call Order as NRML
-            call_order_id = broker.place_order(
-                variety=kite.VARIETY_REGULAR, 
-                exchange=kite.EXCHANGE_NFO,
-                tradingsymbol=call_instrument['tradingsymbol'],
-                transaction_type=kite.TRANSACTION_TYPE_SELL,
-                quantity=lots * call_instrument['lot_size'], 
-                product=kite.PRODUCT_NRML, # Use NRML for overnight positions
-                order_type=kite.ORDER_TYPE_MARKET
-            )
-            order_logger.info(f"BASKET ORDER: Placed SELL order for {call_instrument['tradingsymbol']}, Order ID: {call_order_id}")
-            Trade.objects.create(
-                account=primary_account, 
-                symbol=call_instrument['tradingsymbol'],
-                transaction_type=kite.TRANSACTION_TYPE_SELL, 
-                trade_type='OPTION',
-                quantity=lots * call_instrument['lot_size'], 
-                status='PENDING_ENTRY',
-                entry_order_id=call_order_id, 
-                trade_group_id=trade_group_id
-            )
-
-            # 4. Place Put Order as NRML
-            put_order_id = broker.place_order(
-                variety=kite.VARIETY_REGULAR, 
-                exchange=kite.EXCHANGE_NFO,
-                tradingsymbol=put_instrument['tradingsymbol'],
-                transaction_type=kite.TRANSACTION_TYPE_SELL,
-                quantity=lots * put_instrument['lot_size'], 
-                product=kite.PRODUCT_NRML, # Use NRML for overnight positions
-                order_type=kite.ORDER_TYPE_MARKET
-            )
-            order_logger.info(f"BASKET ORDER: Placed SELL order for {put_instrument['tradingsymbol']}, Order ID: {put_order_id}")
-            Trade.objects.create(
-                account=primary_account, 
-                symbol=put_instrument['tradingsymbol'],
-                transaction_type=kite.TRANSACTION_TYPE_SELL, 
-                trade_type='OPTION',
-                quantity=lots * put_instrument['lot_size'], 
-                status='PENDING_ENTRY',
-                entry_order_id=put_order_id, 
-                trade_group_id=trade_group_id
-            )
+            for inst in [call_instrument, put_instrument]:
+                order_id = broker.place_order(
+                    variety='REGULAR', exchange='NFO',
+                    tradingsymbol=inst['tradingsymbol'],
+                    transaction_type='SELL',
+                    quantity=lots * inst['lot_size'],
+                    product='NRML',
+                    order_type='MARKET'
+                )
+                Trade.objects.create(
+                    account=user_account, symbol=inst['tradingsymbol'],
+                    transaction_type='SELL', trade_type='OPTION',
+                    quantity=lots * inst['lot_size'], status='PENDING_ENTRY',
+                    entry_order_id=order_id, trade_group_id=trade_group_id
+                )
+                order_logger.info(f"BASKET ORDER: Placed SELL order for {inst['tradingsymbol']}, Order ID: {order_id}")
 
             messages.success(request, f"Basket order for {instrument_name} placed successfully!")
         except Exception as e:
             messages.error(request, f"Error placing basket order: {e}")
-            order_logger.error(f"BASKET ORDER FAILED: {e}", exc_info=True)
+            order_logger.error(f"BASKET ORDER FAILED for {request.user.username}: {e}", exc_info=True)
             return redirect('volatility_dashboard')
 
     return redirect('dashboard')
