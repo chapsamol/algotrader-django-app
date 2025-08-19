@@ -143,7 +143,7 @@ class SimulationBot:
             # --- NEW: Calculate and save the trade snapshot ---
             investment = entry_price * lot_size
             target = entry_price * 1.50  # 50% target
-            stop_loss = entry_price * 0.89 # 11% stop loss
+            stop_loss = entry_price * 0.94  # 6% stop loss
 
             trade = SimulationTrade.objects.create(
                 user=self.user,
@@ -183,7 +183,7 @@ class SimulationBot:
             trade.high_water_mark = max(trade.high_water_mark, current_ltp)
 
             # Trailing stop loss is now calculated in real-time
-            trailing_sl_price = trade.high_water_mark * 0.90
+            trailing_sl_price = trade.high_water_mark * 0.95
 
             should_exit, exit_reason = False, ""
             if current_ltp >= trade.target_price: should_exit, exit_reason = True, "Target Hit"
@@ -287,9 +287,14 @@ def start_simulation(user):
             sim_logger.warning("Simulation start requested, but it is already running.")
             return
 
-        master_account = Account.objects.filter(user=user, is_master=True).first()
-        if not master_account or not master_account.access_token:
-            sim_logger.error("Cannot start simulation: Master account is not connected.")
+        # --- MODIFIED: Fetch the superuser's single account directly ---
+        try:
+            master_account = user.account
+            if not master_account.access_token:
+                sim_logger.error("Cannot start simulation: Superuser account is not connected.")
+                return
+        except Account.DoesNotExist:
+            sim_logger.error("Cannot start simulation: Superuser account not found.")
             return
 
         bot = SimulationBot(user, master_account)
