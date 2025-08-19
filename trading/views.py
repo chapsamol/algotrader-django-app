@@ -1233,8 +1233,18 @@ def place_order_cash(request):
         transaction_type = request.POST.get('transaction_type')
         try:
             user_account = request.user.account
-            if not user_account.access_token:
-                messages.error(request, "Your trading account is not connected.")
+            
+            # --- NEW: Timezone-aware connection check before placing a trade ---
+            is_connected = False
+            if user_account.access_token and user_account.access_token_generated_at:
+                ist = pytz.timezone('Asia/Kolkata')
+                today_in_india = datetime.now(ist).date()
+                token_date_in_india = user_account.access_token_generated_at.astimezone(ist).date()
+                if token_date_in_india == today_in_india:
+                    is_connected = True
+
+            if not is_connected:
+                messages.error(request, "Your broker connection has expired. Please refresh your token.")
                 return redirect('dashboard')
 
             broker = get_broker_client(user_account)
@@ -1265,6 +1275,7 @@ def place_order_cash(request):
             order_logger.error(f"FAILED [CASH ENTRY] - User: {request.user.username}, Symbol: {symbol}, Reason: {e}")
 
     return redirect('dashboard')
+
 
 # @login_required
 # def place_order_option(request):
