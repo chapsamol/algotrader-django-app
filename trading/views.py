@@ -203,7 +203,7 @@ def clear_2fa_success_flag(request):
     return JsonResponse({'status': 'ok'})
 def otp_verify_view(request):
     """
-    Handles OTP verification for regular users during the login process.
+    Handles OTP verification for both regular users and superusers.
     """
     user_id = request.session.get('pre_2fa_user_id')
     if not user_id:
@@ -219,18 +219,20 @@ def otp_verify_view(request):
     if request.method == 'POST':
         token = request.POST.get('otp_token')
         if device.verify_token(token):
-            # --- FIX: Explicitly provide the authentication backend ---
             user.backend = 'django.contrib.auth.backends.ModelBackend'
             login(request, user)
-            
             otp_login(request, device)
-            del request.session['pre_2fa_user_id']
+            
+            # --- FIX: Safely remove the session key to prevent a KeyError ---
+            # The login() function cycles the session, so the key might already be gone.
+            # .pop() with a default value of None safely handles this.
+            request.session.pop('pre_2fa_user_id', None)
+            
             return redirect('dashboard')
         else:
             messages.error(request, "Invalid OTP token. Please try again.")
     
     return render(request, 'registration/otp_verify.html')
-
 
 def admin_login(request):
     # --- SIMPLIFIED: The middleware now handles all access control. ---
@@ -1657,7 +1659,9 @@ def reconcile_entry_orders(request):
 def volatility_dashboard(request):
     context = {}
     try:
-        superuser_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
+         # --- FIX: Fetch the superuser's single account directly ---
+        superuser = User.objects.get(is_superuser=True)
+        superuser_account = superuser.account
         if not superuser_account or not superuser_account.access_token:
             messages.error(request, "Superuser master account is not connected. Cannot fetch live index data.")
             return render(request, 'trading/volatility_dashboard.html', context)
