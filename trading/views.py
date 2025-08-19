@@ -439,14 +439,19 @@ def admin_secret_phrase_verify_view(request):
         return redirect('admin_login')
 
     user = User.objects.get(id=user_id)
-    account = Account.objects.filter(user=user, is_master=True).first()
+    
+    # --- FIX: Fetch the superuser's single account directly ---
+    try:
+        account = user.account
+    except Account.DoesNotExist:
+        messages.error(request, "Superuser account not found.")
+        return redirect('admin_login')
 
     if request.method == 'POST':
         phrase_words = [request.POST.get(f'word_{i}', '') for i in range(1, 16)]
         secret_phrase = ' '.join(phrase_words).strip()
         
         if account and account.check_secret_phrase(secret_phrase):
-            # --- FIX: Correctly log in the user and set the admin session flag ---
             user.backend = 'django.contrib.auth.backends.ModelBackend'
             login(request, user)
             otp_login(request, TOTPDevice.objects.get(user=user, confirmed=True))
@@ -455,8 +460,8 @@ def admin_secret_phrase_verify_view(request):
             request.session['admin_last_activity'] = time.time()
             
             # Clean up temporary session keys
-            del request.session['admin_login_user_id']
-            del request.session['admin_otp_verified']
+            request.session.pop('admin_login_user_id', None)
+            request.session.pop('admin_otp_verified', None)
             
             messages.success(request, "Admin access granted.")
             return redirect('admin:index')
