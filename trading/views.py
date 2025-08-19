@@ -1070,12 +1070,19 @@ def delete_account_view(request):
 
 
 @login_required
-def kite_login(request, account_id):
-    account = get_object_or_404(Account, id=account_id, user=request.user)
+def kite_login(request):
+    """
+    Initiates the Kite Connect login flow for the user's single account.
+    """
+    # --- MODIFIED: Fetch the account directly from the user ---
+    account = request.user.account
     if not account.api_key:
+        messages.error(request, "Your API Key is not configured in your account settings.")
         return redirect('dashboard')
 
-    request.session['kite_login_account_id'] = account_id
+    # Store the account ID in the session to use in the callback
+    request.session['kite_login_account_id'] = account.id
+    
     kite = KiteConnect(api_key=account.api_key)
     return redirect(kite.login_url())
 
