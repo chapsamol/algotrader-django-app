@@ -119,7 +119,14 @@ def login_view(request):
     else:
         form = CustomAuthenticationForm()
     return render(request, 'registration/login.html', {'form': form})
-
+# --- Helper function for timezone-aware connection check ---
+def is_broker_connected(account):
+    if account.access_token and account.access_token_generated_at:
+        ist = pytz.timezone('Asia/Kolkata')
+        today_in_india = datetime.now(ist).date()
+        token_date_in_india = account.access_token_generated_at.astimezone(ist).date()
+        return token_date_in_india == today_in_india
+    return False
 def logout_view(request):
     """
     Logs the user out, clears the admin session flag, and records the event.
@@ -557,7 +564,7 @@ def dashboard(request):
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
-        'is_connected': is_connected,
+        'is_connected': is_broker_connected(user_account),
     }
     
     # Render the Correct Template
@@ -1379,8 +1386,8 @@ def place_order_option(request):
         option_type = request.POST.get('option_type')
         try:
             user_account = request.user.account
-            if not user_account.access_token:
-                messages.error(request, "Your trading account is not connected.")
+            if not is_broker_connected(user_account):
+                messages.error(request, "Your broker connection has expired. Please refresh your token.")
                 return redirect('dashboard')
 
             broker = get_broker_client(user_account)
@@ -1433,16 +1440,15 @@ def place_order_option(request):
     return redirect('dashboard')
 @login_required
 def square_off_trade(request, trade_group_id):
-    """
-    Squares off all open trades within a specific trade group for the logged-in user.
-    Now fully broker-agnostic.
-    """
-    # --- SIMPLIFIED: Fetch trades for the current user's account ---
-    trades_to_close = Trade.objects.filter(trade_group_id=trade_group_id, account=request.user.account, status='OPEN')
+    user_account = request.user.account
+    if not is_broker_connected(user_account):
+        messages.error(request, "Your broker connection has expired. Please refresh your token.")
+        return redirect('dashboard')
+        
+    trades_to_close = Trade.objects.filter(trade_group_id=trade_group_id, account=user_account, status='OPEN')
     if not trades_to_close:
         return redirect('dashboard')
 
-    user_account = request.user.account
     broker = get_broker_client(user_account)
     if not broker:
         messages.error(request, "Your trading account is not connected.")
@@ -1614,13 +1620,13 @@ def export_simulation_csv(request):
     return response
 
 
-
 @login_required
 def reconcile_exit_orders(request):
-    """
-    Reconciles all PENDING_EXIT trades for the logged-in user's account.
-    """
     user_account = request.user.account
+    if not is_broker_connected(user_account):
+        messages.error(request, "Your broker connection has expired. Please refresh your token.")
+        return redirect('dashboard')
+        
     broker = get_broker_client(user_account)
     if not broker:
         messages.error(request, "Your trading account is not connected.")
@@ -1652,10 +1658,11 @@ def reconcile_exit_orders(request):
 
 @login_required
 def reconcile_entry_orders(request):
-    """
-    Reconciles all PENDING_ENTRY trades for the logged-in user's account.
-    """
     user_account = request.user.account
+    if not is_broker_connected(user_account):
+        messages.error(request, "Your broker connection has expired. Please refresh your token.")
+        return redirect('dashboard')
+        
     broker = get_broker_client(user_account)
     if not broker:
         messages.error(request, "Your trading account is not connected.")
