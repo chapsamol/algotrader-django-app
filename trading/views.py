@@ -47,7 +47,7 @@ from .forms import (
 )
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording
 from .utils import (
-    is_market_open, get_kite, get_strike_step, send_telegram_message, 
+    is_market_open, get_strike_step, send_telegram_message, 
     round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection,get_broker_client
 )
 from . import simulation
@@ -974,51 +974,45 @@ def place_single_option_sell(request):
         symbol = request.POST.get('symbol')
         try:
             strike = float(request.POST.get('strike'))
-        except (ValueError, TypeError):
-            messages.error(request, "Invalid strike price provided.")
-            return redirect('volatility_scanner')
-            
-        option_type = request.POST.get('option_type')
-        lots = int(request.POST.get('lots', 1))
+            option_type = request.POST.get('option_type')
+            lots = int(request.POST.get('lots', 1))
 
-        primary_account = Account.objects.filter(user=request.user, is_master=True).first()
-        if not primary_account or not primary_account.access_token:
-            messages.error(request, "Your primary account is not connected.")
-            return redirect('volatility_scanner')
+            user_account = request.user.account
+            if not is_broker_connected(user_account):
+                messages.error(request, "Your broker connection has expired. Please refresh your token.")
+                return redirect('volatility_scanner')
 
-        kite = get_kite(primary_account)
-        trade_group_id = uuid.uuid4().hex
-        order_logger.info(f"SINGLE OPTION SELL: Initiating for {symbol} {strike} {option_type}")
+            broker = get_broker_client(user_account)
+            trade_group_id = uuid.uuid4().hex
+            order_logger.info(f"SINGLE OPTION SELL: Initiating for {symbol} {strike} {option_type}")
 
-        try:
-            instruments = kite.instruments("NFO")
+            instruments = broker.instruments("NFO")
             expiry = get_last_thursday_of_month(datetime.now().year, datetime.now().month)
             
             instrument = next((inst for inst in instruments if inst['name'] == symbol and inst['strike'] == strike and inst['instrument_type'] == option_type and inst['expiry'] == expiry), None)
             if not instrument:
                 raise Exception(f"Could not find {option_type} instrument for {symbol} at strike {strike}.")
 
-            # Fetch the quote to get the bid price for a limit order
             instrument_name_for_quote = f"NFO:{instrument['tradingsymbol']}"
-            quote = kite.quote(instrument_name_for_quote)
+            quote = broker.quote(instrument_name_for_quote)
             bid_price = quote[instrument_name_for_quote]['depth']['buy'][0]['price']
 
             if bid_price == 0:
                 raise Exception("Option is illiquid (no buyers). Cannot place order.")
 
-            order_id = kite.place_order(
-                variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
+            order_id = broker.place_order(
+                variety='REGULAR', exchange='NFO',
                 tradingsymbol=instrument['tradingsymbol'],
-                transaction_type=kite.TRANSACTION_TYPE_SELL,
+                transaction_type='SELL',
                 quantity=lots * instrument['lot_size'],
-                product=kite.PRODUCT_NRML,
-                order_type=kite.ORDER_TYPE_LIMIT,
+                product='NRML',
+                order_type='LIMIT',
                 price=bid_price
             )
             order_logger.info(f"SINGLE OPTION SELL: Placed LIMIT order for {instrument['tradingsymbol']} @ {bid_price}, Order ID: {order_id}")
             Trade.objects.create(
-                account=primary_account, symbol=instrument['tradingsymbol'],
-                transaction_type=kite.TRANSACTION_TYPE_SELL, trade_type='OPTION',
+                account=user_account, symbol=instrument['tradingsymbol'],
+                transaction_type='SELL', trade_type='OPTION',
                 quantity=lots * instrument['lot_size'], status='PENDING_ENTRY',
                 entry_order_id=order_id, trade_group_id=trade_group_id
             )
@@ -1029,7 +1023,6 @@ def place_single_option_sell(request):
             return redirect('volatility_scanner')
 
     return redirect('dashboard')
-
 
 @login_required
 def add_account(request):
@@ -1155,79 +1148,6 @@ def check_ws_status(request):
     return JsonResponse({'ready': is_running and initial_data_loaded})
 
 
-# @login_required
-# def place_order_cash(request):
-#     if not is_market_open():
-#         messages.error(request, "Market is closed.")
-#         return redirect('dashboard')
-
-#     if request.method == 'POST':
-#         symbol = request.POST.get('symbol')
-#         transaction_type = request.POST.get('transaction_type')
-
-#         accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
-#         if not accounts_to_trade:
-#             messages.error(request, "No connected accounts to trade with.")
-#             return redirect('dashboard')
-
-#         trade_group_id = uuid.uuid4().hex
-
-#         for account in accounts_to_trade:
-#             kite = get_kite(account)
-#             if not kite: continue
-
-#             try:
-#                 ltp_data = kite.ltp(f"NSE:{symbol}")
-#                 ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-#                 if ltp == 0: raise Exception("LTP is 0")
-
-#                 quantity = math.floor(account.trade_capital / ltp)
-#                 if quantity == 0: raise Exception("Insufficient capital for 1 share")
-
-#                 order_id = kite.place_order(
-#                     variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
-#                     tradingsymbol=symbol, transaction_type=transaction_type,
-#                     quantity=quantity, product=kite.PRODUCT_MIS,
-#                     order_type=kite.ORDER_TYPE_MARKET,
-#                 )
-#                 order_logger.info(
-#                     f"PLACED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Order ID: {order_id}")
-
-#                 is_reconciled = False
-#                 for _ in range(5):
-#                     time.sleep(1)
-#                     order_history = kite.order_history(order_id)
-#                     if order_history:
-#                         last_order = order_history[-1]
-#                         if last_order['status'] == 'COMPLETE':
-#                             Trade.objects.create(
-#                                 account=account, symbol=symbol, transaction_type=transaction_type,
-#                                 trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-#                                 status='OPEN', entry_price=last_order['average_price'], trade_group_id=trade_group_id
-#                             )
-#                             messages.success(request, f"Trade for {symbol} executed successfully.")
-#                             is_reconciled = True
-#                             break
-#                         elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-#                             messages.error(request,
-#                                            f"Trade for {symbol} failed: {last_order.get('status_message', 'Unknown reason')}")
-#                             is_reconciled = True
-#                             break
-
-#                 if not is_reconciled:
-#                     Trade.objects.create(
-#                         account=account, symbol=symbol, transaction_type=transaction_type,
-#                         trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-#                         status='PENDING_ENTRY', trade_group_id=trade_group_id
-#                     )
-#                     messages.info(request, f"Trade for {symbol} placed but confirmation is pending. Please reconcile.")
-
-#             except Exception as e:
-#                 messages.error(request, f"Failed to place trade for {symbol}: {e}")
-#                 order_logger.error(
-#                     f"FAILED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Reason: {e}")
-
-#     return redirect('dashboard')
 
 @login_required
 def place_order_cash(request):
@@ -1284,96 +1204,7 @@ def place_order_cash(request):
     return redirect('dashboard')
 
 
-# @login_required
-# def place_order_option(request):
-#     if not is_market_open():
-#         return HttpResponse("Market is closed. Cannot place intraday orders.", status=400)
 
-#     if request.method == 'POST':
-#         symbol = request.POST.get('symbol')
-#         option_type = request.POST.get('option_type')
-
-#         accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
-#         if not accounts_to_trade:
-#             return HttpResponse("No connected accounts to trade with.", status=400)
-
-#         trade_group_id = uuid.uuid4().hex
-
-#         primary_account = accounts_to_trade.first()
-#         kite = get_kite(primary_account)
-#         if not kite:
-#             return HttpResponse("Primary account is not connected.", status=400)
-
-#         try:
-#             instruments = kite.instruments("NFO")
-#             if not any(inst['name'] == symbol for inst in instruments):
-#                 messages.error(request, f"{symbol} is not tradable in the F&O segment.")
-#                 return redirect('dashboard')
-
-#             ltp_data = kite.ltp(f"NSE:{symbol}")
-#             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-#             step = get_strike_step(ltp)
-
-#             percentage = primary_account.option_strike_percentage / 100.0
-
-#             if option_type == 'CE':
-#                 target_price = ltp * (1 + percentage)
-#             else:
-#                 target_price = ltp * (1 - percentage)
-
-#             strike_price = round(target_price / step) * step
-
-#             potential_options = [
-#                 inst for inst in instruments
-#                 if
-#                 inst['name'] == symbol and inst['strike'] == strike_price and inst['instrument_type'] == option_type and
-#                 inst['expiry'] > datetime.now().date()
-#             ]
-#             if not potential_options: raise Exception(f"No options found for {symbol} at strike {strike_price}")
-
-#             potential_options.sort(key=lambda x: x['expiry'])
-#             option_instrument = potential_options[0]
-
-#             option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
-#             option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
-#             if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
-
-#             limit_price = round_to_tick(option_ltp * 1.05)
-
-#         except Exception as e:
-#             order_logger.error(f"FAILED [OPTION LOOKUP] - Symbol: {symbol}, Reason: {e}")
-#             messages.error(request, f"Could not find a suitable option for {symbol}. Reason: {e}")
-#             return redirect('dashboard')
-
-#         for account in accounts_to_trade:
-#             kite = get_kite(account)
-#             if not kite: continue
-
-#             try:
-#                 lot_size = option_instrument['lot_size']
-#                 quantity = account.option_lots * lot_size
-
-#                 order_id = kite.place_order(
-#                     variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
-#                     tradingsymbol=option_instrument['tradingsymbol'],
-#                     transaction_type=kite.TRANSACTION_TYPE_BUY,
-#                     quantity=quantity, product=kite.PRODUCT_MIS,
-#                     order_type=kite.ORDER_TYPE_LIMIT, price=limit_price
-#                 )
-
-#                 Trade.objects.create(
-#                     account=account, symbol=option_instrument['tradingsymbol'],
-#                     transaction_type=kite.TRANSACTION_TYPE_BUY,
-#                     trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
-#                     status='PENDING_ENTRY', trade_group_id=trade_group_id
-#                 )
-#                 order_logger.info(
-#                     f"PLACED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Order ID: {order_id}")
-#             except Exception as e:
-#                 order_logger.error(
-#                     f"FAILED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Reason: {e}")
-
-#     return redirect('dashboard')
 
 @login_required
 def place_order_option(request):
@@ -1483,6 +1314,7 @@ def square_off_trade(request, trade_group_id):
     return redirect('dashboard')
 
 @login_required
+@login_required
 def send_telegram_view(request):
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
@@ -1490,24 +1322,26 @@ def send_telegram_view(request):
         option_type = request.POST.get('option_type', '')
         transaction_type = request.POST.get('transaction_type', 'BUY')
 
-        account = Account.objects.filter(user=request.user).first()
-        if not account:
-            messages.error(request, "No trading account found.")
-            return redirect('dashboard')
-
-        if not account.telegram_bot_token or not account.telegram_chat_id:
-            if not (request.user.is_superuser and settings.TELEGRAM_BOT_TOKEN):
-                messages.error(request, "Your Telegram settings are not configured.")
+        try:
+            # --- MODIFIED: Use the direct user.account relationship ---
+            account = request.user.account
+            if not is_broker_connected(account):
+                messages.error(request, "Your broker connection has expired. Please refresh your token.")
                 return redirect('dashboard')
 
-        kite = get_kite(account)
-        if not kite:
-            messages.error(request, "Your account is not connected to the broker.")
-            return redirect('dashboard')
+            if not account.telegram_bot_token or not account.telegram_chat_id:
+                if not (request.user.is_superuser and settings.TELEGRAM_BOT_TOKEN):
+                    messages.error(request, "Your Telegram settings are not configured.")
+                    return redirect('dashboard')
 
-        try:
+            # --- MODIFIED: Use the generic broker client ---
+            broker = get_broker_client(account)
+            if not broker:
+                messages.error(request, "Your account is not connected to the broker.")
+                return redirect('dashboard')
+
             if trade_type == 'CASH':
-                ltp_data = kite.ltp(f"NSE:{symbol}")
+                ltp_data = broker.get_ltp(instrument=f"NSE:{symbol}")
                 ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
 
                 if transaction_type == 'BUY':
@@ -1532,7 +1366,7 @@ def send_telegram_view(request):
                     f"<b>Stop Loss:</b> ₹{sl_price:.2f} ({sl_pct_text})"
                 )
             else:  # Option trade
-                ltp_data = kite.ltp(f"NSE:{symbol}")
+                ltp_data = broker.get_ltp(instrument=f"NSE:{symbol}")
                 ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
                 step = get_strike_step(ltp)
 
@@ -1695,28 +1529,30 @@ def reconcile_entry_orders(request):
 def volatility_dashboard(request):
     context = {}
     try:
-         # --- FIX: Fetch the superuser's single account directly ---
+        # --- MODIFIED: Fetch the superuser's single account directly ---
         superuser = User.objects.get(is_superuser=True)
         superuser_account = superuser.account
+        
         if not superuser_account or not superuser_account.access_token:
             messages.error(request, "Superuser master account is not connected. Cannot fetch live index data.")
             return render(request, 'trading/volatility_dashboard.html', context)
 
-        kite = get_kite(superuser_account)
-        
-        nfo_instruments = kite.instruments("NFO")
-        quotes = kite.quote(["NSE:NIFTY 50", "NSE:NIFTY BANK", "NSE:INDIA VIX"])
+        # --- MODIFIED: Use the generic broker client ---
+        # The volatility dashboard relies on the superuser's Zerodha account for data
+        broker = get_broker_client(superuser_account)
+        if not broker:
+            raise Exception("Could not initialize broker client for superuser.")
+
+        nfo_instruments = broker.instruments("NFO")
+        quotes = broker.quote(["NSE:NIFTY 50", "NSE:NIFTY BANK", "NSE:INDIA VIX"])
 
         nifty_spot = quotes["NSE:NIFTY 50"]['last_price']
         banknifty_spot = quotes["NSE:NIFTY BANK"]['last_price']
         india_vix = quotes["NSE:INDIA VIX"]['last_price']
 
-        # Use custom VIX from slider if provided, otherwise use adjusted live VIX
         custom_vix = request.GET.get('custom_vix')
-        if custom_vix:
-            adjusted_vix = float(custom_vix)
-        else:
-            adjusted_vix = max(india_vix, 16.0)
+        adjusted_vix = float(custom_vix) if custom_vix else max(india_vix, 16.0)
+
 
         daily_volatility_pct = adjusted_vix / math.sqrt(252)
         weekly_volatility_pct = adjusted_vix / math.sqrt(52)
@@ -1996,9 +1832,8 @@ def submit_inquiry_view(request):
     return redirect('custom_solutions')
 @login_required
 def place_basket_order(request):
-    # 1. Check if the market is open before proceeding
     if not is_market_open():
-        messages.error(request, "Market is closed. Basket orders can only be placed during market hours.")
+        messages.error(request, "Market is closed.")
         return redirect('volatility_dashboard')
 
     if request.method == 'POST':
@@ -2007,19 +1842,17 @@ def place_basket_order(request):
         call_strike = float(request.POST.get('call_strike'))
         put_strike = float(request.POST.get('put_strike'))
 
-        primary_account = Account.objects.filter(user=request.user, is_master=True).first()
-        if not primary_account or not primary_account.access_token:
-            messages.error(request, "Your primary account is not connected.")
-            return redirect('volatility_dashboard')
-
-        kite = get_kite(primary_account)
-        trade_group_id = uuid.uuid4().hex
-        order_logger.info(f"BASKET ORDER: Initiating for {instrument_name} with group ID {trade_group_id}")
-
         try:
-            instruments = kite.instruments("NFO")
-            today = date.today()
+            user_account = request.user.account
+            if not is_broker_connected(user_account):
+                messages.error(request, "Your broker connection has expired. Please refresh your token.")
+                return redirect('volatility_dashboard')
 
+            broker = get_broker_client(user_account)
+            trade_group_id = uuid.uuid4().hex
+            
+            instruments = broker.instruments("NFO")
+            today = date.today()
             # 2. Use correct expiry logic for each index
             if instrument_name == 'NIFTY':
                 expiry = min(inst['expiry'] for inst in instruments if inst['name'] == 'NIFTY' and inst['expiry'] >= today)
@@ -2037,7 +1870,7 @@ def place_basket_order(request):
                 raise Exception("Could not find one or both instruments for the basket.")
 
             # 3. Place Call Order as NRML
-            call_order_id = kite.place_order(
+            call_order_id = broker.place_order(
                 variety=kite.VARIETY_REGULAR, 
                 exchange=kite.EXCHANGE_NFO,
                 tradingsymbol=call_instrument['tradingsymbol'],
@@ -2059,7 +1892,7 @@ def place_basket_order(request):
             )
 
             # 4. Place Put Order as NRML
-            put_order_id = kite.place_order(
+            put_order_id = broker.place_order(
                 variety=kite.VARIETY_REGULAR, 
                 exchange=kite.EXCHANGE_NFO,
                 tradingsymbol=put_instrument['tradingsymbol'],
