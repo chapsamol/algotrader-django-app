@@ -62,7 +62,11 @@ class Account(models.Model):
     brokerage_points_per_trade = models.FloatField(default=40.0, verbose_name="Brokerage (Points)")
     # --- NEW: Field for Regular User 2FA ---
     is_2fa_enabled = models.BooleanField(default=False)
-
+     # --- Universal Access Token ---
+    access_token = models.CharField(max_length=512, blank=True, null=True)
+    
+    # --- NEW: Field to track when the token was generated ---
+    access_token_generated_at = models.DateTimeField(null=True, blank=True)
     # General Trading Settings
     trade_capital = models.PositiveIntegerField(default=10000)
     option_lots = models.PositiveIntegerField(default=1)

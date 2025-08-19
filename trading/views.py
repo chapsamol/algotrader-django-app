@@ -1105,14 +1105,19 @@ def callback(request):
     try:
         data = kite.generate_session(request_token, api_secret=account.api_secret)
         account.access_token = data['access_token']
+        
+        # --- MODIFIED: Save the current timestamp ---
+        account.access_token_generated_at = timezone.now()
+        
         account.save()
+        
         if 'kite_login_account_id' in request.session:
             del request.session['kite_login_account_id']
+            
     except Exception as e:
         print(f"Error generating session for account {account_id}: {e}")
 
     return redirect('dashboard')
-
 
 @login_required
 def update_trading_settings(request, account_id):
