@@ -1,6 +1,4 @@
-# =============================================================================
 # trading/management/commands/run_iv_scanner.py
-# =============================================================================
 import logging
 import time
 import json
@@ -12,14 +10,17 @@ from datetime import datetime, date, time as dt_time, timedelta
 from django.core.management.base import BaseCommand
 from django.contrib.auth.models import User
 from trading.models import Account
-from trading.utils import get_kite, get_last_thursday_of_month, implied_volatility, is_market_open, get_redis_connection, get_strike_step
-from kiteconnect import KiteConnect
+# --- REFACTOR: Import the generic broker client ---
+from trading.utils import get_broker_client, get_last_thursday_of_month, implied_volatility, is_market_open, get_redis_connection, get_strike_step
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 
-def run_iv_scan(kite):
+def run_iv_scan(broker):
+    """
+    REFACTOR: Runs the IV scan using a generic broker client.
+    """
     if not redis_client:
         logger.error("IV Scanner Worker: No Redis connection. Aborting scan.")
         return
@@ -30,14 +31,14 @@ def run_iv_scan(kite):
         today = datetime.now()
         expiry_date = get_last_thursday_of_month(today.year, today.month)
         
-        all_instruments = kite.instruments("NFO")
+        all_instruments = broker.instruments("NFO")
         fno_stocks = sorted(list(set(inst['name'] for inst in all_instruments if inst['instrument_type'] in ['CE', 'PE'])))
         
-        spot_quotes = kite.quote([f"NSE:{stock}" for stock in fno_stocks])
+        spot_quotes = broker.quote([f"NSE:{stock}" for stock in fno_stocks])
         
         future_month_str = expiry_date.strftime('%y%b').upper()
         futures_to_quote = [f"NFO:{stock}{future_month_str}FUT" for stock in fno_stocks]
-        future_quotes = kite.quote(futures_to_quote) if futures_to_quote else {}
+        future_quotes = broker.quote(futures_to_quote) if futures_to_quote else {}
 
         unwinding_results = []
         market_is_open = is_market_open()
@@ -80,7 +81,7 @@ def run_iv_scan(kite):
 
                 if not atm_call_instrument or not atm_put_instrument: continue
                 
-                atm_quotes = kite.quote([f"NFO:{atm_call_instrument['tradingsymbol']}", f"NFO:{atm_put_instrument['tradingsymbol']}"])
+                atm_quotes = broker.quote([f"NFO:{atm_call_instrument['tradingsymbol']}", f"NFO:{atm_put_instrument['tradingsymbol']}"])
                 
                 call_quote = atm_quotes.get(f"NFO:{atm_call_instrument['tradingsymbol']}")
                 put_quote = atm_quotes.get(f"NFO:{atm_put_instrument['tradingsymbol']}")
@@ -137,19 +138,23 @@ def run_iv_scan(kite):
 
     except Exception as e:
         logger.error(f"IV Scanner Worker: Error during scan: {e}", exc_info=True)
-def iv_scanner_main(kite):
-    """The main entry point for the IV scanner logic, designed to be run in a thread."""
+
+def iv_scanner_main(broker):
+    """
+    REFACTOR: The main entry point for the IV scanner logic, accepting a generic broker client.
+    """
     logger.info("IV Scanner thread started.")
     while True:
         try:
-            run_iv_scan(kite)
+            run_iv_scan(broker)
             logger.info("IV Scanner Worker: Sleeping for 5 minutes before next scan.")
             time.sleep(300)
         except Exception as e:
             logger.error(f"An error occurred in the IV scanner loop: {e}")
-            time.sleep(60) # W
+            time.sleep(60)
+
 class Command(BaseCommand):
     help = 'Starts the background worker for calculating Implied Volatility.'
+
     def handle(self, *args, **options):
-        self.stdout.write("This command is now managed by 'run_services'. To run it standalone for testing, use a different entry point.")
-        # You could optionally add logic here to 
+        self.stdout.write("This command is now managed by 'run_services'. To run it standalone for testing, you would need to create a broker instance first.")

@@ -44,7 +44,6 @@ class Command(BaseCommand):
             "IV_Scanner": lambda: iv_scanner_main(broker),
             "Backtester": lambda: backtester_main(broker),
             "Simulation": lambda: simulation.start_simulation(superuser),
-            "Backtester_Updater": lambda: backtester_updater_main(broker),
         }
 
         # Create and start a thread for each service
