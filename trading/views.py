@@ -80,7 +80,10 @@ def home(request):
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
-
+    storage = get_messages(request)
+    for message in storage:
+        pass
+    storage.used = True
     if request.method == 'POST':
         form = CustomAuthenticationForm(request, data=request.POST)
         if form.is_valid():
@@ -167,7 +170,11 @@ def setup_2fa_view(request):
     if TOTPDevice.objects.filter(user=user, confirmed=True).exists():
         messages.error(request, "2FA is already configured for your account.")
         return redirect('dashboard')
-
+    # --- FIX: Clear any old messages before rendering the 2FA page ---
+    storage = get_messages(request)
+    for message in storage:
+        pass
+    storage.used = True
     device = TOTPDevice.objects.filter(user=user, confirmed=False).first()
     if not device:
         device = TOTPDevice.objects.create(user=user, confirmed=False, name=f"{user.username}@algotrader")
