@@ -730,9 +730,12 @@ def get_dashboard_data(request):
 @login_required
 def update_user_algotrading_settings(request, account_id):
     """Handles the form submission for user-specific algo settings."""
-    account = get_object_or_404(Account, id=account_id, user=request.user)
+    # account = get_object_or_404(Account, id=account_id, user=request.user)
+    account = request.user.account 
+
     if request.method == 'POST':
-        form = AlgoTradingSettingsForm(request.POST, instance=account, prefix=f"algo-{account.id}")
+        # --- FIX: Remove the incorrect prefix argument ---
+        form = AlgoTradingSettingsForm(request.POST, instance=account)
         if form.is_valid():
             form.save()
             messages.success(request, f"Algotrading settings for your account have been updated.")

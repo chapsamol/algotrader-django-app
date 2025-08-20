@@ -751,7 +751,7 @@ class TradingClient:
                         self._batch_update_watermarks()
                         self.last_watermark_update_time = now_ts
                 
-                time.sleep(getattr(settings, 'RECONCILE_INTERVAL', 0.5))
+                time.sleep(getattr(settings, 'RECONCILE_INTERVAL', 0.1))
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Unhandled error in run loop: {e}", exc_info=True)
                 time.sleep(1)
