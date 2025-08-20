@@ -264,7 +264,7 @@ class LiveTickerManager:
 
     def __init__(self, master_account):
         self.master_account = master_account
-        self.broker = get_broker_client(master_account)
+        # self.broker = get_broker_client(master_account)
         self.kws = KiteTicker(master_account.api_key, master_account.access_token)
         self.redis_client = redis_client
         self.instrument_map = {}
