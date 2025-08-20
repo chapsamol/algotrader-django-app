@@ -36,7 +36,7 @@ class Account(models.Model):
         ('mother', "What is your mother's maiden name?"),
     ]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accounts')
-    account_name = models.CharField(max_length=100)
+    account_name = models.CharField(max_length=100, default='Unnamed Account')
     api_key = models.CharField(max_length=100, blank=True)
     api_secret = models.CharField(max_length=100, blank=True)
     access_token = models.CharField(max_length=255, blank=True, null=True)
