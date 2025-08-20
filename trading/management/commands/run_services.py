@@ -82,7 +82,7 @@ class Command(BaseCommand):
         # --- MODIFIED: Fetch the superuser's single account directly ---
         try:
             superuser = User.objects.get(is_superuser=True)
-            master_account = superuser.account
+            master_account = Account.objects.get(user=superuser, is_master=True)
             if not master_account.access_token:
                 self.stdout.write(self.style.ERROR("Superuser's account is not connected. Cannot start services."))
                 return
