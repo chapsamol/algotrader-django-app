@@ -63,7 +63,6 @@ class Account(models.Model):
     # --- NEW: Field for Regular User 2FA ---
     is_2fa_enabled = models.BooleanField(default=False)
      # --- Universal Access Token ---
-    access_token = models.CharField(max_length=512, blank=True, null=True)
     
     # --- NEW: Field to track when the token was generated ---
     access_token_generated_at = models.DateTimeField(null=True, blank=True)

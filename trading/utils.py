@@ -13,6 +13,7 @@ import ssl
 import redis
 import logging
 import os
+
 logger = logging.getLogger(__name__)
 REDIS_POOL = None
 
@@ -216,7 +217,6 @@ def get_strike_step(ltp):
 #     kite = KiteConnect(api_key=account.api_key)
 #     kite.set_access_token(account.access_token)
 #     return kite
-
 
 def send_telegram_message(message, bot_token=None, chat_id=None):
     """

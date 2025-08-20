@@ -1187,9 +1187,10 @@ class TradingClient:
                             stock_to_watch = json.loads(stock_data_raw)
                             
                             is_breakout = tick['last_price'] >= stock_to_watch.get('day_high', float('inf'))
-                            is_open_low = stock_to_watch.get('day_open') == stock_to_watch.get('day_low') and stock_to_watch.get('day_open') > 0
+                            # is_open_low = stock_to_watch.get('day_open') == stock_to_watch.get('day_low') and stock_to_watch.get('day_open') > 0
 
-                            if is_breakout and is_open_low:
+                            # if is_breakout and is_open_low:
+                            if is_breakout :
                                 limits = circuit_limits.get(tick_symbol)
                                 if limits and tick['last_price'] >= limits.get('upper', float('inf')):
                                     logger.warning(f"ALGO ({self.account.user.username}): BUY for {tick_symbol} blocked. Stock at upper circuit.")
@@ -1215,9 +1216,10 @@ class TradingClient:
                             stock_to_watch = json.loads(stock_data_raw)
                             
                             is_breakdown = tick['last_price'] <= stock_to_watch.get('day_low', 0)
-                            is_open_high = stock_to_watch.get('day_open') == stock_to_watch.get('day_high') and stock_to_watch.get('day_open') > 0
+                            # is_open_high = stock_to_watch.get('day_open') == stock_to_watch.get('day_high') and stock_to_watch.get('day_open') > 0
 
-                            if is_breakdown and is_open_high:
+                            # if is_breakdown and is_open_high:
+                            if is_breakdown :
                                 limits = circuit_limits.get(tick_symbol)
                                 if limits and tick['last_price'] <= limits.get('lower', -float('inf')):
                                     logger.warning(f"ALGO ({self.account.user.username}): SELL for {tick_symbol} blocked. Stock at lower circuit.")
