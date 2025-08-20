@@ -105,7 +105,33 @@ def is_market_open():
 def round_to_tick(price, tick_size=0.05):
     """Rounds a price to the nearest valid tick size."""
     return round(price / tick_size) * tick_size
+import pytz
+from datetime import datetime
 
+def is_broker_connected(account):
+    """
+    Checks if the broker's access token was generated today in the Indian timezone.
+    """
+    # Check if the account has both a token and a generation timestamp
+    if account.access_token and account.access_token_generated_at:
+        
+        # Define the Indian Standard Time (IST) timezone
+        ist = pytz.timezone('Asia/Kolkata')
+        
+        # Get the current date in India
+        today_in_india = datetime.now(ist).date()
+        
+        # Convert the token's generation timestamp (which is stored in UTC) to the IST timezone
+        token_datetime_in_ist = account.access_token_generated_at.astimezone(ist)
+        
+        # Extract just the date part from the converted timestamp
+        token_date_in_india = token_datetime_in_ist.date()
+        
+        # Return True if the token's generation date matches today's date
+        return token_date_in_india == today_in_india
+        
+    # If there's no token or timestamp, the account is not connected
+    return False
 
 def get_last_thursday_of_month(year, month):
     """Calculates the date of the last Thursday of a given month and year."""
