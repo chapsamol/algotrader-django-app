@@ -6,14 +6,11 @@ from datetime import datetime, date, time as dt_time,timedelta
 from django.conf import settings
 from kiteconnect import KiteConnect
 from .models import Account
-from .brokers import KiteBroker, DhanBroker
-
 import calendar
 import ssl
 import redis
 import logging
 import os
-
 logger = logging.getLogger(__name__)
 REDIS_POOL = None
 
@@ -67,40 +64,18 @@ def get_redis_connection():
         return redis.Redis(connection_pool=REDIS_POOL)
     
     return None
-# def get_kite(account):
-#     """Initializes a KiteConnect object for a given account."""
-#     if not account or not account.access_token:
-#         return None
-#     try:
-#         kite = KiteConnect(api_key=account.api_key)
-#         kite.set_access_token(account.access_token)
-#         return kite
-#     except Exception as e:
-#         logger.error(f"Failed to initialize Kite connection for {account.account_name}: {e}")
-#         return None
-def mark_account_disconnected(account):
-    # clear token, record timestamp, so UI will show "Reconnect"
-    account.access_token = ""
-    account.access_token_generated_at = None
-    account.is_algotrading_active = False  # optional
-    account.save(update_fields=['access_token', 'access_token_generated_at', 'is_algotrading_active'])
-
-def get_broker_client(account):
-    """
-    Returns an initialized broker client instance based on the account's broker type.
-    This is the central function for all broker interactions.
-    """
-    if account.broker == 'zerodha':
-        if not account.api_key or not account.access_token:
-            return None
-        return KiteBroker(account)
-    elif account.broker == 'dhan':
-        if not account.dhan_client_id or not account.access_token:
-            return None
-        return DhanBroker(account)
-    else:
-        logger.error(f"Unsupported broker type specified for account: {account.id}")
-        return None        
+def get_kite(account):
+    """Initializes a KiteConnect object for a given account."""
+    if not account or not account.access_token:
+        return None
+    try:
+        kite = KiteConnect(api_key=account.api_key)
+        kite.set_access_token(account.access_token)
+        return kite
+    except Exception as e:
+        logger.error(f"Failed to initialize Kite connection for {account.account_name}: {e}")
+        return None
+        
 def is_market_open():
     """Checks if the Indian stock market is open."""
     ist = pytz.timezone('Asia/Kolkata')
@@ -113,33 +88,7 @@ def is_market_open():
 def round_to_tick(price, tick_size=0.05):
     """Rounds a price to the nearest valid tick size."""
     return round(price / tick_size) * tick_size
-import pytz
-from datetime import datetime
 
-def is_broker_connected(account):
-    """
-    Checks if the broker's access token was generated today in the Indian timezone.
-    """
-    # Check if the account has both a token and a generation timestamp
-    if account.access_token and account.access_token_generated_at:
-        
-        # Define the Indian Standard Time (IST) timezone
-        ist = pytz.timezone('Asia/Kolkata')
-        
-        # Get the current date in India
-        today_in_india = datetime.now(ist).date()
-        
-        # Convert the token's generation timestamp (which is stored in UTC) to the IST timezone
-        token_datetime_in_ist = account.access_token_generated_at.astimezone(ist)
-        
-        # Extract just the date part from the converted timestamp
-        token_date_in_india = token_datetime_in_ist.date()
-        
-        # Return True if the token's generation date matches today's date
-        return token_date_in_india == today_in_india
-        
-    # If there's no token or timestamp, the account is not connected
-    return False
 
 def get_last_thursday_of_month(year, month):
     """Calculates the date of the last Thursday of a given month and year."""
@@ -218,12 +167,13 @@ def get_strike_step(ltp):
         return 100
 
 
-# def get_kite(account):
-#     if not account or not account.access_token:
-#         return None
-#     kite = KiteConnect(api_key=account.api_key)
-#     kite.set_access_token(account.access_token)
-#     return kite
+def get_kite(account):
+    if not account or not account.access_token:
+        return None
+    kite = KiteConnect(api_key=account.api_key)
+    kite.set_access_token(account.access_token)
+    return kite
+
 
 def send_telegram_message(message, bot_token=None, chat_id=None):
     """

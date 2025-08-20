@@ -15,36 +15,19 @@ class AccountForm(forms.ModelForm):
     
     class Meta:
         model = Account
-        # fields = ['account_name', 'api_key', 'api_secret']
-        fields = [
-            'broker', 
-            # Zerodha fields
-            'api_key', 'api_secret',
-            # Dhan fields
-            'dhan_client_id', 'access_token', # Note: access_token is now managed here
-        ]
-        # widgets = {
-        #     'api_key': forms.PasswordInput(render_value=True),
-        #     'api_secret': forms.PasswordInput(render_value=True),
-        # }
+        fields = ['account_name', 'api_key', 'api_secret']
         widgets = {
+            'api_key': forms.PasswordInput(render_value=True),
             'api_secret': forms.PasswordInput(render_value=True),
-            'access_token': forms.PasswordInput(render_value=True),
         }
-        help_texts = {
-            'dhan_client_id': 'Your Dhan Client ID.',
-            'access_token': 'Your long-lived Dhan Access Token.',
-        }
-        
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Add placeholders to avoid showing real credentials
         if self.instance and self.instance.pk:
+            if self.instance.api_key:
+                self.initial['api_key'] = PLACEHOLDER_SECRET
             if self.instance.api_secret:
-                self.initial['api_secret'] = '••••••••••••••••'
-            if self.instance.access_token:
-                self.initial['access_token'] = '••••••••••••••••'
-
+                self.initial['api_secret'] = PLACEHOLDER_SECRET
 
     def clean(self):
         cleaned_data = super().clean()

@@ -75,8 +75,7 @@ class SubscriptionCheckMiddleware:
             return self.get_response(request)
 
         try:
-            # user_account = Account.objects.filter(user=request.user).first()
-            user_account = request.user.account
+            user_account = Account.objects.filter(user=request.user).first()
             if not user_account:
                 auth.logout(request)
                 return redirect('login')

@@ -14,10 +14,9 @@ import backtrader as bt
 from django.core.management.base import BaseCommand
 from django.conf import settings
 from trading.models import Account,HistoricalData
-# --- REFACTOR: Import the generic broker client ---
-from trading.utils import get_broker_client, get_redis_connection
+from trading.utils import get_kite, get_redis_connection
 from trading import utils
-
+ 
 
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
@@ -29,9 +28,10 @@ def update_job_status(job_id, status, progress=0, result_key=None):
         status_data['result_key'] = result_key
     redis_client.set(f"backtest_job:{job_id}:status", json.dumps(status_data), ex=3600)
 
-def run_pre_market_scan(broker):
+def run_pre_market_scan(kite):
     """
-    REFACTOR: Runs a one-time pre-market scan using the generic broker client.
+    Runs a one-time scan during the pre-market session (9:07 AM to 9:15 AM)
+    to identify the initial top gainers and losers for the Nifty 50.
     """
     ist = pytz.timezone('Asia/Kolkata')
     while True:
@@ -43,7 +43,7 @@ def run_pre_market_scan(broker):
             logger.info("PRE-MARKET SCANNER: Running pre-market analysis...")
             try:
                 nifty50_symbols = [f"NSE:{s}" for s in settings.NIFTY50_STOCKS]
-                quotes = broker.quote(nifty50_symbols)
+                quotes = kite.quote(nifty50_symbols)
                 
                 results = []
                 for symbol, data in quotes.items():
@@ -61,15 +61,17 @@ def run_pre_market_scan(broker):
                 redis_client.set('nifty50_pre_market_gainers', json.dumps(top_10_gainers))
                 redis_client.set('nifty50_pre_market_losers', json.dumps(top_10_losers))
                 logger.info("PRE-MARKET SCANNER: Pre-market data has been cached to Redis.")
+                # Scan only once per pre-market session
                 time.sleep(60 * 8) 
             except Exception as e:
                 logger.error(f"PRE-MARKET SCANNER: Error during pre-market scan: {e}", exc_info=True)
         time.sleep(30)
 
 
-def run_live_nifty50_scan(broker):
+def run_live_nifty50_scan(kite):
     """
-    REFACTOR: Continuously scans Nifty 50 stocks using the generic broker client.
+    Continuously scans the Nifty 50 stocks during market hours to track the
+    top gainers and losers, recording the time they first appear.
     """
     live_tracker = { "gainers": {}, "losers": {} }
     
@@ -77,7 +79,7 @@ def run_live_nifty50_scan(broker):
         if utils.is_market_open():
             try:
                 nifty50_symbols = [f"NSE:{s}" for s in settings.NIFTY50_STOCKS]
-                quotes = broker.quote(nifty50_symbols)
+                quotes = kite.quote(nifty50_symbols)
                 
                 results = []
                 for symbol, data in quotes.items():
@@ -113,15 +115,15 @@ def run_live_nifty50_scan(broker):
         
         time.sleep(5)
 
-def run_nifty500_performance_scan(broker, job_id, duration):
+def run_nifty500_performance_scan(kite, job_id, duration):
     """
-    REFACTOR: Runs a performance scan for Nifty 500 stocks using the generic broker client.
+    Runs a performance scan for all Nifty 500 stocks over a given duration.
     """
     try:
         logger.info(f"BACKTESTER: Starting job {job_id} for Nifty 500 performance scan (last {duration} days).")
         update_job_status(job_id, f"Initializing Nifty 500 scan for last {duration} days...", 5)
 
-        nse_instruments = broker.instruments("NSE")
+        nse_instruments = kite.instruments("NSE")
         instrument_tokens = {
             inst['tradingsymbol']: inst['instrument_token'] 
             for inst in nse_instruments 
@@ -139,8 +141,7 @@ def run_nifty500_performance_scan(broker, job_id, duration):
                 progress = 5 + int((i / total_stocks) * 90)
                 update_job_status(job_id, f"Fetching data for {symbol} ({i+1}/{total_stocks})...", progress)
 
-                # NOTE: historical_data might need a broker-specific implementation if APIs differ significantly
-                records = broker.historical_data(token, from_date, to_date, "day")
+                records = kite.historical_data(token, from_date, to_date, "day")
                 if len(records) > 1:
                     start_price = records[0]['close']
                     end_price = records[-1]['close']
@@ -165,6 +166,7 @@ def run_nifty500_performance_scan(broker, job_id, duration):
         top_10_gainers = sorted_results[:10]
         top_10_losers = sorted(sorted_results, key=lambda x: x['percent_change'])[:10]
 
+        # --- FIX: Use the correct, duration-specific Redis keys ---
         gainers_key = f'nifty500_perf:{duration}d:gainers'
         losers_key = f'nifty500_perf:{duration}d:losers'
         redis_client.set(gainers_key, json.dumps(top_10_gainers))
@@ -254,10 +256,10 @@ class EMABreakoutStrategy(bt.Strategy):
             else:
                 self.trade_high = max(self.trade_high, self.data.high[0])
 
-def run_5ema_backtest(broker, job_id):
+def run_5ema_backtest(kite, job_id):
     """
-    Runs the detailed 5 EMA crossover backtest using historical data from the local database.
-    This function does not require broker API calls as it uses cached data.
+    Runs the detailed 5 EMA crossover backtest using historical data from the local database
+    and stores the results in both Redis and the database.
     """
     try:
         logger.info(f"BACKTESTER: Starting job {job_id} for 5 EMA Crossover backtest.")
@@ -276,11 +278,19 @@ def run_5ema_backtest(broker, job_id):
         
         df = pd.DataFrame.from_records(query)
         
+        # Debug: Log DataFrame columns and sample data
+        logger.info(f"BACKTESTER (Job {job_id}): DataFrame columns: {list(df.columns)}")
+        if not df.empty:
+            logger.info(f"BACKTESTER (Job {job_id}): Sample data: {df.head().to_dict()}")
+        else:
+            logger.warning(f"BACKTESTER (Job {job_id}): DataFrame is empty.")
+
         if df.empty:
             raise ValueError("No historical data found in the database for the required period.")
 
+        # Verify 'timestamp' column exists
         if 'timestamp' not in df.columns:
-            raise KeyError(f"Expected 'timestamp' column not found in DataFrame. Available columns: {list(df.columns)}")
+            raise KeyError("Expected 'timestamp' column not found in DataFrame. Available columns: {}".format(list(df.columns)))
 
         df['timestamp'] = pd.to_datetime(df['timestamp'])
 
@@ -334,18 +344,20 @@ def run_5ema_backtest(broker, job_id):
         writer = csv.writer(output)
         writer.writerow(['Date', 'Symbol', 'Entry Time', 'Entry Price', 'Exit Time', 'Exit Price', 'P&L', 'Job ID'])
         
+        # Store trades in the database
         for trade in all_trades:
             trade_timestamp = datetime.strptime(f"{trade['date']} {trade['entry_time']}", '%Y-%m-%d %H:%M:%S')
             trade_timestamp = pytz.timezone('Asia/Kolkata').localize(trade_timestamp)
             
+            # Save trade data as HistoricalData (repurposing the model for trade logs)
             HistoricalData.objects.create(
                 symbol=trade['symbol'],
                 timestamp=trade_timestamp,
-                open=trade['entry_price'],
-                high=trade['exit_price'],
-                low=trade['pnl'],
-                close=0,
-                volume=0
+                open=trade['entry_price'],  # Using 'open' for entry price
+                high=trade['exit_price'],   # Using 'high' for exit price
+                low=trade['pnl'],           # Using 'low' for P&L
+                close=0,                    # Not used for trades
+                volume=0                    # Not used for trades
             )
             writer.writerow([
                 trade['date'], 
@@ -367,14 +379,12 @@ def run_5ema_backtest(broker, job_id):
         logger.error(f"BACKTESTER: Job {job_id} (5 EMA Crossover) failed: {e}", exc_info=True)
         update_job_status(job_id, f"Error: {e}", -1)
 
-def backtester_main(broker):
-    """
-    REFACTOR: The main entry point for the backtester worker, accepting a generic broker client.
-    """
+def backtester_main(kite):
+    """The main entry point for the backtester worker logic."""
     logger.info("Backtester Worker thread started.")
     
-    pre_market_thread = threading.Thread(target=run_pre_market_scan, args=(broker,), daemon=True)
-    live_scanner_thread = threading.Thread(target=run_live_nifty50_scan, args=(broker,), daemon=True)
+    pre_market_thread = threading.Thread(target=run_pre_market_scan, args=(kite,), daemon=True)
+    live_scanner_thread = threading.Thread(target=run_live_nifty50_scan, args=(kite,), daemon=True)
     pre_market_thread.start()
     live_scanner_thread.start()
     
@@ -389,10 +399,9 @@ def backtester_main(broker):
 
                 if job_type == 'nifty500_performance':
                     duration = job_data.get('duration', 30)
-                    run_nifty500_performance_scan(broker, job_id, duration)
+                    run_nifty500_performance_scan(kite, job_id, duration)
                 elif job_type == '5ema_backtest':
-                    # The 5ema backtest uses the database, so it doesn't need the broker client
-                    run_5ema_backtest(broker, job_id)
+                    run_5ema_backtest(kite, job_id)
         except Exception as e:
             logger.error(f"An error occurred in the backtester worker loop: {e}")
             time.sleep(10)

@@ -9,8 +9,7 @@ from datetime import datetime, time as dt_time, date
 from django.utils import timezone
 from django.db import transaction, OperationalError
 from .models import SimulationTrade, Account, User
-# --- REFACTOR: Import the generic broker client instead of the specific one ---
-from .utils import get_broker_client, get_strike_step, get_redis_connection
+from .utils import get_kite, get_strike_step, get_redis_connection
 from django.conf import settings
 from tenacity import retry, stop_after_attempt, wait_exponential
 
@@ -32,9 +31,9 @@ def is_simulation_window_open():
     sim_close = dt_time(15, 30)
     return now.weekday() < 5 and sim_open <= now.time() <= sim_close
 
-def calculate_total_pnl(open_trades, broker):
+def calculate_total_pnl(open_trades, kite):
     """
-    REFACTOR: Calculates the total unrealized P&L using the generic broker client.
+    Calculates the total unrealized P&L for a list of open trades.
     """
     if not open_trades:
         return 0
@@ -42,15 +41,13 @@ def calculate_total_pnl(open_trades, broker):
     net_pnl = 0
     symbols_to_check = [f"NFO:{trade.symbol}" for trade in open_trades]
     try:
-        # Use the generic quote method which is better for multiple instruments
-        quotes = broker.quote(symbols_to_check)
+        quotes = kite.ltp(symbols_to_check)
     except Exception as e:
         sim_logger.error(f"Could not fetch quotes for P&L calculation: {e}")
         return 0
 
     for trade in open_trades:
-        instrument_name = f"NFO:{trade.symbol}"
-        ltp_data = quotes.get(instrument_name)
+        ltp_data = quotes.get(f"NFO:{trade.symbol}")
         if ltp_data:
             current_ltp = ltp_data['last_price']
             pnl = (current_ltp - trade.entry_price) * trade.lot_size
@@ -64,8 +61,7 @@ class SimulationBot:
     def __init__(self, user, master_account):
         self.user = user
         self.settings = master_account
-        # --- REFACTOR: Use the generic broker client ---
-        self.broker = get_broker_client(master_account)
+        self.kite = get_kite(master_account)
         self.is_running = True
         self.redis_client = redis_client
         
@@ -92,9 +88,9 @@ class SimulationBot:
             self.load_open_trades_to_cache()
 
     def fetch_nfo_instruments(self):
-        """REFACTOR: Fetches and caches all NFO instruments using the generic broker client."""
+        """Fetches and caches all NFO instruments for the session."""
         try:
-            self.nfo_instruments = self.broker.instruments("NFO")
+            self.nfo_instruments = self.kite.instruments("NFO")
             sim_logger.info(f"SIM ({self.user.username}): Fetched {len(self.nfo_instruments)} NFO instruments.")
         except Exception as e:
             sim_logger.error(f"SIM ({self.user.username}): Could not fetch NFO instruments: {e}")
@@ -129,8 +125,8 @@ class SimulationBot:
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2))
     def get_ltp(self, symbol):
-        """REFACTOR: Fetches the LTP using the generic broker client."""
-        return self.broker.get_ltp(instrument=symbol)
+        """Fetches the LTP for a single instrument with retry logic."""
+        return self.kite.ltp(symbol)
 
     def place_sim_trade(self, stock, option_type):
         """Places a single simulated option trade and saves its snapshot."""
@@ -144,9 +140,10 @@ class SimulationBot:
             entry_price = ltp_data[f"NFO:{symbol}"]['last_price']
             if entry_price == 0: return
 
+            # --- NEW: Calculate and save the trade snapshot ---
             investment = entry_price * lot_size
             target = entry_price * 1.50  # 50% target
-            stop_loss = entry_price * 0.94  # 6% stop loss
+            stop_loss = entry_price * 0.89 # 11% stop loss
 
             trade = SimulationTrade.objects.create(
                 user=self.user,
@@ -167,13 +164,13 @@ class SimulationBot:
             sim_logger.error(f"SIM ({self.user.username}): Error entering trade for {stock['symbol']}: {e}")
 
     def monitor_and_manage_trades(self):
-        """REFACTOR: Monitors open trades using the generic broker client."""
+        """Monitors open trades for exit conditions (target, SL, TSL)."""
         if not self.open_trades_cache:
             return
 
         symbols_to_check = [f"NFO:{trade.symbol}" for trade in self.open_trades_cache.values()]
         try:
-            quotes = self.broker.quote(symbols_to_check)
+            quotes = self.kite.ltp(symbols_to_check)
         except Exception as e:
             sim_logger.error(f"SIM ({self.user.username}): Could not fetch quotes for monitoring: {e}")
             return
@@ -185,7 +182,8 @@ class SimulationBot:
             current_ltp = ltp_data['last_price']
             trade.high_water_mark = max(trade.high_water_mark, current_ltp)
 
-            trailing_sl_price = trade.high_water_mark * 0.95
+            # Trailing stop loss is now calculated in real-time
+            trailing_sl_price = trade.high_water_mark * 0.90
 
             should_exit, exit_reason = False, ""
             if current_ltp >= trade.target_price: should_exit, exit_reason = True, "Target Hit"
@@ -193,6 +191,7 @@ class SimulationBot:
             elif current_ltp <= trailing_sl_price: should_exit, exit_reason = True, "Trailing SL Hit"
 
             if should_exit:
+                # --- NEW: Save the final trailing SL price before exiting ---
                 trade.trailing_stop_loss_price = trailing_sl_price
                 self.exit_trade(trade, current_ltp, exit_reason)
 
@@ -212,13 +211,13 @@ class SimulationBot:
                 sim_logger.info(f"SIM EXIT: {trade.symbol} at {exit_price} due to {reason}. P&L: {trade.pnl:.2f}")
             except Exception as e:
                 sim_logger.error(f"SIM ({self.user.username}): Error exiting trade {trade.symbol}: {e}")
-                self.redis_client.delete(lock_key)
+                self.redis_client.delete(lock_key) # Release lock on failure
 
     def check_portfolio_pnl(self):
-        """REFACTOR: Checks portfolio P&L using the generic broker client."""
+        """Checks the total portfolio P&L against the daily limits."""
         open_trades = list(self.open_trades_cache.values())
         closed_trades_pnl = sum(t.pnl for t in SimulationTrade.objects.filter(user=self.user, status='CLOSED') if t.pnl is not None)
-        unrealized_pnl = calculate_total_pnl(open_trades, self.broker)
+        unrealized_pnl = calculate_total_pnl(open_trades, self.kite)
         total_pnl = closed_trades_pnl + unrealized_pnl
 
         profit_target = self.capital * 0.20
@@ -288,13 +287,9 @@ def start_simulation(user):
             sim_logger.warning("Simulation start requested, but it is already running.")
             return
 
-        try:
-            master_account = user.account
-            if not master_account.access_token:
-                sim_logger.error("Cannot start simulation: Superuser account is not connected.")
-                return
-        except Account.DoesNotExist:
-            sim_logger.error("Cannot start simulation: Superuser account not found.")
+        master_account = Account.objects.filter(user=user, is_master=True).first()
+        if not master_account or not master_account.access_token:
+            sim_logger.error("Cannot start simulation: Master account is not connected.")
             return
 
         bot = SimulationBot(user, master_account)

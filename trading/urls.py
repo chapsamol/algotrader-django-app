@@ -42,16 +42,15 @@ urlpatterns = [
 
     
     # Superuser password reset flow remains the same
-    # path('password-reset/superuser/step1/', views.superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),
-    # path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
-    # path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
-    path('account/settings/', views.account_settings_view, name='account_settings'),
-    path('account/delete/', views.delete_account_view, name='delete_account'),
+    path('password-reset/superuser/step1/', views.superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),
+    path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
+    path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
 
-    # --- MODIFIED: Simplified the kite_login URL ---
-    path('kite/login/', views.kite_login, name='kite_login'),
-    path('dhan/login/', views.dhan_login, name='dhan_login'), # You will need to create this view
-
+    # --- Account and Trading URLs ---
+    path('accounts/add/', views.add_account, name='add_account'),
+    path('accounts/edit/<int:account_id>/', views.edit_account, name='edit_account'),
+    path('accounts/delete/<int:account_id>/', views.delete_account, name='delete_account'),
+    path('kite/login/<int:account_id>/', views.kite_login, name='kite_login'),
     path('callback/', views.callback, name='callback'),
     path('update_settings/<int:account_id>/', views.update_trading_settings, name='update_trading_settings'),
     path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),

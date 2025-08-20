@@ -1,6 +1,7 @@
+
 import json
 import redis
-import ssl
+import ssl 
 import logging
 import math
 import time
@@ -32,22 +33,22 @@ from django_otp import verify_token
 from django.shortcuts import redirect
 import qrcode
 from io import BytesIO
-import base64
+import  base64
 from django.urls import reverse
 from .utils import is_market_open
 from .forms import CustomAlgoInquiryForm
 from django.contrib import messages
-from django.shortcuts import render, redirect
+from django.shortcuts  import render, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from .forms import (
-    AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm,
+    AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm, 
     CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm, CustomSetPasswordForm
 )
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording
 from .utils import (
-    is_market_open, get_strike_step, send_telegram_message,
-    round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection,get_broker_client
+    is_market_open, get_kite, get_strike_step, send_telegram_message, 
+    round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection
 )
 from . import simulation
 from django_otp import login as otp_login
@@ -76,14 +77,11 @@ def home(request):
         return redirect('dashboard')
     return render(request, 'trading/landing_page.html')
 
-@ratelimit(key='ip', rate='5/m', block=True)
+@ratelimit(key='ip', rate='5/m', block=True) 
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
-    storage = get_messages(request)
-    for message in storage:
-        pass
-    storage.used = True
+
     if request.method == 'POST':
         form = CustomAuthenticationForm(request, data=request.POST)
         if form.is_valid():
@@ -93,14 +91,14 @@ def login_view(request):
 
             if user is not None:
                 account = Account.objects.filter(user=user).first()
-
+                
                 # Case 1: Regular user with 2FA enabled
                 if not user.is_superuser and account and account.is_2fa_enabled:
                     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
                     if device:
                         request.session['pre_2fa_user_id'] = user.id
                         return redirect('otp_verify')
-
+                
                 # Case 2: Superuser (always requires OTP)
                 if user.is_superuser:
                     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
@@ -110,10 +108,10 @@ def login_view(request):
 
                 # Case 3: Regular user without 2FA
                 login(request, user)
-
+                
                 if not user.is_superuser:
                     if not TOTPDevice.objects.filter(user=user, confirmed=True).exists():
-                        request.session['show_2fa_popup'] = True
+                         request.session['show_2fa_popup'] = True
 
                 return redirect('dashboard')
             else:
@@ -121,15 +119,6 @@ def login_view(request):
     else:
         form = CustomAuthenticationForm()
     return render(request, 'registration/login.html', {'form': form})
-
-def is_broker_connected(account):
-    """Helper function for timezone-aware connection check."""
-    if account.access_token and account.access_token_generated_at:
-        ist = pytz.timezone('Asia/Kolkata')
-        today_in_india = datetime.now(ist).date()
-        token_date_in_india = account.access_token_generated_at.astimezone(ist).date()
-        return token_date_in_india == today_in_india
-    return False
 
 def logout_view(request):
     """
@@ -139,7 +128,7 @@ def logout_view(request):
         logger.info(f"User {request.user.username} logged out")
         if 'admin_access_granted' in request.session:
             del request.session['admin_access_granted']
-
+    
     logout(request)
     return redirect('login')
 
@@ -152,6 +141,8 @@ def signup_view(request):
             user = form.save()
             account = Account.objects.create(
                 user=user,
+                account_name=f"{user.username}-account",
+                is_master=False,
                 subscription_expiry=timezone.now() + timedelta(days=1),
                 secret_question=form.cleaned_data['secret_question']
             )
@@ -170,17 +161,16 @@ def setup_2fa_view(request):
     if TOTPDevice.objects.filter(user=user, confirmed=True).exists():
         messages.error(request, "2FA is already configured for your account.")
         return redirect('dashboard')
-    # --- FIX: Clear any old messages before rendering the 2FA page ---
-    storage = get_messages(request)
-    for message in storage:
-        pass
-    storage.used = True
+
+    # --- FIX: Fetch an existing unconfirmed device or create a new one ---
     device = TOTPDevice.objects.filter(user=user, confirmed=False).first()
     if not device:
         device = TOTPDevice.objects.create(user=user, confirmed=False, name=f"{user.username}@algotrader")
-
+    
+    # This view now correctly handles the form submission from 2fa_setup.html
     if request.method == 'POST':
         token = request.POST.get('otp_token')
+        # Verify the token against the fetched/created device
         if device.verify_token(token):
             device.confirmed = True
             device.save()
@@ -189,6 +179,7 @@ def setup_2fa_view(request):
                 account.is_2fa_enabled = True
                 account.save()
             messages.success(request, "Two-Factor Authentication has been successfully enabled!")
+            # --- FIX: Set a success flag and clear the prompt flag ---
             request.session['show_2fa_success_popup'] = True
             if 'show_2fa_popup' in request.session:
                 del request.session['show_2fa_popup']
@@ -205,19 +196,19 @@ def setup_2fa_view(request):
 
     return render(request, 'registration/2fa_setup.html', {'qr_code': qr_code_data})
 
+# --- NEW: A simple view to clear the session flag via JavaScript ---
 def clear_2fa_success_flag(request):
     if 'show_2fa_success_popup' in request.session:
         del request.session['show_2fa_success_popup']
     return JsonResponse({'status': 'ok'})
-
 def otp_verify_view(request):
     """
-    Handles OTP verification for both regular users and superusers.
+    Handles OTP verification for regular users during the login process.
     """
     user_id = request.session.get('pre_2fa_user_id')
     if not user_id:
         return redirect('login')
-
+    
     user = User.objects.get(id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
@@ -228,21 +219,27 @@ def otp_verify_view(request):
     if request.method == 'POST':
         token = request.POST.get('otp_token')
         if device.verify_token(token):
+            # --- FIX: Explicitly provide the authentication backend ---
             user.backend = 'django.contrib.auth.backends.ModelBackend'
             login(request, user)
+            
             otp_login(request, device)
-            request.session.pop('pre_2fa_user_id', None)
+            del request.session['pre_2fa_user_id']
             return redirect('dashboard')
         else:
             messages.error(request, "Invalid OTP token. Please try again.")
-
+    
     return render(request, 'registration/otp_verify.html')
 
+
 def admin_login(request):
+    # --- SIMPLIFIED: The middleware now handles all access control. ---
+    # This view is now only for processing the login form for superusers.
     if request.method == 'POST':
         form = CustomAuthenticationForm(request, data=request.POST)
         if form.is_valid():
             user = form.get_user()
+            # We can be sure the user is a superuser because the middleware has already checked.
             request.session['admin_login_user_id'] = user.id
             return redirect('admin_otp_verify')
         else:
@@ -255,21 +252,21 @@ def admin_otp_verify(request):
     user_id = request.session.get('admin_login_user_id')
     if not user_id:
         return redirect('admin_login')
-
+    
     user = User.objects.get(id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
     if request.method == 'POST':
         token = request.POST.get('otp_token')
         if device and device.verify_token(token):
+            # Mark OTP as verified and proceed to phrase verification
             request.session['admin_otp_verified'] = True
             return redirect('admin_phrase_verify')
         else:
             messages.error(request, "Invalid OTP token.")
-
+    
     return render(request, 'registration/admin_otp_verify.html')
-
-@ratelimit(key='ip', rate='5/m', block=True)
+@ratelimit(key='ip', rate='5/m', block=True) 
 def forgot_password_step1(request):
     if request.method == 'POST':
         form = ForgotPasswordStep1Form(request.POST)
@@ -297,6 +294,7 @@ def password_reset_verify_secret(request, user_id):
         if form.is_valid():
             device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
             if device:
+                # --- FIX: Redirect to the new, unique URL name ---
                 return redirect('custom_password_reset_confirm', user_id=user.id)
             else:
                 return redirect('password_reset_setup_2fa', user_id=user.id)
@@ -323,6 +321,7 @@ def password_reset_setup_2fa(request, user_id):
             account.is_2fa_enabled = True
             account.save()
             messages.success(request, "Two-Factor Authentication has been enabled. You can now set your new password.")
+            # --- FIX: Redirect to the new, unique URL name ---
             return redirect('custom_password_reset_confirm', user_id=user.id)
         else:
             messages.error(request, "Invalid OTP token. Please try again.")
@@ -336,6 +335,7 @@ def password_reset_setup_2fa(request, user_id):
 
     return render(request, 'registration/password_reset_force_setup_2fa.html', {'qr_code': qr_code_data})
 
+# --- FIX: Renamed view to match the new URL pattern ---
 def custom_password_reset_confirm(request, user_id):
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
@@ -393,6 +393,7 @@ def superuser_password_reset_step2_phrase(request):
     account = get_object_or_404(Account, user=user)
 
     if request.method == 'POST':
+        # Combine the 15 words from the form into a single string
         phrase_words = [request.POST.get(f'word_{i}', '') for i in range(1, 16)]
         secret_phrase = ' '.join(phrase_words).strip()
         
@@ -417,6 +418,7 @@ def superuser_password_reset_step3_confirm(request):
         form = SetPasswordForm(user, request.POST)
         if form.is_valid():
             form.save()
+            # Clean up the session
             del request.session['password_reset_user_id']
             del request.session['password_reset_totp_verified']
             del request.session['password_reset_phrase_verified']
@@ -435,18 +437,14 @@ def admin_secret_phrase_verify_view(request):
         return redirect('admin_login')
 
     user = User.objects.get(id=user_id)
-    
-    try:
-        account = user.account
-    except Account.DoesNotExist:
-        messages.error(request, "Superuser account not found.")
-        return redirect('admin_login')
+    account = Account.objects.filter(user=user, is_master=True).first()
 
     if request.method == 'POST':
         phrase_words = [request.POST.get(f'word_{i}', '') for i in range(1, 16)]
         secret_phrase = ' '.join(phrase_words).strip()
         
         if account and account.check_secret_phrase(secret_phrase):
+            # --- FIX: Correctly log in the user and set the admin session flag ---
             user.backend = 'django.contrib.auth.backends.ModelBackend'
             login(request, user)
             otp_login(request, TOTPDevice.objects.get(user=user, confirmed=True))
@@ -454,8 +452,9 @@ def admin_secret_phrase_verify_view(request):
             request.session['admin_access_granted'] = True
             request.session['admin_last_activity'] = time.time()
             
-            request.session.pop('admin_login_user_id', None)
-            request.session.pop('admin_otp_verified', None)
+            # Clean up temporary session keys
+            del request.session['admin_login_user_id']
+            del request.session['admin_otp_verified']
             
             messages.success(request, "Admin access granted.")
             return redirect('admin:index')
@@ -469,40 +468,58 @@ def password_reset_done(request):
 
 @login_required
 def dashboard(request):
-    """
-    Displays the main dashboard for the logged-in user.
-    """
+    if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
+        logger.info(f"Admin {request.user.username} not OTP verified, redirecting")
+        return redirect('login')
+    
+    # Device Detection
     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
     
-    user_account = request.user.account
+    # Fetch Core Data
+    accounts = Account.objects.filter(user=request.user).order_by('-is_master')
+    primary_account = accounts.first()
     
+    # Prepare User-Specific Algotrading Forms
+    account_algo_forms = {
+        account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}")
+        for account in accounts
+    }
+    
+    # Determine Subscription Status
     is_on_trial = False
     has_active_subscription = False
-    if not request.user.is_superuser:
+    if primary_account and not request.user.is_superuser:
         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
-        if not has_used_key and user_account.is_subscription_active:
+        if not has_used_key and primary_account.is_subscription_active:
             is_on_trial = True
-        elif has_used_key and user_account.is_subscription_active:
+        elif has_used_key and primary_account.is_subscription_active:
             has_active_subscription = True
     
+    # Assemble the Final Context Dictionary
     context = {
-        'account': user_account,
-        'account_algo_form': AlgoTradingSettingsForm(instance=user_account),
+        'accounts': accounts,
+        'account_algo_forms': account_algo_forms,
+        'primary_account': primary_account,
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
-        'is_connected': is_broker_connected(user_account),
     }
     
-    template_name = 'trading/dashboard_mobile.html' if is_mobile else 'trading/dashboard.html'
-    logger.info(f"Serving {template_name} for user {request.user.username}.")
-    return render(request, template_name, context)
+    # Render the Correct Template
+    if is_mobile:
+        logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
+        return render(request, 'trading/dashboard_mobile.html', context)
+    else:
+        logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
+        return render(request, 'trading/dashboard.html', context)
 
 @login_required
 def chartink_scanner_view(request, strategy_id=None):
     """
-    Handles creating and editing Chartink Scanner strategies.
+    Handles the logic for the Chartink Scanner Algotrading page.
+    - If strategy_id is provided, it handles editing an existing strategy.
+    - Otherwise, it handles creating a new strategy, enforcing a 4-strategy limit.
     """
     instance = None
     if strategy_id:
@@ -512,7 +529,7 @@ def chartink_scanner_view(request, strategy_id=None):
         if not instance:
             user_strategy_count = ChartinkStrategy.objects.filter(user=request.user).count()
             if user_strategy_count >= 4:
-                messages.error(request, "You have reached the maximum of 4 strategies. Please contact support for a custom plan.")
+                messages.error(request, "You have reached the maximum of 4 strategies for the basic plan. Please contact 7749995311 for a custom plan.")
                 return redirect('chartink_scanner')
 
         form = ChartinkStrategyForm(request.POST, instance=instance)
@@ -520,18 +537,16 @@ def chartink_scanner_view(request, strategy_id=None):
             strategy = form.save(commit=False)
             strategy.user = request.user
             strategy.save()
-            form.save_m2m() 
-            # --- FIX: Correctly handle the list from the JSONField ---
+            form.save_m2m() # Important for saving ManyToManyFields
+
+            # --- NEW: Detailed Telegram Alert ---
             action = "updated" if instance else "created"
             
+            # Handle optional/boolean fields for clear messaging
             alert_name = strategy.alert_name or "Not set"
             time_exit = f"{strategy.time_based_exit_minutes} mins" if strategy.time_based_exit_minutes else "Not set"
             conditions = strategy.chartink_conditions or "Not set"
-            
-            # The 'selected_indices' field is now a list of strings
-            selected_indices = strategy.selected_indices
-            indices = ", ".join(selected_indices) if selected_indices else "None"
-            
+            indices = ", ".join([index.name for index in strategy.selected_indices.all()]) if strategy.selected_indices.exists() else "None"
             sector_filter_status = 'On' if strategy.gainer_loser_filter else 'Off'
             index_exit_status = 'On' if strategy.index_exit_enabled else 'Off'
 
@@ -559,8 +574,6 @@ def chartink_scanner_view(request, strategy_id=None):
             )
             send_telegram_message(message)
 
-            # ... (Telegram message logic remains the same) ...
-
             messages.success(request, f"Strategy '{strategy.strategy_name}' has been saved successfully!")
             return redirect('chartink_scanner')
         else:
@@ -577,22 +590,6 @@ def chartink_scanner_view(request, strategy_id=None):
     }
     return render(request, 'trading/chartink_scanner.html', context)
 
-@login_required
-def account_settings_view(request):
-    """
-    Handles editing the user's single trading account.
-    """
-    user_account = request.user.account
-    if request.method == 'POST':
-        form = AccountForm(request.POST, instance=user_account)
-        if form.is_valid():
-            form.save()
-            messages.success(request, "Your account settings have been updated.")
-            return redirect('dashboard')
-    else:
-        form = AccountForm(instance=user_account)
-    
-    return render(request, 'trading/account_settings.html', {'form': form})
 
 @login_required
 def delete_chartink_strategy(request, strategy_id):
@@ -603,14 +600,13 @@ def delete_chartink_strategy(request, strategy_id):
         strategy = get_object_or_404(ChartinkStrategy, id=strategy_id, user=request.user)
         strategy_name = strategy.strategy_name
         strategy.delete()
+
         message = (
             f"🗑️ Chartink Strategy Deleted 🗑️\n\n"
             f"User: {request.user.username}\n"
             f"Strategy Name: {strategy_name}"
         )
         send_telegram_message(message)
-
-        # ... (Telegram message logic remains the same) ...
 
         messages.success(request, f"Strategy '{strategy_name}' has been deleted.")
     return redirect('chartink_scanner')
@@ -625,6 +621,7 @@ def toggle_strategy_status(request, strategy_id):
         strategy = get_object_or_404(ChartinkStrategy, id=strategy_id, user=request.user)
         strategy.is_active = not strategy.is_active
         strategy.save()
+
         status = "activated" if strategy.is_active else "paused"
         message = (
             f"⏯️ Chartink Strategy Status Changed ⏯️\n\n"
@@ -633,16 +630,18 @@ def toggle_strategy_status(request, strategy_id):
             f"New Status: {status.capitalize()}"
         )
         send_telegram_message(message)
-        # ... (Telegram message logic remains the same) ...
 
         return JsonResponse({'status': 'success', 'is_active': strategy.is_active})
     
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
-    
+
+# New views for the legal pages
 def privacy_policy_view(request):
+    """Renders the privacy policy page."""
     return render(request, 'trading/privacy_policy.html')
 
 def terms_and_conditions_view(request):
+    """Renders the terms and conditions page."""
     return render(request, 'trading/terms_and_conditions.html')
 
 
@@ -655,7 +654,7 @@ def get_dashboard_data(request):
         'grouped_trades': {},
         'simulation_summary': {'total_pnl': 0, 'wins': 0, 'losses': 0},
         'algotrades': [],
-        'simulation_trades': []
+        'simulation_trades': [] # <-- NEW: Add a key for detailed sim trades
     }
     
     instrument_map = {}
@@ -669,6 +668,7 @@ def get_dashboard_data(request):
             instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
             live_data = json.loads(redis_client.get('live_data') or '{}')
             
+            # --- FIX: Fetch F&O symbols ---
             fno_symbols = redis_client.smembers('fno_tradable_symbols')
             
             top_gainers_raw = redis_client.get('top_gainers')
@@ -679,6 +679,7 @@ def get_dashboard_data(request):
             top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
             top_losers = json.loads(top_losers_raw) if top_losers_raw else []
 
+            # --- FIX: Add is_fno flag to each stock ---
             for stock in top_gainers:
                 stock['is_fno'] = stock['symbol'] in fno_symbols
             for stock in top_losers:
@@ -727,6 +728,7 @@ def get_dashboard_data(request):
             }
             algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
             data['algotrades'] = list(algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
+            # --- NEW: Fetch and serialize detailed simulation trades ---
             sim_trades_qs = SimulationTrade.objects.filter(user=request.user).order_by('-entry_time')
             data['simulation_trades'] = list(sim_trades_qs.values(
                 'symbol', 'option_type', 'entry_price', 'exit_price', 'pnl', 
@@ -734,19 +736,20 @@ def get_dashboard_data(request):
             ))
     return JsonResponse(data)
 
+
+
+
 @login_required
 def update_user_algotrading_settings(request, account_id):
     """Handles the form submission for user-specific algo settings."""
-    # account = get_object_or_404(Account, id=account_id, user=request.user)
-    account = request.user.account 
-
+    account = get_object_or_404(Account, id=account_id, user=request.user)
     if request.method == 'POST':
-        # --- FIX: Remove the incorrect prefix argument ---
-        form = AlgoTradingSettingsForm(request.POST, instance=account)
+        form = AlgoTradingSettingsForm(request.POST, instance=account, prefix=f"algo-{account.id}")
         if form.is_valid():
             form.save()
-            messages.success(request, f"Algotrading settings for your account have been updated.")
+            messages.success(request, f"Algotrading settings for '{account.account_name}' have been updated.")
         else:
+            # FIX: Log the specific errors and show them to the user
             logger.error(f"Form validation failed for user {request.user.username}, account {account_id}: {form.errors.as_json()}")
             for field, errors in form.errors.items():
                 for error in errors:
@@ -762,9 +765,11 @@ def subscription_view(request):
             key_str = license_form.cleaned_data['license_key']
             try:
                 license_key = LicenseKey.objects.get(key=key_str, is_used=False)
-                user_account = request.user.account
+                user_account = Account.objects.filter(user=request.user).first()
+
                 now = timezone.now()
 
+                # --- NEW: Granular Subscription Logic ---
                 def update_expiry(current_expiry, duration_days):
                     start_date = max(now, current_expiry) if current_expiry else now
                     return start_date + timedelta(days=duration_days)
@@ -794,12 +799,14 @@ def subscription_view(request):
     else:
         license_form = LicenseKeyForm()
 
-    return render(request, 'trading/subscription.html', {'license_form': license_form, 'message': message})
+    qr_code_url = None # Add your QR code logic here if needed
+    return render(request, 'trading/subscription.html', {'license_form': license_form, 'message': message, 'qr_code_url': qr_code_url})
 
 
 @login_required
 def class_recordings(request):
     if request.method == 'POST' and request.user.is_superuser:
+        # Logic for adding a new recording
         course_id = request.POST.get('course')
         title = request.POST.get('title')
         youtube_url = request.POST.get('youtube_url')
@@ -807,15 +814,19 @@ def class_recordings(request):
         if course_id and title and youtube_url:
             course = get_object_or_404(Course, id=course_id)
             ClassRecording.objects.create(
-                course=course, title=title, youtube_url=youtube_url, created_by=request.user
+                course=course,
+                title=title,
+                youtube_url=youtube_url,
+                created_by=request.user
             )
             messages.success(request, "New class recording added successfully!")
         else:
             messages.error(request, "All fields are required to add a new recording.")
         return redirect('class_recordings')
 
+    # Logic for displaying the page (GET request)
     all_courses = Course.objects.all().prefetch_related('recordings')
-    user_account = request.user.account
+    user_account = Account.objects.filter(user=request.user).first()
     
     accessible_courses = set()
     if user_account:
@@ -839,6 +850,7 @@ def class_recordings(request):
 
 @login_required
 def delete_recording(request, recording_id):
+    """Handles the deletion of a single class recording."""
     if not request.user.is_superuser:
         return redirect('class_recordings')
     
@@ -851,6 +863,10 @@ def delete_recording(request, recording_id):
 
 @login_required
 def volatility_scanner(request):
+    """
+    Renders the correct volatility scanner template based on device.
+    Data is loaded via AJAX.
+    """
     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
     
@@ -876,149 +892,128 @@ def get_volatility_scanner_data(request):
         logger.error(f"API Error fetching volatility scanner data from Redis: {e}")
 
     return JsonResponse(data)
-
 @login_required
 def place_single_option_sell(request):
-    """
-    REFACTORED: Handles placing a single option sell order from the volatility dashboard.
-    Now fully broker-agnostic.
-    """
-    if not is_market_open():
-        messages.error(request, "Market is closed.")
-        return redirect('volatility_dashboard')
-
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
         try:
             strike = float(request.POST.get('strike'))
-            option_type = request.POST.get('option_type')
-            lots = int(request.POST.get('lots', 1))
+        except (ValueError, TypeError):
+            messages.error(request, "Invalid strike price provided.")
+            return redirect('volatility_scanner')
+            
+        option_type = request.POST.get('option_type')
+        lots = int(request.POST.get('lots', 1))
 
-            user_account = request.user.account
-            if not is_broker_connected(user_account):
-                messages.error(request, "Your broker connection has expired. Please refresh your token.")
-                return redirect('volatility_dashboard')
+        primary_account = Account.objects.filter(user=request.user, is_master=True).first()
+        if not primary_account or not primary_account.access_token:
+            messages.error(request, "Your primary account is not connected.")
+            return redirect('volatility_scanner')
 
-            broker = get_broker_client(user_account)
-            if not broker:
-                messages.error(request, "Could not initialize broker client.")
-                return redirect('volatility_dashboard')
+        kite = get_kite(primary_account)
+        trade_group_id = uuid.uuid4().hex
+        order_logger.info(f"SINGLE OPTION SELL: Initiating for {symbol} {strike} {option_type}")
 
-            trade_group_id = uuid.uuid4().hex
-            order_logger.info(f"SINGLE OPTION SELL: Initiating for {symbol} {strike} {option_type}")
-
-            instruments = broker.instruments("NFO")
+        try:
+            instruments = kite.instruments("NFO")
             expiry = get_last_thursday_of_month(datetime.now().year, datetime.now().month)
             
-            instrument = next((inst for inst in instruments if inst.get('name') == symbol and inst.get('strike') == strike and inst.get('instrument_type') == option_type and inst.get('expiry') == expiry.date()), None)
+            instrument = next((inst for inst in instruments if inst['name'] == symbol and inst['strike'] == strike and inst['instrument_type'] == option_type and inst['expiry'] == expiry), None)
             if not instrument:
                 raise Exception(f"Could not find {option_type} instrument for {symbol} at strike {strike}.")
 
+            # Fetch the quote to get the bid price for a limit order
             instrument_name_for_quote = f"NFO:{instrument['tradingsymbol']}"
-            quote_data = broker.quote(instrument_name_for_quote)
+            quote = kite.quote(instrument_name_for_quote)
+            bid_price = quote[instrument_name_for_quote]['depth']['buy'][0]['price']
 
-            if not quote_data or instrument_name_for_quote not in quote_data:
-                raise Exception(f"Could not fetch quote for {instrument['tradingsymbol']}")
-            
-            quote = quote_data[instrument_name_for_quote]
-            buy_depth = quote.get('depth', {}).get('buy', [])
-            
-            if not buy_depth or not buy_depth[0].get('price') or buy_depth[0]['price'] == 0:
+            if bid_price == 0:
                 raise Exception("Option is illiquid (no buyers). Cannot place order.")
-            
-            bid_price = buy_depth[0]['price']
 
-            order_params = {
-                'variety': 'REGULAR',
-                'exchange': 'NFO',
-                'tradingsymbol': instrument['tradingsymbol'],
-                'transaction_type': 'SELL',
-                'quantity': lots * instrument['lot_size'],
-                'product': 'NRML',
-                'order_type': 'LIMIT',
-                'price': bid_price
-            }
-            
-            order_id = broker.place_order(**order_params)
-            
+            order_id = kite.place_order(
+                variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
+                tradingsymbol=instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL,
+                quantity=lots * instrument['lot_size'],
+                product=kite.PRODUCT_NRML,
+                order_type=kite.ORDER_TYPE_LIMIT,
+                price=bid_price
+            )
             order_logger.info(f"SINGLE OPTION SELL: Placed LIMIT order for {instrument['tradingsymbol']} @ {bid_price}, Order ID: {order_id}")
             Trade.objects.create(
-                account=user_account,
-                symbol=instrument['tradingsymbol'],
-                transaction_type='SELL',
-                trade_type='OPTION',
-                quantity=lots * instrument['lot_size'],
-                status='PENDING_ENTRY',
-                entry_order_id=order_id,
-                trade_group_id=trade_group_id
+                account=primary_account, symbol=instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL, trade_type='OPTION',
+                quantity=lots * instrument['lot_size'], status='PENDING_ENTRY',
+                entry_order_id=order_id, trade_group_id=trade_group_id
             )
             messages.success(request, f"Sell order for {instrument['tradingsymbol']} placed successfully!")
         except Exception as e:
             messages.error(request, f"Error placing order: {e}")
-            order_logger.error(f"SINGLE OPTION SELL FAILED for {request.user.username}: {e}", exc_info=True)
-            return redirect('volatility_dashboard')
+            order_logger.error(f"SINGLE OPTION SELL FAILED: {e}", exc_info=True)
+            return redirect('volatility_scanner')
 
     return redirect('dashboard')
 
+
 @login_required
-def delete_account_view(request):
-    """
-    Handles deleting the user's single trading account.
-    """
+def add_account(request):
     if request.method == 'POST':
-        request.user.account.delete()
-        messages.success(request, "Your account has been deleted.")
-        return redirect('home')
-    return render(request, 'trading/delete_account_confirm.html')
+        form = AccountForm(request.POST)
+        if form.is_valid():
+            account = form.save(commit=False)
+            account.user = request.user
+            if not request.user.is_superuser:
+                account.is_master = False
+            account.save()
+            return redirect('dashboard')
+    else:
+        form = AccountForm()
+    return render(request, 'trading/add_account.html', {'form': form})
 
 
 @login_required
-def kite_login(request):
-    """
-    Initiates the Kite Connect login flow for the user's single account.
-    """
-    account = request.user.account
+def edit_account(request, account_id):
+    account = get_object_or_404(Account, id=account_id, user=request.user)
+    if request.method == 'POST':
+        original_secret = account.api_secret
+        original_key = account.api_key
+
+        form = AccountForm(request.POST, instance=account)
+        if form.is_valid():
+            updated_account = form.save(commit=False)
+
+            if not form.cleaned_data.get('api_secret'):
+                updated_account.api_secret = original_secret
+
+            if updated_account.api_key != original_key or updated_account.api_secret != original_secret:
+                updated_account.access_token = None
+
+            updated_account.save()
+            return redirect('dashboard')
+    else:
+        form = AccountForm(instance=account)
+    return render(request, 'trading/edit_account.html', {'form': form, 'account': account})
+
+
+@login_required
+def delete_account(request, account_id):
+    account = get_object_or_404(Account, id=account_id, user=request.user)
+    if not account.is_master:
+        account.delete()
+    return redirect('dashboard')
+
+
+@login_required
+def kite_login(request, account_id):
+    account = get_object_or_404(Account, id=account_id, user=request.user)
     if not account.api_key:
-        messages.error(request, "Your API Key is not configured in your account settings.")
         return redirect('dashboard')
 
-    request.session['kite_login_account_id'] = account.id
-    
+    request.session['kite_login_account_id'] = account_id
     kite = KiteConnect(api_key=account.api_key)
     return redirect(kite.login_url())
 
-@login_required
-def dhan_login(request):
-    """
-    Verifies Dhan credentials and updates the connection timestamp.
-    """
-    account = request.user.account
-    if not account.dhan_client_id or not account.access_token:
-        messages.error(request, "Your Dhan Client ID and Access Token are not configured.")
-        return redirect('dashboard')
 
-    try:
-        # Initialize the Dhan client to test the credentials
-        dhan = dhanhq(account.dhan_client_id, account.access_token)
-        
-        # Make a lightweight API call to verify the connection is active
-        fund_limits = dhan.get_fund_limits()
-        
-        if fund_limits and fund_limits.get('status') == 'success':
-            # If successful, update the timestamp to mark the connection as active for the day
-            account.access_token_generated_at = timezone.now()
-            account.save()
-            messages.success(request, "Successfully connected to Dhan.")
-        else:
-            # Handle cases where the API returns an error status
-            error_message = fund_limits.get('remarks', 'Unknown error')
-            messages.error(request, f"Dhan connection failed: {error_message}")
-
-    except Exception as e:
-        # Catch any exceptions during client initialization or API call
-        messages.error(request, f"Failed to connect to Dhan. Please check your credentials. Error: {e}")
-
-    return redirect('dashboard')
 def callback(request):
     request_token = request.GET.get('request_token')
     account_id = request.session.get('kite_login_account_id')
@@ -1035,16 +1030,14 @@ def callback(request):
     try:
         data = kite.generate_session(request_token, api_secret=account.api_secret)
         account.access_token = data['access_token']
-        account.access_token_generated_at = timezone.now()
         account.save()
-        
         if 'kite_login_account_id' in request.session:
             del request.session['kite_login_account_id']
-            
     except Exception as e:
         print(f"Error generating session for account {account_id}: {e}")
 
     return redirect('dashboard')
+
 
 @login_required
 def update_trading_settings(request, account_id):
@@ -1062,7 +1055,6 @@ def check_ws_status(request):
     return JsonResponse({'ready': is_running and initial_data_loaded})
 
 
-
 @login_required
 def place_order_cash(request):
     if not is_market_open():
@@ -1072,191 +1064,211 @@ def place_order_cash(request):
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
         transaction_type = request.POST.get('transaction_type')
-        try:
-            user_account = request.user.account
-            
-            if not is_broker_connected(user_account):
-                messages.error(request, "Your broker connection has expired. Please refresh your token.")
-                return redirect('dashboard')
 
-            broker = get_broker_client(user_account)
-            ltp_data = broker.get_ltp(instrument=f"NSE:{symbol}")
-            ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-            if ltp == 0: raise Exception("LTP is 0")
+        accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
+        if not accounts_to_trade:
+            messages.error(request, "No connected accounts to trade with.")
+            return redirect('dashboard')
 
-            quantity = math.floor(user_account.trade_capital / ltp)
-            if quantity == 0: raise Exception("Insufficient capital for 1 share")
+        trade_group_id = uuid.uuid4().hex
 
-            order_params = {
-                'exchange': 'NSE',
-                'tradingsymbol': symbol,
-                'transaction_type': transaction_type,
-                'quantity': quantity,
-                'product': 'MIS',
-                'order_type': 'MARKET'
-            }
-            
-            order_id = broker.place_order(**order_params)
-            
-            
-            Trade.objects.create(
-                account=user_account, symbol=symbol, transaction_type=transaction_type,
-                trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-                status='PENDING', trade_group_id=uuid.uuid4().hex
-            )
-            messages.success(request, f"Order for {symbol} placed successfully.")
-            order_logger.info(f"PLACED [CASH ENTRY] - User: {request.user.username}, Symbol: {symbol}, Order ID: {order_id}")
-        
-        except Exception as e:
-            messages.error(request, f"Failed to place trade for {symbol}: {e}")
-            order_logger.error(f"FAILED [CASH ENTRY] - User: {request.user.username}, Symbol: {symbol}, Reason: {e}")
+        for account in accounts_to_trade:
+            kite = get_kite(account)
+            if not kite: continue
+
+            try:
+                ltp_data = kite.ltp(f"NSE:{symbol}")
+                ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+                if ltp == 0: raise Exception("LTP is 0")
+
+                quantity = math.floor(account.trade_capital / ltp)
+                if quantity == 0: raise Exception("Insufficient capital for 1 share")
+
+                order_id = kite.place_order(
+                    variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
+                    tradingsymbol=symbol, transaction_type=transaction_type,
+                    quantity=quantity, product=kite.PRODUCT_MIS,
+                    order_type=kite.ORDER_TYPE_MARKET,
+                )
+                order_logger.info(
+                    f"PLACED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Order ID: {order_id}")
+
+                is_reconciled = False
+                for _ in range(5):
+                    time.sleep(1)
+                    order_history = kite.order_history(order_id)
+                    if order_history:
+                        last_order = order_history[-1]
+                        if last_order['status'] == 'COMPLETE':
+                            Trade.objects.create(
+                                account=account, symbol=symbol, transaction_type=transaction_type,
+                                trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+                                status='OPEN', entry_price=last_order['average_price'], trade_group_id=trade_group_id
+                            )
+                            messages.success(request, f"Trade for {symbol} executed successfully.")
+                            is_reconciled = True
+                            break
+                        elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                            messages.error(request,
+                                           f"Trade for {symbol} failed: {last_order.get('status_message', 'Unknown reason')}")
+                            is_reconciled = True
+                            break
+
+                if not is_reconciled:
+                    Trade.objects.create(
+                        account=account, symbol=symbol, transaction_type=transaction_type,
+                        trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+                        status='PENDING_ENTRY', trade_group_id=trade_group_id
+                    )
+                    messages.info(request, f"Trade for {symbol} placed but confirmation is pending. Please reconcile.")
+
+            except Exception as e:
+                messages.error(request, f"Failed to place trade for {symbol}: {e}")
+                order_logger.error(
+                    f"FAILED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Reason: {e}")
 
     return redirect('dashboard')
-
-
 
 
 @login_required
 def place_order_option(request):
-    """
-    Handles placing an options order from the dashboard buttons for the logged-in user.
-    Now fully broker-agnostic.
-    """
     if not is_market_open():
-        messages.error(request, "Market is closed.")
-        return redirect('dashboard')
+        return HttpResponse("Market is closed. Cannot place intraday orders.", status=400)
 
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
-        option_type = request.POST.get('option_type') # 'CE' or 'PE'
-        
+        option_type = request.POST.get('option_type')
+
+        accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
+        if not accounts_to_trade:
+            return HttpResponse("No connected accounts to trade with.", status=400)
+
+        trade_group_id = uuid.uuid4().hex
+
+        primary_account = accounts_to_trade.first()
+        kite = get_kite(primary_account)
+        if not kite:
+            return HttpResponse("Primary account is not connected.", status=400)
+
         try:
-            user_account = request.user.account
-            if not is_broker_connected(user_account):
-                messages.error(request, "Your broker connection has expired. Please refresh your token.")
+            instruments = kite.instruments("NFO")
+            if not any(inst['name'] == symbol for inst in instruments):
+                messages.error(request, f"{symbol} is not tradable in the F&O segment.")
                 return redirect('dashboard')
 
-            broker = get_broker_client(user_account)
-            if not broker:
-                messages.error(request, "Could not initialize broker client.")
-                return redirect('dashboard')
-
-            instruments = broker.instruments("NFO")
-            
-            ltp_data = broker.get_ltp(instrument=f"NSE:{symbol}")
+            ltp_data = kite.ltp(f"NSE:{symbol}")
             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
             step = get_strike_step(ltp)
 
-            percentage = user_account.option_strike_percentage / 100.0
-            target_price = ltp * (1 + percentage) if option_type == 'CE' else ltp * (1 - percentage)
+            percentage = primary_account.option_strike_percentage / 100.0
+
+            if option_type == 'CE':
+                target_price = ltp * (1 + percentage)
+            else:
+                target_price = ltp * (1 - percentage)
+
             strike_price = round(target_price / step) * step
 
             potential_options = [
                 inst for inst in instruments
-                if inst.get('name') == symbol and 
-                   inst.get('strike') == strike_price and 
-                   inst.get('instrument_type') == option_type and
-                   inst.get('expiry') > datetime.now().date()
+                if
+                inst['name'] == symbol and inst['strike'] == strike_price and inst['instrument_type'] == option_type and
+                inst['expiry'] > datetime.now().date()
             ]
-
-            if not potential_options:
-                raise Exception(f"No suitable {option_type} options found for {symbol} near strike {strike_price}.")
+            if not potential_options: raise Exception(f"No options found for {symbol} at strike {strike_price}")
 
             potential_options.sort(key=lambda x: x['expiry'])
             option_instrument = potential_options[0]
-            option_symbol = option_instrument['tradingsymbol']
-            quantity = user_account.option_lots * option_instrument['lot_size']
-            
-            order_params = {
-                'exchange': 'NFO',
-                'tradingsymbol': option_symbol,
-                'transaction_type': 'BUY',
-                'quantity': quantity,
-                'product': 'MIS',
-                'order_type': 'MARKET'
-            }
 
-            order_id = broker.place_order(**order_params)
+            option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
+            option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
+            if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
 
-            Trade.objects.create(
-                account=user_account,
-                symbol=option_symbol,
-                transaction_type='BUY',
-                trade_type='OPTION',
-                quantity=quantity,
-                entry_order_id=order_id,
-                status='PENDING',
-                trade_group_id=uuid.uuid4().hex
-            )
-            messages.success(request, f"Option order for {option_symbol} placed successfully.")
-            order_logger.info(f"PLACED [OPTION ENTRY] - User: {request.user.username}, Symbol: {option_symbol}, Order ID: {order_id}")
+            limit_price = round_to_tick(option_ltp * 1.05)
 
         except Exception as e:
-            messages.error(request, f"Could not place option order for {symbol}. Reason: {e}")
-            order_logger.error(f"FAILED [OPTION LOOKUP] - User: {request.user.username}, Symbol: {symbol}, Reason: {e}")
-            
+            order_logger.error(f"FAILED [OPTION LOOKUP] - Symbol: {symbol}, Reason: {e}")
+            messages.error(request, f"Could not find a suitable option for {symbol}. Reason: {e}")
+            return redirect('dashboard')
+
+        for account in accounts_to_trade:
+            kite = get_kite(account)
+            if not kite: continue
+
+            try:
+                lot_size = option_instrument['lot_size']
+                quantity = account.option_lots * lot_size
+
+                order_id = kite.place_order(
+                    variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
+                    tradingsymbol=option_instrument['tradingsymbol'],
+                    transaction_type=kite.TRANSACTION_TYPE_BUY,
+                    quantity=quantity, product=kite.PRODUCT_MIS,
+                    order_type=kite.ORDER_TYPE_LIMIT, price=limit_price
+                )
+
+                Trade.objects.create(
+                    account=account, symbol=option_instrument['tradingsymbol'],
+                    transaction_type=kite.TRANSACTION_TYPE_BUY,
+                    trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
+                    status='PENDING_ENTRY', trade_group_id=trade_group_id
+                )
+                order_logger.info(
+                    f"PLACED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Order ID: {order_id}")
+            except Exception as e:
+                order_logger.error(
+                    f"FAILED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Reason: {e}")
+
     return redirect('dashboard')
+
 
 @login_required
 def square_off_trade(request, trade_group_id):
-    """
-    Squares off all open trades within a specific trade group for the logged-in user.
-    """
-    if request.method != 'POST':
-        messages.error(request, "Invalid request method for squaring off a trade.")
-        return redirect('dashboard')
-
-    user_account = request.user.account
-    if not is_broker_connected(user_account):
-        messages.error(request, "Your broker connection has expired. Please refresh your token.")
-        return redirect('dashboard')
-
-    trades_to_close = Trade.objects.filter(trade_group_id=trade_group_id, account=user_account, status='OPEN')
+    trades_to_close = Trade.objects.filter(trade_group_id=trade_group_id, account__user=request.user, status='OPEN')
     if not trades_to_close:
-        messages.warning(request, "The trade might have already been closed or does not exist.")
         return redirect('dashboard')
 
-    broker = get_broker_client(user_account)
-    if not broker:
-        messages.error(request, "Your trading account is not connected.")
-        return redirect('dashboard')
-
-    order_type = request.POST.get('order_type', 'MARKET')
-    limit_price = request.POST.get('price')
     symbol_to_report = trades_to_close.first().symbol
 
     for trade in trades_to_close:
+        kite = get_kite(trade.account)
+        if not kite: continue
+
         try:
-            exit_transaction_type = 'SELL' if trade.transaction_type == 'BUY' else 'BUY'
-            exchange = 'NFO' if trade.trade_type == 'OPTION' else 'NSE'
+            exit_transaction_type = kite.TRANSACTION_TYPE_SELL if trade.transaction_type == kite.TRANSACTION_TYPE_BUY else kite.TRANSACTION_TYPE_BUY
+            exchange = kite.EXCHANGE_NFO if trade.trade_type == 'OPTION' else kite.EXCHANGE_NSE
+            ltp_data = kite.ltp(f"{exchange}:{trade.symbol}")
+            ltp = ltp_data[f"{exchange}:{trade.symbol}"]["last_price"]
 
-            order_params = {
-                'variety': 'REGULAR',
-                'exchange': exchange,
-                'tradingsymbol': trade.symbol,
-                'transaction_type': exit_transaction_type,
-                'quantity': trade.quantity,
-                'product': 'MIS',
-                'order_type': order_type
-            }
+            if trade.trade_type == 'OPTION':
+                limit_price = round_to_tick(ltp * 0.95)
+                order_type = kite.ORDER_TYPE_LIMIT
+            else:
+                limit_price = None
+                order_type = kite.ORDER_TYPE_MARKET
 
-            if order_type == 'LIMIT':
-                if not limit_price:
-                    raise ValueError("Price is required for a LIMIT order.")
-                order_params['price'] = float(limit_price)
-
-            order_id = broker.place_order(**order_params)
+            order_id = kite.place_order(
+                variety=kite.VARIETY_REGULAR, exchange=exchange,
+                tradingsymbol=trade.symbol, transaction_type=exit_transaction_type,
+                quantity=trade.quantity, product=kite.PRODUCT_MIS,
+                order_type=order_type, price=limit_price
+            )
 
             trade.status = 'PENDING_EXIT'
             trade.exit_order_id = order_id
             trade.save()
-            order_logger.info(f"PLACED [SQUARE OFF] - User: {request.user.username}, Symbol: {trade.symbol}, Order ID: {order_id}")
+            order_logger.info(
+                f"PLACED [SQUARE OFF] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Exit Order ID: {order_id}")
         except Exception as e:
-            order_logger.error(f"FAILED [SQUARE OFF] - User: {request.user.username}, Symbol: {trade.symbol}, Reason: {e}")
-            messages.error(request, f"Failed to square off {trade.symbol}: {e}")
+            order_logger.error(
+                f"FAILED [SQUARE OFF] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Reason: {e}")
 
-    messages.success(request, f"Square off order(s) for {symbol_to_report} have been placed.")
+    send_telegram_message(f"✅ SQUARE OFF: Trade for <b>{symbol_to_report}</b> has been exited.")
+
     return redirect('dashboard')
+
+
+    return JsonResponse(data)
 
 @login_required
 def send_telegram_view(request):
@@ -1266,23 +1278,24 @@ def send_telegram_view(request):
         option_type = request.POST.get('option_type', '')
         transaction_type = request.POST.get('transaction_type', 'BUY')
 
+        account = Account.objects.filter(user=request.user).first()
+        if not account:
+            messages.error(request, "No trading account found.")
+            return redirect('dashboard')
+
+        if not account.telegram_bot_token or not account.telegram_chat_id:
+            if not (request.user.is_superuser and settings.TELEGRAM_BOT_TOKEN):
+                messages.error(request, "Your Telegram settings are not configured.")
+                return redirect('dashboard')
+
+        kite = get_kite(account)
+        if not kite:
+            messages.error(request, "Your account is not connected to the broker.")
+            return redirect('dashboard')
+
         try:
-            account = request.user.account
-            if not is_broker_connected(account):
-                messages.error(request, "Your broker connection has expired. Please refresh your token.")
-                return redirect('dashboard')
-
-            if not account.telegram_bot_token or not account.telegram_chat_id:
-                if not (request.user.is_superuser and settings.TELEGRAM_BOT_TOKEN):
-                    messages.error(request, "Your Telegram settings are not configured.")
-                    return redirect('dashboard')
-
-            broker = get_broker_client(account)
-            if not broker:
-                messages.error(request, "Your account is not connected to the broker.")
-                return redirect('dashboard')
             if trade_type == 'CASH':
-                ltp_data = broker.get_ltp(instrument=f"NSE:{symbol}")
+                ltp_data = kite.ltp(f"NSE:{symbol}")
                 ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
 
                 if transaction_type == 'BUY':
@@ -1307,25 +1320,25 @@ def send_telegram_view(request):
                     f"<b>Stop Loss:</b> ₹{sl_price:.2f} ({sl_pct_text})"
                 )
             else:  # Option trade
-                ltp_data = broker.get_ltp(instrument=f"NSE:{symbol}")
+                ltp_data = kite.ltp(f"NSE:{symbol}")
                 ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
                 step = get_strike_step(ltp)
 
                 percentage = account.option_strike_percentage / 100.0
                 strike_price = round((ltp * (1 + percentage if option_type == 'CE' else 1 - percentage)) / step) * step
 
-                instruments = broker.instruments("NFO")
+                instruments = kite.instruments("NFO")
                 potential_options = [
                     inst for inst in instruments
                     if inst['name'] == symbol and inst['strike'] == strike_price and inst[
                         'instrument_type'] == option_type and inst['expiry'] > datetime.now().date()
-                    ]
+                ]
                 if not potential_options: raise Exception(f"No options found for {symbol} at strike {strike_price}")
 
                 potential_options.sort(key=lambda x: x['expiry'])
                 option_instrument = potential_options[0]
 
-                option_ltp_data = broker.ltp(f"NFO:{option_instrument['tradingsymbol']}")
+                option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
                 option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
                 if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
 
@@ -1342,18 +1355,18 @@ def send_telegram_view(request):
                     f"<b>Current Price:</b> ₹{option_ltp:.2f}\n"
                     f"<b>Target:</b> ₹{target_price:.2f} ({account.option_target_percentage}%)\n"
                     f"<b>Stop Loss:</b> ₹{sl_price:.2f} (-{account.option_sl_percentage}%)"
-                    )
+                )
 
             send_telegram_message(message, bot_token=account.telegram_bot_token, chat_id=account.telegram_chat_id)
-            # ... (Telegram message generation logic remains the same, as it uses the generic broker client) ...
-
-            # send_telegram_message(message, bot_token=account.telegram_bot_token, chat_id=account.telegram_chat_id)
             messages.success(request, "Alert sent to your Telegram channel!")
 
         except Exception as e:
             messages.error(request, f"Alert generation failed: {e}")
 
     return redirect('dashboard')
+
+
+
 
 @login_required
 @user_passes_test(is_superuser)
@@ -1396,105 +1409,91 @@ def export_simulation_csv(request):
 
 
 @login_required
-def reconcile_exit_orders(request):
-    user_account = request.user.account
-    if not is_broker_connected(user_account):
-        messages.error(request, "Your broker connection has expired. Please refresh your token.")
-        return redirect('dashboard')
-        
-    broker = get_broker_client(user_account)
-    if not broker:
-        messages.error(request, "Your trading account is not connected.")
-        return redirect('dashboard')
-        
-    pending_trades = Trade.objects.filter(account=user_account, status='PENDING_EXIT')
+def reconcile_entry_orders(request):
+    pending_trades = Trade.objects.filter(account__user=request.user, status='PENDING_ENTRY')
     for trade in pending_trades:
+        kite = get_kite(trade.account)
+        if not kite: continue
         try:
-            order_history = broker.order_history(trade.exit_order_id)
-            if not order_history: continue
-
-            last_order = order_history[-1]
-            if last_order['status'] == 'COMPLETE':
-                trade.status = 'CLOSED'
-                trade.exit_price = last_order['average_price']
-                trade.save()
-                order_logger.info(f"RECONCILED [EXIT] - User: {request.user.username}, Symbol: {trade.symbol}")
-            elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                trade.status = 'OPEN'
-                trade.exit_order_id = None
-                trade.save()
-                order_logger.warning(f"RECONCILED [EXIT FAILED] - User: {request.user.username}, Symbol: {trade.symbol}, Reason: {last_order.get('status_message')}")
+            order_history = kite.order_history(trade.entry_order_id)
+            for order in order_history:
+                if order['status'] == 'COMPLETE':
+                    trade.status = 'OPEN'
+                    trade.entry_price = order['average_price']
+                    trade.save()
+                    order_logger.info(
+                        f"RECONCILED [ENTRY] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.entry_order_id}")
+                    break
+                elif order['status'] in ['REJECTED', 'CANCELLED']:
+                    trade.status = 'FAILED'
+                    trade.save()
+                    order_logger.error(
+                        f"RECONCILED [ENTRY FAILED] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.entry_order_id}, Reason: {order['status_message']}")
+                    break
         except Exception as e:
-            order_logger.error(f"RECONCILE ERROR [EXIT] for {trade.symbol}: {e}")
-
-    messages.success(request, "Exit reconciliation complete.")
+            order_logger.error(
+                f"RECONCILE ERROR [ENTRY] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.entry_order_id}, Reason: {e}")
     return redirect('dashboard')
-
 
 
 @login_required
-def reconcile_entry_orders(request):
-    user_account = request.user.account
-    if not is_broker_connected(user_account):
-        messages.error(request, "Your broker connection has expired. Please refresh your token.")
-        return redirect('dashboard')
-        
-    broker = get_broker_client(user_account)
-    if not broker:
-        messages.error(request, "Your trading account is not connected.")
-        return redirect('dashboard')
-
-    pending_trades = Trade.objects.filter(account=user_account, status='PENDING_ENTRY')
+def reconcile_exit_orders(request):
+    pending_trades = Trade.objects.filter(account__user=request.user, status='PENDING_EXIT')
     for trade in pending_trades:
+        kite = get_kite(trade.account)
+        if not kite: continue
         try:
-            order_history = broker.order_history(trade.entry_order_id)
-            if not order_history: continue
-            
-            last_order = order_history[-1]
-            if last_order['status'] == 'COMPLETE':
-                trade.status = 'OPEN'
-                trade.entry_price = last_order['average_price']
-                trade.save()
-                order_logger.info(f"RECONCILED [ENTRY] - User: {request.user.username}, Symbol: {trade.symbol}")
-            elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                trade.status = 'FAILED'
-                trade.save()
-                order_logger.warning(f"RECONCILED [ENTRY FAILED] - User: {request.user.username}, Symbol: {trade.symbol}, Reason: {last_order.get('status_message')}")
+            order_history = kite.order_history(trade.exit_order_id)
+            for order in order_history:
+                if order['status'] == 'COMPLETE':
+                    trade.status = 'CLOSED'
+                    trade.exit_price = order['average_price']
+                    trade.save()
+                    order_logger.info(
+                        f"RECONCILED [EXIT] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.exit_order_id}")
+                    break
+                elif order['status'] in ['REJECTED', 'CANCELLED']:
+                    trade.status = 'OPEN'  # Revert to open if exit fails
+                    trade.exit_order_id = None
+                    trade.save()
+                    order_logger.error(
+                        f"RECONCILED [EXIT FAILED] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.exit_order_id}, Reason: {order['status_message']}")
+                    break
         except Exception as e:
-            order_logger.error(f"RECONCILE ERROR [ENTRY] for {trade.symbol}: {e}")
-            
-    messages.success(request, "Entry reconciliation complete.")
+            order_logger.error(
+                f"RECONCILE ERROR [EXIT] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Order ID: {trade.exit_order_id}, Reason: {e}")
     return redirect('dashboard')
+
 
 @login_required
 def volatility_dashboard(request):
     context = {}
     try:
-        superuser = User.objects.get(is_superuser=True)
-        superuser_account = superuser.account
-        
+        superuser_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
         if not superuser_account or not superuser_account.access_token:
             messages.error(request, "Superuser master account is not connected. Cannot fetch live index data.")
             return render(request, 'trading/volatility_dashboard.html', context)
 
-        broker = get_broker_client(superuser_account)
-        if not broker:
-            raise Exception("Could not initialize broker client for superuser.")
-
-        nfo_instruments = broker.instruments("NFO")
-        quotes = broker.quote(["NSE:NIFTY 50", "NSE:NIFTY BANK", "NSE:INDIA VIX"])
+        kite = get_kite(superuser_account)
+        
+        nfo_instruments = kite.instruments("NFO")
+        quotes = kite.quote(["NSE:NIFTY 50", "NSE:NIFTY BANK", "NSE:INDIA VIX"])
 
         nifty_spot = quotes["NSE:NIFTY 50"]['last_price']
         banknifty_spot = quotes["NSE:NIFTY BANK"]['last_price']
         india_vix = quotes["NSE:INDIA VIX"]['last_price']
 
+        # Use custom VIX from slider if provided, otherwise use adjusted live VIX
         custom_vix = request.GET.get('custom_vix')
-        adjusted_vix = float(custom_vix) if custom_vix else max(india_vix, 16.0)
-
+        if custom_vix:
+            adjusted_vix = float(custom_vix)
+        else:
+            adjusted_vix = max(india_vix, 16.0)
 
         daily_volatility_pct = adjusted_vix / math.sqrt(252)
         weekly_volatility_pct = adjusted_vix / math.sqrt(52)
         monthly_volatility_pct = adjusted_vix / math.sqrt(12)
+        
         # --- Nifty calculations ---
         nifty_weekly_expiry = min(inst['expiry'] for inst in nfo_instruments if inst['name'] == 'NIFTY' and inst['expiry'] >= date.today())
         nifty_weekly_move = (nifty_spot * (weekly_volatility_pct / 100))
@@ -1515,8 +1514,8 @@ def volatility_dashboard(request):
             next((inst for inst in nfo_instruments if inst['name'] == 'NIFTY' and inst['strike'] == s and inst['instrument_type'] == t and inst['expiry'] == nifty_weekly_expiry), None)
             for s, t in [(nifty_call_strike_1sd, 'CE'), (nifty_put_strike_1sd, 'PE'), (nifty_call_strike_2sd, 'CE'), (nifty_put_strike_2sd, 'PE')]
         ]
-
-        nifty_premiums = broker.ltp([f"NFO:{inst['tradingsymbol']}" for inst in nifty_instruments_to_fetch if inst])
+        
+        nifty_premiums = kite.ltp([f"NFO:{inst['tradingsymbol']}" for inst in nifty_instruments_to_fetch if inst])
 
         nifty_data = {
             'spot': nifty_spot, 'daily_vol': daily_volatility_pct,
@@ -1530,7 +1529,7 @@ def volatility_dashboard(request):
             'sd1_put_ltp': nifty_premiums.get(f"NFO:{nifty_instruments_to_fetch[1]['tradingsymbol']}", {}).get('last_price', 0) if nifty_instruments_to_fetch[1] else 0,
             'sd2_call_ltp': nifty_premiums.get(f"NFO:{nifty_instruments_to_fetch[2]['tradingsymbol']}", {}).get('last_price', 0) if nifty_instruments_to_fetch[2] else 0,
             'sd2_put_ltp': nifty_premiums.get(f"NFO:{nifty_instruments_to_fetch[3]['tradingsymbol']}", {}).get('last_price', 0) if nifty_instruments_to_fetch[3] else 0,
-            }
+        }
 
         # --- Bank Nifty calculations ---
         banknifty_monthly_expiry = get_last_thursday_of_month(datetime.now().year, datetime.now().month)
@@ -1554,7 +1553,7 @@ def volatility_dashboard(request):
         
         banknifty_premiums = {}
         if any(banknifty_instruments_to_fetch):
-            banknifty_premiums = broker.ltp([f"NFO:{inst['tradingsymbol']}" for inst in banknifty_instruments_to_fetch if inst])
+            banknifty_premiums = kite.ltp([f"NFO:{inst['tradingsymbol']}" for inst in banknifty_instruments_to_fetch if inst])
 
         banknifty_data = {
             'spot': banknifty_spot, 'daily_vol': daily_volatility_pct,
@@ -1568,7 +1567,7 @@ def volatility_dashboard(request):
             'sd1_put_ltp': banknifty_premiums.get(f"NFO:{banknifty_instruments_to_fetch[1]['tradingsymbol']}", {}).get('last_price', 0) if banknifty_instruments_to_fetch[1] else 0,
             'sd2_call_ltp': banknifty_premiums.get(f"NFO:{banknifty_instruments_to_fetch[2]['tradingsymbol']}", {}).get('last_price', 0) if banknifty_instruments_to_fetch[2] else 0,
             'sd2_put_ltp': banknifty_premiums.get(f"NFO:{banknifty_instruments_to_fetch[3]['tradingsymbol']}", {}).get('last_price', 0) if banknifty_instruments_to_fetch[3] else 0,
-            }
+        }
 
         context = {
             'nifty': nifty_data,
@@ -1576,8 +1575,8 @@ def volatility_dashboard(request):
             'india_vix': india_vix,
             'adjusted_vix': adjusted_vix,
             'custom_vix': custom_vix or adjusted_vix
-            }
-
+        }
+        # Device Detection Logic
         user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
         is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
         
@@ -1591,23 +1590,31 @@ def volatility_dashboard(request):
 
 @login_required
 def academy_view(request):
+    """Renders the academy page."""
     return render(request, 'trading/academy.html')
-
 def user_guide_view(request):
+    """Renders the user guide documentation page."""
     return render(request, 'trading/documentation/user_guide.html')
 
 def api_setup_guide_view(request):
+    """Renders the API setup guide documentation page."""
     return render(request, 'trading/documentation/api_setup_guide.html')
     
 @login_required
 def backtester_view(request):
+    """
+    Renders the main "Analysis Hub" page.
+    """
     if 'backtest_job_id' in request.session:
+        # Clear any old job IDs to ensure a clean state
         del request.session['backtest_job_id']
         
     return render(request, 'trading/backtester.html')
-
 @login_required
 def stop_backtest_job(request, job_id):
+    """
+    Sets a flag in Redis to signal that a backtest job should be stopped.
+    """
     if request.method == 'POST':
         try:
             redis_client.set(f"backtest_job:{job_id}:stop_flag", "1", ex=3600)
@@ -1617,19 +1624,23 @@ def stop_backtest_job(request, job_id):
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
 
 
+# --- FIX: This is the corrected function ---
 @login_required
 def get_live_scanner_data(request):
     """
-    API endpoint for the Nifty 50 leaderboard.
+    API endpoint for the Nifty 50 leaderboard. It serves live data
+    directly from the key populated by the websocket.
     """
     data = {'gainers': [], 'losers': [], 'market_status': 'closed'}
     try:
         if redis_client:
             data['market_status'] = 'open' if is_market_open() else 'closed'
             
+            # Read from the single, correct key populated by websocket.py
             scanner_data_raw = redis_client.get('live_scanner_results')
             
             if scanner_data_raw:
+                # The data is already in the correct format { 'gainers': [...], 'losers': [...] }
                 scanner_data = json.loads(scanner_data_raw)
                 data['gainers'] = scanner_data.get('gainers', [])
                 data['losers'] = scanner_data.get('losers', [])
@@ -1642,11 +1653,13 @@ def get_live_scanner_data(request):
 @login_required
 def get_live_nifty50_data(request):
     """
-    API endpoint for the Nifty 50 live leaderboard.
+    API endpoint for the Nifty 50 live leaderboard. It serves data
+    populated by the run_live_nifty50_scan function.
     """
     data = {'gainers': [], 'losers': [], 'market_status': 'closed'}
     try:
         if redis_client:
+            from .utils import is_market_open
             data['market_status'] = 'open' if is_market_open() else 'closed'
             
             gainers_raw = redis_client.get('nifty50_live_gainers')
@@ -1668,6 +1681,7 @@ def get_nifty500_performance_data(request):
     data = {'top_gainers': [], 'top_losers': []}
     try:
         if redis_client:
+            # This key should be populated by a periodic background job
             gainers_key = f'nifty500_perf:{duration}d:gainers'
             losers_key = f'nifty500_perf:{duration}d:losers'
             
@@ -1683,7 +1697,8 @@ def get_nifty500_performance_data(request):
 @login_required
 def run_5ema_backtest_view(request):
     """
-    Submits a new job to the Redis queue for the 5 EMA Crossover Backtester.
+    Submits a new job to the Redis queue for the 5 EMA Crossover Backtester
+    and returns the job ID to the frontend.
     """
     if request.method == 'POST':
         job_id = uuid.uuid4().hex
@@ -1704,7 +1719,7 @@ def run_5ema_backtest_view(request):
 
 @login_required
 def check_backtest_status(request, job_id):
-    """API endpoint to poll for the status of a backtest job."""
+    """API endpoint for the JavaScript to poll for the status of a backtest job."""
     status_data = {'status': 'not_found', 'progress': 0}
     try:
         if redis_client:
@@ -1731,12 +1746,13 @@ def download_backtest_result(request, job_id):
         messages.error(request, f"Could not retrieve download: {e}")
     
     return redirect('backtester')
-
 def custom_solutions_view(request):
+    """Renders the custom algo solutions page with a blank inquiry form."""
     form = CustomAlgoInquiryForm()
     return render(request, 'trading/custom_algotrading_service_page.html', {'form': form})
 
 def submit_inquiry_view(request):
+    """Handles the submission of the custom algo inquiry form."""
     if request.method == 'POST':
         form = CustomAlgoInquiryForm(request.POST)
         if form.is_valid():
@@ -1744,15 +1760,17 @@ def submit_inquiry_view(request):
             messages.success(request, "Thank you for your inquiry! We will get back to you shortly.")
             return redirect('custom_solutions')
         else:
+            # If the form is invalid, re-render the page with the errors
             messages.error(request, "There was an error with your submission. Please check the form and try again.")
             return render(request, 'trading/custom_algotrading_service_page.html', {'form': form})
     
+    # Redirect GET requests back to the main page
     return redirect('custom_solutions')
-
 @login_required
 def place_basket_order(request):
+    # 1. Check if the market is open before proceeding
     if not is_market_open():
-        messages.error(request, "Market is closed.")
+        messages.error(request, "Market is closed. Basket orders can only be placed during market hours.")
         return redirect('volatility_dashboard')
 
     if request.method == 'POST':
@@ -1761,50 +1779,83 @@ def place_basket_order(request):
         call_strike = float(request.POST.get('call_strike'))
         put_strike = float(request.POST.get('put_strike'))
 
-        try:
-            user_account = request.user.account
-            if not is_broker_connected(user_account):
-                messages.error(request, "Your broker connection has expired or is not configured. Please log in to your broker.")
-                return redirect('volatility_dashboard')
+        primary_account = Account.objects.filter(user=request.user, is_master=True).first()
+        if not primary_account or not primary_account.access_token:
+            messages.error(request, "Your primary account is not connected.")
+            return redirect('volatility_dashboard')
 
-            broker = get_broker_client(user_account)
-            trade_group_id = uuid.uuid4().hex
-            
-            instruments = broker.instruments("NFO")
+        kite = get_kite(primary_account)
+        trade_group_id = uuid.uuid4().hex
+        order_logger.info(f"BASKET ORDER: Initiating for {instrument_name} with group ID {trade_group_id}")
+
+        try:
+            instruments = kite.instruments("NFO")
             today = date.today()
-            
+
+            # 2. Use correct expiry logic for each index
             if instrument_name == 'NIFTY':
                 expiry = min(inst['expiry'] for inst in instruments if inst['name'] == 'NIFTY' and inst['expiry'] >= today)
-            else: # BANKNIFTY
+            elif instrument_name == 'BANKNIFTY':
                 expiry = get_last_thursday_of_month(today.year, today.month)
+            else:
+                raise Exception(f"Unsupported instrument for basket order: {instrument_name}")
+            
+            order_logger.info(f"BASKET ORDER: Determined expiry for {instrument_name} as {expiry}")
 
             call_instrument = next((inst for inst in instruments if inst['name'] == instrument_name and inst['strike'] == call_strike and inst['instrument_type'] == 'CE' and inst['expiry'] == expiry), None)
             put_instrument = next((inst for inst in instruments if inst['name'] == instrument_name and inst['strike'] == put_strike and inst['instrument_type'] == 'PE' and inst['expiry'] == expiry), None)
-
+            
             if not call_instrument or not put_instrument:
                 raise Exception("Could not find one or both instruments for the basket.")
 
-            for inst in [call_instrument, put_instrument]:
-                order_id = broker.place_order(
-                    variety='REGULAR', exchange='NFO',
-                    tradingsymbol=inst['tradingsymbol'],
-                    transaction_type='SELL',
-                    quantity=lots * inst['lot_size'],
-                    product='NRML',
-                    order_type='MARKET'
-                )
-                Trade.objects.create(
-                    account=user_account, symbol=inst['tradingsymbol'],
-                    transaction_type='SELL', trade_type='OPTION',
-                    quantity=lots * inst['lot_size'], status='PENDING_ENTRY',
-                    entry_order_id=order_id, trade_group_id=trade_group_id
-                )
-                order_logger.info(f"BASKET ORDER: Placed SELL order for {inst['tradingsymbol']}, Order ID: {order_id}")
+            # 3. Place Call Order as NRML
+            call_order_id = kite.place_order(
+                variety=kite.VARIETY_REGULAR, 
+                exchange=kite.EXCHANGE_NFO,
+                tradingsymbol=call_instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL,
+                quantity=lots * call_instrument['lot_size'], 
+                product=kite.PRODUCT_NRML, # Use NRML for overnight positions
+                order_type=kite.ORDER_TYPE_MARKET
+            )
+            order_logger.info(f"BASKET ORDER: Placed SELL order for {call_instrument['tradingsymbol']}, Order ID: {call_order_id}")
+            Trade.objects.create(
+                account=primary_account, 
+                symbol=call_instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL, 
+                trade_type='OPTION',
+                quantity=lots * call_instrument['lot_size'], 
+                status='PENDING_ENTRY',
+                entry_order_id=call_order_id, 
+                trade_group_id=trade_group_id
+            )
+
+            # 4. Place Put Order as NRML
+            put_order_id = kite.place_order(
+                variety=kite.VARIETY_REGULAR, 
+                exchange=kite.EXCHANGE_NFO,
+                tradingsymbol=put_instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL,
+                quantity=lots * put_instrument['lot_size'], 
+                product=kite.PRODUCT_NRML, # Use NRML for overnight positions
+                order_type=kite.ORDER_TYPE_MARKET
+            )
+            order_logger.info(f"BASKET ORDER: Placed SELL order for {put_instrument['tradingsymbol']}, Order ID: {put_order_id}")
+            Trade.objects.create(
+                account=primary_account, 
+                symbol=put_instrument['tradingsymbol'],
+                transaction_type=kite.TRANSACTION_TYPE_SELL, 
+                trade_type='OPTION',
+                quantity=lots * put_instrument['lot_size'], 
+                status='PENDING_ENTRY',
+                entry_order_id=put_order_id, 
+                trade_group_id=trade_group_id
+            )
 
             messages.success(request, f"Basket order for {instrument_name} placed successfully!")
         except Exception as e:
             messages.error(request, f"Error placing basket order: {e}")
-            order_logger.error(f"BASKET ORDER FAILED for {request.user.username}: {e}", exc_info=True)
+            order_logger.error(f"BASKET ORDER FAILED: {e}", exc_info=True)
             return redirect('volatility_dashboard')
 
     return redirect('dashboard')
