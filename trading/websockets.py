@@ -443,7 +443,7 @@ class LiveTickerManager:
                     logger.info("WEBSOCKET: Market is closed. Disconnecting...")
                     self.stop()
 
-            time.sleep(0.2) # Check every 200ms
+            time.sleep(0.05) # Check every 50ms
 
 
 def start_websocket_thread(master_account):

@@ -165,7 +165,7 @@ class TradingClient:
                 return False
             if now.time() >= target_time:
                 return True
-            time.sleep(getattr(settings, 'WAIT_CHECK_INTERVAL', 1))
+            time.sleep(getattr(settings, 'WAIT_CHECK_INTERVAL', 0.1))
         return False
 
     def populate_short_watchlist(self):
@@ -203,7 +203,7 @@ class TradingClient:
                     pipe.expire(self.loser_watchlist_key, 28800)
                 pipe.execute()
                 
-                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
+                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.1))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_short_watchlist: {e}")
                 time.sleep(1)
@@ -246,7 +246,7 @@ class TradingClient:
                     pipe.expire(self.gainer_watchlist_key, 28800)
                 pipe.execute()
 
-                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.5))
+                time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.1))
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in populate_long_watchlist: {e}")
                 time.sleep(1)
@@ -760,7 +760,7 @@ class TradingClient:
                         self._batch_update_watermarks()
                         self.last_watermark_update_time = now_ts
                 
-                time.sleep(getattr(settings, 'RECONCILE_INTERVAL', 5))
+                time.sleep(getattr(settings, 'RECONCILE_INTERVAL', 0.1))
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Unhandled error in run loop: {e}", exc_info=True)
                 time.sleep(1)
@@ -798,7 +798,7 @@ def master_tick_listener():
 
             if not instrument_map or not circuit_limits:
                 logger.warning("ALGO: Instrument map or circuit limits are empty. Trading logic may not work.")
-                time.sleep(1)
+                time.sleep(0.1)
                 continue
 
             for message in pubsub.listen():
