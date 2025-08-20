@@ -78,6 +78,13 @@ def get_redis_connection():
 #     except Exception as e:
 #         logger.error(f"Failed to initialize Kite connection for {account.account_name}: {e}")
 #         return None
+def mark_account_disconnected(account):
+    # clear token, record timestamp, so UI will show "Reconnect"
+    account.access_token = ""
+    account.access_token_generated_at = None
+    account.is_algotrading_active = False  # optional
+    account.save(update_fields=['access_token', 'access_token_generated_at', 'is_algotrading_active'])
+
 def get_broker_client(account):
     """
     Returns an initialized broker client instance based on the account's broker type.
