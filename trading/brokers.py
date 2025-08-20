@@ -4,10 +4,9 @@ from kiteconnect import KiteConnect
 from dhanhq import dhanhq
 import logging
 import json
-from trading.utils import get_redis_connection
+# REMOVED: No longer need to import from utils at the top level
 
 logger = logging.getLogger(__name__)
-redis_client = get_redis_connection()
 
 class Broker:
     """
@@ -57,9 +56,17 @@ class DhanBroker(Broker):
     def __init__(self, account):
         self.dhan = dhanhq(account.dhan_client_id, account.access_token)
         
+        # --- FIX: Import and get the redis client here to break the circular import ---
+        from trading.utils import get_redis_connection
+        redis_client = get_redis_connection()
+        
         try:
-            instruments_json = redis_client.get('dhan_instruments')
-            self.instrument_list = json.loads(instruments_json)
+            # Ensure redis_client is not None before using it
+            if redis_client:
+                instruments_json = redis_client.get('dhan_instruments')
+                self.instrument_list = json.loads(instruments_json) if instruments_json else []
+            else:
+                self.instrument_list = []
         except (TypeError, FileNotFoundError):
             logger.warning("Dhan instrument list not found in Redis. This should be pre-cached daily.")
             self.instrument_list = []
