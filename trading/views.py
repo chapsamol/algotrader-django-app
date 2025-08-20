@@ -1,4 +1,3 @@
-
 import json
 import redis
 import ssl 
@@ -259,9 +258,26 @@ def admin_otp_verify(request):
     if request.method == 'POST':
         token = request.POST.get('otp_token')
         if device and device.verify_token(token):
-            # Mark OTP as verified and proceed to phrase verification
-            request.session['admin_otp_verified'] = True
-            return redirect('admin_phrase_verify')
+            # --- FIX: Check if a secret phrase exists before redirecting ---
+            account = Account.objects.filter(user=user, is_master=True).first()
+            if account and account.secret_phrase:
+                # Phrase exists, proceed to verification
+                request.session['admin_otp_verified'] = True
+                return redirect('admin_phrase_verify')
+            else:
+                # No phrase set, log in directly
+                user.backend = 'django.contrib.auth.backends.ModelBackend'
+                login(request, user)
+                otp_login(request, device)
+                
+                request.session['admin_access_granted'] = True
+                request.session['admin_last_activity'] = time.time()
+                
+                # Clean up temporary session keys
+                del request.session['admin_login_user_id']
+                
+                messages.success(request, "Admin access granted.")
+                return redirect('admin:index')
         else:
             messages.error(request, "Invalid OTP token.")
     
