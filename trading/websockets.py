@@ -248,7 +248,7 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 
 from django.conf import settings
 from trading.models import Account
-from trading.utils import get_broker_client, get_redis_connection, is_market_open
+from trading.utils import  get_redis_connection, is_market_open
 
 # --- Logger Setup ---
 logger = logging.getLogger(__name__)
