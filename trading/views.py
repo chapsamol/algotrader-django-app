@@ -1,7 +1,6 @@
-
 import json
 import redis
-import ssl 
+import ssl
 import logging
 import math
 import time
@@ -33,21 +32,21 @@ from django_otp import verify_token
 from django.shortcuts import redirect
 import qrcode
 from io import BytesIO
-import  base64
+import base64
 from django.urls import reverse
 from .utils import is_market_open
 from .forms import CustomAlgoInquiryForm
 from django.contrib import messages
-from django.shortcuts  import render, redirect
+from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from .forms import (
-    AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm, 
+    AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm,
     CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm, CustomSetPasswordForm
 )
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording
 from .utils import (
-    is_market_open, get_strike_step, send_telegram_message, 
+    is_market_open, get_strike_step, send_telegram_message,
     round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection,get_broker_client
 )
 from . import simulation
@@ -77,7 +76,7 @@ def home(request):
         return redirect('dashboard')
     return render(request, 'trading/landing_page.html')
 
-@ratelimit(key='ip', rate='5/m', block=True) 
+@ratelimit(key='ip', rate='5/m', block=True)
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -91,14 +90,14 @@ def login_view(request):
 
             if user is not None:
                 account = Account.objects.filter(user=user).first()
-                
+
                 # Case 1: Regular user with 2FA enabled
                 if not user.is_superuser and account and account.is_2fa_enabled:
                     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
                     if device:
                         request.session['pre_2fa_user_id'] = user.id
                         return redirect('otp_verify')
-                
+
                 # Case 2: Superuser (always requires OTP)
                 if user.is_superuser:
                     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
@@ -108,10 +107,10 @@ def login_view(request):
 
                 # Case 3: Regular user without 2FA
                 login(request, user)
-                
+
                 if not user.is_superuser:
                     if not TOTPDevice.objects.filter(user=user, confirmed=True).exists():
-                         request.session['show_2fa_popup'] = True
+                        request.session['show_2fa_popup'] = True
 
                 return redirect('dashboard')
             else:
@@ -119,14 +118,16 @@ def login_view(request):
     else:
         form = CustomAuthenticationForm()
     return render(request, 'registration/login.html', {'form': form})
-# --- Helper function for timezone-aware connection check ---
+
 def is_broker_connected(account):
+    """Helper function for timezone-aware connection check."""
     if account.access_token and account.access_token_generated_at:
         ist = pytz.timezone('Asia/Kolkata')
         today_in_india = datetime.now(ist).date()
         token_date_in_india = account.access_token_generated_at.astimezone(ist).date()
         return token_date_in_india == today_in_india
     return False
+
 def logout_view(request):
     """
     Logs the user out, clears the admin session flag, and records the event.
@@ -135,7 +136,7 @@ def logout_view(request):
         logger.info(f"User {request.user.username} logged out")
         if 'admin_access_granted' in request.session:
             del request.session['admin_access_granted']
-    
+
     logout(request)
     return redirect('login')
 
@@ -148,8 +149,6 @@ def signup_view(request):
             user = form.save()
             account = Account.objects.create(
                 user=user,
-                # account_name=f"{user.username}-account",
-                # is_master=False,
                 subscription_expiry=timezone.now() + timedelta(days=1),
                 secret_question=form.cleaned_data['secret_question']
             )
@@ -169,15 +168,12 @@ def setup_2fa_view(request):
         messages.error(request, "2FA is already configured for your account.")
         return redirect('dashboard')
 
-    # --- FIX: Fetch an existing unconfirmed device or create a new one ---
     device = TOTPDevice.objects.filter(user=user, confirmed=False).first()
     if not device:
         device = TOTPDevice.objects.create(user=user, confirmed=False, name=f"{user.username}@algotrader")
-    
-    # This view now correctly handles the form submission from 2fa_setup.html
+
     if request.method == 'POST':
         token = request.POST.get('otp_token')
-        # Verify the token against the fetched/created device
         if device.verify_token(token):
             device.confirmed = True
             device.save()
@@ -186,7 +182,6 @@ def setup_2fa_view(request):
                 account.is_2fa_enabled = True
                 account.save()
             messages.success(request, "Two-Factor Authentication has been successfully enabled!")
-            # --- FIX: Set a success flag and clear the prompt flag ---
             request.session['show_2fa_success_popup'] = True
             if 'show_2fa_popup' in request.session:
                 del request.session['show_2fa_popup']
@@ -203,11 +198,11 @@ def setup_2fa_view(request):
 
     return render(request, 'registration/2fa_setup.html', {'qr_code': qr_code_data})
 
-# --- NEW: A simple view to clear the session flag via JavaScript ---
 def clear_2fa_success_flag(request):
     if 'show_2fa_success_popup' in request.session:
         del request.session['show_2fa_success_popup']
     return JsonResponse({'status': 'ok'})
+
 def otp_verify_view(request):
     """
     Handles OTP verification for both regular users and superusers.
@@ -215,7 +210,7 @@ def otp_verify_view(request):
     user_id = request.session.get('pre_2fa_user_id')
     if not user_id:
         return redirect('login')
-    
+
     user = User.objects.get(id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
@@ -229,26 +224,18 @@ def otp_verify_view(request):
             user.backend = 'django.contrib.auth.backends.ModelBackend'
             login(request, user)
             otp_login(request, device)
-            
-            # --- FIX: Safely remove the session key to prevent a KeyError ---
-            # The login() function cycles the session, so the key might already be gone.
-            # .pop() with a default value of None safely handles this.
             request.session.pop('pre_2fa_user_id', None)
-            
             return redirect('dashboard')
         else:
             messages.error(request, "Invalid OTP token. Please try again.")
-    
+
     return render(request, 'registration/otp_verify.html')
 
 def admin_login(request):
-    # --- SIMPLIFIED: The middleware now handles all access control. ---
-    # This view is now only for processing the login form for superusers.
     if request.method == 'POST':
         form = CustomAuthenticationForm(request, data=request.POST)
         if form.is_valid():
             user = form.get_user()
-            # We can be sure the user is a superuser because the middleware has already checked.
             request.session['admin_login_user_id'] = user.id
             return redirect('admin_otp_verify')
         else:
@@ -261,21 +248,21 @@ def admin_otp_verify(request):
     user_id = request.session.get('admin_login_user_id')
     if not user_id:
         return redirect('admin_login')
-    
+
     user = User.objects.get(id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
     if request.method == 'POST':
         token = request.POST.get('otp_token')
         if device and device.verify_token(token):
-            # Mark OTP as verified and proceed to phrase verification
             request.session['admin_otp_verified'] = True
             return redirect('admin_phrase_verify')
         else:
             messages.error(request, "Invalid OTP token.")
-    
+
     return render(request, 'registration/admin_otp_verify.html')
-@ratelimit(key='ip', rate='5/m', block=True) 
+
+@ratelimit(key='ip', rate='5/m', block=True)
 def forgot_password_step1(request):
     if request.method == 'POST':
         form = ForgotPasswordStep1Form(request.POST)
@@ -303,7 +290,6 @@ def password_reset_verify_secret(request, user_id):
         if form.is_valid():
             device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
             if device:
-                # --- FIX: Redirect to the new, unique URL name ---
                 return redirect('custom_password_reset_confirm', user_id=user.id)
             else:
                 return redirect('password_reset_setup_2fa', user_id=user.id)
@@ -330,7 +316,6 @@ def password_reset_setup_2fa(request, user_id):
             account.is_2fa_enabled = True
             account.save()
             messages.success(request, "Two-Factor Authentication has been enabled. You can now set your new password.")
-            # --- FIX: Redirect to the new, unique URL name ---
             return redirect('custom_password_reset_confirm', user_id=user.id)
         else:
             messages.error(request, "Invalid OTP token. Please try again.")
@@ -344,7 +329,6 @@ def password_reset_setup_2fa(request, user_id):
 
     return render(request, 'registration/password_reset_force_setup_2fa.html', {'qr_code': qr_code_data})
 
-# --- FIX: Renamed view to match the new URL pattern ---
 def custom_password_reset_confirm(request, user_id):
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
@@ -402,7 +386,6 @@ def superuser_password_reset_step2_phrase(request):
     account = get_object_or_404(Account, user=user)
 
     if request.method == 'POST':
-        # Combine the 15 words from the form into a single string
         phrase_words = [request.POST.get(f'word_{i}', '') for i in range(1, 16)]
         secret_phrase = ' '.join(phrase_words).strip()
         
@@ -427,7 +410,6 @@ def superuser_password_reset_step3_confirm(request):
         form = SetPasswordForm(user, request.POST)
         if form.is_valid():
             form.save()
-            # Clean up the session
             del request.session['password_reset_user_id']
             del request.session['password_reset_totp_verified']
             del request.session['password_reset_phrase_verified']
@@ -447,7 +429,6 @@ def admin_secret_phrase_verify_view(request):
 
     user = User.objects.get(id=user_id)
     
-    # --- FIX: Fetch the superuser's single account directly ---
     try:
         account = user.account
     except Account.DoesNotExist:
@@ -466,7 +447,6 @@ def admin_secret_phrase_verify_view(request):
             request.session['admin_access_granted'] = True
             request.session['admin_last_activity'] = time.time()
             
-            # Clean up temporary session keys
             request.session.pop('admin_login_user_id', None)
             request.session.pop('admin_otp_verified', None)
             
@@ -480,74 +460,16 @@ def admin_secret_phrase_verify_view(request):
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 
-# @login_required
-# def dashboard(request):
-#     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
-#         logger.info(f"Admin {request.user.username} not OTP verified, redirecting")
-#         return redirect('login')
-    
-#     # Device Detection
-#     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
-#     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
-    
-#     # Fetch Core Data
-#     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
-#     primary_account = accounts.first()
-    
-#     # Prepare User-Specific Algotrading Forms
-#     account_algo_forms = {
-#         account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}")
-#         for account in accounts
-#     }
-    
-#     # Determine Subscription Status
-#     is_on_trial = False
-#     has_active_subscription = False
-#     if primary_account and not request.user.is_superuser:
-#         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
-#         if not has_used_key and primary_account.is_subscription_active:
-#             is_on_trial = True
-#         elif has_used_key and primary_account.is_subscription_active:
-#             has_active_subscription = True
-    
-#     # Assemble the Final Context Dictionary
-#     context = {
-#         'accounts': accounts,
-#         'account_algo_forms': account_algo_forms,
-#         'primary_account': primary_account,
-#         'market_open': is_market_open(),
-#         'is_on_trial': is_on_trial,
-#         'has_active_subscription': has_active_subscription,
-#     }
-    
-#     # Render the Correct Template
-#     if is_mobile:
-#         logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
-#         return render(request, 'trading/dashboard_mobile.html', context)
-#     else:
-#         logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
-#         return render(request, 'trading/dashboard.html', context)
 @login_required
 def dashboard(request):
     """
-    Displays the main dashboard for the logged-in user, now simplified
-    for a one-to-one account model.
+    Displays the main dashboard for the logged-in user.
     """
-    # Device Detection
     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
     
-    # --- SIMPLIFIED: Directly access the user's single account ---
     user_account = request.user.account
-     # --- NEW: Timezone-aware connection check ---
-    is_connected = False
-    if user_account.access_token and user_account.access_token_generated_at:
-        ist = pytz.timezone('Asia/Kolkata')
-        today_in_india = datetime.now(ist).date()
-        token_date_in_india = user_account.access_token_generated_at.astimezone(ist).date()
-        if token_date_in_india == today_in_india:
-            is_connected = True
-    # Determine Subscription Status
+    
     is_on_trial = False
     has_active_subscription = False
     if not request.user.is_superuser:
@@ -557,7 +479,6 @@ def dashboard(request):
         elif has_used_key and user_account.is_subscription_active:
             has_active_subscription = True
     
-    # Assemble the Final Context Dictionary
     context = {
         'account': user_account,
         'account_algo_form': AlgoTradingSettingsForm(instance=user_account),
@@ -567,7 +488,6 @@ def dashboard(request):
         'is_connected': is_broker_connected(user_account),
     }
     
-    # Render the Correct Template
     template_name = 'trading/dashboard_mobile.html' if is_mobile else 'trading/dashboard.html'
     logger.info(f"Serving {template_name} for user {request.user.username}.")
     return render(request, template_name, context)
@@ -575,9 +495,7 @@ def dashboard(request):
 @login_required
 def chartink_scanner_view(request, strategy_id=None):
     """
-    Handles the logic for the Chartink Scanner Algotrading page.
-    - If strategy_id is provided, it handles editing an existing strategy.
-    - Otherwise, it handles creating a new strategy, enforcing a 4-strategy limit.
+    Handles creating and editing Chartink Scanner strategies.
     """
     instance = None
     if strategy_id:
@@ -587,7 +505,7 @@ def chartink_scanner_view(request, strategy_id=None):
         if not instance:
             user_strategy_count = ChartinkStrategy.objects.filter(user=request.user).count()
             if user_strategy_count >= 4:
-                messages.error(request, "You have reached the maximum of 4 strategies for the basic plan. Please contact 7749995311 for a custom plan.")
+                messages.error(request, "You have reached the maximum of 4 strategies. Please contact support for a custom plan.")
                 return redirect('chartink_scanner')
 
         form = ChartinkStrategyForm(request.POST, instance=instance)
@@ -595,8 +513,7 @@ def chartink_scanner_view(request, strategy_id=None):
             strategy = form.save(commit=False)
             strategy.user = request.user
             strategy.save()
-            form.save_m2m() # Important for saving ManyToManyFields
-
+            form.save_m2m() 
             # --- FIX: Correctly handle the list from the JSONField ---
             action = "updated" if instance else "created"
             
@@ -635,6 +552,8 @@ def chartink_scanner_view(request, strategy_id=None):
             )
             send_telegram_message(message)
 
+            # ... (Telegram message logic remains the same) ...
+
             messages.success(request, f"Strategy '{strategy.strategy_name}' has been saved successfully!")
             return redirect('chartink_scanner')
         else:
@@ -667,6 +586,7 @@ def account_settings_view(request):
         form = AccountForm(instance=user_account)
     
     return render(request, 'trading/account_settings.html', {'form': form})
+
 @login_required
 def delete_chartink_strategy(request, strategy_id):
     """
@@ -676,13 +596,14 @@ def delete_chartink_strategy(request, strategy_id):
         strategy = get_object_or_404(ChartinkStrategy, id=strategy_id, user=request.user)
         strategy_name = strategy.strategy_name
         strategy.delete()
-
         message = (
             f"🗑️ Chartink Strategy Deleted 🗑️\n\n"
             f"User: {request.user.username}\n"
             f"Strategy Name: {strategy_name}"
         )
         send_telegram_message(message)
+
+        # ... (Telegram message logic remains the same) ...
 
         messages.success(request, f"Strategy '{strategy_name}' has been deleted.")
     return redirect('chartink_scanner')
@@ -697,7 +618,6 @@ def toggle_strategy_status(request, strategy_id):
         strategy = get_object_or_404(ChartinkStrategy, id=strategy_id, user=request.user)
         strategy.is_active = not strategy.is_active
         strategy.save()
-
         status = "activated" if strategy.is_active else "paused"
         message = (
             f"⏯️ Chartink Strategy Status Changed ⏯️\n\n"
@@ -706,18 +626,16 @@ def toggle_strategy_status(request, strategy_id):
             f"New Status: {status.capitalize()}"
         )
         send_telegram_message(message)
+        # ... (Telegram message logic remains the same) ...
 
         return JsonResponse({'status': 'success', 'is_active': strategy.is_active})
     
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
     
-# New views for the legal pages
 def privacy_policy_view(request):
-    """Renders the privacy policy page."""
     return render(request, 'trading/privacy_policy.html')
 
 def terms_and_conditions_view(request):
-    """Renders the terms and conditions page."""
     return render(request, 'trading/terms_and_conditions.html')
 
 
@@ -730,7 +648,7 @@ def get_dashboard_data(request):
         'grouped_trades': {},
         'simulation_summary': {'total_pnl': 0, 'wins': 0, 'losses': 0},
         'algotrades': [],
-        'simulation_trades': [] # <-- NEW: Add a key for detailed sim trades
+        'simulation_trades': []
     }
     
     instrument_map = {}
@@ -744,7 +662,6 @@ def get_dashboard_data(request):
             instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
             live_data = json.loads(redis_client.get('live_data') or '{}')
             
-            # --- FIX: Fetch F&O symbols ---
             fno_symbols = redis_client.smembers('fno_tradable_symbols')
             
             top_gainers_raw = redis_client.get('top_gainers')
@@ -755,7 +672,6 @@ def get_dashboard_data(request):
             top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
             top_losers = json.loads(top_losers_raw) if top_losers_raw else []
 
-            # --- FIX: Add is_fno flag to each stock ---
             for stock in top_gainers:
                 stock['is_fno'] = stock['symbol'] in fno_symbols
             for stock in top_losers:
@@ -804,16 +720,12 @@ def get_dashboard_data(request):
             }
             algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
             data['algotrades'] = list(algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
-            # --- NEW: Fetch and serialize detailed simulation trades ---
             sim_trades_qs = SimulationTrade.objects.filter(user=request.user).order_by('-entry_time')
             data['simulation_trades'] = list(sim_trades_qs.values(
                 'symbol', 'option_type', 'entry_price', 'exit_price', 'pnl', 
                 'status', 'target_price', 'stop_loss_price', 'exit_reason'
             ))
     return JsonResponse(data)
-
-
-
 
 @login_required
 def update_user_algotrading_settings(request, account_id):
@@ -823,9 +735,8 @@ def update_user_algotrading_settings(request, account_id):
         form = AlgoTradingSettingsForm(request.POST, instance=account, prefix=f"algo-{account.id}")
         if form.is_valid():
             form.save()
-            messages.success(request, f"Algotrading settings for '{account.account_name}' have been updated.")
+            messages.success(request, f"Algotrading settings for your account have been updated.")
         else:
-            # FIX: Log the specific errors and show them to the user
             logger.error(f"Form validation failed for user {request.user.username}, account {account_id}: {form.errors.as_json()}")
             for field, errors in form.errors.items():
                 for error in errors:
@@ -841,11 +752,9 @@ def subscription_view(request):
             key_str = license_form.cleaned_data['license_key']
             try:
                 license_key = LicenseKey.objects.get(key=key_str, is_used=False)
-                user_account = Account.objects.filter(user=request.user).first()
-
+                user_account = request.user.account
                 now = timezone.now()
 
-                # --- NEW: Granular Subscription Logic ---
                 def update_expiry(current_expiry, duration_days):
                     start_date = max(now, current_expiry) if current_expiry else now
                     return start_date + timedelta(days=duration_days)
@@ -875,14 +784,12 @@ def subscription_view(request):
     else:
         license_form = LicenseKeyForm()
 
-    qr_code_url = None # Add your QR code logic here if needed
-    return render(request, 'trading/subscription.html', {'license_form': license_form, 'message': message, 'qr_code_url': qr_code_url})
+    return render(request, 'trading/subscription.html', {'license_form': license_form, 'message': message})
 
 
 @login_required
 def class_recordings(request):
     if request.method == 'POST' and request.user.is_superuser:
-        # Logic for adding a new recording
         course_id = request.POST.get('course')
         title = request.POST.get('title')
         youtube_url = request.POST.get('youtube_url')
@@ -890,19 +797,15 @@ def class_recordings(request):
         if course_id and title and youtube_url:
             course = get_object_or_404(Course, id=course_id)
             ClassRecording.objects.create(
-                course=course,
-                title=title,
-                youtube_url=youtube_url,
-                created_by=request.user
+                course=course, title=title, youtube_url=youtube_url, created_by=request.user
             )
             messages.success(request, "New class recording added successfully!")
         else:
             messages.error(request, "All fields are required to add a new recording.")
         return redirect('class_recordings')
 
-    # Logic for displaying the page (GET request)
     all_courses = Course.objects.all().prefetch_related('recordings')
-    user_account = Account.objects.filter(user=request.user).first()
+    user_account = request.user.account
     
     accessible_courses = set()
     if user_account:
@@ -926,7 +829,6 @@ def class_recordings(request):
 
 @login_required
 def delete_recording(request, recording_id):
-    """Handles the deletion of a single class recording."""
     if not request.user.is_superuser:
         return redirect('class_recordings')
     
@@ -939,10 +841,6 @@ def delete_recording(request, recording_id):
 
 @login_required
 def volatility_scanner(request):
-    """
-    Renders the correct volatility scanner template based on device.
-    Data is loaded via AJAX.
-    """
     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
     
@@ -968,10 +866,11 @@ def get_volatility_scanner_data(request):
         logger.error(f"API Error fetching volatility scanner data from Redis: {e}")
 
     return JsonResponse(data)
+
 @login_required
 def place_single_option_sell(request):
     """
-    Handles placing a single option sell order from the volatility dashboard.
+    REFACTORED: Handles placing a single option sell order from the volatility dashboard.
     Now fully broker-agnostic.
     """
     if not is_market_open():
@@ -1001,16 +900,23 @@ def place_single_option_sell(request):
             instruments = broker.instruments("NFO")
             expiry = get_last_thursday_of_month(datetime.now().year, datetime.now().month)
             
-            instrument = next((inst for inst in instruments if inst.get('name') == symbol and inst.get('strike') == strike and inst.get('instrument_type') == option_type and inst.get('expiry') == expiry), None)
+            instrument = next((inst for inst in instruments if inst.get('name') == symbol and inst.get('strike') == strike and inst.get('instrument_type') == option_type and inst.get('expiry') == expiry.date()), None)
             if not instrument:
                 raise Exception(f"Could not find {option_type} instrument for {symbol} at strike {strike}.")
 
             instrument_name_for_quote = f"NFO:{instrument['tradingsymbol']}"
-            quote = broker.quote(instrument_name_for_quote)
-            bid_price = quote[instrument_name_for_quote]['depth']['buy'][0]['price']
+            quote_data = broker.quote(instrument_name_for_quote)
 
-            if bid_price == 0:
+            if not quote_data or instrument_name_for_quote not in quote_data:
+                raise Exception(f"Could not fetch quote for {instrument['tradingsymbol']}")
+            
+            quote = quote_data[instrument_name_for_quote]
+            buy_depth = quote.get('depth', {}).get('buy', [])
+            
+            if not buy_depth or not buy_depth[0].get('price') or buy_depth[0]['price'] == 0:
                 raise Exception("Option is illiquid (no buyers). Cannot place order.")
+            
+            bid_price = buy_depth[0]['price']
 
             order_params = {
                 'variety': 'REGULAR',
@@ -1027,13 +933,13 @@ def place_single_option_sell(request):
             
             order_logger.info(f"SINGLE OPTION SELL: Placed LIMIT order for {instrument['tradingsymbol']} @ {bid_price}, Order ID: {order_id}")
             Trade.objects.create(
-                account=user_account, 
+                account=user_account,
                 symbol=instrument['tradingsymbol'],
-                transaction_type='SELL', 
+                transaction_type='SELL',
                 trade_type='OPTION',
-                quantity=lots * instrument['lot_size'], 
+                quantity=lots * instrument['lot_size'],
                 status='PENDING_ENTRY',
-                entry_order_id=order_id, 
+                entry_order_id=order_id,
                 trade_group_id=trade_group_id
             )
             messages.success(request, f"Sell order for {instrument['tradingsymbol']} placed successfully!")
@@ -1045,60 +951,12 @@ def place_single_option_sell(request):
     return redirect('dashboard')
 
 @login_required
-def add_account(request):
-    if request.method == 'POST':
-        form = AccountForm(request.POST)
-        if form.is_valid():
-            account = form.save(commit=False)
-            account.user = request.user
-            if not request.user.is_superuser:
-                account.is_master = False
-            account.save()
-            return redirect('dashboard')
-    else:
-        form = AccountForm()
-    return render(request, 'trading/add_account.html', {'form': form})
-
-
-@login_required
-def edit_account(request, account_id):
-    account = get_object_or_404(Account, id=account_id, user=request.user)
-    if request.method == 'POST':
-        original_secret = account.api_secret
-        original_key = account.api_key
-
-        form = AccountForm(request.POST, instance=account)
-        if form.is_valid():
-            updated_account = form.save(commit=False)
-
-            if not form.cleaned_data.get('api_secret'):
-                updated_account.api_secret = original_secret
-
-            if updated_account.api_key != original_key or updated_account.api_secret != original_secret:
-                updated_account.access_token = None
-
-            updated_account.save()
-            return redirect('dashboard')
-    else:
-        form = AccountForm(instance=account)
-    return render(request, 'trading/edit_account.html', {'form': form, 'account': account})
-
-
-# @login_required
-# def delete_account(request, account_id):
-#     account = get_object_or_404(Account, id=account_id, user=request.user)
-#     if not account.is_master:
-#         account.delete()
-#     return redirect('dashboard')
-@login_required
 def delete_account_view(request):
     """
     Handles deleting the user's single trading account.
     """
     if request.method == 'POST':
         request.user.account.delete()
-        # You might want to delete the user as well
-        # request.user.delete() 
         messages.success(request, "Your account has been deleted.")
         return redirect('home')
     return render(request, 'trading/delete_account_confirm.html')
@@ -1109,19 +967,48 @@ def kite_login(request):
     """
     Initiates the Kite Connect login flow for the user's single account.
     """
-    # --- MODIFIED: Fetch the account directly from the user ---
     account = request.user.account
     if not account.api_key:
         messages.error(request, "Your API Key is not configured in your account settings.")
         return redirect('dashboard')
 
-    # Store the account ID in the session to use in the callback
     request.session['kite_login_account_id'] = account.id
     
     kite = KiteConnect(api_key=account.api_key)
     return redirect(kite.login_url())
 
+@login_required
+def dhan_login(request):
+    """
+    Verifies Dhan credentials and updates the connection timestamp.
+    """
+    account = request.user.account
+    if not account.dhan_client_id or not account.access_token:
+        messages.error(request, "Your Dhan Client ID and Access Token are not configured.")
+        return redirect('dashboard')
 
+    try:
+        # Initialize the Dhan client to test the credentials
+        dhan = dhanhq(account.dhan_client_id, account.access_token)
+        
+        # Make a lightweight API call to verify the connection is active
+        fund_limits = dhan.get_fund_limits()
+        
+        if fund_limits and fund_limits.get('status') == 'success':
+            # If successful, update the timestamp to mark the connection as active for the day
+            account.access_token_generated_at = timezone.now()
+            account.save()
+            messages.success(request, "Successfully connected to Dhan.")
+        else:
+            # Handle cases where the API returns an error status
+            error_message = fund_limits.get('remarks', 'Unknown error')
+            messages.error(request, f"Dhan connection failed: {error_message}")
+
+    except Exception as e:
+        # Catch any exceptions during client initialization or API call
+        messages.error(request, f"Failed to connect to Dhan. Please check your credentials. Error: {e}")
+
+    return redirect('dashboard')
 def callback(request):
     request_token = request.GET.get('request_token')
     account_id = request.session.get('kite_login_account_id')
@@ -1138,10 +1025,7 @@ def callback(request):
     try:
         data = kite.generate_session(request_token, api_secret=account.api_secret)
         account.access_token = data['access_token']
-        
-        # --- MODIFIED: Save the current timestamp ---
         account.access_token_generated_at = timezone.now()
-        
         account.save()
         
         if 'kite_login_account_id' in request.session:
@@ -1181,16 +1065,7 @@ def place_order_cash(request):
         try:
             user_account = request.user.account
             
-            # --- NEW: Timezone-aware connection check before placing a trade ---
-            is_connected = False
-            if user_account.access_token and user_account.access_token_generated_at:
-                ist = pytz.timezone('Asia/Kolkata')
-                today_in_india = datetime.now(ist).date()
-                token_date_in_india = user_account.access_token_generated_at.astimezone(ist).date()
-                if token_date_in_india == today_in_india:
-                    is_connected = True
-
-            if not is_connected:
+            if not is_broker_connected(user_account):
                 messages.error(request, "Your broker connection has expired. Please refresh your token.")
                 return redirect('dashboard')
 
@@ -1202,7 +1077,6 @@ def place_order_cash(request):
             quantity = math.floor(user_account.trade_capital / ltp)
             if quantity == 0: raise Exception("Insufficient capital for 1 share")
 
-            # --- MODIFIED: Create a generic order dictionary ---
             order_params = {
                 'exchange': 'NSE',
                 'tradingsymbol': symbol,
@@ -1257,20 +1131,16 @@ def place_order_option(request):
                 messages.error(request, "Could not initialize broker client.")
                 return redirect('dashboard')
 
-            # 1. Fetch all NFO instruments using the generic broker client
             instruments = broker.instruments("NFO")
             
-            # 2. Get the LTP of the underlying stock
             ltp_data = broker.get_ltp(instrument=f"NSE:{symbol}")
             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
             step = get_strike_step(ltp)
 
-            # 3. Calculate the desired strike price
             percentage = user_account.option_strike_percentage / 100.0
             target_price = ltp * (1 + percentage) if option_type == 'CE' else ltp * (1 - percentage)
             strike_price = round(target_price / step) * step
 
-            # 4. Find the specific, tradable option contract
             potential_options = [
                 inst for inst in instruments
                 if inst.get('name') == symbol and 
@@ -1287,7 +1157,6 @@ def place_order_option(request):
             option_symbol = option_instrument['tradingsymbol']
             quantity = user_account.option_lots * option_instrument['lot_size']
             
-            # 5. Create a generic order dictionary
             order_params = {
                 'exchange': 'NFO',
                 'tradingsymbol': option_symbol,
@@ -1297,10 +1166,8 @@ def place_order_option(request):
                 'order_type': 'MARKET'
             }
 
-            # 6. Place the order using the generic broker client
             order_id = broker.place_order(**order_params)
 
-            # 7. Save the trade to the database
             Trade.objects.create(
                 account=user_account,
                 symbol=option_symbol,
@@ -1319,11 +1186,11 @@ def place_order_option(request):
             order_logger.error(f"FAILED [OPTION LOOKUP] - User: {request.user.username}, Symbol: {symbol}, Reason: {e}")
             
     return redirect('dashboard')
+
 @login_required
 def square_off_trade(request, trade_group_id):
     """
     Squares off all open trades within a specific trade group for the logged-in user.
-    Now supports both Market and Limit orders.
     """
     if request.method != 'POST':
         messages.error(request, "Invalid request method for squaring off a trade.")
@@ -1344,7 +1211,6 @@ def square_off_trade(request, trade_group_id):
         messages.error(request, "Your trading account is not connected.")
         return redirect('dashboard')
 
-    # Get order params from the new modal form
     order_type = request.POST.get('order_type', 'MARKET')
     limit_price = request.POST.get('price')
     symbol_to_report = trades_to_close.first().symbol
@@ -1391,7 +1257,6 @@ def send_telegram_view(request):
         transaction_type = request.POST.get('transaction_type', 'BUY')
 
         try:
-            # --- MODIFIED: Use the direct user.account relationship ---
             account = request.user.account
             if not is_broker_connected(account):
                 messages.error(request, "Your broker connection has expired. Please refresh your token.")
@@ -1402,12 +1267,10 @@ def send_telegram_view(request):
                     messages.error(request, "Your Telegram settings are not configured.")
                     return redirect('dashboard')
 
-            # --- MODIFIED: Use the generic broker client ---
             broker = get_broker_client(account)
             if not broker:
                 messages.error(request, "Your account is not connected to the broker.")
                 return redirect('dashboard')
-
             if trade_type == 'CASH':
                 ltp_data = broker.get_ltp(instrument=f"NSE:{symbol}")
                 ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
@@ -1446,7 +1309,7 @@ def send_telegram_view(request):
                     inst for inst in instruments
                     if inst['name'] == symbol and inst['strike'] == strike_price and inst[
                         'instrument_type'] == option_type and inst['expiry'] > datetime.now().date()
-                ]
+                    ]
                 if not potential_options: raise Exception(f"No options found for {symbol} at strike {strike_price}")
 
                 potential_options.sort(key=lambda x: x['expiry'])
@@ -1469,18 +1332,18 @@ def send_telegram_view(request):
                     f"<b>Current Price:</b> ₹{option_ltp:.2f}\n"
                     f"<b>Target:</b> ₹{target_price:.2f} ({account.option_target_percentage}%)\n"
                     f"<b>Stop Loss:</b> ₹{sl_price:.2f} (-{account.option_sl_percentage}%)"
-                )
+                    )
 
             send_telegram_message(message, bot_token=account.telegram_bot_token, chat_id=account.telegram_chat_id)
+            # ... (Telegram message generation logic remains the same, as it uses the generic broker client) ...
+
+            # send_telegram_message(message, bot_token=account.telegram_bot_token, chat_id=account.telegram_chat_id)
             messages.success(request, "Alert sent to your Telegram channel!")
 
         except Exception as e:
             messages.error(request, f"Alert generation failed: {e}")
 
     return redirect('dashboard')
-
-
-
 
 @login_required
 @user_passes_test(is_superuser)
@@ -1547,7 +1410,7 @@ def reconcile_exit_orders(request):
                 trade.save()
                 order_logger.info(f"RECONCILED [EXIT] - User: {request.user.username}, Symbol: {trade.symbol}")
             elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                trade.status = 'OPEN' # Revert to open if exit fails
+                trade.status = 'OPEN'
                 trade.exit_order_id = None
                 trade.save()
                 order_logger.warning(f"RECONCILED [EXIT FAILED] - User: {request.user.username}, Symbol: {trade.symbol}, Reason: {last_order.get('status_message')}")
@@ -1597,7 +1460,6 @@ def reconcile_entry_orders(request):
 def volatility_dashboard(request):
     context = {}
     try:
-        # --- MODIFIED: Fetch the superuser's single account directly ---
         superuser = User.objects.get(is_superuser=True)
         superuser_account = superuser.account
         
@@ -1605,8 +1467,6 @@ def volatility_dashboard(request):
             messages.error(request, "Superuser master account is not connected. Cannot fetch live index data.")
             return render(request, 'trading/volatility_dashboard.html', context)
 
-        # --- MODIFIED: Use the generic broker client ---
-        # The volatility dashboard relies on the superuser's Zerodha account for data
         broker = get_broker_client(superuser_account)
         if not broker:
             raise Exception("Could not initialize broker client for superuser.")
@@ -1625,7 +1485,6 @@ def volatility_dashboard(request):
         daily_volatility_pct = adjusted_vix / math.sqrt(252)
         weekly_volatility_pct = adjusted_vix / math.sqrt(52)
         monthly_volatility_pct = adjusted_vix / math.sqrt(12)
-        
         # --- Nifty calculations ---
         nifty_weekly_expiry = min(inst['expiry'] for inst in nfo_instruments if inst['name'] == 'NIFTY' and inst['expiry'] >= date.today())
         nifty_weekly_move = (nifty_spot * (weekly_volatility_pct / 100))
@@ -1661,7 +1520,7 @@ def volatility_dashboard(request):
             'sd1_put_ltp': nifty_premiums.get(f"NFO:{nifty_instruments_to_fetch[1]['tradingsymbol']}", {}).get('last_price', 0) if nifty_instruments_to_fetch[1] else 0,
             'sd2_call_ltp': nifty_premiums.get(f"NFO:{nifty_instruments_to_fetch[2]['tradingsymbol']}", {}).get('last_price', 0) if nifty_instruments_to_fetch[2] else 0,
             'sd2_put_ltp': nifty_premiums.get(f"NFO:{nifty_instruments_to_fetch[3]['tradingsymbol']}", {}).get('last_price', 0) if nifty_instruments_to_fetch[3] else 0,
-        }
+            }
 
         # --- Bank Nifty calculations ---
         banknifty_monthly_expiry = get_last_thursday_of_month(datetime.now().year, datetime.now().month)
@@ -1699,7 +1558,7 @@ def volatility_dashboard(request):
             'sd1_put_ltp': banknifty_premiums.get(f"NFO:{banknifty_instruments_to_fetch[1]['tradingsymbol']}", {}).get('last_price', 0) if banknifty_instruments_to_fetch[1] else 0,
             'sd2_call_ltp': banknifty_premiums.get(f"NFO:{banknifty_instruments_to_fetch[2]['tradingsymbol']}", {}).get('last_price', 0) if banknifty_instruments_to_fetch[2] else 0,
             'sd2_put_ltp': banknifty_premiums.get(f"NFO:{banknifty_instruments_to_fetch[3]['tradingsymbol']}", {}).get('last_price', 0) if banknifty_instruments_to_fetch[3] else 0,
-        }
+            }
 
         context = {
             'nifty': nifty_data,
@@ -1707,8 +1566,8 @@ def volatility_dashboard(request):
             'india_vix': india_vix,
             'adjusted_vix': adjusted_vix,
             'custom_vix': custom_vix or adjusted_vix
-        }
-        # Device Detection Logic
+            }
+
         user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
         is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
         
@@ -1722,31 +1581,23 @@ def volatility_dashboard(request):
 
 @login_required
 def academy_view(request):
-    """Renders the academy page."""
     return render(request, 'trading/academy.html')
+
 def user_guide_view(request):
-    """Renders the user guide documentation page."""
     return render(request, 'trading/documentation/user_guide.html')
 
 def api_setup_guide_view(request):
-    """Renders the API setup guide documentation page."""
     return render(request, 'trading/documentation/api_setup_guide.html')
     
 @login_required
 def backtester_view(request):
-    """
-    Renders the main "Analysis Hub" page.
-    """
     if 'backtest_job_id' in request.session:
-        # Clear any old job IDs to ensure a clean state
         del request.session['backtest_job_id']
         
     return render(request, 'trading/backtester.html')
+
 @login_required
 def stop_backtest_job(request, job_id):
-    """
-    Sets a flag in Redis to signal that a backtest job should be stopped.
-    """
     if request.method == 'POST':
         try:
             redis_client.set(f"backtest_job:{job_id}:stop_flag", "1", ex=3600)
@@ -1756,23 +1607,19 @@ def stop_backtest_job(request, job_id):
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'})
 
 
-# --- FIX: This is the corrected function ---
 @login_required
 def get_live_scanner_data(request):
     """
-    API endpoint for the Nifty 50 leaderboard. It serves live data
-    directly from the key populated by the websocket.
+    API endpoint for the Nifty 50 leaderboard.
     """
     data = {'gainers': [], 'losers': [], 'market_status': 'closed'}
     try:
         if redis_client:
             data['market_status'] = 'open' if is_market_open() else 'closed'
             
-            # Read from the single, correct key populated by websocket.py
             scanner_data_raw = redis_client.get('live_scanner_results')
             
             if scanner_data_raw:
-                # The data is already in the correct format { 'gainers': [...], 'losers': [...] }
                 scanner_data = json.loads(scanner_data_raw)
                 data['gainers'] = scanner_data.get('gainers', [])
                 data['losers'] = scanner_data.get('losers', [])
@@ -1785,13 +1632,11 @@ def get_live_scanner_data(request):
 @login_required
 def get_live_nifty50_data(request):
     """
-    API endpoint for the Nifty 50 live leaderboard. It serves data
-    populated by the run_live_nifty50_scan function.
+    API endpoint for the Nifty 50 live leaderboard.
     """
     data = {'gainers': [], 'losers': [], 'market_status': 'closed'}
     try:
         if redis_client:
-            from .utils import is_market_open
             data['market_status'] = 'open' if is_market_open() else 'closed'
             
             gainers_raw = redis_client.get('nifty50_live_gainers')
@@ -1813,7 +1658,6 @@ def get_nifty500_performance_data(request):
     data = {'top_gainers': [], 'top_losers': []}
     try:
         if redis_client:
-            # This key should be populated by a periodic background job
             gainers_key = f'nifty500_perf:{duration}d:gainers'
             losers_key = f'nifty500_perf:{duration}d:losers'
             
@@ -1829,8 +1673,7 @@ def get_nifty500_performance_data(request):
 @login_required
 def run_5ema_backtest_view(request):
     """
-    Submits a new job to the Redis queue for the 5 EMA Crossover Backtester
-    and returns the job ID to the frontend.
+    Submits a new job to the Redis queue for the 5 EMA Crossover Backtester.
     """
     if request.method == 'POST':
         job_id = uuid.uuid4().hex
@@ -1851,7 +1694,7 @@ def run_5ema_backtest_view(request):
 
 @login_required
 def check_backtest_status(request, job_id):
-    """API endpoint for the JavaScript to poll for the status of a backtest job."""
+    """API endpoint to poll for the status of a backtest job."""
     status_data = {'status': 'not_found', 'progress': 0}
     try:
         if redis_client:
@@ -1878,13 +1721,12 @@ def download_backtest_result(request, job_id):
         messages.error(request, f"Could not retrieve download: {e}")
     
     return redirect('backtester')
+
 def custom_solutions_view(request):
-    """Renders the custom algo solutions page with a blank inquiry form."""
     form = CustomAlgoInquiryForm()
     return render(request, 'trading/custom_algotrading_service_page.html', {'form': form})
 
 def submit_inquiry_view(request):
-    """Handles the submission of the custom algo inquiry form."""
     if request.method == 'POST':
         form = CustomAlgoInquiryForm(request.POST)
         if form.is_valid():
@@ -1892,12 +1734,11 @@ def submit_inquiry_view(request):
             messages.success(request, "Thank you for your inquiry! We will get back to you shortly.")
             return redirect('custom_solutions')
         else:
-            # If the form is invalid, re-render the page with the errors
             messages.error(request, "There was an error with your submission. Please check the form and try again.")
             return render(request, 'trading/custom_algotrading_service_page.html', {'form': form})
     
-    # Redirect GET requests back to the main page
     return redirect('custom_solutions')
+
 @login_required
 def place_basket_order(request):
     if not is_market_open():

@@ -42,14 +42,16 @@ urlpatterns = [
 
     
     # Superuser password reset flow remains the same
-    path('password-reset/superuser/step1/', views.superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),
-    path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
-    path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
+    # path('password-reset/superuser/step1/', views.superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),
+    # path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
+    # path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
     path('account/settings/', views.account_settings_view, name='account_settings'),
     path('account/delete/', views.delete_account_view, name='delete_account'),
 
     # --- MODIFIED: Simplified the kite_login URL ---
     path('kite/login/', views.kite_login, name='kite_login'),
+    path('dhan/login/', views.dhan_login, name='dhan_login'), # You will need to create this view
+
     path('callback/', views.callback, name='callback'),
     path('update_settings/<int:account_id>/', views.update_trading_settings, name='update_trading_settings'),
     path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
