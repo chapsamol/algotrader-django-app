@@ -103,7 +103,6 @@ class Command(BaseCommand):
             "IV_Scanner": lambda: iv_scanner_main(kite),
             "Backtester": lambda: backtester_main(kite),
             "Simulation": lambda: simulation.start_simulation(master_account.user),
-            "Backtester_Updater": lambda: backtester_updater_main(kite),
         }
 
         # Create and start a thread for each service
