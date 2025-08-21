@@ -1187,14 +1187,15 @@ def place_order_option(request):
 
         accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
         if not accounts_to_trade:
-            return HttpResponse("No connected accounts to trade with.", status=400)
+            messages.error(request, "No connected accounts to trade with.")
+            return redirect('dashboard')
 
         trade_group_id = uuid.uuid4().hex
-
         primary_account = accounts_to_trade.first()
         kite = get_kite(primary_account)
         if not kite:
-            return HttpResponse("Primary account is not connected.", status=400)
+            messages.error(request, "Primary account is not connected.")
+            return redirect('dashboard')
 
         try:
             instruments = kite.instruments("NFO")
@@ -1205,21 +1206,13 @@ def place_order_option(request):
             ltp_data = kite.ltp(f"NSE:{symbol}")
             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
             step = get_strike_step(ltp)
-
-            # --- FIX: Use the renamed 'manual_' fields for manual trading ---
             percentage = primary_account.manual_option_strike_percentage / 100.0
-
-            if option_type == 'CE':
-                target_price = ltp * (1 + percentage)
-            else:
-                target_price = ltp * (1 - percentage)
-
+            target_price = ltp * (1 + percentage if option_type == 'CE' else 1 - percentage)
             strike_price = round(target_price / step) * step
 
             potential_options = [
                 inst for inst in instruments
-                if
-                inst['name'] == symbol and inst['strike'] == strike_price and inst['instrument_type'] == option_type and
+                if inst['name'] == symbol and inst['strike'] == strike_price and inst['instrument_type'] == option_type and
                 inst['expiry'] > datetime.now().date()
             ]
             if not potential_options: raise Exception(f"No options found for {symbol} at strike {strike_price}")
@@ -1232,43 +1225,68 @@ def place_order_option(request):
             if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
 
             limit_price = round_to_tick(option_ltp * 1.05)
-
         except Exception as e:
             order_logger.error(f"FAILED [OPTION LOOKUP] - Symbol: {symbol}, Reason: {e}")
             messages.error(request, f"Could not find a suitable option for {symbol}. Reason: {e}")
             return redirect('dashboard')
 
         for account in accounts_to_trade:
-            kite = get_kite(account)
-            if not kite: continue
+            kite_instance = get_kite(account)
+            if not kite_instance: continue
 
             try:
                 lot_size = option_instrument['lot_size']
-                # --- FIX: Use the renamed 'manual_' field for lots ---
                 quantity = account.manual_option_lots * lot_size
 
-                order_id = kite.place_order(
-                    variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
+                order_id = kite_instance.place_order(
+                    variety=kite_instance.VARIETY_REGULAR, exchange=kite_instance.EXCHANGE_NFO,
                     tradingsymbol=option_instrument['tradingsymbol'],
-                    transaction_type=kite.TRANSACTION_TYPE_BUY,
-                    quantity=quantity, product=kite.PRODUCT_MIS,
-                    order_type=kite.ORDER_TYPE_LIMIT, price=limit_price
+                    transaction_type=kite_instance.TRANSACTION_TYPE_BUY,
+                    quantity=quantity, product=kite_instance.PRODUCT_MIS,
+                    order_type=kite_instance.ORDER_TYPE_LIMIT, price=limit_price
                 )
-
-                Trade.objects.create(
-                    account=account, symbol=option_instrument['tradingsymbol'],
-                    transaction_type=kite.TRANSACTION_TYPE_BUY,
-                    trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
-                    status='PENDING_ENTRY', trade_group_id=trade_group_id
-                )
+                
                 order_logger.info(
                     f"PLACED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Order ID: {order_id}")
+
+                # --- FIX: Added immediate reconciliation loop, same as cash trades ---
+                is_reconciled = False
+                for _ in range(5): # Try to confirm for 5 seconds
+                    time.sleep(1)
+                    order_history = kite_instance.order_history(order_id)
+                    if order_history:
+                        last_order = order_history[-1]
+                        if last_order['status'] == 'COMPLETE':
+                            Trade.objects.create(
+                                account=account, symbol=option_instrument['tradingsymbol'],
+                                transaction_type=kite_instance.TRANSACTION_TYPE_BUY,
+                                trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
+                                status='OPEN', entry_price=last_order['average_price'],
+                                trade_group_id=trade_group_id
+                            )
+                            messages.success(request, f"Option trade for {option_instrument['tradingsymbol']} executed successfully.")
+                            is_reconciled = True
+                            break
+                        elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                            messages.error(request, f"Option trade for {option_instrument['tradingsymbol']} failed: {last_order.get('status_message', 'Unknown reason')}")
+                            is_reconciled = True
+                            break
+                
+                if not is_reconciled:
+                    Trade.objects.create(
+                        account=account, symbol=option_instrument['tradingsymbol'],
+                        transaction_type=kite_instance.TRANSACTION_TYPE_BUY,
+                        trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
+                        status='PENDING_ENTRY', trade_group_id=trade_group_id
+                    )
+                    messages.info(request, f"Option trade for {option_instrument['tradingsymbol']} placed but confirmation is pending. Please reconcile.")
+
             except Exception as e:
                 order_logger.error(
                     f"FAILED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Reason: {e}")
+                messages.error(request, f"Failed to place option trade for {account.account_name}: {e}")
 
     return redirect('dashboard')
-
 
 @login_required
 def square_off_trade(request, trade_group_id):
