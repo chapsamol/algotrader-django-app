@@ -304,6 +304,14 @@
         details > summary:hover {
             background-color: var(--bg-tertiary);
         }
+        .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #4A4A4A; transition: .4s; border-radius: 28px; }
+        .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--accent-blue); }
+        input:checked + .slider:before { transform: translateX(22px); }
+        .toggle-container { display: flex; align-items: center; gap: 1rem; padding: 1rem; background-color: var(--bg-primary); border-radius: 8px; margin-bottom: 1.5rem; }
+        .toggle-container label { font-weight: 600; font-family: var(--font-primary); }
 
         @keyframes vibrate {
             0%, 100% { transform: translate(0); }
@@ -353,7 +361,6 @@
     </header>
 
     <main class="main-content">
-        <!-- ... (Your existing dashboard content: cards, tables, forms, etc.) ... -->
         {% if is_on_trial %}
         <div class="card" style="background: linear-gradient(45deg, #8a2be2, #4a00e0); text-align: center;">
             <h3 style="margin: 0 0 0.5rem 0; font-size: 1.25rem; font-family: var(--font-primary);">Your 1-Day Trial is Active!</h3>
@@ -397,6 +404,10 @@
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
                 <h3 class="card-header" style="border: none; margin: 0; padding: 0;"><i data-feather="sliders"></i> Live Dashboard Trading Accounts setting</h3>
             </div>
+            <div style="background-color: var(--bg-tertiary); color: var(--highlight-yellow); padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem; text-align: center; font-weight: 500;">
+                <i data-feather="alert-triangle" style="vertical-align: middle; margin-right: 8px;"></i>
+                This platform currently supports ZERODHA users only.
+            </div>
             {% for account in accounts %}
             <div class="stock-card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
                 <div class="stock-title" style="margin-bottom: 1rem;">
@@ -408,9 +419,9 @@
                 
                 <form action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
                     {% csrf_token %}
-                    <div class="form-group"><label>Live Trade Dashboard Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
+                    <div class="form-group"><label>Manual Cash Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
                     <div class="form-group"><label>Manual Option Lots</label><input type="number" name="manual_option_lots" value="{{ account.manual_option_lots }}" min="1"></div>
-                    <div class="form-group"><label>Manual Strike % spread</label><input type="number" name="manual_option_strike_percentage" value="{{ account.manual_option_strike_percentage }}" min="0.1" step="0.1" title="Option Strike Distance (%)"></div>
+                    <div class="form-group"><label>Manual Strike %</label><input type="number" name="manual_option_strike_percentage" value="{{ account.manual_option_strike_percentage }}" min="0.1" step="0.1" title="Manual Option Strike Distance (%)"></div>
                     <div class="form-group"><label>Telegram Bot Token</label><input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}"></div>
                     <div class="form-group"><label>Telegram Chat ID</label><input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}"></div>
                     <div class="form-group"><label>Telegram Cash Tgt %</label><input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1"></div>
@@ -425,6 +436,19 @@
                     </div>
                 </form>
 
+                <div class="toggle-container" style="margin-top: 1rem;">
+                    <label for="cash-engine-toggle-{{ account.id }}">Cash Engine</label>
+                    <label class="switch">
+                        <input type="checkbox" id="cash-engine-toggle-{{ account.id }}" 
+                               data-account-id="{{ account.id }}" data-engine-type="cash" 
+                               class="engine-toggle" {% if account.is_algotrading_active %}checked{% endif %}>
+                        <span class="slider"></span>
+                    </label>
+                    <span id="cash-status-{{ account.id }}" style="font-weight: 500; color: {% if account.is_algotrading_active %}var(--positive-green){% else %}var(--negative-red){% endif %};">
+                        {% if account.is_algotrading_active %}Active{% else %}Inactive{% endif %}
+                    </span>
+                </div>
+                
                 <details style="margin-top: 1.5rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Cash Algotrading Settings</summary>
                     <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
@@ -475,18 +499,27 @@
                     </form>
                 </details>
 
-                <!-- --- NEW: Options Trading Settings --- -->
+                <div class="toggle-container" style="margin-top: 1rem;">
+                    <label for="options-engine-toggle-{{ account.id }}">Options Engine</label>
+                    <label class="switch">
+                        <input type="checkbox" id="options-engine-toggle-{{ account.id }}" 
+                               data-account-id="{{ account.id }}" data-engine-type="options" 
+                               class="engine-toggle" {% if account.is_option_trading_active %}checked{% endif %}>
+                        <span class="slider"></span>
+                    </label>
+                    <span id="options-status-{{ account.id }}" style="font-weight: 500; color: {% if account.is_option_trading_active %}var(--positive-green){% else %}var(--negative-red){% endif %};">
+                        {% if account.is_option_trading_active %}Active{% else %}Inactive{% endif %}
+                    </span>
+                </div>
+
                 <details style="margin-top: 1rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Options Trading Settings</summary>
                     <form action="{% url 'update_options_trading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_options_forms|get_item:account.id %}
                         <div class="algo-settings-form">
-                            <fieldset class="algo-settings-fieldset"><legend>Activation & Wallet</legend>
-                                <div class="form-group checkbox-group">{{ form.is_option_trading_active }} {{ form.is_option_trading_active.label_tag }}</div>
+                            <fieldset class="algo-settings-fieldset"><legend>Wallet & Trade Params</legend>
                                 <div class="form-group">{{ form.option_wallet.label_tag }} {{ form.option_wallet }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset"><legend>Trade Parameters</legend>
                                 <div class="form-group">{{ form.option_lots.label_tag }} {{ form.option_lots }}</div>
                                 <div class="form-group">{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div>
                             </fieldset>
@@ -500,7 +533,6 @@
                                 <div class="form-group">{{ form.option_sl_percentage.label_tag }} {{ form.option_sl_percentage }}</div>
                                 <div class="form-group">{{ form.option_trailing_sl_percentage.label_tag }} {{ form.option_trailing_sl_percentage }}</div>
                             </fieldset>
-                            <!-- --- NEW: P&L and Time Settings --- -->
                             <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
                                 <div class="form-group checkbox-group">{{ form.option_pnl_exit_enabled }} {{ form.option_pnl_exit_enabled.label_tag }}</div>
                                 <div class="form-group">{{ form.option_pnl_profit_target.label_tag }} {{ form.option_pnl_profit_target }}</div>
@@ -519,7 +551,6 @@
                         {% endwith %}
                     </form>
                 </details>
-
             </div>
             {% endfor %}
         </div>
@@ -534,7 +565,6 @@
             <div id="simulation-summary-card"><p class="empty-state">No simulation data.</p></div>
         </div>
 
-        <!-- --- NEW: Card for Live Simulation Trades --- -->
         <div class="card">
             <h3 class="card-header"><i data-feather="box"></i> Live Simulation Trades</h3>
             <div class="table-container" id="simulation-trades-container">
@@ -565,7 +595,7 @@
         {% if request.session.show_2fa_popup %}
         <div id="2fa-prompt-modal" class="modal-overlay">
             <div class="modal-content">
-                <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account,Download Google Authenticaor from Play store,apple store or other Authenticator</h2>
+                <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account</h2>
                 <div class="modal-body">
                     <p>For enhanced security, we highly recommend setting up Two-Factor Authentication (2FA). It adds an extra layer of protection to your account.</p>
                     <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
@@ -576,7 +606,6 @@
             </div>
         </div>
         {% endif %}
-        <!-- --- NEW: 2FA Success Modal --- -->
         {% if request.session.show_2fa_success_popup %}
         <div id="2fa-success-modal" class="modal-overlay">
             <div class="modal-content">
@@ -588,6 +617,18 @@
             </div>
         </div>
         {% endif %}
+        <div id="morning-token-prompt" class="modal-overlay">
+            <div class="modal-content">
+                <button id="close-token-prompt-btn" class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
+                <h2 class="modal-title"><i data-feather="sunrise"></i> Morning Algo Activation</h2>
+                <div class="modal-body">
+                    <p>It's the start of the trading day! Please generate your access token to ensure your algos run correctly.</p>
+                    <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
+                        <a href="{% if primary_account %}{% url 'kite_login' primary_account.id %}{% endif %}" class="btn btn-primary">Generate Token Now</a>
+                    </div>
+                </div>
+            </div>
+        </div>
         <div id="tv-tooltip"></div>
     </main>
     <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
@@ -597,7 +638,7 @@
         </div>
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
-     <script>
+    <script>
         feather.replace();
 
         document.addEventListener('DOMContentLoaded', function() {
@@ -712,8 +753,6 @@
                         const changeColor = type === 'gainer' ? 'var(--positive-green)' : 'var(--negative-red)';
                         const changePrefix = type === 'gainer' ? '+' : '';
                         const highLowText = type === 'gainer' ? `H: ${stock.day_high}` : `L: ${stock.day_low}`;
-                        // --- FIX: Create the F&O indicator if the stock is F&O enabled ---
-                        // const fnoIndicator = stock.is_fno ? `<span class="fno-badge">F&O</span>` : '';
                         const fnoIndicator = FNO_STOCKS.includes(stock.symbol) ? `<span class="fno-badge">F&O</span>` : '';
 
                         content += `
@@ -934,6 +973,62 @@
                     }
                 });
             }
+
+            // --- Morning Token Prompt Logic ---
+            function checkMorningPrompt() {
+                const now = new Date();
+                const istTime = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+                const hours = istTime.getHours();
+                const minutes = istTime.getMinutes();
+                
+                const isTimeWindow = (hours === 9 && minutes < 15);
+                
+                if (isTimeWindow) {
+                    const todayStr = istTime.toISOString().split('T')[0];
+                    const promptKey = `morningPromptCount_${todayStr}`;
+                    let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0');
+
+                    if (promptCount < 2) {
+                        document.getElementById('morning-token-prompt').classList.add('active');
+                        sessionStorage.setItem(promptKey, promptCount + 1);
+                    }
+                }
+            }
+            checkMorningPrompt();
+            
+            document.getElementById('close-token-prompt-btn').addEventListener('click', () => {
+                document.getElementById('morning-token-prompt').classList.remove('active');
+            });
+
+            // --- Engine Toggle Switch Logic ---
+            document.querySelectorAll('.engine-toggle').forEach(toggle => {
+                toggle.addEventListener('change', function() {
+                    const accountId = this.dataset.accountId;
+                    const engineType = this.dataset.engineType;
+                    const statusSpan = document.getElementById(`${engineType}-status-${accountId}`);
+
+                    fetch(`/api/toggle_algo_status/${accountId}/${engineType}/`, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRFToken': '{{ csrf_token }}',
+                            'Content-Type': 'application/json'
+                        },
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.status === 'success') {
+                            if (data.is_active) {
+                                statusSpan.textContent = 'Active';
+                                statusSpan.style.color = 'var(--positive-green)';
+                            } else {
+                                statusSpan.textContent = 'Inactive';
+                                statusSpan.style.color = 'var(--negative-red)';
+                            }
+                        }
+                    })
+                    .catch(error => console.error('Error toggling engine status:', error));
+                });
+            });
 
             // Initial load and interval
             updateDashboardData();

@@ -259,18 +259,22 @@
     <div class="card"><div class="card-header"><h2>Open Positions</h2></div><div class="table-container" id="open-positions-container"></div></div>
     <div class="card">
       <div class="card-header"><h2>Trading Accounts</h2><a href="{% url 'add_account' %}" class="btn">Add</a></div>
+      <div style="background-color: var(--color-bg); color: var(--highlight-yellow); padding: 12px; border-radius: var(--border-radius); margin-bottom: 16px; text-align: center; font-weight: 500; font-size: 14px; border: 1px solid var(--color-border);">
+          <span class="material-icons" style="vertical-align: bottom; font-size: 18px; margin-right: 8px;">info</span>
+          Supports ZERODHA Users Only
+      </div>
       {% for account in accounts %}
       <div class="stock-card" data-symbol="{{ account.account_name }}" style="margin-bottom: 24px;">
         <div class="stock-title">{{ account.account_name }} {% if account.is_master %}(Master){% endif %}</div>
         <form action="{% url 'update_trading_settings' account.id %}" method="post">{% csrf_token %}
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px;">
-                <div class="form-group"><label for="trade_capital_{{account.id}}">Capital</label><input type="number" id="trade_capital_{{account.id}}" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
+                <div class="form-group"><label for="trade_capital_{{account.id}}">Manual Cash Capital</label><input type="number" id="trade_capital_{{account.id}}" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
                 <div class="form-group"><label for="manual_option_lots_{{account.id}}">Manual Option Lots</label><input type="number" id="manual_option_lots_{{account.id}}" name="manual_option_lots" value="{{ account.manual_option_lots }}" min="1"></div>
                 <div class="form-group"><label for="manual_option_strike_percentage_{{account.id}}">Manual Strike %</label><input type="number" id="manual_option_strike_percentage_{{account.id}}" name="manual_option_strike_percentage" value="{{ account.manual_option_strike_percentage }}" min="0.1" step="0.1"></div>
-                <div class="form-group"><label for="cash_target_percentage_{{account.id}}">Cash Tgt %</label><input type="number" id="cash_target_percentage_{{account.id}}" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1"></div>
-                <div class="form-group"><label for="cash_sl_percentage_{{account.id}}">Cash SL %</label><input type="number" id="cash_sl_percentage_{{account.id}}" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1"></div>
-                <div class="form-group"><label for="option_target_percentage_{{account.id}}">Opt Tgt %</label><input type="number" id="option_target_percentage_{{account.id}}" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1"></div>
-                <div class="form-group"><label for="option_sl_percentage_{{account.id}}">Opt SL %</label><input type="number" id="option_sl_percentage_{{account.id}}" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1"></div>
+                <div class="form-group"><label for="cash_target_percentage_{{account.id}}">Telegram Cash Tgt %</label><input type="number" id="cash_target_percentage_{{account.id}}" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1"></div>
+                <div class="form-group"><label for="cash_sl_percentage_{{account.id}}">Telegram Cash SL %</label><input type="number" id="cash_sl_percentage_{{account.id}}" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1"></div>
+                <div class="form-group"><label for="option_target_percentage_{{account.id}}">Telegram Opt Tgt %</label><input type="number" id="option_target_percentage_{{account.id}}" name="option_target_percentage" value="{{ account.option_target_percentage }}" min="0.1" step="0.1"></div>
+                <div class="form-group"><label for="option_sl_percentage_{{account.id}}">Telegram Opt SL %</label><input type="number" id="option_sl_percentage_{{account.id}}" name="option_sl_percentage" value="{{ account.option_sl_percentage }}" min="0.1" step="0.1"></div>
             </div>
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-top: 16px;">
                 <div class="form-group"><label for="telegram_bot_token_{{account.id}}">Bot Token</label><input type="text" id="telegram_bot_token_{{account.id}}" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}"></div>
@@ -283,7 +287,27 @@
             {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn"><span class="material-icons">delete</span>Delete</a>{% endif %}
           </div>
         </form>
-        <details style="margin-top:24px;"><summary style="cursor:pointer;font-weight:500;">Cash Algotrading Settings</summary>
+        <div style="display: flex; justify-content: space-around; padding: 16px 0;">
+            <div style="text-align: center;">
+                <label for="cash-engine-toggle-{{ account.id }}">Cash Engine</label>
+                <label class="switch" style="margin-top: 8px;">
+                    <input type="checkbox" id="cash-engine-toggle-{{ account.id }}" 
+                           data-account-id="{{ account.id }}" data-engine-type="cash" 
+                           class="engine-toggle" {% if account.is_algotrading_active %}checked{% endif %}>
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div style="text-align: center;">
+                <label for="options-engine-toggle-{{ account.id }}">Options Engine</label>
+                <label class="switch" style="margin-top: 8px;">
+                    <input type="checkbox" id="options-engine-toggle-{{ account.id }}" 
+                           data-account-id="{{ account.id }}" data-engine-type="options" 
+                           class="engine-toggle" {% if account.is_option_trading_active %}checked{% endif %}>
+                    <span class="slider"></span>
+                </label>
+            </div>
+        </div>
+        <details style="margin-top:16px;"><summary style="cursor:pointer;font-weight:500;">Cash Algotrading Settings</summary>
           <form action="{% url 'update_user_algotrading_settings' account.id %}" method="post" style="margin-top:16px;">{% csrf_token %}{% with form=account_algo_forms|get_item:account.id %}
             <div class="algo-settings-form">
               <fieldset><legend>Capital & Limits</legend><div>{{ form.algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div><div>{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div><div>{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div><div>{{ form.max_sell_trades_per_day.label_tag }} {{ form.max_sell_trades_per_day }}</div></fieldset>
@@ -296,15 +320,12 @@
             <div style="text-align:right;margin-top:16px;"><button type="submit" class="btn">Save Algo Settings</button></div>{% endwith %}
           </form>
         </details>
-        <!-- --- NEW: Options Trading Settings --- -->
         <details style="margin-top:16px;"><summary style="cursor:pointer;font-weight:500;">Options Trading Settings</summary>
           <form action="{% url 'update_options_trading_settings' account.id %}" method="post" style="margin-top:16px;">{% csrf_token %}{% with form=account_options_forms|get_item:account.id %}
             <div class="algo-settings-form">
-                <fieldset><legend>Activation & Wallet</legend><div class="checkbox-group">{{ form.is_option_trading_active }} {{ form.is_option_trading_active.label_tag }}</div><div>{{ form.option_wallet.label_tag }} {{ form.option_wallet }}</div></fieldset>
-                <fieldset><legend>Trade Parameters</legend><div>{{ form.option_lots.label_tag }} {{ form.option_lots }}</div><div>{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div></fieldset>
+                <fieldset><legend>Wallet & Trade Params</legend><div>{{ form.option_wallet.label_tag }} {{ form.option_wallet }}</div><div>{{ form.option_lots.label_tag }} {{ form.option_lots }}</div><div>{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div></fieldset>
                 <fieldset><legend>Daily Trade Limits</legend><div>{{ form.option_max_total_trades.label_tag }} {{ form.option_max_total_trades }}</div><div>{{ form.option_max_call_trades.label_tag }} {{ form.option_max_call_trades }}</div><div>{{ form.option_max_put_trades.label_tag }} {{ form.option_max_put_trades }}</div></fieldset>
                 <fieldset><legend>Exit Strategy (Premium %)</legend><div>{{ form.option_target_percentage.label_tag }} {{ form.option_target_percentage }}</div><div>{{ form.option_sl_percentage.label_tag }} {{ form.option_sl_percentage }}</div><div>{{ form.option_trailing_sl_percentage.label_tag }} {{ form.option_trailing_sl_percentage }}</div></fieldset>
-                <!-- --- NEW: P&L and Time Settings --- -->
                 <fieldset><legend>P&L Exit Strategy</legend><div class="checkbox-group">{{ form.option_pnl_exit_enabled }} {{ form.option_pnl_exit_enabled.label_tag }}</div><div>{{ form.option_pnl_profit_target.label_tag }} {{ form.option_pnl_profit_target }}</div><div>{{ form.option_pnl_stop_loss.label_tag }} {{ form.option_pnl_stop_loss }}</div></fieldset>
                 <fieldset><legend>Timing</legend><div>{{ form.option_trading_start_time.label_tag }} {{ form.option_trading_start_time }}</div><div>{{ form.option_call_start_time.label_tag }} {{ form.option_call_start_time }}</div><div>{{ form.option_put_start_time.label_tag }} {{ form.option_put_start_time }}</div><div>{{ form.option_trading_end_time.label_tag }} {{ form.option_trading_end_time }}</div></fieldset>
             </div>
@@ -357,6 +378,18 @@
         </div>
     </div>
     {% endif %}
+    <div id="morning-token-prompt" class="modal-overlay">
+        <div class="modal-content">
+            <button id="close-token-prompt-btn" class="modal-close-btn"><span class="material-icons">close</span></button>
+            <h2 class="modal-title"><span class="material-icons">sunrise</span> Morning Algo Activation</h2>
+            <div class="modal-body">
+                <p>It's the start of the trading day! Please generate your access token to ensure your algos run correctly.</p>
+                <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
+                    <a href="{% if primary_account %}{% url 'kite_login' primary_account.id %}{% endif %}" class="btn">Generate Token Now</a>
+                </div>
+            </div>
+        </div>
+    </div>
   </main>
   <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--color-border); color: var(--color-text-secondary); font-size: 0.9rem;">
       <div style="margin-bottom: 0.5rem;">
@@ -581,6 +614,53 @@
             }
         });
     }
+    
+    function checkMorningPrompt() {
+        const now = new Date();
+        const istTime = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+        const hours = istTime.getHours();
+        const minutes = istTime.getMinutes();
+        
+        const isTimeWindow = (hours === 9 && minutes < 15);
+        
+        if (isTimeWindow) {
+            const todayStr = istTime.toISOString().split('T')[0];
+            const promptKey = `morningPromptCount_${todayStr}`;
+            let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0');
+
+            if (promptCount < 2) {
+                document.getElementById('morning-token-prompt').classList.add('active');
+                sessionStorage.setItem(promptKey, promptCount + 1);
+            }
+        }
+    }
+    checkMorningPrompt();
+    
+    document.getElementById('close-token-prompt-btn').addEventListener('click', () => {
+        document.getElementById('morning-token-prompt').classList.remove('active');
+    });
+
+    document.querySelectorAll('.engine-toggle').forEach(toggle => {
+        toggle.addEventListener('change', function() {
+            const accountId = this.dataset.accountId;
+            const engineType = this.dataset.engineType;
+
+            fetch(`/api/toggle_algo_status/${accountId}/${engineType}/`, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': '{{ csrf_token }}',
+                    'Content-Type': 'application/json'
+                },
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status !== 'success') {
+                    alert('Failed to update status.');
+                }
+            })
+            .catch(error => console.error('Error toggling engine status:', error));
+        });
+    });
   });
 </script>
 

@@ -1059,6 +1059,29 @@ def kite_login(request, account_id):
     kite = KiteConnect(api_key=account.api_key)
     return redirect(kite.login_url())
 
+@login_required
+def toggle_algo_status(request, account_id, engine_type):
+    """
+    Handles AJAX requests to toggle the status of a trading engine.
+    """
+    if request.method == 'POST':
+        account = get_object_or_404(Account, id=account_id, user=request.user)
+        
+        if engine_type == 'cash':
+            account.is_algotrading_active = not account.is_algotrading_active
+            account.save(update_fields=['is_algotrading_active'])
+            new_status = account.is_algotrading_active
+        elif engine_type == 'options':
+            account.is_option_trading_active = not account.is_option_trading_active
+            account.save(update_fields=['is_option_trading_active'])
+            new_status = account.is_option_trading_active
+        else:
+            return JsonResponse({'status': 'error', 'message': 'Invalid engine type.'}, status=400)
+            
+        return JsonResponse({'status': 'success', 'is_active': new_status})
+    
+    return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=400)
+
 
 def callback(request):
     request_token = request.GET.get('request_token')
