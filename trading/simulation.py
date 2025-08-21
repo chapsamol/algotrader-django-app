@@ -5,7 +5,7 @@ import threading
 import time
 import json
 import pytz
-from datetime import datetime, time as dt_time, date
+from datetime import datetime, time as dt_time, date, timedelta
 from django.utils import timezone
 from django.db import transaction, OperationalError
 from .models import SimulationTrade, Account, User
@@ -64,6 +64,7 @@ class SimulationBot:
         self.kite = get_kite(master_account)
         self.is_running = True
         self.redis_client = redis_client
+        self.ist = pytz.timezone('Asia/Kolkata') # --- FIX: Add IST timezone
         
         # --- State and Caches ---
         self.nfo_instruments = []
@@ -77,15 +78,44 @@ class SimulationBot:
         self.exit_lock_key_prefix = f"user:{self.user.id}:sim_exit_lock:"
 
     def daily_reset(self):
-        """Resets the daily state for a new trading day."""
-        today = date.today()
-        if self.last_processed_date != today:
-            sim_logger.info(f"SIM ({self.user.username}): New day. Resetting daily state.")
+        """
+        Resets the daily state for a new trading day based on IST.
+        Clears the previous day's trades once per day after 8 PM IST.
+        """
+        now_ist = datetime.now(self.ist)
+        current_ist_date = now_ist.date()
+        reset_time = dt_time(20, 0) # 8 PM IST
+
+        # --- Part 1: Reset in-memory state for the current trading day ---
+        # This runs once at the beginning of a new IST day.
+        if self.last_processed_date != current_ist_date:
+            sim_logger.info(f"SIM ({self.user.username}): New day detected ({current_ist_date}). Resetting daily state.")
             self.daily_pnl_target_hit = False
-            self.last_processed_date = today
-            self.redis_client.delete(self.traded_symbols_key)
-            SimulationTrade.objects.filter(user=self.user).delete()
+            self.last_processed_date = current_ist_date
+            # Load any trades that might have been left open from a server restart
             self.load_open_trades_to_cache()
+
+        # --- Part 2: Clear persistent data from the previous day ---
+        # This runs once per day, after the 8 PM IST reset time.
+        # A unique Redis key ensures this block only executes once per day.
+        reset_flag_key = f"sim_reset_flag:{self.user.id}:{current_ist_date}"
+
+        if now_ist.time() >= reset_time:
+            # The `set` command with `nx=True` is atomic. It will only succeed once per key.
+            # We set an expiry of 8 hours, which is enough to last until the next day.
+            if self.redis_client.set(reset_flag_key, 1, nx=True, ex=8 * 3600):
+                sim_logger.info(f"SIM ({self.user.username}): Post-market reset triggered for {current_ist_date}.")
+                
+                # Delete all simulation trades for this user.
+                trades_deleted, _ = SimulationTrade.objects.filter(user=self.user).delete()
+                sim_logger.info(f"SIM ({self.user.username}): Deleted {trades_deleted} old simulation trades.")
+
+                # Clear the in-memory cache as well.
+                self.open_trades_cache = {}
+                
+                # Clear the redis key for traded symbols for the day that just ended.
+                self.redis_client.delete(f"user:{self.user.id}:sim_traded_symbols:{current_ist_date}")
+
 
     def fetch_nfo_instruments(self):
         """Fetches and caches all NFO instruments for the session."""

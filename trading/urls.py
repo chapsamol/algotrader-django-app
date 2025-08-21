@@ -54,6 +54,9 @@ urlpatterns = [
     path('callback/', views.callback, name='callback'),
     path('update_settings/<int:account_id>/', views.update_trading_settings, name='update_trading_settings'),
     path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
+    # --- NEW: URL for updating options settings ---
+    path('update_options_trading_settings/<int:account_id>/', views.update_options_trading_settings, name='update_options_trading_settings'),
+
     path('place_order/cash/', views.place_order_cash, name='place_order_cash'),
     path('place_order/option/', views.place_order_option, name='place_order_option'),
     path('place_order/single_option/', views.place_single_option_sell, name='place_single_option_sell'),

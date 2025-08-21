@@ -40,21 +40,22 @@ class AccountForm(forms.ModelForm):
 class TradingSettingsForm(forms.ModelForm):
     class Meta:
         model = Account
+        # --- FIX: Renamed fields to use 'manual_' prefix ---
         fields = [
-            'trade_capital', 'option_lots', 'option_strike_percentage',
+            'trade_capital', 'manual_option_lots', 'manual_option_strike_percentage',
             'telegram_bot_token', 'telegram_chat_id', 'cash_target_percentage',
             'cash_sl_percentage', 'option_target_percentage', 'option_sl_percentage'
         ]
         labels = {
-            'trade_capital': 'Per-Trade Capital for Cash (₹)',
-            'option_lots': 'Number of Lots for Options',
-            'option_strike_percentage': 'Option Strike Distance (%)',
+            'trade_capital': 'Manual Cash Capital (₹)',
+            'manual_option_lots': 'Manual Option Lots',
+            'manual_option_strike_percentage': 'Manual Strike Distance (%)',
             'telegram_bot_token': 'Telegram Bot Token',
             'telegram_chat_id': 'Telegram Chat ID',
-            'cash_target_percentage': 'Cash Target (%)',
-            'cash_sl_percentage': 'Cash Stop Loss (%)',
-            'option_target_percentage': 'Option Target (%)',
-            'option_sl_percentage': 'Option Stop Loss (%)',
+            'cash_target_percentage': 'Telegram Cash Target (%)',
+            'cash_sl_percentage': 'Telegram Cash SL (%)',
+            'option_target_percentage': 'Telegram Opt Target (%)',
+            'option_sl_percentage': 'Telegram Opt SL (%)',
         }
 
 class CustomSignupForm(UserCreationForm):
@@ -209,6 +210,40 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'pnl_profit_target_percentage': 'Daily Profit Target (%)',
             'pnl_stoploss_percentage': 'Daily Stop Loss (%)',
             'brokerage_points_per_trade': 'Brokerage per Trade (₹)',
+        }
+class OptionsTradingSettingsForm(forms.ModelForm):
+    """
+    A form for users to configure their live options trading settings.
+    """
+    class Meta:
+        model = Account
+        fields = [
+            'is_option_trading_active',
+            'option_wallet',
+            'option_lots',
+            'option_strike_percentage',
+            'option_max_total_trades',
+            'option_max_call_trades',
+            'option_max_put_trades',
+            'option_target_percentage',
+            'option_sl_percentage',
+            'option_trailing_sl_percentage',
+            # --- NEW: P&L and Time fields added ---
+            'option_pnl_exit_enabled',
+            'option_pnl_profit_target',
+            'option_pnl_stop_loss',
+            'option_trading_start_time',
+            'option_call_start_time',
+            'option_put_start_time',
+            'option_trading_end_time',
+        ]
+        widgets = {
+            'is_option_trading_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'option_pnl_exit_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'option_trading_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'option_call_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'option_put_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'option_trading_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
         }
 
 class CustomAlgoInquiryForm(forms.ModelForm):

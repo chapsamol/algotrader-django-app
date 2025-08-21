@@ -396,7 +396,6 @@
         <div class="card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
                 <h3 class="card-header" style="border: none; margin: 0; padding: 0;"><i data-feather="sliders"></i> Live Dashboard Trading Accounts setting</h3>
-                <!-- The "+ Add Account" button was here and has been removed -->
             </div>
             {% for account in accounts %}
             <div class="stock-card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
@@ -410,8 +409,8 @@
                 <form action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
                     {% csrf_token %}
                     <div class="form-group"><label>Live Trade Dashboard Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
-                    <div class="form-group"><label>option Lots</label><input type="number" name="option_lots" value="{{ account.option_lots }}" min="1"></div>
-                    <div class="form-group"><label>dashboard Strike %</label><input type="number" name="option_strike_percentage" value="{{ account.option_strike_percentage }}" min="0.1" step="0.1" title="Option Strike Distance (%)"></div>
+                    <div class="form-group"><label>Manual Option Lots</label><input type="number" name="manual_option_lots" value="{{ account.manual_option_lots }}" min="1"></div>
+                    <div class="form-group"><label>Manual Strike % spread</label><input type="number" name="manual_option_strike_percentage" value="{{ account.manual_option_strike_percentage }}" min="0.1" step="0.1" title="Option Strike Distance (%)"></div>
                     <div class="form-group"><label>Telegram Bot Token</label><input type="text" name="telegram_bot_token" value="{{ account.telegram_bot_token|default_if_none:'' }}"></div>
                     <div class="form-group"><label>Telegram Chat ID</label><input type="text" name="telegram_chat_id" value="{{ account.telegram_chat_id|default_if_none:'' }}"></div>
                     <div class="form-group"><label>Telegram Cash Tgt %</label><input type="number" name="cash_target_percentage" value="{{ account.cash_target_percentage }}" min="0.1" step="0.1"></div>
@@ -427,7 +426,7 @@
                 </form>
 
                 <details style="margin-top: 1.5rem;">
-                    <summary style="font-family: var(--font-primary); font-weight: 600;">Algotrading Settings</summary>
+                    <summary style="font-family: var(--font-primary); font-weight: 600;">Cash Algotrading Settings</summary>
                     <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_algo_forms|get_item:account.id %}
@@ -475,6 +474,52 @@
                         {% endwith %}
                     </form>
                 </details>
+
+                <!-- --- NEW: Options Trading Settings --- -->
+                <details style="margin-top: 1rem;">
+                    <summary style="font-family: var(--font-primary); font-weight: 600;">Options Trading Settings</summary>
+                    <form action="{% url 'update_options_trading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
+                        {% csrf_token %}
+                        {% with form=account_options_forms|get_item:account.id %}
+                        <div class="algo-settings-form">
+                            <fieldset class="algo-settings-fieldset"><legend>Activation & Wallet</legend>
+                                <div class="form-group checkbox-group">{{ form.is_option_trading_active }} {{ form.is_option_trading_active.label_tag }}</div>
+                                <div class="form-group">{{ form.option_wallet.label_tag }} {{ form.option_wallet }}</div>
+                            </fieldset>
+                            <fieldset class="algo-settings-fieldset"><legend>Trade Parameters</legend>
+                                <div class="form-group">{{ form.option_lots.label_tag }} {{ form.option_lots }}</div>
+                                <div class="form-group">{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div>
+                            </fieldset>
+                            <fieldset class="algo-settings-fieldset"><legend>Daily Trade Limits</legend>
+                                <div class="form-group">{{ form.option_max_total_trades.label_tag }} {{ form.option_max_total_trades }}</div>
+                                <div class="form-group">{{ form.option_max_call_trades.label_tag }} {{ form.option_max_call_trades }}</div>
+                                <div class="form-group">{{ form.option_max_put_trades.label_tag }} {{ form.option_max_put_trades }}</div>
+                            </fieldset>
+                            <fieldset class="algo-settings-fieldset"><legend>Exit Strategy (Premium %)</legend>
+                                <div class="form-group">{{ form.option_target_percentage.label_tag }} {{ form.option_target_percentage }}</div>
+                                <div class="form-group">{{ form.option_sl_percentage.label_tag }} {{ form.option_sl_percentage }}</div>
+                                <div class="form-group">{{ form.option_trailing_sl_percentage.label_tag }} {{ form.option_trailing_sl_percentage }}</div>
+                            </fieldset>
+                            <!-- --- NEW: P&L and Time Settings --- -->
+                            <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
+                                <div class="form-group checkbox-group">{{ form.option_pnl_exit_enabled }} {{ form.option_pnl_exit_enabled.label_tag }}</div>
+                                <div class="form-group">{{ form.option_pnl_profit_target.label_tag }} {{ form.option_pnl_profit_target }}</div>
+                                <div class="form-group">{{ form.option_pnl_stop_loss.label_tag }} {{ form.option_pnl_stop_loss }}</div>
+                            </fieldset>
+                             <fieldset class="algo-settings-fieldset"><legend>Timing</legend>
+                                <div class="form-group">{{ form.option_trading_start_time.label_tag }} {{ form.option_trading_start_time }}</div>
+                                <div class="form-group">{{ form.option_call_start_time.label_tag }} {{ form.option_call_start_time }}</div>
+                                <div class="form-group">{{ form.option_put_start_time.label_tag }} {{ form.option_put_start_time }}</div>
+                                <div class="form-group">{{ form.option_trading_end_time.label_tag }} {{ form.option_trading_end_time }}</div>
+                            </fieldset>
+                        </div>
+                        <div style="margin-top: 1.5rem; text-align: right;">
+                            <button type="submit" class="btn btn-primary">Save Options Settings</button>
+                        </div>
+                        {% endwith %}
+                    </form>
+                </details>
+
             </div>
             {% endfor %}
         </div>
@@ -520,7 +565,7 @@
         {% if request.session.show_2fa_popup %}
         <div id="2fa-prompt-modal" class="modal-overlay">
             <div class="modal-content">
-                <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account</h2>
+                <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account,Download Google Authenticaor from Play store,apple store or other Authenticator</h2>
                 <div class="modal-body">
                     <p>For enhanced security, we highly recommend setting up Two-Factor Authentication (2FA). It adds an extra layer of protection to your account.</p>
                     <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
@@ -552,7 +597,7 @@
         </div>
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
-    <script>
+     <script>
         feather.replace();
 
         document.addEventListener('DOMContentLoaded', function() {

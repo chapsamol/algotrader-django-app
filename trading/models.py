@@ -54,11 +54,34 @@ class Account(models.Model):
     # --- NEW: Field for Regular User 2FA ---
     is_2fa_enabled = models.BooleanField(default=False)
 
-    # General Trading Settings
-    trade_capital = models.PositiveIntegerField(default=10000)
-    option_lots = models.PositiveIntegerField(default=1)
-    option_strike_percentage = models.FloatField(default=4.0)
+    # --- Manual Dashboard Trading Settings ---
+    trade_capital = models.PositiveIntegerField(default=10000, verbose_name="Manual Cash Capital")
+    manual_option_lots = models.PositiveIntegerField(default=1, verbose_name="Manual Option Lots")
+    manual_option_strike_percentage = models.FloatField(default=4.0, verbose_name="Manual Strike %")
+     # --- Options Trading Engine Settings ---
+    is_option_trading_active = models.BooleanField(default=False, verbose_name="Enable Options Trading Engine")
+    option_wallet = models.PositiveIntegerField(default=150000, verbose_name="Options Wallet (₹)", help_text="Total capital limit for all option trades for the day.")
+    option_lots = models.PositiveIntegerField(default=1, verbose_name="Lots per Trade")
+    option_strike_percentage = models.FloatField(default=1.0, verbose_name="Strike Distance (%)", help_text="How far from the current price to select the strike.")
+    option_max_total_trades = models.PositiveIntegerField(default=10, verbose_name="Max Total Option Trades/Day")
+    option_max_call_trades = models.PositiveIntegerField(default=5, verbose_name="Max Call Trades/Day")
+    option_max_put_trades = models.PositiveIntegerField(default=5, verbose_name="Max Put Trades/Day")
+    option_target_percentage = models.FloatField(default=50.0, verbose_name="Target (%)", help_text="Target profit in percentage of the premium.")
+    option_sl_percentage = models.FloatField(default=11.0, verbose_name="Stop Loss (%)", help_text="Stop loss in percentage of the premium.")
+    option_trailing_sl_percentage = models.FloatField(default=5.0, verbose_name="Trailing SL (%)", help_text="Trailing stop loss in percentage from the high.")
+     # --- NEW: P&L and Time Settings for Options Engine ---
+    option_pnl_exit_enabled = models.BooleanField(default=False, verbose_name="Enable P&L Based Exit")
+    option_pnl_profit_target = models.FloatField(default=10.0, verbose_name="Daily Profit Target (%)", help_text="Percentage of Options Wallet.")
+    option_pnl_stop_loss = models.FloatField(default=10.0, verbose_name="Daily Stop Loss (%)", help_text="Percentage of Options Wallet.")
+    option_trading_start_time = models.TimeField(default=time(9, 20, 0), verbose_name="Trading Start Time")
+    option_call_start_time = models.TimeField(default=time(9, 20, 0), verbose_name="Call Trades Start Time")
+    option_put_start_time = models.TimeField(default=time(9, 20, 0), verbose_name="Put Trades Start Time")
+    option_trading_end_time = models.TimeField(default=time(15, 0, 0), verbose_name="Trading End Time", help_text="No new trades will be placed after this time.")
 
+    # --- NEW: Persistent Option Trade Counts ---
+    option_last_trade_date = models.DateField(default=date.today)
+    option_call_trades_today = models.PositiveIntegerField(default=0)
+    option_put_trades_today = models.PositiveIntegerField(default=0)
     # Subscription
     subscription_expiry = models.DateTimeField(null=True, blank=True)
 
@@ -150,17 +173,6 @@ class Account(models.Model):
         if self.subscription_expiry and self.is_subscription_active:
             return (self.subscription_expiry - timezone.now()).days
         return 0
-
-
-# class LicenseKey(models.Model):
-#     key = models.CharField(max_length=100, unique=True)
-#     duration_days = models.PositiveIntegerField()
-#     is_used = models.BooleanField(default=False)
-#     used_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
-#     created_at = models.DateTimeField(auto_now_add=True)
-
-#     def __str__(self):
-#         return f"{self.key} ({self.duration_days} days) - Used: {self.is_used}"
 
 
 class LicenseKey(models.Model):
@@ -257,14 +269,7 @@ class AlgoTrade(models.Model):
 
     def __str__(self):
         return f"{self.transaction_type} {self.quantity} {self.symbol} @ {self.entry_price}"
-# class ClassRecording(models.Model):
-#     title = models.CharField(max_length=200)
-#     youtube_url = models.URLField()
-#     created_at = models.DateTimeField(auto_now_add=True)
-#     created_by = models.ForeignKey(User, on_delete=models.CASCADE)
 
-#     def __str__(self):
-#         return self.title
 class CustomAlgoInquiry(models.Model):
     """Represents an inquiry submitted through the custom algo solutions page."""
     email = models.EmailField()

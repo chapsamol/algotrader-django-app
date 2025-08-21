@@ -17,6 +17,7 @@ from django.conf import settings
 from django.utils import timezone
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_not_exception_type
 from kiteconnect.exceptions import TokenException, GeneralException
+from trading.option_trading_engine import OptionsTradingClient # <-- Import the new client
 
 # --- Logger Setup ---
 logger = logging.getLogger(__name__)
@@ -27,8 +28,8 @@ redis_client = get_redis_connection()
 # --- Global State Management ---
 running_client_threads = {}
 master_lock = threading.Lock()
-
-
+running_option_client_threads = {}
+master_option_lock = threading.Lock()
 def is_trading_window_open(account):
     """
     Checks if the current time is within the user-defined trading window.
@@ -901,8 +902,33 @@ class Command(BaseCommand):
                                     }
                                 else:
                                     self.stdout.write(self.style.WARNING(f"Could not start thread for {account.user.username} due to invalid config."))
+                 # --- NEW: Manage Options Trading Clients ---
+                    with master_option_lock:
+                        active_option_accounts = Account.objects.filter(is_option_trading_active=True, access_token__isnull=False).exclude(access_token__exact='')
+                        active_option_ids = {acc.id for acc in active_option_accounts}
 
-                    self.stdout.write(f"Currently managing {len(running_client_threads)} active client threads.")
+                        # Stop threads for deactivated option accounts
+                        for account_id, client_data in list(running_option_client_threads.items()):
+                            if account_id not in active_option_ids:
+                                self.stdout.write(f"Stopping OPTIONS thread for deactivated account {account_id}...")
+                                client_data['instance'].is_running = False
+                                del running_option_client_threads[account_id]
+
+                        # Start threads for new option accounts
+                        for account in active_option_accounts:
+                            if account.id not in running_option_client_threads:
+                                self.stdout.write(f"Submitting new OPTIONS thread for account {account.id} ({account.user.username})...")
+                                client_instance = OptionsTradingClient(account)
+                                future = executor.submit(client_instance.run)
+                                running_option_client_threads[account.id] = {
+                                    'future': future,
+                                    'instance': client_instance
+                                }
+                            else:
+                                self.stdout.write(self.style.WARNING(f"Could not start thread for {account.user.username} due to invalid config."))
+                    
+                    self.stdout.write(f"Currently managing {len(running_client_threads)} cash clients and {len(running_option_client_threads)} option clients.")
+
                 except Exception as e:
                     logger.error(f"ALGO: Error in main client management loop: {e}", exc_info=True)
                 

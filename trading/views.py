@@ -42,7 +42,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from .forms import (
     AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm, 
-    CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm, CustomSetPasswordForm
+    CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm, CustomSetPasswordForm,OptionsTradingSettingsForm
 )
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording
 from .utils import (
@@ -509,6 +509,10 @@ def dashboard(request):
         account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}")
         for account in accounts
     }
+    account_options_forms = {
+        account.id: OptionsTradingSettingsForm(instance=account, prefix=f"options-{account.id}")
+        for account in accounts
+    }
     
     # Determine Subscription Status
     is_on_trial = False
@@ -524,6 +528,7 @@ def dashboard(request):
     context = {
         'accounts': accounts,
         'account_algo_forms': account_algo_forms,
+        'account_options_forms': account_options_forms, # <-- Add new forms to context
         'primary_account': primary_account,
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
@@ -570,7 +575,12 @@ def chartink_scanner_view(request, strategy_id=None):
             alert_name = strategy.alert_name or "Not set"
             time_exit = f"{strategy.time_based_exit_minutes} mins" if strategy.time_based_exit_minutes else "Not set"
             conditions = strategy.chartink_conditions or "Not set"
-            indices = ", ".join([index.name for index in strategy.selected_indices.all()]) if strategy.selected_indices.exists() else "None"
+            
+            # --- FIX: Handle JSONField (list) correctly ---
+            # The original code treated this as a ManyToManyField, which caused an error.
+            # This now correctly checks if the list is not empty and joins the strings.
+            indices = ", ".join(strategy.selected_indices) if strategy.selected_indices else "None"
+            
             sector_filter_status = 'On' if strategy.gainer_loser_filter else 'Off'
             index_exit_status = 'On' if strategy.index_exit_enabled else 'Off'
 
@@ -761,7 +771,19 @@ def get_dashboard_data(request):
     return JsonResponse(data)
 
 
-
+@login_required
+def update_options_trading_settings(request, account_id):
+    account = get_object_or_404(Account, id=account_id, user=request.user)
+    if request.method == 'POST':
+        form = OptionsTradingSettingsForm(request.POST, instance=account, prefix=f"options-{account.id}")
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"Options trading settings for '{account.account_name}' updated.")
+        else:
+            for field, errors in form.errors.items():
+                for error in errors:
+                    messages.error(request, f"{field.replace('_', ' ').title()}: {error}")
+    return redirect('dashboard')
 
 @login_required
 def update_user_algotrading_settings(request, account_id):
@@ -1184,7 +1206,8 @@ def place_order_option(request):
             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
             step = get_strike_step(ltp)
 
-            percentage = primary_account.option_strike_percentage / 100.0
+            # --- FIX: Use the renamed 'manual_' fields for manual trading ---
+            percentage = primary_account.manual_option_strike_percentage / 100.0
 
             if option_type == 'CE':
                 target_price = ltp * (1 + percentage)
@@ -1221,7 +1244,8 @@ def place_order_option(request):
 
             try:
                 lot_size = option_instrument['lot_size']
-                quantity = account.option_lots * lot_size
+                # --- FIX: Use the renamed 'manual_' field for lots ---
+                quantity = account.manual_option_lots * lot_size
 
                 order_id = kite.place_order(
                     variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NFO,
