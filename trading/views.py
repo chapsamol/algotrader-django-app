@@ -64,11 +64,12 @@ from .utils import send_telegram_message
 from .models import Account, Course, ClassRecording
 from django.utils import timezone
 from django.db import transaction
-
+from django.http import JsonResponse, HttpResponseBadRequest
+from django.views.decorators.http import require_POST
 from .models import Account  # adjust import path if needed
+
 def is_superuser(user):
     return user.is_superuser
-
 
 def home(request):
     """
