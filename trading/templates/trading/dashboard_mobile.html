@@ -180,16 +180,19 @@
     .modal-close-btn:hover { color: var(--text-primary); }
     .modal-title { font-family: var(--font-sans); font-size: 1.5rem; font-weight: 600; margin: 0 0 1rem 0; color: var(--highlight-yellow); display: flex; align-items: center; gap: 0.5rem;}
     .modal-body p { color: var(--color-text-secondary); line-height: 1.7; font-size: 1rem; margin-bottom: 1rem; }
-    .fno-badge {
+    
+    .fno-badge, .signal-badge {
         font-size: 0.65rem;
         font-weight: 600;
         color: #121212;
-        background-color: var(--highlight-yellow);
         padding: 2px 6px;
         border-radius: 8px;
         margin-left: 0.5rem;
         vertical-align: middle;
     }
+    .fno-badge { background-color: var(--highlight-yellow); }
+    .signal-badge.gainer { background-color: var(--color-positive); color: white; }
+    .signal-badge.loser { background-color: var(--color-danger); color: white; }
 
 
     /* --- Media Query for Larger Screens --- */
@@ -258,7 +261,7 @@
     <div class="card"><div class="card-header"><h2>Sector Performance</h2></div><div class="sector-list-container"><div><h3>Top Gaining Sectors</h3><div id="top-gaining-sectors"></div></div><div><h3>Top Falling Sectors</h3><div id="top-falling-sectors"></div></div></div></div>
     <div class="card"><div class="card-header"><h2>Open Positions</h2></div><div class="table-container" id="open-positions-container"></div></div>
     <div class="card">
-      <div class="card-header"><h2>Trading Accounts</h2><a href="{% url 'add_account' %}" class="btn">Add</a></div>
+      <div class="card-header"><h2>Trading Accounts</h2></div>
       <div style="background-color: var(--color-bg); color: var(--highlight-yellow); padding: 12px; border-radius: var(--border-radius); margin-bottom: 16px; text-align: center; font-weight: 500; font-size: 14px; border: 1px solid var(--color-border);">
           <span class="material-icons" style="vertical-align: bottom; font-size: 18px; margin-right: 8px;">info</span>
           Supports ZERODHA Users Only
@@ -466,9 +469,15 @@
           const changeClass = type === 'gainer' ? 'text-positive' : 'text-negative';
           const changePrefix = type === 'gainer' ? '+' : '';
           const fnoIndicator = FNO_STOCKS.includes(s.symbol) ? `<span class="fno-badge">F&O</span>` : '';
+          let signalIndicator = '';
+          if (type === 'gainer' && s.day_open > 0 && s.day_open === s.day_low) {
+              signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
+          } else if (type === 'loser' && s.day_open > 0 && s.day_open === s.day_high) {
+              signalIndicator = `<span class="signal-badge loser">O=H</span>`;
+          }
           html += `
             <div class="stock-card" data-symbol="${s.symbol}">
-              <div class="stock-title">${i + 1}. ${s.symbol} ${fnoIndicator}</div>
+              <div class="stock-title">${i + 1}. ${s.symbol} ${fnoIndicator} ${signalIndicator}</div>
               <div class="stock-info">
                   <div>LTP: ₹${s.ltp.toFixed(2)}</div>
                   <div class="${changeClass}">${changePrefix}${s.change.toFixed(2)}%</div>
@@ -635,17 +644,17 @@
             .then(response => {
                 if (response.ok) {
                     saveButton.innerHTML = '<span class="material-icons">check</span> Saved!';
-                    saveButton.style.backgroundColor = 'var(--color-positive)';
+                    saveButton.style.backgroundColor = 'var(--positive-green)';
                 } else {
                     saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
-                    saveButton.style.backgroundColor = 'var(--color-danger)';
+                    saveButton.style.backgroundColor = 'var(--negative-red)';
                     alert('An error occurred. Please try again.');
                 }
             })
             .catch(error => {
                 console.error('Error:', error);
                 saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
-                saveButton.style.backgroundColor = 'var(--color-danger)';
+                saveButton.style.backgroundColor = 'var(--negative-red)';
                 alert('A network error occurred. Please try again.');
             })
             .finally(() => {

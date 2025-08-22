@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/feather-icons"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
     <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
@@ -229,7 +229,7 @@
         .stock-title .symbol-hover { cursor: pointer; color: var(--md-sys-color-on-surface); transition: color var(--transition-speed) ease; }
         .stock-title .symbol-hover:hover { color: var(--md-sys-color-primary); }
         
-        .fno-badge { /* Material Chip style */
+        .fno-badge, .signal-badge {
             font-size: 0.7rem;
             font-weight: 500;
             color: var(--md-sys-color-on-surface-variant);
@@ -240,6 +240,9 @@
             vertical-align: middle;
             border: 1px solid #4A4A5A;
         }
+        .signal-badge.gainer { background-color: var(--md-sys-color-positive); color: var(--md-sys-color-on-primary); border: none; }
+        .signal-badge.loser { background-color: var(--md-sys-color-negative); color: var(--md-sys-color-on-primary); border: none; }
+
 
         .stock-info { color: var(--md-sys-color-on-surface-variant); font-size: 0.85rem; margin-bottom: 1rem; }
         .actions { display: flex; gap: 0.75rem; flex-wrap: wrap; }
@@ -350,19 +353,19 @@
 
         <div class="four-column-grid">
             <div class="card">
-                <h3 class="card-header"><i data-feather="trending-up" style="color: var(--md-sys-color-positive);"></i>Top Gainers</h3>
+                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="trending-up"></i>Top Gainers</h3>
                 <div id="top-gaining-stocks"></div>
             </div>
             <div class="card">
-                <h3 class="card-header"><i data-feather="trending-down" style="color: var(--md-sys-color-negative);"></i>Top Losers</h3>
+                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="trending-down"></i>Top Losers</h3>
                 <div id="top-losing-stocks"></div>
             </div>
             <div class="card">
-                <h3 class="card-header"><i data-feather="pie-chart" style="color: var(--md-sys-color-positive);"></i>Top Sectors</h3>
+                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="pie-chart"></i>Top Sectors</h3>
                 <div id="top-gaining-sectors"></div>
             </div>
             <div class="card">
-                <h3 class="card-header"><i data-feather="pie-chart" style="color: var(--md-sys-color-negative);"></i>Falling Sectors</h3>
+                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="pie-chart"></i>Falling Sectors</h3>
                 <div id="top-falling-sectors"></div>
             </div>
         </div>
@@ -375,21 +378,23 @@
         </div>
 
         <div class="card">
-            <h3 class="card-header"><i data-feather="sliders"></i> Live Dashboard Trading Accounts setting</h3>
-            <div style="background-color: rgba(255, 202, 40, 0.1); color: var(--md-sys-color-warning); padding: 1rem; border-radius: 12px; margin: 1.5rem 0; text-align: center; font-weight: 500; border: 1px solid var(--md-sys-color-warning);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                <h3 class="card-header" style="border: none; margin: 0; padding: 0;"><i data-feather="sliders"></i> Live Dashboard Trading Accounts setting</h3>
+            </div>
+            <div style="background-color: var(--md-sys-color-surface-variant); color: var(--md-sys-color-warning); padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem; text-align: center; font-weight: 500;">
                 <i data-feather="alert-triangle" style="vertical-align: middle; margin-right: 8px;"></i>
                 This platform currently supports ZERODHA users only.
             </div>
             {% for account in accounts %}
             <div class="stock-card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <div class="stock-title" style="margin-bottom: 1rem;">
                     <span style="font-size: 1.2rem; font-family: var(--font-primary);">{{ account.account_name }}</span>
                     <span class="{% if account.access_token %}positive-pnl{% else %}negative-pnl{% endif %}" style="font-weight: 600;">
                         {% if account.access_token %} <i data-feather="check-circle"></i> Connected {% else %} <i data-feather="x-circle"></i> Not Connected {% endif %}
                     </span>
                 </div>
                 
-                <form class="ajax-form account-settings-form" action="{% url 'update_trading_settings' account.id %}" method="POST">
+                <form class="ajax-form" action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
                     {% csrf_token %}
                     <div class="form-group"><label>Manual Cash Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
                     <div class="form-group"><label>Manual Option Lots</label><input type="number" name="manual_option_lots" value="{{ account.manual_option_lots }}" min="1"></div>
@@ -415,7 +420,7 @@
                         {% with form=account_algo_forms|get_item:account.id %}
                         <div class="algo-settings-form">
                             <fieldset class="algo-settings-fieldset"><legend>Activation & Limits</legend>
-                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">
+                                <div class="form-group checkbox-group">
                                     {{ form.is_algotrading_active.label_tag }}
                                     <label class="switch">
                                         {{ form.is_algotrading_active }}
@@ -431,7 +436,7 @@
                                 <div class="form-group">{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div>
                                 <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
                                 <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
-                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">{{ form.use_sector_filter.label_tag }} <label class="switch">{{ form.use_sector_filter }}<span class="slider"></span></label></div>
+                                <div class="form-group checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div>
                                 <div class="form-group">{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Timing</legend>
@@ -446,13 +451,13 @@
                                 <div class="form-group">{{ form.algotrading_trailing_stoploss_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_percentage }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Index Exit Strategy</legend>
-                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">{{ form.use_index_exit.label_tag }} <label class="switch">{{ form.use_index_exit }}<span class="slider"></span></label></div>
+                                <div class="form-group checkbox-group">{{ form.use_index_exit }} {{ form.use_index_exit.label_tag }}</div>
                                 <div class="form-group">{{ form.index_target_percentage.label_tag }} {{ form.index_target_percentage }}</div>
                                 <div class="form-group">{{ form.index_stoploss_percentage.label_tag }} {{ form.index_stoploss_percentage }}</div>
                                 <div class="form-group">{{ form.index_trailing_stoploss_percentage.label_tag }} {{ form.index_trailing_stoploss_percentage }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
-                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">{{ form.pnl_exit_enabled.label_tag }} <label class="switch">{{ form.pnl_exit_enabled }}<span class="slider"></span></label></div>
+                                <div class="form-group checkbox-group">{{ form.pnl_exit_enabled }} {{ form.pnl_exit_enabled.label_tag }}</div>
                                 <div class="form-group">{{ form.pnl_profit_target_percentage.label_tag }} {{ form.pnl_profit_target_percentage }}</div>
                                 <div class="form-group">{{ form.pnl_stoploss_percentage.label_tag }} {{ form.pnl_stoploss_percentage }}</div>
                                 <div class="form-group">{{ form.brokerage_points_per_trade.label_tag }} {{ form.brokerage_points_per_trade }}</div>
@@ -472,7 +477,7 @@
                         {% with form=account_options_forms|get_item:account.id %}
                         <div class="algo-settings-form">
                             <fieldset class="algo-settings-fieldset"><legend>Activation & Wallet</legend>
-                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">
+                                <div class="form-group checkbox-group">
                                     {{ form.is_option_trading_active.label_tag }}
                                     <label class="switch">
                                         {{ form.is_option_trading_active }}
@@ -496,7 +501,7 @@
                                 <div class="form-group">{{ form.option_trailing_sl_percentage.label_tag }} {{ form.option_trailing_sl_percentage }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
-                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">{{ form.option_pnl_exit_enabled.label_tag }} <label class="switch">{{ form.option_pnl_exit_enabled }}<span class="slider"></span></label></div>
+                                <div class="form-group checkbox-group">{{ form.option_pnl_exit_enabled }} {{ form.option_pnl_exit_enabled.label_tag }}</div>
                                 <div class="form-group">{{ form.option_pnl_profit_target.label_tag }} {{ form.option_pnl_profit_target }}</div>
                                 <div class="form-group">{{ form.option_pnl_stop_loss.label_tag }} {{ form.option_pnl_stop_loss }}</div>
                             </fieldset>
@@ -542,7 +547,6 @@
             </div>
         </div>
         {% endif %}
-
         <div id="disclaimer-modal" class="modal-overlay">
             <div class="modal-content">
                 <button id="close-disclaimer-btn" class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
@@ -573,7 +577,7 @@
         <div id="2fa-success-modal" class="modal-overlay">
             <div class="modal-content">
                 <button id="close-success-btn" class="modal-close-btn"><i data-feather="x" style="width: 24px; height: 24px;"></i></button>
-                <h2 class="modal-title" style="color: var(--md-sys-color-positive);"><i data-feather="check-circle"></i> Success!</h2>
+                <h2 class="modal-title" style="color: var(--positive-green);"><i data-feather="check-circle"></i> Success!</h2>
                 <div class="modal-body">
                     <p>Two-Factor Authentication has been successfully enabled for your account.</p>
                 </div>
@@ -594,15 +598,13 @@
         </div>
         <div id="tv-tooltip"></div>
     </main>
-
-    <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface-variant); font-size: 0.9rem;">
+    <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
         <div style="margin-bottom: 0.5rem;">
-            <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--md-sys-color-primary);">Terms & Conditions</a>
-            <a href="{% url 'privacy_policy' %}" style="margin: 0 1rem; text-decoration: none; color: var(--md-sys-color-primary);">Privacy Policy</a>
+            <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Terms & Conditions</a>
+            <a href="{% url 'privacy_policy' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Privacy Policy</a>
         </div>
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
-
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             feather.replace();
@@ -610,34 +612,34 @@
             // --- F&O Stock List ---
             const FNO_STOCKS = [
                  "360ONE", "ABB", "APLAPOLLO", "AUBANK", "ADANIENSOL", "ADANIENT", "ADANIGREEN",
-                "ADANIPORTS", "ATGL", "ABCAPITAL", "ABFRL", "ALKEM", "AMBER", "AMBUJACEM",
-                "ANGELONE", "APOLLOHOSP", "ASHOKLEY", "ASIANPAINT", "ASTRAL", "AUROPHARMA",
-                "DMART", "AXISBANK", "BSE", "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV",
-                "BANDHANBNK", "BANKBARODA", "BANKINDIA", "BDL", "BEL", "BHARATFORG", "BHEL",
-                "BPCL", "BHARTIARTL", "BIOCON", "BLUESTARCO", "BOSCHLTD", "BRITANNIA", "CESC",
-                "CGPOWER", "CANBK", "CDSL", "CHOLAFIN", "CIPLA", "COALINDIA", "COFORGE", "COLPAL",
-                "CAMS", "CONCOR", "CROMPTON", "CUMMINSIND", "CYIENT", "DLF", "DABUR", "DALBHARAT",
-                "DELHIVERY", "DIVISLAB", "DIXON", "DRREDDY", "ETERNAL", "EICHERMOT", "EXIDEIND",
-                "NYKAA", "FORTIS", "GAIL", "GMRAIRPORT", "GLENMARK", "GODREJCP", "GODREJPROP",
-                "GRANULES", "GRASIM", "HCLTECH", "HDFCAMC", "HDFCBANK", "HDFCLIFE", "HFCL",
-                "HAVELLS", "HEROMOTOCO", "HINDALCO", "HAL", "HINDPETRO", "HINDUNILVR", "HINDZINC",
-                "HUDCO", "ICICIBANK", "ICICIGI", "ICICIPRULI", "IDFCFIRSTB", "IIFL", "IRB", "ITC",
-                "INDIANB", "IEX", "IOC", "IRCTC", "IRFC", "IREDA", "IGL", "INDUSTOWER", "INDUSINDBK",
-                "NAUKRI", "INFY", "INOXWIND", "INDIGO", "JSWENERGY", "JSWSTEEL", "JSL", "JINDALSTEL",
-                "JIOFIN", "JUBLFOOD", "KEI", "KPITTECH", "KALYANKJIL", "KAYNES", "KFINTECH", "KOTAKBANK",
-                "LTF", "LICHSGFIN", "LTIM", "LT", "LAURUSLABS", "LICI", "LODHA", "LUPIN", "M&M",
-                "MANAPPURAM", "MANKIND", "MARICO", "MARUTI", "MFSL", "MAXHEALTH", "MAZDOCK", "MPHASIS",
-                "MCX", "MUTHOOTFIN", "NBCC", "NCC", "NHPC", "NMDC", "NTPC", "NATIONALUM", "NESTLEIND",
-                "NUVAMA", "OBEROIRLTY", "ONGC", "OIL", "PAYTM", "OFSS", "POLICYBZR", "PGEL", "PIIND",
-                "PNBHOUSING", "PAGEIND", "PATANJALI", "PERSISTENT", "PETRONET", "PIDILITIND", "PPLPHARMA",
-                "POLYCAB", "POONAWALLA", "PFC", "POWERGRID", "PRESTIGE", "PNB", "RBLBANK", "RECLTD",
-                "RVNL", "RELIANCE", "SBICARD", "SBILIFE", "SHREECEM", "SJVN", "SRF", "MOTHERSON",
-                "SHRIRAMFIN", "SIEMENS", "SOLARINDS", "SONACOMS", "SBIN", "SAIL", "SUNPHARMA",
-                "SUPREMEIND", "SUZLON", "SYNGENE", "TATACONSUM", "TITAGARH", "TVSMOTOR", "TATACHEM",
-                "TCS", "TATAELXSI", "TATAMOTORS", "TATAPOWER", "TATASTEEL", "TATATECH", "TECHM",
-                "FEDERALBNK", "INDHOTEL", "PHOENIXLTD", "TITAN", "TORNTPHARM", "TORNTPOWER", "TRENT",
-                "TIINDIA", "UNOMINDA", "UPL", "ULTRACEMCO", "UNIONBANK", "UNITDSPR", "VBL", "VEDL",
-                "IDEA", "VOLTAS", "WIPRO", "YESBANK", "ZYDUSLIFE"
+    "ADANIPORTS", "ATGL", "ABCAPITAL", "ABFRL", "ALKEM", "AMBER", "AMBUJACEM",
+    "ANGELONE", "APOLLOHOSP", "ASHOKLEY", "ASIANPAINT", "ASTRAL", "AUROPHARMA",
+    "DMART", "AXISBANK", "BSE", "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV",
+    "BANDHANBNK", "BANKBARODA", "BANKINDIA", "BDL", "BEL", "BHARATFORG", "BHEL",
+    "BPCL", "BHARTIARTL", "BIOCON", "BLUESTARCO", "BOSCHLTD", "BRITANNIA", "CESC",
+    "CGPOWER", "CANBK", "CDSL", "CHOLAFIN", "CIPLA", "COALINDIA", "COFORGE", "COLPAL",
+    "CAMS", "CONCOR", "CROMPTON", "CUMMINSIND", "CYIENT", "DLF", "DABUR", "DALBHARAT",
+    "DELHIVERY", "DIVISLAB", "DIXON", "DRREDDY", "ETERNAL", "EICHERMOT", "EXIDEIND",
+    "NYKAA", "FORTIS", "GAIL", "GMRAIRPORT", "GLENMARK", "GODREJCP", "GODREJPROP",
+    "GRANULES", "GRASIM", "HCLTECH", "HDFCAMC", "HDFCBANK", "HDFCLIFE", "HFCL",
+    "HAVELLS", "HEROMOTOCO", "HINDALCO", "HAL", "HINDPETRO", "HINDUNILVR", "HINDZINC",
+    "HUDCO", "ICICIBANK", "ICICIGI", "ICICIPRULI", "IDFCFIRSTB", "IIFL", "IRB", "ITC",
+    "INDIANB", "IEX", "IOC", "IRCTC", "IRFC", "IREDA", "IGL", "INDUSTOWER", "INDUSINDBK",
+    "NAUKRI", "INFY", "INOXWIND", "INDIGO", "JSWENERGY", "JSWSTEEL", "JSL", "JINDALSTEL",
+    "JIOFIN", "JUBLFOOD", "KEI", "KPITTECH", "KALYANKJIL", "KAYNES", "KFINTECH", "KOTAKBANK",
+    "LTF", "LICHSGFIN", "LTIM", "LT", "LAURUSLABS", "LICI", "LODHA", "LUPIN", "M&M",
+    "MANAPPURAM", "MANKIND", "MARICO", "MARUTI", "MFSL", "MAXHEALTH", "MAZDOCK", "MPHASIS",
+    "MCX", "MUTHOOTFIN", "NBCC", "NCC", "NHPC", "NMDC", "NTPC", "NATIONALUM", "NESTLEIND",
+    "NUVAMA", "OBEROIRLTY", "ONGC", "OIL", "PAYTM", "OFSS", "POLICYBZR", "PGEL", "PIIND",
+    "PNBHOUSING", "PAGEIND", "PATANJALI", "PERSISTENT", "PETRONET", "PIDILITIND", "PPLPHARMA",
+    "POLYCAB", "POONAWALLA", "PFC", "POWERGRID", "PRESTIGE", "PNB", "RBLBANK", "RECLTD",
+    "RVNL", "RELIANCE", "SBICARD", "SBILIFE", "SHREECEM", "SJVN", "SRF", "MOTHERSON",
+    "SHRIRAMFIN", "SIEMENS", "SOLARINDS", "SONACOMS", "SBIN", "SAIL", "SUNPHARMA",
+    "SUPREMEIND", "SUZLON", "SYNGENE", "TATACONSUM", "TITAGARH", "TVSMOTOR", "TATACHEM",
+    "TCS", "TATAELXSI", "TATAMOTORS", "TATAPOWER", "TATASTEEL", "TATATECH", "TECHM",
+    "FEDERALBNK", "INDHOTEL", "PHOENIXLTD", "TITAN", "TORNTPHARM", "TORNTPOWER", "TRENT",
+    "TIINDIA", "UNOMINDA", "UPL", "ULTRACEMCO", "UNIONBANK", "UNITDSPR", "VBL", "VEDL",
+    "IDEA", "VOLTAS", "WIPRO", "YESBANK", "ZYDUSLIFE"
             ];
 
             // --- Sound and Notification Logic ---
@@ -670,9 +672,6 @@
                     
                     if (data.simulation_trades) {
                         renderSimulationTrades(data.simulation_trades);
-                    }
-                     if (data.algotrades) {
-                        renderAlgoTrades(data.algotrades);
                     }
                     
                     checkAlerts(data.top_gainers, 'gainer');
@@ -718,18 +717,19 @@
                 let content = '';
                 if (items && items.length > 0) {
                     items.forEach(stock => {
-                        const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+                        const changeColor = type === 'gainer' ? 'var(--positive-green)' : 'var(--negative-red)';
                         const changePrefix = type === 'gainer' ? '+' : '';
                         const highLowText = type === 'gainer' ? `H: ${stock.day_high}` : `L: ${stock.day_low}`;
                         const fnoIndicator = FNO_STOCKS.includes(stock.symbol) ? `<span class="fno-badge">F&O</span>` : '';
                         let signalIndicator = '';
                         if (type === 'gainer' && stock.day_open > 0 && stock.day_open === stock.day_low) {
-                            signalIndicator = `<span class="signal-badge">Open=Low</span>`;
+                            signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
                         } else if (type === 'loser' && stock.day_open > 0 && stock.day_open === stock.day_high) {
-                            signalIndicator = `<span class="signal-badge">Open=High</span>`;
+                            signalIndicator = `<span class="signal-badge loser">O=H</span>`;
                         }
+
                         content += `
-                            <div class="stock-card" data-symbol="${stock.symbol}" style="padding: 1rem; margin-bottom: 1rem;">
+                            <div class="stock-card" data-symbol="${stock.symbol}">
                                 <div class="stock-title">
                                     <div class="symbol">
                                         <i data-feather="bell" class="icon"></i>
@@ -738,7 +738,7 @@
                                     <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
                                 </div>
                                 <p class="stock-info">
-                                      <span class="sector">${stock.sector}</span> | LTP: ₹${stock.ltp} | ${highLowText}
+                                    <span class="sector">${stock.sector}</span> | LTP: ₹${stock.ltp} | ${highLowText}
                                 </p>
                                 <div class="actions">
                                     <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
@@ -749,7 +749,15 @@
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
                                         <button type="submit" class="btn btn-purple"><i data-feather="file-text" class="icon"></i>${type === 'gainer' ? 'Call' : 'Put'}</button>
                                     </form>
-                                     <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
+                                    <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
+                                        <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
+                                    </form>
+                                     <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
+                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
+                                        <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Option Alert</button>
+                                    </form>
+                                    <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
                                 </div>
                             </div>
                         `;
@@ -767,12 +775,12 @@
                 let content = '';
                 if (items && items.length > 0) {
                     items.forEach(sector => {
-                        const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+                        const changeColor = type === 'gainer' ? 'var(--positive-green)' : 'var(--negative-red)';
                         const changePrefix = type === 'gainer' ? '+' : '';
                         content += `
                             <div class="list-item">
                                 <span class="name">${sector.symbol}</span>
-                                <span class="change" style="color: ${changeColor}; font-weight: 600;">${changePrefix}${sector.change.toFixed(2)}%</span>
+                                <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
                             </div>
                         `;
                     });
@@ -826,6 +834,7 @@
                 container.innerHTML = content;
                 feather.replace();
             }
+            
 
             function renderSimulationTrades(trades) {
                 const container = document.getElementById('simulation-trades-container');
@@ -938,8 +947,8 @@
                 });
             }
             
-            const showMorningPrompt = "{{ show_morning_prompt|yesno:'true,false' }}";
-            if (showMorningPrompt === 'true') {
+            const showMorningPrompt = "{{ show_morning_prompt|yesno:'true,false' }}" === "true";
+            if (showMorningPrompt) {
                 const todayStr = new Date().toISOString().split('T')[0];
                 const promptKey = `morningPromptCount_${todayStr}`;
                 let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0');
@@ -978,10 +987,10 @@
                     .then(response => {
                         if (response.ok) {
                             saveButton.innerHTML = '<i data-feather="check" class="icon"></i> Saved!';
-                            saveButton.style.backgroundColor = 'var(--md-sys-color-positive)';
+                            saveButton.style.backgroundColor = 'var(--positive-green)';
                         } else {
                             saveButton.innerHTML = '<i data-feather="x" class="icon"></i> Error!';
-                            saveButton.style.backgroundColor = 'var(--md-sys-color-negative)';
+                            saveButton.style.backgroundColor = 'var(--negative-red)';
                             alert('An error occurred. Please try again.');
                         }
                         feather.replace();
@@ -989,7 +998,7 @@
                     .catch(error => {
                         console.error('Error:', error);
                         saveButton.innerHTML = '<i data-feather="x" class="icon"></i> Error!';
-                        saveButton.style.backgroundColor = 'var(--md-sys-color-negative)';
+                        saveButton.style.backgroundColor = 'var(--negative-red)';
                         feather.replace();
                         alert('A network error occurred. Please try again.');
                     })
