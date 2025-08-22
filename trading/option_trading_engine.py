@@ -576,7 +576,7 @@ ot_logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 
 # --- Constants ---
-CHASE_THRESHOLD_SECONDS = 15
+CHASE_THRESHOLD_SECONDS = 5
 MAX_CHASES = 3
 
 class OptionsTradingClient:
@@ -1016,10 +1016,15 @@ class OptionsTradingClient:
     def run(self):
         """Main run loop for the client."""
         ot_logger.info(f"OPTIONS ({self.account.user.username}): Starting trading thread.")
-        self.initialize()
         
         while self.is_running:
             try:
+                # --- FIX: Move initialization inside the main loop for reliability ---
+                if not self.initialize():
+                    ot_logger.error(f"OPTIONS ({self.account.user.username}): Initialization failed. Retrying in 60 seconds.")
+                    time.sleep(60)
+                    continue
+
                 if time.time() - self.last_settings_refresh > 60:
                     self.account.refresh_from_db()
                     self.last_settings_refresh = time.time()
@@ -1027,6 +1032,7 @@ class OptionsTradingClient:
 
                 now_ist_time = datetime.now(self.ist).time()
                 if not (self.account.option_trading_start_time <= now_ist_time <= dt_time(15, 30)):
+                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Outside trading window. Pausing.")
                     time.sleep(10)
                     continue
 
@@ -1070,3 +1076,4 @@ class OptionsTradingClient:
             time.sleep(5)
         
         ot_logger.info(f"OPTIONS ({self.account.user.username}): Thread stopped.")
+
