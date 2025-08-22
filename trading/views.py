@@ -1431,8 +1431,8 @@ def send_telegram_view(request):
                 option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
                 if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
 
-                target_price = option_ltp * (1 + (account.option_target_percentage / 100.0))
-                sl_price = option_ltp * (1 - (account.option_sl_percentage / 100.0))
+                target_price = option_ltp * (1 + (account.telegram_option_target_percentage / 100.0))
+                sl_price = option_ltp * (1 - (account.telegram_option_sl_percentage / 100.0))
                 expiry_display = option_instrument['expiry'].strftime('%d-%b-%Y')
 
                 message = (
@@ -1442,8 +1442,8 @@ def send_telegram_view(request):
                     f"<b>Strike:</b> {strike_price} {option_type}\n"
                     f"<b>Expiry:</b> {expiry_display}\n"
                     f"<b>Current Price:</b> ₹{option_ltp:.2f}\n"
-                    f"<b>Target:</b> ₹{target_price:.2f} ({account.option_target_percentage}%)\n"
-                    f"<b>Stop Loss:</b> ₹{sl_price:.2f} (-{account.option_sl_percentage}%)"
+                    f"<b>Target:</b> ₹{target_price:.2f} ({account.telegram_option_target_percentage}%)\n"
+                    f"<b>Stop Loss:</b> ₹{sl_price:.2f} (-{account.telegram_option_sl_percentage}%)"
                 )
 
             send_telegram_message(message, bot_token=account.telegram_bot_token, chat_id=account.telegram_chat_id)
@@ -1453,8 +1453,6 @@ def send_telegram_view(request):
             messages.error(request, f"Alert generation failed: {e}")
 
     return redirect('dashboard')
-
-
 
 
 @login_required

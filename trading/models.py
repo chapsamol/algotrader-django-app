@@ -90,8 +90,9 @@ class Account(models.Model):
     telegram_chat_id = models.CharField(max_length=100, blank=True, null=True)
     cash_target_percentage = models.FloatField(default=5.0)
     cash_sl_percentage = models.FloatField(default=2.0)
-    option_target_percentage = models.FloatField(default=80.0)
-    option_sl_percentage = models.FloatField(default=20.0)
+    telegram_option_target_percentage = models.FloatField(default=80.0, verbose_name="Telegram Option Target %")
+    telegram_option_sl_percentage = models.FloatField(default=20.0, verbose_name="Telegram Option SL %")
+
 
     # New Algotrading Settings
     # Algotrading Settings (now per-account)

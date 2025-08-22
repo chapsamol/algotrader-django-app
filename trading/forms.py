@@ -44,7 +44,7 @@ class TradingSettingsForm(forms.ModelForm):
         fields = [
             'trade_capital', 'manual_option_lots', 'manual_option_strike_percentage',
             'telegram_bot_token', 'telegram_chat_id', 'cash_target_percentage',
-            'cash_sl_percentage', 'option_target_percentage', 'option_sl_percentage'
+            'cash_sl_percentage', 'telegram_option_target_percentage', 'telegram_option_sl_percentage'
         ]
         labels = {
             'trade_capital': 'Manual Cash Capital (₹)',
@@ -54,8 +54,8 @@ class TradingSettingsForm(forms.ModelForm):
             'telegram_chat_id': 'Telegram Chat ID',
             'cash_target_percentage': 'Telegram Cash Target (%)',
             'cash_sl_percentage': 'Telegram Cash SL (%)',
-            'option_target_percentage': 'Telegram Opt Target (%)',
-            'option_sl_percentage': 'Telegram Opt SL (%)',
+            'telegram_option_target_percentage': 'Telegram Opt Target (%)',
+            'telegram_option_sl_percentage': 'Telegram Opt SL (%)',
         }
 
 class CustomSignupForm(UserCreationForm):
