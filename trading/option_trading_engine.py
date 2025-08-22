@@ -45,7 +45,17 @@ class OptionsTradingClient:
         self.traded_symbols_key = f"option_traded_symbols:{self.account.id}:{today_str}"
         self.limit_reached_key = f"option_limit_reached:{self.account.id}:{today_str}"
         self.exiting_trades_key = f"option_exiting_trades:{self.account.id}"
-
+        # --- FIX: Added validation for critical settings ---
+        if not redis_client:
+            ot_logger.error(f"OPTIONS ({self.account.user.username}): Redis client unavailable. Disabling thread.")
+            self.is_running = False
+        elif not all([
+            self.account.option_wallet,
+            self.account.option_lots,
+            self.account.option_max_total_trades
+        ]):
+            ot_logger.error(f"OPTIONS ({self.account.user.username}): Account has invalid trading configuration. Disabling thread.")
+            self.is_running = False
     def initialize(self):
         """Prepares the client for trading."""
         if not self.kite:

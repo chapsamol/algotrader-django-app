@@ -919,13 +919,16 @@ class Command(BaseCommand):
                             if account.id not in running_option_client_threads:
                                 self.stdout.write(f"Submitting new OPTIONS thread for account {account.id} ({account.user.username})...")
                                 client_instance = OptionsTradingClient(account)
-                                future = executor.submit(client_instance.run)
-                                running_option_client_threads[account.id] = {
-                                    'future': future,
-                                    'instance': client_instance
-                                }
-                            else:
-                                self.stdout.write(self.style.WARNING(f"Could not start thread for {account.user.username} due to invalid config."))
+                                
+                                # --- FIX: Correctly check if the instance is runnable before submitting ---
+                                if client_instance.is_running:
+                                    future = executor.submit(client_instance.run)
+                                    running_option_client_threads[account.id] = {
+                                        'future': future,
+                                        'instance': client_instance
+                                    }
+                                else:
+                                    self.stdout.write(self.style.WARNING(f"Could not start thread for {account.user.username} due to invalid config."))
                     
                     self.stdout.write(f"Currently managing {len(running_client_threads)} cash clients and {len(running_option_client_threads)} option clients.")
 
