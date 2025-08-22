@@ -63,6 +63,7 @@ from .forms import ChartinkStrategyForm
 from .utils import send_telegram_message
 from .models import Account, Course, ClassRecording
 from django.utils import timezone
+
 def is_superuser(user):
     return user.is_superuser
 
@@ -523,12 +524,23 @@ def dashboard(request):
             is_on_trial = True
         elif has_used_key and primary_account.is_subscription_active:
             has_active_subscription = True
-    
+    # --- NEW: Server-side check for morning token prompt ---
+    show_morning_prompt = False
+    if primary_account:
+        ist = pytz.timezone('Asia/Kolkata')
+        now_ist = datetime.now(ist)
+        prompt_start_time = dt_time(7, 45)
+        prompt_end_time = dt_time(9, 0)
+        
+        # Check if it's a weekday, within the time window, AND the token is missing
+        if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
+            show_morning_prompt = True
     # Assemble the Final Context Dictionary
     context = {
         'accounts': accounts,
         'account_algo_forms': account_algo_forms,
         'account_options_forms': account_options_forms, # <-- Add new forms to context
+        'show_morning_prompt': show_morning_prompt,
         'primary_account': primary_account,
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
