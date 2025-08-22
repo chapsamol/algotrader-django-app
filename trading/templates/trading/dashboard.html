@@ -722,18 +722,23 @@
                         const changePrefix = type === 'gainer' ? '+' : '';
                         const highLowText = type === 'gainer' ? `H: ${stock.day_high}` : `L: ${stock.day_low}`;
                         const fnoIndicator = FNO_STOCKS.includes(stock.symbol) ? `<span class="fno-badge">F&O</span>` : '';
-
+                        let signalIndicator = '';
+                        if (type === 'gainer' && stock.day_open > 0 && stock.day_open === stock.day_low) {
+                            signalIndicator = `<span class="signal-badge">Open=Low</span>`;
+                        } else if (type === 'loser' && stock.day_open > 0 && stock.day_open === stock.day_high) {
+                            signalIndicator = `<span class="signal-badge">Open=High</span>`;
+                        }
                         content += `
                             <div class="stock-card" data-symbol="${stock.symbol}" style="padding: 1rem; margin-bottom: 1rem;">
                                 <div class="stock-title">
                                     <div class="symbol">
                                         <i data-feather="bell" class="icon"></i>
-                                        <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>${fnoIndicator}
+                                        <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>${fnoIndicator}${signalIndicator}
                                     </div>
                                     <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
                                 </div>
                                 <p class="stock-info">
-                                     LTP: ₹${stock.ltp} | ${highLowText}
+                                      <span class="sector">${stock.sector}</span> | LTP: ₹${stock.ltp} | ${highLowText}
                                 </p>
                                 <div class="actions">
                                     <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
