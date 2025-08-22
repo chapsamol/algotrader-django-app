@@ -247,7 +247,7 @@
                                 <input
                                   type="checkbox"
                                   class="engine-toggle"
-                                  data-url="{% url 'trading:toggle_algo_status' account.id 'cash' %}"
+                                  data-url="{% url 'toggle_algo_status' account.id 'cash' %}"
                                   data-account-id="{{ account.id }}"
                                   data-engine-type="cash"
                                   {% if account.is_algotrading_active %}checked{% endif %}
@@ -262,7 +262,7 @@
                                 <input
                                   type="checkbox"
                                   class="engine-toggle"
-                                  data-url="{% url 'trading:toggle_algo_status' account.id 'options' %}"
+                                  data-url="{% url 'toggle_algo_status' account.id 'options' %}"
                                   data-account-id="{{ account.id }}"
                                   data-engine-type="options"
                                   {% if account.is_option_trading_active %}checked{% endif %}
