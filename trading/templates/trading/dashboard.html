@@ -4,6 +4,7 @@
     <title>AlgoTrader Dashboard</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% load trading_extras %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
@@ -331,7 +332,6 @@
     </style>
 </head>
 <body>
-    {% load trading_extras %}
     <header class="header">
         <h1>AlgoTrader</h1>
         <nav class="user-info">
@@ -428,7 +428,8 @@
                     <div class="form-group"><label>Telegram Cash SL %</label><input type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1"></div>
                     <div class="form-group"><label>Telegram Opt Tgt %</label><input type="number" name="telegram_option_target_percentage" value="{{ account.telegram_option_target_percentage }}" min="0.1" step="0.1"></div>
                     <div class="form-group"><label>Telegram Opt SL %</label><input type="number" name="telegram_option_sl_percentage" value="{{ account.telegram_option_sl_percentage }}" min="0.1" step="0.1"></div>
-                    <div class="actions" style="grid-column: 1 / -1; margin-top: 1rem;">
+
+                    <div class="actions" style="grid-column: 1 / -1; margin-top: 1rem; justify-content:flex-end;">
                         <button type="submit" class="btn btn-secondary"><i data-feather="save" class="icon"></i> Save</button>
                         <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
                         <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit" class="icon"></i> Edit</a>
@@ -436,29 +437,50 @@
                     </div>
                 </form>
 
+                <div style="margin-top: 1rem; display:flex; gap:1rem; align-items:center;">
+                    <!-- Options engine toggle -->
+                    <div style="text-align:center;">
+                        <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:6px;">Options</div>
+                        <label class="switch" title="Toggle Options Engine">
+                            <input type="checkbox"
+                                   class="engine-toggle"
+                                   data-engine="options"
+                                   data-account-id="{{ account.id }}"
+                                   data-url="{% url 'toggle_algo_status' account.id 'options' %}"
+                                   {% if account.is_option_trading_active %}checked{% endif %}>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+
+                    <!-- Cash engine toggle -->
+                    <div style="text-align:center;">
+                        <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:6px;">Cash</div>
+                        <label class="switch" title="Toggle Cash Engine">
+                            <input type="checkbox"
+                                   class="engine-toggle"
+                                   data-engine="cash"
+                                   data-account-id="{{ account.id }}"
+                                   data-url="{% url 'toggle_algo_status' account.id 'cash' %}"
+                                   {% if account.is_algotrading_active %}checked{% endif %}>
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+                </div>
+
                 <details style="margin-top: 1.5rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Cash Algotrading Settings</summary>
                     <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_algo_forms|get_item:account.id %}
                         <div class="algo-settings-form">
-
                             <fieldset class="algo-settings-fieldset"><legend>Activation & Limits</legend>
-                                <!-- FIXED: Add per-account wrapper with data-toggle-url for cash engine toggle -->
-                                <div class="form-group checkbox-group engine-toggle-wrapper"
-                                     data-toggle-url="{% url 'toggle_engine_status' account.id 'cash' %}">
+                                <div class="form-group checkbox-group">
                                     {{ form.is_algotrading_active.label_tag }}
                                     <label class="switch">
-                                        <input type="checkbox"
-                                               name="is_algotrading_active"
-                                               class="engine-toggle"
-                                               data-engine="cash"
-                                               aria-label="Cash Algotrading Active"
-                                               {% if form.initial.is_algotrading_active or account.is_algotrading_active %}checked{% endif %}>
+                                        {{ form.is_algotrading_active }}
                                         <span class="slider"></span>
                                     </label>
                                 </div>
-
                                 <div class="form-group">{{ form.algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div>
                                 <div class="form-group">{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div>
                                 <div class="form-group">{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div>
@@ -509,17 +531,10 @@
                         {% with form=account_options_forms|get_item:account.id %}
                         <div class="algo-settings-form">
                             <fieldset class="algo-settings-fieldset"><legend>Activation & Wallet</legend>
-                                <!-- FIXED: Add per-account wrapper with data-toggle-url for options engine toggle -->
-                                <div class="form-group checkbox-group engine-toggle-wrapper"
-                                     data-toggle-url="{% url 'toggle_engine_status' account.id 'options' %}">
+                                <div class="form-group checkbox-group">
                                     {{ form.is_option_trading_active.label_tag }}
                                     <label class="switch">
-                                        <input type="checkbox"
-                                               name="is_option_trading_active"
-                                               class="engine-toggle"
-                                               data-engine="options"
-                                               aria-label="Options Trading Active"
-                                               {% if form.initial.is_option_trading_active or account.is_option_trading_active %}checked{% endif %}>
+                                        {{ form.is_option_trading_active }}
                                         <span class="slider"></span>
                                     </label>
                                 </div>
@@ -586,6 +601,7 @@
             </div>
         </div>
         {% endif %}
+
         <div id="disclaimer-modal" class="modal-overlay">
             <div class="modal-content">
                 <button id="close-disclaimer-btn" class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
@@ -644,6 +660,7 @@
         </div>
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
+
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             feather.replace();
@@ -696,10 +713,29 @@
                 }
             }
             
+            // --- CSRF helpers ---
+            function getCookie(name) {
+                let cookieValue = null;
+                if (document.cookie && document.cookie !== '') {
+                    const cookies = document.cookie.split(';');
+                    for (let i = 0; i < cookies.length; i++) {
+                        const cookie = cookies[i].trim();
+                        // Does this cookie string begin with the name we want?
+                        if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                            cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                            break;
+                        }
+                    }
+                }
+                return cookieValue;
+            }
+            const CSRF_TOKEN = getCookie('csrftoken') || '{{ csrf_token }}';
+            const CSRF_INPUT_HTML = '<input type="hidden" name="csrfmiddlewaretoken" value="' + CSRF_TOKEN + '">';
+
             // --- Dashboard Data Update Logic ---
             async function updateDashboardData() {
                 try {
-                    const response = await fetch("{% url 'get_dashboard_data' %}");
+                    const response = await fetch("{% url 'get_dashboard_data' %}", { credentials: 'same-origin' });
                     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
                     const data = await response.json();
 
@@ -775,19 +811,23 @@
                                 </p>
                                 <div class="actions">
                                     <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
+                                        ${CSRF_INPUT_HTML}
+                                        <input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
                                         <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}"><i data-feather="dollar-sign" class="icon"></i>Cash</button>
                                     </form>
                                     <form action="{% url 'place_order_option' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
+                                        ${CSRF_INPUT_HTML}
+                                        <input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
                                         <button type="submit" class="btn btn-purple"><i data-feather="file-text" class="icon"></i>${type === 'gainer' ? 'Call' : 'Put'}</button>
                                     </form>
                                     <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
+                                        ${CSRF_INPUT_HTML}
+                                        <input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
                                         <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
                                     </form>
                                      <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
+                                        ${CSRF_INPUT_HTML}
+                                        <input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
                                         <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Option Alert</button>
                                     </form>
                                     <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
@@ -837,11 +877,11 @@
                         <tbody>
                 `;
 
-                if (Object.keys(grouped_trades).length > 0) {
+                if (grouped_trades && Object.keys(grouped_trades).length > 0) {
                     for (const groupId in grouped_trades) {
                         const group = grouped_trades[groupId];
-                        const trades = group.trades;
-                        const totalPnl = group.pnl;
+                        const trades = group.trades || [];
+                        const totalPnl = group.pnl || 0;
                         const pnlClass = totalPnl >= 0 ? 'positive-pnl' : 'negative-pnl';
 
                         content += `
@@ -849,7 +889,7 @@
                                 <td>${trades.map(t => `<div>${t.symbol}</div>`).join('')}</td>
                                 <td>${trades.map(t => `<div>${t.transaction_type}</div>`).join('')}</td>
                                 <td>${trades.map(t => `<div>${t.quantity}</div>`).join('')}</td>
-                                <td>${trades.map(t => `<div>₹${t.entry_price.toFixed(2)}</div>`).join('')}</td>
+                                <td>${trades.map(t => `<div>₹${(t.entry_price||0).toFixed(2)}</div>`).join('')}</td>
                                 <td class="${pnlClass}" style="font-weight: 600;">₹${totalPnl.toFixed(2)}</td>
                                 <td>
                                     <a href="/square_off/${groupId}/" class="btn btn-square-off">
@@ -1005,114 +1045,48 @@
                 document.getElementById('morning-token-prompt').classList.remove('active');
             });
 
-            // --- ENGINE TOGGLE: Robust handler for both cash and options toggles ---
-            (function () {
-                // Get CSRF token helper (Django docs recommended)
-                function getCookie(name) {
-                    const value = `; ${document.cookie}`;
-                    const parts = value.split(`; ${name}=`);
-                    if (parts.length === 2) return parts.pop().split(';').shift();
-                }
+            document.querySelectorAll('.engine-toggle').forEach(toggle => {
+                toggle.addEventListener('change', function() {
+                    const url = this.dataset.url;
+                    const originalState = !this.checked;
+                    const checkbox = this;
 
-                function getCsrfTokenFromPage() {
-                    const cookieToken = getCookie('csrftoken');
-                    if (cookieToken) return cookieToken;
-                    const meta = document.querySelector('meta[name="csrf-token"]');
-                    if (meta) return meta.getAttribute('content');
-                    return null;
-                }
+                    // disable while request is in-flight
+                    checkbox.disabled = true;
 
-                const globalCsrf = getCsrfTokenFromPage();
-
-                async function fetchWithRetry(url, options, retries = 2, backoff = 300) {
-                    try {
-                        const resp = await fetch(url, options);
-                        if (!resp.ok) {
-                            if (resp.status >= 400 && resp.status < 500) {
-                                const text = await resp.text().catch(()=>null);
-                                throw new Error(`Server responded ${resp.status}: ${text || resp.statusText}`);
-                            }
-                            if (retries > 0) {
-                                await new Promise(r => setTimeout(r, backoff));
-                                return fetchWithRetry(url, options, retries - 1, backoff * 2);
-                            }
-                            throw new Error(`Server error ${resp.status}`);
-                        }
-                        return resp;
-                    } catch (err) {
-                        if (retries > 0 && (err.name === 'TypeError' || /network/i.test(err.message))) {
-                            await new Promise(r => setTimeout(r, backoff));
-                            return fetchWithRetry(url, options, retries - 1, backoff * 2);
-                        }
-                        throw err;
-                    }
-                }
-
-                document.querySelectorAll('.engine-toggle').forEach(toggle => {
-                    const wrapper = toggle.closest('.engine-toggle-wrapper');
-                    const url = wrapper && wrapper.dataset.toggleUrl;
-                    const wrapperCsrf = wrapper && wrapper.dataset.csrf;
-
-                    if (!url) {
-                        console.warn('Engine toggle missing data-toggle-url on wrapper. Toggle disabled.', toggle);
-                        toggle.disabled = true;
-                        return;
-                    }
-
-                    toggle.addEventListener('change', async function (event) {
-                        const checkbox = event.currentTarget;
-                        const requestedState = checkbox.checked;
-                        const engine = checkbox.dataset.engine || wrapper.dataset.engine || 'cash';
-                        const originalState = !requestedState;
-
-                        checkbox.disabled = true;
-
-                        const csrfToken = wrapperCsrf || globalCsrf;
-                        const payload = {
-                            engine: engine,
-                            enabled: requestedState
-                        };
-
-                        const headers = {
+                    fetch(url, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRFToken': CSRF_TOKEN,
                             'Content-Type': 'application/json',
-                        };
-                        if (csrfToken) {
-                            headers['X-CSRFToken'] = csrfToken;
+                            'Accept': 'application/json'
+                        },
+                        credentials: 'same-origin'
+                    })
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error('Network response was not ok');
                         }
-
-                        try {
-                            const resp = await fetchWithRetry(url, {
-                                method: 'POST',
-                                headers,
-                                credentials: 'same-origin',
-                                body: JSON.stringify(payload)
-                            }, 2, 300);
-
-                            const result = await resp.json().catch(()=>({status: 'ok'}));
-
-                            if (result && result.status && result.status.toLowerCase() === 'success') {
-                                checkbox.checked = requestedState;
-                                console.info(`Engine ${engine} toggled -> ${requestedState ? 'ON' : 'OFF'}`);
-                            } else {
-                                checkbox.checked = originalState;
-                                alert(result.message || 'Failed to update engine status on server.');
-                                console.error('Toggle engine server returned non-success:', result);
-                            }
-                        } catch (err) {
+                        return response.json();
+                    })
+                    .then(data => {
+                        if (data.status !== 'success') {
                             checkbox.checked = originalState;
-                            console.error('Error toggling engine:', err);
-                            alert('Network error: Could not update engine status. Please try again.');
-                        } finally {
-                            checkbox.disabled = false;
+                            alert(`Failed to update status: ${data.message || 'Unknown error'}`);
+                        } else {
+                            // success — optionally notify
+                            console.info('Engine toggled', data.is_active);
                         }
+                    })
+                    .catch(error => {
+                        console.error('Error toggling engine status:', error);
+                        checkbox.checked = originalState;
+                        alert('An error occurred while communicating with the server. Please try again.');
+                    })
+                    .finally(() => {
+                        checkbox.disabled = false;
                     });
                 });
-            })();
-            // --- end engine toggle handler ---
-
-            document.querySelectorAll('.engine-toggle').forEach(inp=>{
-                // Minor enhancement: accessible label toggle
-                inp.addEventListener('keydown', (e)=>{ if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); }});
             });
 
             // Initial load and interval

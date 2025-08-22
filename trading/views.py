@@ -63,7 +63,9 @@ from .forms import ChartinkStrategyForm
 from .utils import send_telegram_message
 from .models import Account, Course, ClassRecording
 from django.utils import timezone
+from django.db import transaction
 
+from .models import Account  # adjust import path if needed
 def is_superuser(user):
     return user.is_superuser
 
@@ -1071,30 +1073,63 @@ def kite_login(request, account_id):
     kite = KiteConnect(api_key=account.api_key)
     return redirect(kite.login_url())
 
+# @login_required
+# def toggle_algo_status(request, account_id, engine_type):
+#     """
+#     Handles AJAX requests to toggle the status of a trading engine.
+#     """
+#     if request.method == 'POST':
+#         account = get_object_or_404(Account, id=account_id, user=request.user)
+        
+#         if engine_type == 'cash':
+#             account.is_algotrading_active = not account.is_algotrading_active
+#             account.save(update_fields=['is_algotrading_active'])
+#             new_status = account.is_algotrading_active
+#         elif engine_type == 'options':
+#             account.is_option_trading_active = not account.is_option_trading_active
+#             account.save(update_fields=['is_option_trading_active'])
+#             new_status = account.is_option_trading_active
+#         else:
+#             return JsonResponse({'status': 'error', 'message': 'Invalid engine type.'}, status=400)
+            
+#         return JsonResponse({'status': 'success', 'is_active': new_status})
+    
+#     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=400)
+
 @login_required
+@require_POST
 def toggle_algo_status(request, account_id, engine_type):
     """
-    Handles AJAX requests to toggle the status of a trading engine.
+    Toggle the algo engine status for the given account.
+    Expects POST and that the account belongs to the logged-in user.
+    Returns JSON: {'status': 'success', 'is_active': True/False} or {'status': 'error', 'message': ...}
     """
-    if request.method == 'POST':
+    try:
         account = get_object_or_404(Account, id=account_id, user=request.user)
-        
-        if engine_type == 'cash':
-            account.is_algotrading_active = not account.is_algotrading_active
-            account.save(update_fields=['is_algotrading_active'])
-            new_status = account.is_algotrading_active
-        elif engine_type == 'options':
-            account.is_option_trading_active = not account.is_option_trading_active
-            account.save(update_fields=['is_option_trading_active'])
-            new_status = account.is_option_trading_active
-        else:
-            return JsonResponse({'status': 'error', 'message': 'Invalid engine type.'}, status=400)
-            
+
+        with transaction.atomic():
+            if engine_type == 'cash':
+                # toggle cash (algotrading) engine
+                account.is_algotrading_active = not bool(account.is_algotrading_active)
+                account.save(update_fields=['is_algotrading_active'])
+                new_status = bool(account.is_algotrading_active)
+
+            elif engine_type == 'options':
+                # toggle options engine
+                account.is_option_trading_active = not bool(account.is_option_trading_active)
+                account.save(update_fields=['is_option_trading_active'])
+                new_status = bool(account.is_option_trading_active)
+
+            else:
+                return JsonResponse({'status': 'error', 'message': 'Invalid engine type.'}, status=400)
+
+        logger.info("User %s toggled %s engine for account %s -> %s",
+                    request.user.username, engine_type, account_id, new_status)
         return JsonResponse({'status': 'success', 'is_active': new_status})
-    
-    return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=400)
 
-
+    except Exception as exc:
+        logger.exception("Error toggling engine status for account %s engine %s: %s", account_id, engine_type, exc)
+        return JsonResponse({'status': 'error', 'message': 'Server error while toggling status.'}, status=500)
 def callback(request):
     request_token = request.GET.get('request_token')
     account_id = request.session.get('kite_login_account_id')
