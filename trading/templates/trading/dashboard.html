@@ -639,9 +639,9 @@
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
     <script>
-        feather.replace();
-
         document.addEventListener('DOMContentLoaded', function() {
+            feather.replace();
+
             // --- F&O Stock List ---
             const FNO_STOCKS = [
                  "360ONE", "ABB", "APLAPOLLO", "AUBANK", "ADANIENSOL", "ADANIENT", "ADANIGREEN",
@@ -973,8 +973,7 @@
                     }
                 });
             }
-
-            // --- Morning Token Prompt Logic ---
+            
             function checkMorningPrompt() {
                 const now = new Date();
                 const istTime = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
@@ -1000,12 +999,12 @@
                 document.getElementById('morning-token-prompt').classList.remove('active');
             });
 
-            // --- Engine Toggle Switch Logic ---
             document.querySelectorAll('.engine-toggle').forEach(toggle => {
                 toggle.addEventListener('change', function() {
                     const accountId = this.dataset.accountId;
                     const engineType = this.dataset.engineType;
                     const statusSpan = document.getElementById(`${engineType}-status-${accountId}`);
+                    const originalState = !this.checked; // The state before the click
 
                     fetch(`/api/toggle_algo_status/${accountId}/${engineType}/`, {
                         method: 'POST',
@@ -1014,7 +1013,12 @@
                             'Content-Type': 'application/json'
                         },
                     })
-                    .then(response => response.json())
+                    .then(response => {
+                        if (!response.ok) {
+                            throw new Error('Network response was not ok');
+                        }
+                        return response.json();
+                    })
                     .then(data => {
                         if (data.status === 'success') {
                             if (data.is_active) {
@@ -1024,9 +1028,18 @@
                                 statusSpan.textContent = 'Inactive';
                                 statusSpan.style.color = 'var(--negative-red)';
                             }
+                        } else {
+                            // Revert on logical failure
+                            this.checked = originalState;
+                            alert(`Failed to update status: ${data.message || 'Unknown error'}`);
                         }
                     })
-                    .catch(error => console.error('Error toggling engine status:', error));
+                    .catch(error => {
+                        console.error('Error toggling engine status:', error);
+                        // Revert on network/fetch failure
+                        this.checked = originalState;
+                        alert('An error occurred while communicating with the server. Please try again.');
+                    });
                 });
             });
 

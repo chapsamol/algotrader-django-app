@@ -644,6 +644,7 @@
         toggle.addEventListener('change', function() {
             const accountId = this.dataset.accountId;
             const engineType = this.dataset.engineType;
+            const originalState = !this.checked;
 
             fetch(`/api/toggle_algo_status/${accountId}/${engineType}/`, {
                 method: 'POST',
@@ -652,13 +653,23 @@
                     'Content-Type': 'application/json'
                 },
             })
-            .then(response => response.json())
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('Network response was not ok');
+                }
+                return response.json();
+            })
             .then(data => {
                 if (data.status !== 'success') {
-                    alert('Failed to update status.');
+                    this.checked = originalState;
+                    alert(`Failed to update status: ${data.message || 'Unknown error'}`);
                 }
             })
-            .catch(error => console.error('Error toggling engine status:', error));
+            .catch(error => {
+                console.error('Error toggling engine status:', error);
+                this.checked = originalState;
+                alert('An error occurred while communicating with the server. Please try again.');
+            });
         });
     });
   });
