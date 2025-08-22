@@ -6,30 +6,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/feather-icons"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
     <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
     <style>
+        /* --- Google Material Design Inspired Color & Style System --- */
         :root {
-            --bg-primary: #121212;
-            --bg-secondary: #1E1E1E;
-            --bg-tertiary: #2C2C2C;
-            --text-primary: #EAEAEA;
-            --text-secondary: #B0B0B0;
-            --border-color: #3A3A3A;
-            --accent-blue: #007BFF;
-            --accent-blue-hover: #0056b3;
-            --positive-green: #28a745;
-            --negative-red: #dc3545;
-            --warning-orange: #ffc107;
-            --highlight-yellow: #FFD700;
-            --shadow-color: rgba(0, 0, 0, 0.5);
+            --md-sys-color-primary: #3A7CFD;
+            --md-sys-color-primary-hover: #5F95FE;
+            --md-sys-color-background: #1C1C23; /* Deep Charcoal */
+            --md-sys-color-surface: #262630; /* Lighter Charcoal for cards */
+            --md-sys-color-surface-variant: #3A3A4A; /* For borders and subtle UI elements */
+            --md-sys-color-on-primary: #FFFFFF;
+            --md-sys-color-on-surface: #F0F0F0; /* High-emphasis text */
+            --md-sys-color-on-surface-variant: #A0A0B0; /* Medium-emphasis text */
+            
+            --md-sys-color-positive: #26A69A; /* Calming Teal */
+            --md-sys-color-negative: #EF5350; /* Clear Red */
+            --md-sys-color-warning: #FFCA28; /* Amber */
+            
             --font-primary: 'Poppins', sans-serif;
             --font-secondary: 'Roboto', sans-serif;
-            --transition-speed: 0.3s;
+            --transition-speed: 0.25s;
+            --shadow-elevation-1: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24);
+            --shadow-elevation-2: 0 3px 6px rgba(0,0,0,0.16), 0 3px 6px rgba(0,0,0,0.23);
         }
 
+        /* --- Base & Reset --- */
         * {
             box-sizing: border-box;
             margin: 0;
@@ -42,80 +46,37 @@
 
         body {
             font-family: var(--font-secondary);
-            background-color: var(--bg-primary);
-            color: var(--text-primary);
+            background-color: var(--md-sys-color-background);
+            color: var(--md-sys-color-on-surface);
             min-height: 100vh;
             font-size: 16px;
             line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
         }
-
+        
+        /* --- Layout --- */
         .header {
-            background-color: var(--bg-secondary);
+            background-color: var(--md-sys-color-surface);
             padding: 1rem 2rem;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            border-bottom: 1px solid var(--border-color);
+            border-bottom: 1px solid var(--md-sys-color-surface-variant);
             position: sticky;
             top: 0;
             z-index: 1000;
-            box-shadow: 0 2px 10px var(--shadow-color);
-        }
-
-        .header h1 {
-            font-family: var(--font-primary);
-            font-size: 2rem;
-            font-weight: 700;
-            color: var(--highlight-yellow);
-        }
-
-        .header .user-info {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-        }
-        
-        .header .user-info .username {
-            font-weight: 500;
-            color: var(--text-secondary);
         }
 
         .main-content {
             padding: 2rem;
-            max-width: 1800px;
+            max-width: 1920px;
             margin: 0 auto;
         }
-
-        .card {
-            background-color: var(--bg-secondary);
-            border-radius: 12px;
-            padding: 1.5rem;
-            border: 1px solid var(--border-color);
-            box-shadow: 0 4px 15px var(--shadow-color);
-            margin-bottom: 2rem;
-            transition: all var(--transition-speed) ease;
-        }
         
-        .card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 8px 25px var(--shadow-color);
-        }
-
-        .card-header {
-            font-family: var(--font-primary);
-            font-size: 1.5rem;
-            font-weight: 600;
-            padding-bottom: 1rem;
-            margin-bottom: 1rem;
-            border-bottom: 1px solid var(--border-color);
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-        }
-
         .grid-container {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
             gap: 1.5rem;
         }
         
@@ -123,193 +84,208 @@
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
             gap: 1.5rem;
+            margin-bottom: 2rem;
+        }
+
+        /* --- Typography --- */
+        .header h1 {
+            font-family: var(--font-primary);
+            font-size: 1.75rem;
+            font-weight: 600;
+            color: var(--md-sys-color-on-surface);
+        }
+        
+        .card-header {
+            font-family: var(--font-primary);
+            font-size: 1.25rem;
+            font-weight: 500;
+            padding-bottom: 1rem;
+            margin-bottom: 1.5rem;
+            border-bottom: 1px solid var(--md-sys-color-surface-variant);
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            color: var(--md-sys-color-on-surface);
+        }
+
+        /* --- Component: Card --- */
+        .card {
+            background-color: var(--md-sys-color-surface);
+            border-radius: 16px;
+            padding: 1.5rem;
+            border: 1px solid var(--md-sys-color-surface-variant);
+            box-shadow: none;
+            margin-bottom: 2rem;
+            transition: all var(--transition-speed) ease;
+        }
+        
+        .card:hover {
+            transform: translateY(-4px);
+            box-shadow: var(--shadow-elevation-2);
+            border-color: var(--md-sys-color-primary);
         }
 
         .stock-card {
-            padding: 1rem;
-            border-radius: 8px;
-            background-color: var(--bg-tertiary);
+            padding: 1.25rem;
+            border-radius: 12px;
+            background-color: var(--md-sys-color-background);
+            border: 1px solid var(--md-sys-color-surface-variant);
             transition: all var(--transition-speed) ease;
-            border: 1px solid transparent;
         }
 
         .stock-card:hover {
-            background-color: #343434;
-            border-color: var(--accent-blue);
+            border-color: var(--md-sys-color-primary);
         }
 
-        .stock-title {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 1rem;
-            font-weight: 500;
-            margin-bottom: 0.5rem;
-        }
-
-        .stock-title .symbol {
-            font-family: var(--font-primary);
-            font-weight: 600;
-            font-size: 1.1rem;
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .stock-title .symbol-hover {
-            cursor: pointer;
-            color: var(--highlight-yellow);
-            transition: color var(--transition-speed) ease;
-        }
-        .stock-title .symbol-hover:hover {
-            color: var(--accent-blue);
-        }
-
-        .stock-title .sector {
-            font-size: 0.75rem;
-            color: var(--text-secondary);
-            background-color: var(--bg-primary);
-            padding: 3px 8px;
-            border-radius: 15px;
-        }
-
-        .fno-badge {
-            font-size: 0.65rem;
-            font-weight: 600;
-            color: #121212;
-            background-color: var(--highlight-yellow);
-            padding: 2px 6px;
-            border-radius: 8px;
-            margin-left: 0.5rem;
-            vertical-align: middle;
-        }
-
-        .stock-info {
-            color: var(--text-secondary);
-            font-size: 0.85rem;
-            margin-bottom: 1rem;
-        }
-
-        .actions {
-            display: flex;
-            gap: 0.75rem;
-            flex-wrap: wrap;
-        }
-
+        /* --- Component: Button --- */
         .btn {
             display: inline-flex;
             align-items: center;
+            justify-content: center;
             gap: 0.5rem;
-            padding: 0.6rem 1rem;
+            padding: 0.65rem 1.25rem;
             border-radius: 8px;
             border: 1px solid transparent;
             cursor: pointer;
             font-weight: 500;
-            font-size: 0.9rem;
-            color: white;
+            font-size: 0.875rem;
+            font-family: var(--font-primary);
             text-decoration: none;
             transition: all var(--transition-speed) ease;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
-        }
-
-        .btn:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            text-transform: uppercase;
         }
         
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-elevation-1);
+        }
+
+        .btn:active {
+            transform: translateY(-1px) scale(0.98);
+            box-shadow: none;
+        }
+
         .btn .icon {
             width: 16px;
             height: 16px;
         }
 
-        .btn-primary { background-color: var(--accent-blue); }
-        .btn-primary:hover { background-color: var(--accent-blue-hover); }
-        .btn-secondary { background-color: #5A5A5A; border-color: #6A6A6A; }
-        .btn-secondary:hover { background-color: #6A6A6A; }
-        .btn-buy { background-color: var(--positive-green); }
-        .btn-sell { background-color: var(--negative-red); }
-        .btn-telegram { background-color: #24A1DE; }
-        .btn-square-off { background-color: var(--warning-orange); color: #121212; }
-        .btn-purple { background-color: #8a2be2; }
+        .btn-primary { background-color: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
+        .btn-primary:hover { background-color: var(--md-sys-color-primary-hover); }
+        .btn-secondary { background-color: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); }
+        .btn-secondary:hover { background-color: #4A4A5A; } /* Slightly lighter variant */
+        .btn-buy { background-color: var(--md-sys-color-positive); color: var(--md-sys-color-on-primary); }
+        .btn-sell { background-color: var(--md-sys-color-negative); color: var(--md-sys-color-on-primary); }
+        .btn-telegram { background-color: #24A1DE; color: #fff; }
+        .btn-square-off { background-color: var(--md-sys-color-warning); color: var(--md-sys-color-background); }
+        .btn-purple { background-color: #8a2be2; color: #fff; }
 
-
-        .list-item {
+        /* --- Component: Forms --- */
+        .form-group {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 0.75rem 0.25rem;
-            border-bottom: 1px solid var(--border-color);
-            transition: background-color var(--transition-speed);
+            flex-direction: column;
+            gap: 0.5rem;
         }
-        .list-item:hover {
-            background-color: var(--bg-tertiary);
+        
+        .form-group label {
+            font-size: 0.875rem;
+            color: var(--md-sys-color-on-surface-variant);
+            font-weight: 500;
         }
+
+        .form-group input, .form-group select {
+            background-color: var(--md-sys-color-background);
+            border: 1px solid var(--md-sys-color-surface-variant);
+            color: var(--md-sys-color-on-surface);
+            padding: 0.75rem;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            font-family: var(--font-secondary);
+            transition: all var(--transition-speed) ease;
+        }
+
+        .form-group input:focus, .form-group select:focus {
+            outline: none;
+            border-color: var(--md-sys-color-primary);
+            box-shadow: 0 0 0 3px rgba(58, 124, 253, 0.25);
+        }
+
+        .account-settings-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; align-items: end; }
+        
+        .algo-settings-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
+        .algo-settings-fieldset { border: 1px solid var(--md-sys-color-surface-variant); border-radius: 12px; padding: 1.5rem; }
+        .algo-settings-fieldset legend { padding: 0 0.5rem; font-weight: 500; color: var(--md-sys-color-primary); font-family: var(--font-primary); }
+
+        /* --- Component: Switch Toggle --- */
+        .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
+        .switch .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--md-sys-color-surface-variant); transition: .4s; border-radius: 28px; }
+        .switch .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--md-sys-color-primary); }
+        input:checked + .slider:before { transform: translateX(22px); }
+        
+        /* --- Stock & Sector List Styling --- */
+        .stock-title { display: flex; justify-content: space-between; align-items: center; font-size: 1rem; font-weight: 500; margin-bottom: 0.5rem; }
+        .stock-title .symbol { font-family: var(--font-primary); font-weight: 600; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem; }
+        .stock-title .symbol-hover { cursor: pointer; color: var(--md-sys-color-on-surface); transition: color var(--transition-speed) ease; }
+        .stock-title .symbol-hover:hover { color: var(--md-sys-color-primary); }
+        
+        .fno-badge { /* Material Chip style */
+            font-size: 0.7rem;
+            font-weight: 500;
+            color: var(--md-sys-color-on-surface-variant);
+            background-color: var(--md-sys-color-surface-variant);
+            padding: 2px 8px;
+            border-radius: 16px;
+            margin-left: 0.5rem;
+            vertical-align: middle;
+            border: 1px solid #4A4A5A;
+        }
+
+        .stock-info { color: var(--md-sys-color-on-surface-variant); font-size: 0.85rem; margin-bottom: 1rem; }
+        .actions { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+        
+        .list-item { display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 0.5rem; border-bottom: 1px solid var(--md-sys-color-surface-variant); transition: background-color var(--transition-speed); border-radius: 8px; }
+        .list-item:hover { background-color: var(--md-sys-color-background); }
         .list-item:last-child { border-bottom: none; }
-        .list-item .name { font-weight: 500; display: flex; align-items: center; gap: 0.5rem; }
-        .list-item .change { font-weight: 600; font-size: 0.9rem; }
-
+        .list-item .name { font-weight: 500; }
+        
+        /* --- Table Styling --- */
         .table-container { overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { padding: 1rem; text-align: left; border-bottom: 1px solid var(--border-color); font-size: 0.95rem; }
-        th { background-color: var(--bg-tertiary); font-weight: 600; color: var(--text-secondary); font-family: var(--font-primary); }
-        tbody tr:hover { background-color: var(--bg-tertiary); }
-        tbody tr:last-child td { border-bottom: none; }
+        table { width: 100%; border-spacing: 0; }
+        th, td { padding: 1rem; text-align: left; border-bottom: 1px solid var(--md-sys-color-surface-variant); font-size: 0.95rem; }
+        th { background-color: var(--md-sys-color-surface); font-weight: 500; color: var(--md-sys-color-on-surface-variant); font-family: var(--font-primary); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.5px; }
+        tbody tr { transition: background-color var(--transition-speed) ease; }
+        tbody tr:hover { background-color: var(--md-sys-color-background); }
 
-        .empty-state { text-align: center; padding: 2rem; color: var(--text-secondary); font-size: 1rem; }
-
-        .account-settings-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; align-items: end; }
-        .account-settings-form .form-group, .algo-settings-form .form-group { display: flex; flex-direction: column; }
-        .account-settings-form label, .algo-settings-form label { font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 0.25rem; }
-        .account-settings-form input, .algo-settings-form input, .algo-settings-form select { background-color: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-primary); padding: 0.6rem; border-radius: 6px; font-size: 0.9rem; }
-        .account-settings-form input:focus, .algo-settings-form input:focus, .algo-settings-form select:focus { outline: none; border-color: var(--accent-blue); box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.2); }
-
-        .positive-pnl { color: var(--positive-green); }
-        .negative-pnl { color: var(--negative-red); }
-
-        #tv-tooltip { position: absolute; display: none; z-index: 1000; width: 450px; height: 350px; background: var(--bg-secondary); border: 1px solid var(--border-color); box-shadow: 0 5px 20px var(--shadow-color); border-radius: 8px; overflow: hidden; }
-
+        /* --- Modal Styling --- */
         .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.85); display: flex; justify-content: center; align-items: center; z-index: 2000; opacity: 0; visibility: hidden; transition: opacity var(--transition-speed) ease, visibility var(--transition-speed) ease; }
         .modal-overlay.active { opacity: 1; visibility: visible; }
-        .modal-content { background-color: var(--bg-secondary); padding: 2rem; border-radius: 12px; width: 90%; max-width: 600px; box-shadow: 0 5px 20px var(--shadow-color); transform: scale(0.9); transition: transform var(--transition-speed) ease; position: relative; }
+        .modal-content { background-color: var(--md-sys-color-surface); padding: 2rem; border-radius: 16px; width: 90%; max-width: 600px; box-shadow: var(--shadow-elevation-2); transform: scale(0.95); transition: transform var(--transition-speed) ease; position: relative; border: 1px solid var(--md-sys-color-surface-variant); }
         .modal-overlay.active .modal-content { transform: scale(1); }
-        .modal-close-btn { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: var(--text-secondary); cursor: pointer; transition: color var(--transition-speed); }
-        .modal-close-btn:hover { color: var(--text-primary); }
-        .modal-title { font-family: var(--font-primary); font-size: 1.75rem; font-weight: 600; margin: 0 0 1rem 0; color: var(--highlight-yellow); display: flex; align-items: center; gap: 0.5rem; }
-        .modal-body p { color: var(--text-secondary); line-height: 1.7; font-size: 1rem; margin-bottom: 1rem; }
+        .modal-close-btn { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: var(--md-sys-color-on-surface-variant); cursor: pointer; transition: color var(--transition-speed); }
+        .modal-close-btn:hover { color: var(--md-sys-color-on-surface); }
+        .modal-title { font-family: var(--font-primary); font-size: 1.5rem; font-weight: 600; margin: 0 0 1rem 0; color: var(--md-sys-color-on-surface); display: flex; align-items: center; gap: 0.75rem; }
+        .modal-body p { color: var(--md-sys-color-on-surface-variant); line-height: 1.7; margin-bottom: 1rem; }
 
-        .vibrating { animation: vibrate 0.3s linear infinite; color: var(--highlight-yellow); }
-        
+        /* --- Miscellaneous --- */
+        .positive-pnl { color: var(--md-sys-color-positive); }
+        .negative-pnl { color: var(--md-sys-color-negative); }
+        .empty-state { text-align: center; padding: 2.5rem; color: var(--md-sys-color-on-surface-variant); }
+        .header .user-info { display: flex; align-items: center; gap: 0.75rem; }
+        .header .user-info .username { font-weight: 500; color: var(--md-sys-color-on-surface-variant); }
         .dropdown { position: relative; display: inline-block; }
-        .dropdown-content { display: none; position: absolute; right: 0; background-color: var(--bg-secondary); min-width: 180px; box-shadow: 0px 8px 16px 0px var(--shadow-color); z-index: 1; border-radius: 8px; border: 1px solid var(--border-color); overflow: hidden; }
-        .dropdown-content a { color: var(--text-secondary); padding: 12px 16px; text-decoration: none; display: block; transition: background-color var(--transition-speed); }
-        .dropdown-content a:hover { background-color: var(--bg-tertiary); color: var(--text-primary); }
+        .dropdown-content { display: none; position: absolute; right: 0; background-color: var(--md-sys-color-surface); min-width: 200px; box-shadow: var(--shadow-elevation-2); z-index: 1; border-radius: 12px; border: 1px solid var(--md-sys-color-surface-variant); overflow: hidden; padding: 0.5rem 0; }
+        .dropdown-content a { color: var(--md-sys-color-on-surface-variant); padding: 0.75rem 1.25rem; text-decoration: none; display: block; transition: all var(--transition-speed); }
+        .dropdown-content a:hover { background-color: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); }
         .dropdown:hover .dropdown-content { display: block; }
-        .dropdown .btn { background-color: #5A5A5A; }
-
-
-        .algo-settings-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1.5rem; }
-        .algo-settings-fieldset { border: 1px solid var(--border-color); border-radius: 8px; padding: 1.5rem; }
-        .algo-settings-fieldset legend { padding: 0 0.5rem; font-weight: 600; color: var(--accent-blue); font-family: var(--font-primary); }
-        .algo-settings-form .form-group { margin-bottom: 1rem; }
-        .algo-settings-form input[type="checkbox"] { display: none; } /* Hide original checkbox */
-        .checkbox-group { display: flex; align-items: center; gap: 1rem; }
         
-        details > summary {
-            cursor: pointer;
-            font-weight: 500;
-            padding: 0.5rem;
-            border-radius: 6px;
-            transition: background-color var(--transition-speed);
-        }
-        details > summary:hover {
-            background-color: var(--bg-tertiary);
-        }
-        .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
-        .switch .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #4A4A4A; transition: .4s; border-radius: 28px; }
-        .switch .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
-        input:checked + .slider { background-color: var(--accent-blue); }
-        input:checked + .slider:before { transform: translateX(22px); }
-
+        details > summary { cursor: pointer; font-weight: 500; padding: 0.75rem; border-radius: 8px; transition: background-color var(--transition-speed); list-style: none; /* Hide default arrow */ position: relative; padding-left: 2rem;}
+        details > summary::-webkit-details-marker { display: none; }
+        details > summary::before { content: '+'; position: absolute; left: 0.75rem; transition: transform var(--transition-speed); font-family: monospace; font-size: 1.5rem; line-height: 1; }
+        details[open] > summary::before { transform: rotate(45deg); }
+        details > summary:hover { background-color: var(--md-sys-color-surface-variant); }
+        
+        .vibrating { animation: vibrate 0.3s linear infinite; color: var(--md-sys-color-warning); }
         @keyframes vibrate {
             0%, 100% { transform: translate(0); }
             25% { transform: translate(2px, -2px) rotate(2deg); }
@@ -317,13 +293,14 @@
             75% { transform: translate(-2px, 2px) rotate(-2deg); }
         }
 
+        /* --- Responsiveness --- */
         @media (max-width: 768px) {
-            body { font-size: 14px; }
+            body { font-size: 15px; }
             .header { padding: 1rem; flex-direction: column; gap: 1rem; }
             .header h1 { font-size: 1.5rem; }
             .main-content { padding: 1rem; }
-            .card-header { font-size: 1.25rem; }
-            .grid-container, .four-column-grid { grid-template-columns: 1fr; }
+            .card-header { font-size: 1.15rem; }
+            .grid-container, .four-column-grid, .account-settings-form, .algo-settings-form { grid-template-columns: 1fr; }
         }
     </style>
 </head>
@@ -361,31 +338,31 @@
         {% if is_on_trial %}
         <div class="card" style="background: linear-gradient(45deg, #8a2be2, #4a00e0); text-align: center;">
             <h3 style="margin: 0 0 0.5rem 0; font-size: 1.25rem; font-family: var(--font-primary);">Your 1-Day Trial is Active!</h3>
-            <p style="color: var(--text-primary); margin: 0 0 1rem 0;">Unlock unlimited access and all features by upgrading.</p>
+            <p style="color: var(--md-sys-color-on-primary); margin: 0 0 1rem 0;">Unlock unlimited access and all features by upgrading.</p>
             <a href="{% url 'subscription' %}" class="btn btn-secondary">Join Premium Plans</a>
         </div>
         {% elif not user.is_superuser and has_active_subscription %}
-        <div class="card" style="background: linear-gradient(45deg, var(--positive-green), #1E8449); text-align: center;">
+        <div class="card" style="background: linear-gradient(45deg, var(--md-sys-color-positive), #1E8449); text-align: center;">
             <h3 style="margin: 0 0 0.5rem 0; font-size: 1.25rem; font-family: var(--font-primary);">Premium Subscription Active</h3>
-            <p style="color: var(--text-primary); margin: 0;">Expires in {{ primary_account.days_until_expiry }} days.</p>
+            <p style="color: var(--md-sys-color-on-primary); margin: 0;">Expires in {{ primary_account.days_until_expiry }} days.</p>
         </div>
         {% endif %}
 
         <div class="four-column-grid">
             <div class="card">
-                <h3 class="card-header" style="color: var(--positive-green);"><i data-feather="trending-up"></i>Top Gainers</h3>
+                <h3 class="card-header"><i data-feather="trending-up" style="color: var(--md-sys-color-positive);"></i>Top Gainers</h3>
                 <div id="top-gaining-stocks"></div>
             </div>
             <div class="card">
-                <h3 class="card-header" style="color: var(--negative-red);"><i data-feather="trending-down"></i>Top Losers</h3>
+                <h3 class="card-header"><i data-feather="trending-down" style="color: var(--md-sys-color-negative);"></i>Top Losers</h3>
                 <div id="top-losing-stocks"></div>
             </div>
             <div class="card">
-                <h3 class="card-header" style="color: var(--positive-green);"><i data-feather="pie-chart"></i>Top Sectors</h3>
+                <h3 class="card-header"><i data-feather="pie-chart" style="color: var(--md-sys-color-positive);"></i>Top Sectors</h3>
                 <div id="top-gaining-sectors"></div>
             </div>
             <div class="card">
-                <h3 class="card-header" style="color: var(--negative-red);"><i data-feather="pie-chart"></i>Falling Sectors</h3>
+                <h3 class="card-header"><i data-feather="pie-chart" style="color: var(--md-sys-color-negative);"></i>Falling Sectors</h3>
                 <div id="top-falling-sectors"></div>
             </div>
         </div>
@@ -398,23 +375,21 @@
         </div>
 
         <div class="card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
-                <h3 class="card-header" style="border: none; margin: 0; padding: 0;"><i data-feather="sliders"></i> Live Dashboard Trading Accounts setting</h3>
-            </div>
-            <div style="background-color: var(--bg-tertiary); color: var(--highlight-yellow); padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem; text-align: center; font-weight: 500;">
+            <h3 class="card-header"><i data-feather="sliders"></i> Live Dashboard Trading Accounts setting</h3>
+            <div style="background-color: rgba(255, 202, 40, 0.1); color: var(--md-sys-color-warning); padding: 1rem; border-radius: 12px; margin: 1.5rem 0; text-align: center; font-weight: 500; border: 1px solid var(--md-sys-color-warning);">
                 <i data-feather="alert-triangle" style="vertical-align: middle; margin-right: 8px;"></i>
                 This platform currently supports ZERODHA users only.
             </div>
             {% for account in accounts %}
             <div class="stock-card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
-                <div class="stock-title" style="margin-bottom: 1rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
                     <span style="font-size: 1.2rem; font-family: var(--font-primary);">{{ account.account_name }}</span>
                     <span class="{% if account.access_token %}positive-pnl{% else %}negative-pnl{% endif %}" style="font-weight: 600;">
                         {% if account.access_token %} <i data-feather="check-circle"></i> Connected {% else %} <i data-feather="x-circle"></i> Not Connected {% endif %}
                     </span>
                 </div>
                 
-                <form class="ajax-form" action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
+                <form class="ajax-form account-settings-form" action="{% url 'update_trading_settings' account.id %}" method="POST">
                     {% csrf_token %}
                     <div class="form-group"><label>Manual Cash Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
                     <div class="form-group"><label>Manual Option Lots</label><input type="number" name="manual_option_lots" value="{{ account.manual_option_lots }}" min="1"></div>
@@ -440,7 +415,7 @@
                         {% with form=account_algo_forms|get_item:account.id %}
                         <div class="algo-settings-form">
                             <fieldset class="algo-settings-fieldset"><legend>Activation & Limits</legend>
-                                <div class="form-group checkbox-group">
+                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">
                                     {{ form.is_algotrading_active.label_tag }}
                                     <label class="switch">
                                         {{ form.is_algotrading_active }}
@@ -456,7 +431,7 @@
                                 <div class="form-group">{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div>
                                 <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
                                 <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
-                                <div class="form-group checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div>
+                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">{{ form.use_sector_filter.label_tag }} <label class="switch">{{ form.use_sector_filter }}<span class="slider"></span></label></div>
                                 <div class="form-group">{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Timing</legend>
@@ -471,13 +446,13 @@
                                 <div class="form-group">{{ form.algotrading_trailing_stoploss_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_percentage }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Index Exit Strategy</legend>
-                                <div class="form-group checkbox-group">{{ form.use_index_exit }} {{ form.use_index_exit.label_tag }}</div>
+                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">{{ form.use_index_exit.label_tag }} <label class="switch">{{ form.use_index_exit }}<span class="slider"></span></label></div>
                                 <div class="form-group">{{ form.index_target_percentage.label_tag }} {{ form.index_target_percentage }}</div>
                                 <div class="form-group">{{ form.index_stoploss_percentage.label_tag }} {{ form.index_stoploss_percentage }}</div>
                                 <div class="form-group">{{ form.index_trailing_stoploss_percentage.label_tag }} {{ form.index_trailing_stoploss_percentage }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
-                                <div class="form-group checkbox-group">{{ form.pnl_exit_enabled }} {{ form.pnl_exit_enabled.label_tag }}</div>
+                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">{{ form.pnl_exit_enabled.label_tag }} <label class="switch">{{ form.pnl_exit_enabled }}<span class="slider"></span></label></div>
                                 <div class="form-group">{{ form.pnl_profit_target_percentage.label_tag }} {{ form.pnl_profit_target_percentage }}</div>
                                 <div class="form-group">{{ form.pnl_stoploss_percentage.label_tag }} {{ form.pnl_stoploss_percentage }}</div>
                                 <div class="form-group">{{ form.brokerage_points_per_trade.label_tag }} {{ form.brokerage_points_per_trade }}</div>
@@ -497,7 +472,7 @@
                         {% with form=account_options_forms|get_item:account.id %}
                         <div class="algo-settings-form">
                             <fieldset class="algo-settings-fieldset"><legend>Activation & Wallet</legend>
-                                <div class="form-group checkbox-group">
+                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">
                                     {{ form.is_option_trading_active.label_tag }}
                                     <label class="switch">
                                         {{ form.is_option_trading_active }}
@@ -521,7 +496,7 @@
                                 <div class="form-group">{{ form.option_trailing_sl_percentage.label_tag }} {{ form.option_trailing_sl_percentage }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
-                                <div class="form-group checkbox-group">{{ form.option_pnl_exit_enabled }} {{ form.option_pnl_exit_enabled.label_tag }}</div>
+                                <div class="form-group" style="flex-direction: row; justify-content: space-between; align-items: center;">{{ form.option_pnl_exit_enabled.label_tag }} <label class="switch">{{ form.option_pnl_exit_enabled }}<span class="slider"></span></label></div>
                                 <div class="form-group">{{ form.option_pnl_profit_target.label_tag }} {{ form.option_pnl_profit_target }}</div>
                                 <div class="form-group">{{ form.option_pnl_stop_loss.label_tag }} {{ form.option_pnl_stop_loss }}</div>
                             </fieldset>
@@ -567,6 +542,7 @@
             </div>
         </div>
         {% endif %}
+
         <div id="disclaimer-modal" class="modal-overlay">
             <div class="modal-content">
                 <button id="close-disclaimer-btn" class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
@@ -597,7 +573,7 @@
         <div id="2fa-success-modal" class="modal-overlay">
             <div class="modal-content">
                 <button id="close-success-btn" class="modal-close-btn"><i data-feather="x" style="width: 24px; height: 24px;"></i></button>
-                <h2 class="modal-title" style="color: var(--positive-green);"><i data-feather="check-circle"></i> Success!</h2>
+                <h2 class="modal-title" style="color: var(--md-sys-color-positive);"><i data-feather="check-circle"></i> Success!</h2>
                 <div class="modal-body">
                     <p>Two-Factor Authentication has been successfully enabled for your account.</p>
                 </div>
@@ -618,13 +594,15 @@
         </div>
         <div id="tv-tooltip"></div>
     </main>
-    <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
+
+    <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface-variant); font-size: 0.9rem;">
         <div style="margin-bottom: 0.5rem;">
-            <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Terms & Conditions</a>
-            <a href="{% url 'privacy_policy' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Privacy Policy</a>
+            <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--md-sys-color-primary);">Terms & Conditions</a>
+            <a href="{% url 'privacy_policy' %}" style="margin: 0 1rem; text-decoration: none; color: var(--md-sys-color-primary);">Privacy Policy</a>
         </div>
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
+
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             feather.replace();
@@ -632,34 +610,34 @@
             // --- F&O Stock List ---
             const FNO_STOCKS = [
                  "360ONE", "ABB", "APLAPOLLO", "AUBANK", "ADANIENSOL", "ADANIENT", "ADANIGREEN",
-    "ADANIPORTS", "ATGL", "ABCAPITAL", "ABFRL", "ALKEM", "AMBER", "AMBUJACEM",
-    "ANGELONE", "APOLLOHOSP", "ASHOKLEY", "ASIANPAINT", "ASTRAL", "AUROPHARMA",
-    "DMART", "AXISBANK", "BSE", "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV",
-    "BANDHANBNK", "BANKBARODA", "BANKINDIA", "BDL", "BEL", "BHARATFORG", "BHEL",
-    "BPCL", "BHARTIARTL", "BIOCON", "BLUESTARCO", "BOSCHLTD", "BRITANNIA", "CESC",
-    "CGPOWER", "CANBK", "CDSL", "CHOLAFIN", "CIPLA", "COALINDIA", "COFORGE", "COLPAL",
-    "CAMS", "CONCOR", "CROMPTON", "CUMMINSIND", "CYIENT", "DLF", "DABUR", "DALBHARAT",
-    "DELHIVERY", "DIVISLAB", "DIXON", "DRREDDY", "ETERNAL", "EICHERMOT", "EXIDEIND",
-    "NYKAA", "FORTIS", "GAIL", "GMRAIRPORT", "GLENMARK", "GODREJCP", "GODREJPROP",
-    "GRANULES", "GRASIM", "HCLTECH", "HDFCAMC", "HDFCBANK", "HDFCLIFE", "HFCL",
-    "HAVELLS", "HEROMOTOCO", "HINDALCO", "HAL", "HINDPETRO", "HINDUNILVR", "HINDZINC",
-    "HUDCO", "ICICIBANK", "ICICIGI", "ICICIPRULI", "IDFCFIRSTB", "IIFL", "IRB", "ITC",
-    "INDIANB", "IEX", "IOC", "IRCTC", "IRFC", "IREDA", "IGL", "INDUSTOWER", "INDUSINDBK",
-    "NAUKRI", "INFY", "INOXWIND", "INDIGO", "JSWENERGY", "JSWSTEEL", "JSL", "JINDALSTEL",
-    "JIOFIN", "JUBLFOOD", "KEI", "KPITTECH", "KALYANKJIL", "KAYNES", "KFINTECH", "KOTAKBANK",
-    "LTF", "LICHSGFIN", "LTIM", "LT", "LAURUSLABS", "LICI", "LODHA", "LUPIN", "M&M",
-    "MANAPPURAM", "MANKIND", "MARICO", "MARUTI", "MFSL", "MAXHEALTH", "MAZDOCK", "MPHASIS",
-    "MCX", "MUTHOOTFIN", "NBCC", "NCC", "NHPC", "NMDC", "NTPC", "NATIONALUM", "NESTLEIND",
-    "NUVAMA", "OBEROIRLTY", "ONGC", "OIL", "PAYTM", "OFSS", "POLICYBZR", "PGEL", "PIIND",
-    "PNBHOUSING", "PAGEIND", "PATANJALI", "PERSISTENT", "PETRONET", "PIDILITIND", "PPLPHARMA",
-    "POLYCAB", "POONAWALLA", "PFC", "POWERGRID", "PRESTIGE", "PNB", "RBLBANK", "RECLTD",
-    "RVNL", "RELIANCE", "SBICARD", "SBILIFE", "SHREECEM", "SJVN", "SRF", "MOTHERSON",
-    "SHRIRAMFIN", "SIEMENS", "SOLARINDS", "SONACOMS", "SBIN", "SAIL", "SUNPHARMA",
-    "SUPREMEIND", "SUZLON", "SYNGENE", "TATACONSUM", "TITAGARH", "TVSMOTOR", "TATACHEM",
-    "TCS", "TATAELXSI", "TATAMOTORS", "TATAPOWER", "TATASTEEL", "TATATECH", "TECHM",
-    "FEDERALBNK", "INDHOTEL", "PHOENIXLTD", "TITAN", "TORNTPHARM", "TORNTPOWER", "TRENT",
-    "TIINDIA", "UNOMINDA", "UPL", "ULTRACEMCO", "UNIONBANK", "UNITDSPR", "VBL", "VEDL",
-    "IDEA", "VOLTAS", "WIPRO", "YESBANK", "ZYDUSLIFE"
+                "ADANIPORTS", "ATGL", "ABCAPITAL", "ABFRL", "ALKEM", "AMBER", "AMBUJACEM",
+                "ANGELONE", "APOLLOHOSP", "ASHOKLEY", "ASIANPAINT", "ASTRAL", "AUROPHARMA",
+                "DMART", "AXISBANK", "BSE", "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV",
+                "BANDHANBNK", "BANKBARODA", "BANKINDIA", "BDL", "BEL", "BHARATFORG", "BHEL",
+                "BPCL", "BHARTIARTL", "BIOCON", "BLUESTARCO", "BOSCHLTD", "BRITANNIA", "CESC",
+                "CGPOWER", "CANBK", "CDSL", "CHOLAFIN", "CIPLA", "COALINDIA", "COFORGE", "COLPAL",
+                "CAMS", "CONCOR", "CROMPTON", "CUMMINSIND", "CYIENT", "DLF", "DABUR", "DALBHARAT",
+                "DELHIVERY", "DIVISLAB", "DIXON", "DRREDDY", "ETERNAL", "EICHERMOT", "EXIDEIND",
+                "NYKAA", "FORTIS", "GAIL", "GMRAIRPORT", "GLENMARK", "GODREJCP", "GODREJPROP",
+                "GRANULES", "GRASIM", "HCLTECH", "HDFCAMC", "HDFCBANK", "HDFCLIFE", "HFCL",
+                "HAVELLS", "HEROMOTOCO", "HINDALCO", "HAL", "HINDPETRO", "HINDUNILVR", "HINDZINC",
+                "HUDCO", "ICICIBANK", "ICICIGI", "ICICIPRULI", "IDFCFIRSTB", "IIFL", "IRB", "ITC",
+                "INDIANB", "IEX", "IOC", "IRCTC", "IRFC", "IREDA", "IGL", "INDUSTOWER", "INDUSINDBK",
+                "NAUKRI", "INFY", "INOXWIND", "INDIGO", "JSWENERGY", "JSWSTEEL", "JSL", "JINDALSTEL",
+                "JIOFIN", "JUBLFOOD", "KEI", "KPITTECH", "KALYANKJIL", "KAYNES", "KFINTECH", "KOTAKBANK",
+                "LTF", "LICHSGFIN", "LTIM", "LT", "LAURUSLABS", "LICI", "LODHA", "LUPIN", "M&M",
+                "MANAPPURAM", "MANKIND", "MARICO", "MARUTI", "MFSL", "MAXHEALTH", "MAZDOCK", "MPHASIS",
+                "MCX", "MUTHOOTFIN", "NBCC", "NCC", "NHPC", "NMDC", "NTPC", "NATIONALUM", "NESTLEIND",
+                "NUVAMA", "OBEROIRLTY", "ONGC", "OIL", "PAYTM", "OFSS", "POLICYBZR", "PGEL", "PIIND",
+                "PNBHOUSING", "PAGEIND", "PATANJALI", "PERSISTENT", "PETRONET", "PIDILITIND", "PPLPHARMA",
+                "POLYCAB", "POONAWALLA", "PFC", "POWERGRID", "PRESTIGE", "PNB", "RBLBANK", "RECLTD",
+                "RVNL", "RELIANCE", "SBICARD", "SBILIFE", "SHREECEM", "SJVN", "SRF", "MOTHERSON",
+                "SHRIRAMFIN", "SIEMENS", "SOLARINDS", "SONACOMS", "SBIN", "SAIL", "SUNPHARMA",
+                "SUPREMEIND", "SUZLON", "SYNGENE", "TATACONSUM", "TITAGARH", "TVSMOTOR", "TATACHEM",
+                "TCS", "TATAELXSI", "TATAMOTORS", "TATAPOWER", "TATASTEEL", "TATATECH", "TECHM",
+                "FEDERALBNK", "INDHOTEL", "PHOENIXLTD", "TITAN", "TORNTPHARM", "TORNTPOWER", "TRENT",
+                "TIINDIA", "UNOMINDA", "UPL", "ULTRACEMCO", "UNIONBANK", "UNITDSPR", "VBL", "VEDL",
+                "IDEA", "VOLTAS", "WIPRO", "YESBANK", "ZYDUSLIFE"
             ];
 
             // --- Sound and Notification Logic ---
@@ -692,6 +670,9 @@
                     
                     if (data.simulation_trades) {
                         renderSimulationTrades(data.simulation_trades);
+                    }
+                     if (data.algotrades) {
+                        renderAlgoTrades(data.algotrades);
                     }
                     
                     checkAlerts(data.top_gainers, 'gainer');
@@ -737,13 +718,13 @@
                 let content = '';
                 if (items && items.length > 0) {
                     items.forEach(stock => {
-                        const changeColor = type === 'gainer' ? 'var(--positive-green)' : 'var(--negative-red)';
+                        const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
                         const changePrefix = type === 'gainer' ? '+' : '';
                         const highLowText = type === 'gainer' ? `H: ${stock.day_high}` : `L: ${stock.day_low}`;
                         const fnoIndicator = FNO_STOCKS.includes(stock.symbol) ? `<span class="fno-badge">F&O</span>` : '';
 
                         content += `
-                            <div class="stock-card" data-symbol="${stock.symbol}">
+                            <div class="stock-card" data-symbol="${stock.symbol}" style="padding: 1rem; margin-bottom: 1rem;">
                                 <div class="stock-title">
                                     <div class="symbol">
                                         <i data-feather="bell" class="icon"></i>
@@ -752,7 +733,7 @@
                                     <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
                                 </div>
                                 <p class="stock-info">
-                                    <span class="sector">${stock.sector}</span> | LTP: ₹${stock.ltp} | ${highLowText}
+                                     LTP: ₹${stock.ltp} | ${highLowText}
                                 </p>
                                 <div class="actions">
                                     <form action="{% url 'place_order_cash' %}" method="post" style="display: inline;">
@@ -763,15 +744,7 @@
                                         {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
                                         <button type="submit" class="btn btn-purple"><i data-feather="file-text" class="icon"></i>${type === 'gainer' ? 'Call' : 'Put'}</button>
                                     </form>
-                                    <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="CASH"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
-                                        <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Cash Alert</button>
-                                    </form>
-                                     <form action="{% url 'send_telegram' %}" method="post" style="display: inline;">
-                                        {% csrf_token %}<input type="hidden" name="symbol" value="${stock.symbol}"><input type="hidden" name="trade_type" value="OPTION"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                        <button type="submit" class="btn btn-telegram"><i data-feather="send" class="icon"></i>Option Alert</button>
-                                    </form>
-                                    <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
+                                     <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
                                 </div>
                             </div>
                         `;
@@ -789,12 +762,12 @@
                 let content = '';
                 if (items && items.length > 0) {
                     items.forEach(sector => {
-                        const changeColor = type === 'gainer' ? 'var(--positive-green)' : 'var(--negative-red)';
+                        const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
                         const changePrefix = type === 'gainer' ? '+' : '';
                         content += `
                             <div class="list-item">
                                 <span class="name">${sector.symbol}</span>
-                                <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
+                                <span class="change" style="color: ${changeColor}; font-weight: 600;">${changePrefix}${sector.change.toFixed(2)}%</span>
                             </div>
                         `;
                     });
@@ -848,7 +821,6 @@
                 container.innerHTML = content;
                 feather.replace();
             }
-            
 
             function renderSimulationTrades(trades) {
                 const container = document.getElementById('simulation-trades-container');
@@ -962,7 +934,7 @@
             }
             
             const showMorningPrompt = "{{ show_morning_prompt|yesno:'true,false' }}";
-            if (showMorningPrompt) {
+            if (showMorningPrompt === 'true') {
                 const todayStr = new Date().toISOString().split('T')[0];
                 const promptKey = `morningPromptCount_${todayStr}`;
                 let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0');
@@ -1001,10 +973,10 @@
                     .then(response => {
                         if (response.ok) {
                             saveButton.innerHTML = '<i data-feather="check" class="icon"></i> Saved!';
-                            saveButton.style.backgroundColor = 'var(--positive-green)';
+                            saveButton.style.backgroundColor = 'var(--md-sys-color-positive)';
                         } else {
                             saveButton.innerHTML = '<i data-feather="x" class="icon"></i> Error!';
-                            saveButton.style.backgroundColor = 'var(--negative-red)';
+                            saveButton.style.backgroundColor = 'var(--md-sys-color-negative)';
                             alert('An error occurred. Please try again.');
                         }
                         feather.replace();
@@ -1012,7 +984,7 @@
                     .catch(error => {
                         console.error('Error:', error);
                         saveButton.innerHTML = '<i data-feather="x" class="icon"></i> Error!';
-                        saveButton.style.backgroundColor = 'var(--negative-red)';
+                        saveButton.style.backgroundColor = 'var(--md-sys-color-negative)';
                         feather.replace();
                         alert('A network error occurred. Please try again.');
                     })
