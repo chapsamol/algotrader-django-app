@@ -1013,70 +1013,81 @@ class OptionsTradingClient:
             if trade.status == 'OPEN':
                 self.exit_trade(trade, 0, reason) # Price will be determined by smart limit logic
     def run(self):
-        """Main run loop for the client."""
-        ot_logger.info(f"OPTIONS ({self.account.user.username}): Starting thread.")
-        
-        initialized = False
-        while self.is_running:
-            try:
+    """Main run loop for the client."""
+    ot_logger.info(f"OPTIONS ({self.account.user.username}): Starting trading thread.")
+
+    initialized = False
+    while self.is_running:
+        try:
+            if not initialized:
+                result = self.initialize()
+
+                # Defensive handling: accept tuple, bool, or None
+                if isinstance(result, tuple):
+                    initialized, reason = result
+                elif isinstance(result, bool):
+                    initialized, reason = (result, "" if result else "initialize() returned False")
+                else:
+                    # None or unexpected type
+                    initialized, reason = False, f"initialize() returned unexpected value: {result!r}"
+
                 if not initialized:
-                    initialized, reason = self.initialize()
-                    if not initialized:
-                        ot_logger.error(f"OPTIONS ({self.account.user.username}): Initialization failed: {reason}. Retrying in 60 seconds.")
-                        time.sleep(60)
-                        continue
-
-                if time.time() - self.last_settings_refresh > 60:
-                    self.account.refresh_from_db()
-                    self.last_settings_refresh = time.time()
-                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Refreshed settings from DB.")
-
-                now_ist_time = datetime.now(self.ist).time()
-                if not (self.account.option_trading_start_time <= now_ist_time <= dt_time(15, 30)):
-                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Outside trading window. Pausing.")
-                    time.sleep(10)
+                    ot_logger.error(f"OPTIONS ({self.account.user.username}): Initialization failed: {reason}. Retrying in 60 seconds.")
+                    time.sleep(60)
                     continue
 
-                self.reconcile_trades()
-                self._check_portfolio_pnl()
+            if time.time() - self.last_settings_refresh > 60:
+                self.account.refresh_from_db()
+                self.last_settings_refresh = time.time()
+                ot_logger.info(f"OPTIONS ({self.account.user.username}): Refreshed settings from DB.")
 
-                if now_ist_time <= self.account.option_trading_end_time:
-                    top_gainers_raw = redis_client.get('top_gainers')
-                    top_losers_raw = redis_client.get('top_losers')
-                    gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
-                    losers = json.loads(top_losers_raw) if top_losers_raw else []
+            now_ist_time = datetime.now(self.ist).time()
+            if not (self.account.option_trading_start_time <= now_ist_time <= dt_time(15, 30)):
+                ot_logger.info(f"OPTIONS ({self.account.user.username}): Outside trading window. Pausing.")
+                time.sleep(10)
+                continue
 
-                    fno_stocks = set(settings.SIMULATION_FNO_STOCKS)
-                    traded_today = redis_client.smembers(self.traded_symbols_key)
-                    
-                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Scanning {len(gainers)} gainers and {len(losers)} losers.")
+            self.reconcile_trades()
+            self._check_portfolio_pnl()
 
-                    if now_ist_time >= self.account.option_call_start_time:
-                        for stock in gainers:
-                            if stock['symbol'] in fno_stocks and stock['symbol'] not in traded_today:
-                                if stock.get('day_open') == stock.get('day_low') and stock.get('ltp') >= stock.get('day_high'):
-                                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Found CALL candidate: {stock['symbol']}")
-                                    self.check_and_place_trade(stock, 'CE')
+            if now_ist_time <= self.account.option_trading_end_time:
+                top_gainers_raw = self.redis.get('top_gainers')
+                top_losers_raw = self.redis.get('top_losers')
+                gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
+                losers = json.loads(top_losers_raw) if top_losers_raw else []
 
-                    if now_ist_time >= self.account.option_put_start_time:
-                        for stock in losers:
-                            if stock['symbol'] in fno_stocks and stock['symbol'] not in traded_today:
-                                if stock.get('day_open') == stock.get('day_high') and stock.get('ltp') <= stock.get('day_low'):
-                                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Found PUT candidate: {stock['symbol']}")
-                                    self.check_and_place_trade(stock, 'PE')
-                
-                self.monitor_open_trades()
+                fno_stocks = set(settings.SIMULATION_FNO_STOCKS)
+                traded_today = self.redis.smembers(self.traded_symbols_key) or set()
 
-                if time.time() - self.last_watermark_update_time > 3:
-                    self._batch_update_watermarks()
-                    self.last_watermark_update_time = time.time()
+                ot_logger.info(f"OPTIONS ({self.account.user.username}): Scanning {len(gainers)} gainers and {len(losers)} losers.")
 
-            except Exception as e:
-                ot_logger.error(f"OPTIONS ({self.account.user.username}): Unhandled error in run loop: {e}", exc_info=True)
-            
-            time.sleep(5)
-        
-        ot_logger.info(f"OPTIONS ({self.account.user.username}): Thread stopped.")
+                if now_ist_time >= self.account.option_call_start_time:
+                    for stock in gainers:
+                        if stock['symbol'] in fno_stocks and stock['symbol'] not in traded_today:
+                            if stock.get('day_open') == stock.get('day_low') and stock.get('ltp') >= stock.get('day_high'):
+                                ot_logger.info(f"OPTIONS ({self.account.user.username}): Found CALL candidate: {stock['symbol']}")
+                                self.check_and_place_trade(stock, 'CE')
+
+                if now_ist_time >= self.account.option_put_start_time:
+                    for stock in losers:
+                        if stock['symbol'] in fno_stocks and stock['symbol'] not in traded_today:
+                            if stock.get('day_open') == stock.get('day_high') and stock.get('ltp') <= stock.get('day_low'):
+                                ot_logger.info(f"OPTIONS ({self.account.user.username}): Found PUT candidate: {stock['symbol']}")
+                                self.check_and_place_trade(stock, 'PE')
+
+            self.monitor_open_trades()
+
+            if time.time() - self.last_watermark_update_time > 3:
+                self._batch_update_watermarks()
+                self.last_watermark_update_time = time.time()
+
+        except Exception as e:
+            ot_logger.error(f"OPTIONS ({self.account.user.username}): Unhandled error in run loop: {e}", exc_info=True)
+
+        time.sleep(5)
+
+    ot_logger.info(f"OPTIONS ({self.account.user.username}): Thread stopped.")
+
     # def run(self):
     #     """Main run loop for the client."""
     #     ot_logger.info(f"OPTIONS ({self.account.user.username}): Starting trading thread.")
