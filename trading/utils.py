@@ -167,14 +167,6 @@ def get_strike_step(ltp):
         return 100
 
 
-def get_kite(account):
-    if not account or not account.access_token:
-        return None
-    kite = KiteConnect(api_key=account.api_key)
-    kite.set_access_token(account.access_token)
-    return kite
-
-
 def send_telegram_message(message, bot_token=None, chat_id=None):
     """
     Sends a message to a Telegram channel.

@@ -1014,15 +1014,15 @@ class OptionsTradingClient:
                 self.exit_trade(trade, 0, reason) # Price will be determined by smart limit logic
     def run(self):
         """Main run loop for the client."""
-        ot_logger.info(f"OPTIONS ({self.account.user.username}): Starting trading thread.")
+        ot_logger.info(f"OPTIONS ({self.account.user.username}): Starting thread.")
         
         initialized = False
         while self.is_running:
             try:
                 if not initialized:
-                    initialized = self.initialize()
+                    initialized, reason = self.initialize()
                     if not initialized:
-                        ot_logger.error(f"OPTIONS ({self.account.user.username}): Initialization failed. Retrying in 60 seconds.")
+                        ot_logger.error(f"OPTIONS ({self.account.user.username}): Initialization failed: {reason}. Retrying in 60 seconds.")
                         time.sleep(60)
                         continue
 
