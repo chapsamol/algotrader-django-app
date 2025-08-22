@@ -181,6 +181,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
     class Meta:
         model = Account
         fields = [
+            'is_algotrading_active', 
             'algotrading_capital', 'max_total_trades_per_day', 'max_buy_trades_per_day', 'max_sell_trades_per_day',
             'top_n_candidates', 'gainer_change_threshold', 'loser_change_threshold',
             'use_sector_filter', 'top_n_sectors',
@@ -190,6 +191,8 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'pnl_exit_enabled', 'pnl_profit_target_percentage', 'pnl_stoploss_percentage', 'brokerage_points_per_trade',
         ]
         widgets = {
+            'is_algotrading_active': forms.CheckboxInput(attrs={'class': 'engine-toggle'}), 
+
             'trading_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'trading_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'long_entry_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),

@@ -436,26 +436,20 @@
                     </div>
                 </form>
 
-                <div class="toggle-container" style="margin-top: 1rem;">
-                    <label for="cash-engine-toggle-{{ account.id }}">Cash Engine</label>
-                    <label class="switch">
-                        <input type="checkbox" id="cash-engine-toggle-{{ account.id }}" 
-                               data-url="{% url 'toggle_algo_status' account.id 'cash' %}"
-                               class="engine-toggle" {% if account.is_algotrading_active %}checked{% endif %}>
-                        <span class="slider"></span>
-                    </label>
-                    <span id="cash-status-{{ account.id }}" style="font-weight: 500; color: {% if account.is_algotrading_active %}var(--positive-green){% else %}var(--negative-red){% endif %};">
-                        {% if account.is_algotrading_active %}Active{% else %}Inactive{% endif %}
-                    </span>
-                </div>
-                
                 <details style="margin-top: 1.5rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Cash Algotrading Settings</summary>
                     <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_algo_forms|get_item:account.id %}
                         <div class="algo-settings-form">
-                            <fieldset class="algo-settings-fieldset"><legend>Capital & Limits</legend>
+                            <fieldset class="algo-settings-fieldset"><legend>Activation & Limits</legend>
+                                <div class="form-group checkbox-group">
+                                    {{ form.is_algotrading_active.label_tag }}
+                                    <label class="switch">
+                                        {{ form.is_algotrading_active }}
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
                                 <div class="form-group">{{ form.algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div>
                                 <div class="form-group">{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div>
                                 <div class="form-group">{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div>
@@ -499,27 +493,23 @@
                     </form>
                 </details>
 
-                <div class="toggle-container" style="margin-top: 1rem;">
-                    <label for="options-engine-toggle-{{ account.id }}">Options Engine</label>
-                    <label class="switch">
-                        <input type="checkbox" id="options-engine-toggle-{{ account.id }}" 
-                               data-url="{% url 'toggle_algo_status' account.id 'options' %}"
-                               class="engine-toggle" {% if account.is_option_trading_active %}checked{% endif %}>
-                        <span class="slider"></span>
-                    </label>
-                    <span id="options-status-{{ account.id }}" style="font-weight: 500; color: {% if account.is_option_trading_active %}var(--positive-green){% else %}var(--negative-red){% endif %};">
-                        {% if account.is_option_trading_active %}Active{% else %}Inactive{% endif %}
-                    </span>
-                </div>
-
                 <details style="margin-top: 1rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Options Trading Settings</summary>
                     <form action="{% url 'update_options_trading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_options_forms|get_item:account.id %}
                         <div class="algo-settings-form">
-                            <fieldset class="algo-settings-fieldset"><legend>Wallet & Trade Params</legend>
+                            <fieldset class="algo-settings-fieldset"><legend>Activation & Wallet</legend>
+                                <div class="form-group checkbox-group">
+                                    {{ form.is_option_trading_active.label_tag }}
+                                    <label class="switch">
+                                        {{ form.is_option_trading_active }}
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
                                 <div class="form-group">{{ form.option_wallet.label_tag }} {{ form.option_wallet }}</div>
+                            </fieldset>
+                            <fieldset class="algo-settings-fieldset"><legend>Trade Parameters</legend>
                                 <div class="form-group">{{ form.option_lots.label_tag }} {{ form.option_lots }}</div>
                                 <div class="form-group">{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div>
                             </fieldset>
