@@ -1074,67 +1074,29 @@ def kite_login(request, account_id):
     kite = KiteConnect(api_key=account.api_key)
     return redirect(kite.login_url())
 
-# @login_required
-# def toggle_algo_status(request, account_id, engine_type):
-#     """
-#     Handles AJAX requests to toggle the status of a trading engine.
-#     """
-#     if request.method == 'POST':
-#         account = get_object_or_404(Account, id=account_id, user=request.user)
-        
-#         if engine_type == 'cash':
-#             account.is_algotrading_active = not account.is_algotrading_active
-#             account.save(update_fields=['is_algotrading_active'])
-#             new_status = account.is_algotrading_active
-#         elif engine_type == 'options':
-#             account.is_option_trading_active = not account.is_option_trading_active
-#             account.save(update_fields=['is_option_trading_active'])
-#             new_status = account.is_option_trading_active
-#         else:
-#             return JsonResponse({'status': 'error', 'message': 'Invalid engine type.'}, status=400)
-            
-#         return JsonResponse({'status': 'success', 'is_active': new_status})
-    
-#     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=400)
-
 @login_required
-@require_POST
 def toggle_algo_status(request, account_id, engine_type):
     """
     Handles AJAX requests to toggle the status of a trading engine.
-    Accepts POST (JSON or form) and toggles the account flag.
-    Returns JSON: {'status': 'success', 'is_active': bool} or error.
     """
-    try:
+    if request.method == 'POST':
         account = get_object_or_404(Account, id=account_id, user=request.user)
-    except Exception as e:
-        logger.exception("Account lookup failed in toggle_algo_status")
-        return JsonResponse({'status': 'error', 'message': 'Account not found.'}, status=404)
-
-    try:
-        # No need to read request body for toggling; we just flip the flag server-side.
+        
         if engine_type == 'cash':
-            account.is_algotrading_active = not bool(account.is_algotrading_active)
+            account.is_algotrading_active = not account.is_algotrading_active
             account.save(update_fields=['is_algotrading_active'])
-            new_status = bool(account.is_algotrading_active)
-
+            new_status = account.is_algotrading_active
         elif engine_type == 'options':
-            account.is_option_trading_active = not bool(account.is_option_trading_active)
+            account.is_option_trading_active = not account.is_option_trading_active
             account.save(update_fields=['is_option_trading_active'])
-            new_status = bool(account.is_option_trading_active)
-
+            new_status = account.is_option_trading_active
         else:
             return JsonResponse({'status': 'error', 'message': 'Invalid engine type.'}, status=400)
-
-        # Optionally log
-        logger.info("Toggled %s engine for account %s to %s (user=%s)",
-                    engine_type, account.id, new_status, request.user.username)
-
+            
         return JsonResponse({'status': 'success', 'is_active': new_status})
+    
+    return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=400)
 
-    except Exception as e:
-        logger.exception("Error toggling engine status")
-        return JsonResponse({'status': 'error', 'message': 'Internal server error.'}, status=500)
 def callback(request):
     request_token = request.GET.get('request_token')
     account_id = request.session.get('kite_login_account_id')

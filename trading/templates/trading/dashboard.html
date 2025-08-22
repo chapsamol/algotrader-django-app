@@ -291,8 +291,8 @@
         .algo-settings-fieldset { border: 1px solid var(--border-color); border-radius: 8px; padding: 1.5rem; }
         .algo-settings-fieldset legend { padding: 0 0.5rem; font-weight: 600; color: var(--accent-blue); font-family: var(--font-primary); }
         .algo-settings-form .form-group { margin-bottom: 1rem; }
-        .algo-settings-form input[type="checkbox"] { width: auto; margin-right: 0.5rem; transform: scale(1.2); }
-        .checkbox-group { display: flex; align-items: center; }
+        .algo-settings-form input[type="checkbox"] { display: none; } /* Hide original checkbox */
+        .checkbox-group { display: flex; align-items: center; gap: 1rem; }
         
         details > summary {
             cursor: pointer;
@@ -305,13 +305,10 @@
             background-color: var(--bg-tertiary);
         }
         .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
-        .switch input { opacity: 0; width: 0; height: 0; }
-        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #4A4A4A; transition: .4s; border-radius: 28px; }
-        .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        .switch .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #4A4A4A; transition: .4s; border-radius: 28px; }
+        .switch .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
         input:checked + .slider { background-color: var(--accent-blue); }
         input:checked + .slider:before { transform: translateX(22px); }
-        .toggle-container { display: flex; align-items: center; gap: 1rem; padding: 1rem; background-color: var(--bg-primary); border-radius: 8px; margin-bottom: 1.5rem; }
-        .toggle-container label { font-weight: 600; font-family: var(--font-primary); }
 
         @keyframes vibrate {
             0%, 100% { transform: translate(0); }
@@ -435,7 +432,7 @@
                         {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn btn-sell"><i data-feather="trash" class="icon"></i> Delete</a>{% endif %}
                     </div>
                 </form>
-
+                
                 <details style="margin-top: 1.5rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Cash Algotrading Settings</summary>
                     <form action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
@@ -964,63 +961,23 @@
                 });
             }
             
-            function checkMorningPrompt() {
-                const now = new Date();
-                const istTime = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-                const hours = istTime.getHours();
-                const minutes = istTime.getMinutes();
-                
-                const isTimeWindow = (hours === 9 && minutes < 15);
-                
-                if (isTimeWindow) {
-                    const todayStr = istTime.toISOString().split('T')[0];
-                    const promptKey = `morningPromptCount_${todayStr}`;
-                    let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0');
+            // --- Morning Token Prompt Logic ---
+            const showMorningPrompt = "{{ show_morning_prompt|yesno:'true,false' }}" === "true";
+            if (showMorningPrompt) {
+                const todayStr = new Date().toISOString().split('T')[0];
+                const promptKey = `morningPromptCount_${todayStr}`;
+                let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0');
 
-                    if (promptCount < 2) {
-                        document.getElementById('morning-token-prompt').classList.add('active');
-                        sessionStorage.setItem(promptKey, promptCount + 1);
-                    }
+                if (promptCount < 2) {
+                    document.getElementById('morning-token-prompt').classList.add('active');
+                    sessionStorage.setItem(promptKey, promptCount + 1);
                 }
             }
-            checkMorningPrompt();
             
             document.getElementById('close-token-prompt-btn').addEventListener('click', () => {
                 document.getElementById('morning-token-prompt').classList.remove('active');
             });
-
-            document.querySelectorAll('.engine-toggle').forEach(toggle => {
-                toggle.addEventListener('change', function() {
-                    const url = this.dataset.url;
-                    const originalState = !this.checked;
-
-                    fetch(url, {
-                        method: 'POST',
-                        headers: {
-                            'X-CSRFToken': '{{ csrf_token }}',
-                            'Content-Type': 'application/json'
-                        },
-                    })
-                    .then(response => {
-                        if (!response.ok) {
-                            throw new Error('Network response was not ok');
-                        }
-                        return response.json();
-                    })
-                    .then(data => {
-                        if (data.status !== 'success') {
-                            this.checked = originalState;
-                            alert(`Failed to update status: ${data.message || 'Unknown error'}`);
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error toggling engine status:', error);
-                        this.checked = originalState;
-                        alert('An error occurred while communicating with the server. Please try again.');
-                    });
-                });
-            });
-
+            
             // Initial load and interval
             updateDashboardData();
             setInterval(updateDashboardData, 5000);
