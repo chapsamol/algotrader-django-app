@@ -266,7 +266,7 @@
       {% for account in accounts %}
       <div class="stock-card" data-symbol="{{ account.account_name }}" style="margin-bottom: 24px;">
         <div class="stock-title">{{ account.account_name }} {% if account.is_master %}(Master){% endif %}</div>
-        <form action="{% url 'update_trading_settings' account.id %}" method="post">{% csrf_token %}
+        <form class="ajax-form" action="{% url 'update_trading_settings' account.id %}" method="post">{% csrf_token %}
             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px;">
                 <div class="form-group"><label for="trade_capital_{{account.id}}">Manual Cash Capital</label><input type="number" id="trade_capital_{{account.id}}" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
                 <div class="form-group"><label for="manual_option_lots_{{account.id}}">Manual Option Lots</label><input type="number" id="manual_option_lots_{{account.id}}" name="manual_option_lots" value="{{ account.manual_option_lots }}" min="1"></div>
@@ -287,30 +287,10 @@
             {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn"><span class="material-icons">delete</span>Delete</a>{% endif %}
           </div>
         </form>
-        <div style="display: flex; justify-content: space-around; padding: 16px 0;">
-            <div style="text-align: center;">
-                <label for="cash-engine-toggle-{{ account.id }}">Cash Engine</label>
-                <label class="switch" style="margin-top: 8px;">
-                    <input type="checkbox" id="cash-engine-toggle-{{ account.id }}" 
-                           data-url="{% url 'toggle_algo_status' account.id 'cash' %}"
-                           class="engine-toggle" {% if account.is_algotrading_active %}checked{% endif %}>
-                    <span class="slider"></span>
-                </label>
-            </div>
-            <div style="text-align: center;">
-                <label for="options-engine-toggle-{{ account.id }}">Options Engine</label>
-                <label class="switch" style="margin-top: 8px;">
-                    <input type="checkbox" id="options-engine-toggle-{{ account.id }}" 
-                           data-url="{% url 'toggle_algo_status' account.id 'options' %}"
-                           class="engine-toggle" {% if account.is_option_trading_active %}checked{% endif %}>
-                    <span class="slider"></span>
-                </label>
-            </div>
-        </div>
-        <details style="margin-top:16px;"><summary style="cursor:pointer;font-weight:500;">Cash Algotrading Settings</summary>
-          <form action="{% url 'update_user_algotrading_settings' account.id %}" method="post" style="margin-top:16px;">{% csrf_token %}{% with form=account_algo_forms|get_item:account.id %}
+        <details style="margin-top:24px;"><summary style="cursor:pointer;font-weight:500;">Cash Algotrading Settings</summary>
+          <form class="ajax-form" action="{% url 'update_user_algotrading_settings' account.id %}" method="post" style="margin-top:16px;">{% csrf_token %}{% with form=account_algo_forms|get_item:account.id %}
             <div class="algo-settings-form">
-              <fieldset><legend>Capital & Limits</legend><div>{{ form.algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div><div>{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div><div>{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div><div>{{ form.max_sell_trades_per_day.label_tag }} {{ form.max_sell_trades_per_day }}</div></fieldset>
+              <fieldset><legend>Activation & Limits</legend><div class="checkbox-group">{{ form.is_algotrading_active }} {{ form.is_algotrading_active.label_tag }}</div><div>{{ form.algotrading_capital.label_tag }} {{ form.algotrading_capital }}</div><div>{{ form.max_total_trades_per_day.label_tag }} {{ form.max_total_trades_per_day }}</div><div>{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div><div>{{ form.max_sell_trades_per_day.label_tag }} {{ form.max_sell_trades_per_day }}</div></fieldset>
               <fieldset><legend>Entry Filters</legend><div>{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div><div>{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div><div>{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div><div class="checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div><div>{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div></fieldset>
               <fieldset><legend>Timing</legend><div>{{ form.trading_start_time.label_tag }} {{ form.trading_start_time }}</div><div>{{ form.trading_end_time.label_tag }} {{ form.trading_end_time }}</div><div>{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div><div>{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div></fieldset>
               <fieldset><legend>Stock Exit Strategy</legend><div>{{ form.algotrading_target_percentage.label_tag }} {{ form.algotrading_target_percentage }}</div><div>{{ form.algotrading_stoploss_percentage.label_tag }} {{ form.algotrading_stoploss_percentage }}</div><div>{{ form.algotrading_trailing_stoploss_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_percentage }}</div></fieldset>
@@ -321,9 +301,10 @@
           </form>
         </details>
         <details style="margin-top:16px;"><summary style="cursor:pointer;font-weight:500;">Options Trading Settings</summary>
-          <form action="{% url 'update_options_trading_settings' account.id %}" method="post" style="margin-top:16px;">{% csrf_token %}{% with form=account_options_forms|get_item:account.id %}
+          <form class="ajax-form" action="{% url 'update_options_trading_settings' account.id %}" method="post" style="margin-top:16px;">{% csrf_token %}{% with form=account_options_forms|get_item:account.id %}
             <div class="algo-settings-form">
-                <fieldset><legend>Wallet & Trade Params</legend><div>{{ form.option_wallet.label_tag }} {{ form.option_wallet }}</div><div>{{ form.option_lots.label_tag }} {{ form.option_lots }}</div><div>{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div></fieldset>
+                <fieldset><legend>Activation & Wallet</legend><div class="checkbox-group">{{ form.is_option_trading_active }} {{ form.is_option_trading_active.label_tag }}</div><div>{{ form.option_wallet.label_tag }} {{ form.option_wallet }}</div></fieldset>
+                <fieldset><legend>Trade Parameters</legend><div>{{ form.option_lots.label_tag }} {{ form.option_lots }}</div><div>{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div></fieldset>
                 <fieldset><legend>Daily Trade Limits</legend><div>{{ form.option_max_total_trades.label_tag }} {{ form.option_max_total_trades }}</div><div>{{ form.option_max_call_trades.label_tag }} {{ form.option_max_call_trades }}</div><div>{{ form.option_max_put_trades.label_tag }} {{ form.option_max_put_trades }}</div></fieldset>
                 <fieldset><legend>Exit Strategy (Premium %)</legend><div>{{ form.option_target_percentage.label_tag }} {{ form.option_target_percentage }}</div><div>{{ form.option_sl_percentage.label_tag }} {{ form.option_sl_percentage }}</div><div>{{ form.option_trailing_sl_percentage.label_tag }} {{ form.option_trailing_sl_percentage }}</div></fieldset>
                 <fieldset><legend>P&L Exit Strategy</legend><div class="checkbox-group">{{ form.option_pnl_exit_enabled }} {{ form.option_pnl_exit_enabled.label_tag }}</div><div>{{ form.option_pnl_profit_target.label_tag }} {{ form.option_pnl_profit_target }}</div><div>{{ form.option_pnl_stop_loss.label_tag }} {{ form.option_pnl_stop_loss }}</div></fieldset>
@@ -615,59 +596,64 @@
         });
     }
     
-    function checkMorningPrompt() {
-        const now = new Date();
-        const istTime = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
-        const hours = istTime.getHours();
-        const minutes = istTime.getMinutes();
-        
-        const isTimeWindow = (hours === 9 && minutes < 15);
-        
-        if (isTimeWindow) {
-            const todayStr = istTime.toISOString().split('T')[0];
-            const promptKey = `morningPromptCount_${todayStr}`;
-            let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0');
+    const showMorningPrompt = "{{ show_morning_prompt|yesno:'true,false' }}" === "true";
+    if (showMorningPrompt) {
+        const todayStr = new Date().toISOString().split('T')[0];
+        const promptKey = `morningPromptCount_${todayStr}`;
+        let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0');
 
-            if (promptCount < 2) {
-                document.getElementById('morning-token-prompt').classList.add('active');
-                sessionStorage.setItem(promptKey, promptCount + 1);
-            }
+        if (promptCount < 2) {
+            document.getElementById('morning-token-prompt').classList.add('active');
+            sessionStorage.setItem(promptKey, promptCount + 1);
         }
     }
-    checkMorningPrompt();
     
     document.getElementById('close-token-prompt-btn').addEventListener('click', () => {
         document.getElementById('morning-token-prompt').classList.remove('active');
     });
 
-    document.querySelectorAll('.engine-toggle').forEach(toggle => {
-        toggle.addEventListener('change', function() {
-            const url = this.dataset.url;
-            const originalState = !this.checked;
+    // --- AJAX Form Submission ---
+    document.querySelectorAll('.ajax-form').forEach(form => {
+        form.addEventListener('submit', function(event) {
+            event.preventDefault();
+
+            const saveButton = this.querySelector('button[type="submit"]');
+            const originalButtonText = saveButton.innerHTML;
+            saveButton.innerHTML = '<span class="material-icons">hourglass_top</span> Saving...';
+            saveButton.disabled = true;
+
+            const formData = new FormData(this);
+            const url = this.action;
 
             fetch(url, {
                 method: 'POST',
+                body: formData,
                 headers: {
-                    'X-CSRFToken': '{{ csrf_token }}',
-                    'Content-Type': 'application/json'
-                },
+                    'X-CSRFToken': '{{ csrf_token }}'
+                }
             })
             .then(response => {
-                if (!response.ok) {
-                    throw new Error('Network response was not ok');
-                }
-                return response.json();
-            })
-            .then(data => {
-                if (data.status !== 'success') {
-                    this.checked = originalState;
-                    alert(`Failed to update status: ${data.message || 'Unknown error'}`);
+                if (response.ok) {
+                    saveButton.innerHTML = '<span class="material-icons">check</span> Saved!';
+                    saveButton.style.backgroundColor = 'var(--color-positive)';
+                } else {
+                    saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
+                    saveButton.style.backgroundColor = 'var(--color-danger)';
+                    alert('An error occurred. Please try again.');
                 }
             })
             .catch(error => {
-                console.error('Error toggling engine status:', error);
-                this.checked = originalState;
-                alert('An error occurred while communicating with the server. Please try again.');
+                console.error('Error:', error);
+                saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
+                saveButton.style.backgroundColor = 'var(--color-danger)';
+                alert('A network error occurred. Please try again.');
+            })
+            .finally(() => {
+                setTimeout(() => {
+                    saveButton.innerHTML = originalButtonText;
+                    saveButton.style.backgroundColor = '';
+                    saveButton.disabled = false;
+                }, 2000);
             });
         });
     });
