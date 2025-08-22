@@ -267,6 +267,7 @@ class AlgoTrade(models.Model):
     index_at_entry = models.FloatField(null=True, blank=True)
     index_high_water_mark = models.FloatField(null=True, blank=True)
     index_low_water_mark = models.FloatField(null=True, blank=True)
+    trade_type = models.CharField(max_length=10, default='CASH') 
 
     def __str__(self):
         return f"{self.transaction_type} {self.quantity} {self.symbol} @ {self.entry_price}"
