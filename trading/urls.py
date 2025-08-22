@@ -70,7 +70,8 @@ urlpatterns = [
     path('api/check_ws_status/', views.check_ws_status, name='check_ws_status'),
     path('api/volatility_scanner_data/', views.get_volatility_scanner_data, name='get_volatility_scanner_data'),
     path('api/live_scanner_data/', views.get_live_scanner_data, name='get_live_scanner_data'),
-  
+    path('api/toggle_algo_status/<int:account_id>/<str:engine_type>/', views.toggle_algo_status, name='toggle_algo_status'), # <-- THIS LINE IS THE FIX
+
 
 # --- NEW: Analysis Hub & Backtester URLs ---
 
