@@ -292,7 +292,7 @@
                 <label for="cash-engine-toggle-{{ account.id }}">Cash Engine</label>
                 <label class="switch" style="margin-top: 8px;">
                     <input type="checkbox" id="cash-engine-toggle-{{ account.id }}" 
-                           data-account-id="{{ account.id }}" data-engine-type="cash" 
+                           data-url="{% url 'toggle_algo_status' account.id 'cash' %}"
                            class="engine-toggle" {% if account.is_algotrading_active %}checked{% endif %}>
                     <span class="slider"></span>
                 </label>
@@ -301,7 +301,7 @@
                 <label for="options-engine-toggle-{{ account.id }}">Options Engine</label>
                 <label class="switch" style="margin-top: 8px;">
                     <input type="checkbox" id="options-engine-toggle-{{ account.id }}" 
-                           data-account-id="{{ account.id }}" data-engine-type="options" 
+                           data-url="{% url 'toggle_algo_status' account.id 'options' %}"
                            class="engine-toggle" {% if account.is_option_trading_active %}checked{% endif %}>
                     <span class="slider"></span>
                 </label>
@@ -642,11 +642,10 @@
 
     document.querySelectorAll('.engine-toggle').forEach(toggle => {
         toggle.addEventListener('change', function() {
-            const accountId = this.dataset.accountId;
-            const engineType = this.dataset.engineType;
+            const url = this.dataset.url;
             const originalState = !this.checked;
 
-            fetch(`/api/toggle_algo_status/${accountId}/${engineType}/`, {
+            fetch(url, {
                 method: 'POST',
                 headers: {
                     'X-CSRFToken': '{{ csrf_token }}',
