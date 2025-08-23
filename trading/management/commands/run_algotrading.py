@@ -604,14 +604,22 @@ class TradingClient:
                     logger.warning(f"ALGO ({self.account.user.username}): Temporary DB error checking trade {trade.id}: {e}. Will retry on next tick.")
                     redis_client.delete(lock_key)
                     return
-
+                # --- FIX: Use filled_quantity for exit order ---
+                if trade_to_update.filled_quantity == 0:
+                    logger.warning(f"ALGO ({self.account.user.username}): Attempted to exit {trade.symbol} but filled quantity is zero. Marking as closed.")
+                    trade_to_update.status = 'CLOSED'
+                    trade_to_update.exit_reason = "Zero Fill Exit"
+                    trade_to_update.save()
+                    self.open_trades.pop(trade.id, None)
+                    redis_client.delete(lock_key)
+                    return
                 redis_client.sadd(self.exiting_trades_key, trade.id)
                 
                 exit_transaction_type = 'SELL' if trade.transaction_type == 'BUY' else 'BUY'
                 order_id = self.place_order_with_retry(
                     variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
                     tradingsymbol=trade.symbol, transaction_type=exit_transaction_type,
-                    quantity=trade.quantity, product=self.kite.PRODUCT_MIS,
+                    quantity=trade_to_update.filled_quantity, product=self.kite.PRODUCT_MIS,
                     order_type=self.kite.ORDER_TYPE_MARKET
                 )
                 
@@ -646,24 +654,35 @@ class TradingClient:
                     
                     last_order = order_history[-1]
                     if last_order['status'] == 'COMPLETE':
-                        trade.status = 'OPEN'
-                        trade.entry_price = last_order['average_price']
-                        trade.high_water_mark = trade.entry_price
-                        trade.low_water_mark = trade.entry_price
-                        if trade.index_at_entry:
-                            trade.index_high_water_mark = trade.index_at_entry
-                            trade.index_low_water_mark = trade.index_at_entry
-                        trade.save()
+                        filled_qty = last_order.get('filled_quantity', 0)
+                        if filled_qty > 0:
+                            trade.status = 'OPEN'
+                            trade.entry_price = last_order['average_price']
+                            trade.high_water_mark = trade.entry_price
+                            trade.low_water_mark = trade.entry_price
+                            if trade.index_at_entry:
+                                trade.index_high_water_mark = trade.index_at_entry
+                                trade.index_low_water_mark = trade.index_at_entry
+                            trade.save()
+                            
+                            self.open_trades[trade.id] = trade
                         
-                        self.open_trades[trade.id] = trade
-                        
-                        pipe = redis_client.pipeline()
-                        pipe.sadd(self.monitored_symbols_key, trade.symbol)
-                        if trade.index_symbol:
-                            pipe.sadd(self.monitored_symbols_key, trade.index_symbol)
-                        pipe.execute()
-                        logger.info(f"ALGO ({self.account.user.username}): ENTRY RECONCILED for {trade.symbol} to OPEN")
-                        
+                            pipe = redis_client.pipeline()
+                            pipe.sadd(self.monitored_symbols_key, trade.symbol)
+                            if trade.index_symbol:
+                                pipe.sadd(self.monitored_symbols_key, trade.index_symbol)
+                            pipe.execute()
+                            logger.info(f"ALGO ({self.account.user.username}): ENTRY RECONCILED for {trade.symbol} to OPEN")
+                            # "All or Nothing" Logic
+                            if self.account.enforce_full_order and filled_qty < trade.quantity * 0.95: # 95% threshold
+                                logger.warning(f"ALGO ({self.account.user.username}): Partial fill for {trade.symbol} ({filled_qty}/{trade.quantity}). Squaring off immediately.")
+                                self.exit_trade(trade, "Partial Fill Exit")
+                        else:
+                            trade.status = 'FAILED'
+                            trade.save()
+                            self._safe_decr_trade_count(trade.transaction_type)
+                            logger.warning(f"ALGO ({self.account.user.username}): Entry for {trade.symbol} FAILED (0 quantity filled).") 
+
                     elif last_order['status'] in ['REJECTED', 'CANCELLED']:
                         trade.status = 'FAILED'
                         trade.save()

@@ -527,7 +527,9 @@
         html += '</tbody></table>'; container.innerHTML = html;
     }
 
+    let isUserInteracting = false;
     async function updateDashboardData() {
+      if(isUserInteracting) return;
       try {
         const response = await fetch("{% url 'get_dashboard_data' %}");
         if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
@@ -544,6 +546,17 @@
 
     updateDashboardData();
     setInterval(updateDashboardData, 5000);
+    
+    // --- Pause on Interaction Logic ---
+    ['top-gaining-stocks', 'top-losing-stocks'].forEach(id => {
+        const container = document.getElementById(id);
+        if (container) {
+            container.addEventListener('mouseenter', () => isUserInteracting = true);
+            container.addEventListener('mouseleave', () => isUserInteracting = false);
+            container.addEventListener('touchstart', () => isUserInteracting = true, {passive: true});
+            container.addEventListener('touchend', () => isUserInteracting = false);
+        }
+    });
 
     const disclaimerModal = document.getElementById('disclaimer-modal');
     const closeDisclaimerBtn = document.getElementById('close-disclaimer-btn');
@@ -644,17 +657,17 @@
             .then(response => {
                 if (response.ok) {
                     saveButton.innerHTML = '<span class="material-icons">check</span> Saved!';
-                    saveButton.style.backgroundColor = 'var(--positive-green)';
+                    saveButton.style.backgroundColor = 'var(--color-positive)';
                 } else {
                     saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
-                    saveButton.style.backgroundColor = 'var(--negative-red)';
+                    saveButton.style.backgroundColor = 'var(--color-danger)';
                     alert('An error occurred. Please try again.');
                 }
             })
             .catch(error => {
                 console.error('Error:', error);
                 saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
-                saveButton.style.backgroundColor = 'var(--negative-red)';
+                saveButton.style.backgroundColor = 'var(--color-danger)';
                 alert('A network error occurred. Please try again.');
             })
             .finally(() => {

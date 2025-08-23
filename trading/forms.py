@@ -182,7 +182,9 @@ class AlgoTradingSettingsForm(forms.ModelForm):
         model = Account
         fields = [
             'is_algotrading_active', 
-            'algotrading_capital', 'max_total_trades_per_day', 'max_buy_trades_per_day', 'max_sell_trades_per_day',
+            'algotrading_capital',
+            'enforce_full_order',
+             'max_total_trades_per_day', 'max_buy_trades_per_day', 'max_sell_trades_per_day',
             'top_n_candidates', 'gainer_change_threshold', 'loser_change_threshold',
             'use_sector_filter', 'top_n_sectors',
             'trading_start_time', 'trading_end_time', 'long_entry_start_time', 'short_entry_start_time',
@@ -192,7 +194,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
         ]
         widgets = {
             'is_algotrading_active': forms.CheckboxInput(attrs={'class': 'engine-toggle'}), 
-
+            'enforce_full_order': forms.CheckboxInput(attrs={'class': 'engine-toggle'}),
             'trading_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'trading_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'long_entry_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
@@ -200,6 +202,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
         }
         labels = {
             'algotrading_capital': 'Capital per Trade (₹)',
+             'enforce_full_order': 'Enforce Full Order Execution',
             'top_n_candidates': 'Top N Stocks to Scan',
             'gainer_change_threshold': 'Gainer Max % Change',
             'loser_change_threshold': 'Loser Min % Change',

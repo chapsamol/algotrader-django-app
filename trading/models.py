@@ -100,6 +100,8 @@ class Account(models.Model):
     algotrading_target_percentage = models.FloatField(default=2.0)
     algotrading_stoploss_percentage = models.FloatField(default=1.0)
     algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
+    enforce_full_order = models.BooleanField(default=True, verbose_name="Enforce Full Order Execution", help_text="If enabled, partially filled orders will be squared off immediately.")
+
     # Trade Limits
     max_total_trades_per_day = models.PositiveIntegerField(default=4)
     max_buy_trades_per_day = models.PositiveIntegerField(default=2)
@@ -252,6 +254,7 @@ class AlgoTrade(models.Model):
     symbol = models.CharField(max_length=50)
     transaction_type = models.CharField(max_length=4)  # 'BUY' or 'SELL'
     quantity = models.PositiveIntegerField()
+    filled_quantity = models.PositiveIntegerField(default=0)
     entry_price = models.FloatField()
     exit_price = models.FloatField(null=True, blank=True)
     status = models.CharField(max_length=20, default='PENDING_ENTRY')  # PENDING_ENTRY, OPEN, PENDING_EXIT, CLOSED, FAILED

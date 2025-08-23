@@ -658,7 +658,9 @@
             }
             
             // --- Dashboard Data Update Logic ---
+            let isUserInteracting = false;
             async function updateDashboardData() {
+                if (isUserInteracting) return; // Pause refresh on hover
                 try {
                     const response = await fetch("{% url 'get_dashboard_data' %}");
                     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
