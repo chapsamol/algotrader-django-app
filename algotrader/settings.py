@@ -12,7 +12,7 @@ SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-default-key-for-local
 
 DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 logger = logging.getLogger(__name__)
-ALLOWED_HOSTS = ['amol-algo-trader-2025-a47d0fcd03a4.herokuapp.com', 'clicktrade.live', 'www.clicktrade.live']
+ALLOWED_HOSTS = ['sanchit-algo-app.herokuapp.com', 'ionealgo.live', 'www.ionealgo.live']
 HEROKU_APP_NAME = os.environ.get('HEROKU_APP_NAME')
 if HEROKU_APP_NAME:
     ALLOWED_HOSTS.append(f"{HEROKU_APP_NAME}.herokuapp.com")
@@ -21,7 +21,7 @@ else:
 
 CSRF_TRUSTED_ORIGINS = [
     f'https://{HEROKU_APP_NAME}.herokuapp.com' for HEROKU_APP_NAME in [os.environ.get('HEROKU_APP_NAME')] if HEROKU_APP_NAME
-] + ['https://clicktrade.live', 'https://www.clicktrade.live']
+] + ['https://ionealgo.live', 'https://www.ionealgo.live']
 
 # --- NEW: Production Email Backend ---
 # In production, use a real email service like SendGrid or Amazon SES.
