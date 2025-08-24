@@ -932,7 +932,6 @@ class Command(BaseCommand):
                                 self.stdout.write(f"Stopping OPTIONS thread for deactivated account {account_id}...")
                                 client_data['instance'].is_running = False
                                 del running_option_client_threads[account_id]
-
                         # Start threads for new option accounts
                         for account in active_option_accounts:
                             if account.id not in running_option_client_threads:
