@@ -12,7 +12,7 @@ SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-default-key-for-local
 
 DEBUG = os.environ.get('DEBUG', 'False') == 'True'
 logger = logging.getLogger(__name__)
-ALLOWED_HOSTS = ['sanchit-algo-app.herokuapp.com', 'ionealgo.live', 'www.ionealgo.live']
+ALLOWED_HOSTS = ['sanchit-algo-app-3229d2233715.herokuapp.com', 'ionealgo.live', 'www.ionealgo.live']
 HEROKU_APP_NAME = os.environ.get('HEROKU_APP_NAME')
 if HEROKU_APP_NAME:
     ALLOWED_HOSTS.append(f"{HEROKU_APP_NAME}.herokuapp.com")
