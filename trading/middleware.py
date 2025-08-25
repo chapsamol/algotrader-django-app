@@ -71,8 +71,8 @@ class SubscriptionCheckMiddleware:
             reverse('user_guide'), reverse('api_setup_guide'),
             reverse('callback'),
         ]
-        
-        always_allowed_prefixes = ['/password_reset/', '/setup-2fa/', '/otp-verify/', '/admin/']
+
+        always_allowed_prefixes = ['/kite/login/', '/password_reset/', '/setup-2fa/', '/otp-verify/', '/admin/']
 
         if path in always_allowed_paths or any(path.startswith(prefix) for prefix in always_allowed_prefixes):
             return self.get_response(request)
