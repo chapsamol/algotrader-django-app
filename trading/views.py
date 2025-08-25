@@ -150,7 +150,8 @@ def signup_view(request):
                 user=user,
                 account_name=f"{user.username}-account",
                 is_master=False,
-                subscription_expiry=timezone.now() + timedelta(days=1),
+                # --- FIX: Changed trial period from 1 day to 2 days ---
+                subscription_expiry=timezone.now() + timedelta(days=2),
                 secret_question=form.cleaned_data['secret_question']
             )
             account.set_secret_answer(form.cleaned_data['secret_answer'])
