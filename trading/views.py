@@ -869,8 +869,11 @@ def subscription_view(request):
 
 @login_required
 def class_recordings(request):
+    """
+    Displays the course library for subscribed users. Access is controlled by middleware.
+    Superusers can also add new recordings from this page.
+    """
     if request.method == 'POST' and request.user.is_superuser:
-        # Logic for adding a new recording
         course_id = request.POST.get('course')
         title = request.POST.get('title')
         youtube_url = request.POST.get('youtube_url')
@@ -888,23 +891,8 @@ def class_recordings(request):
             messages.error(request, "All fields are required to add a new recording.")
         return redirect('class_recordings')
 
-    # Logic for displaying the page (GET request)
-    all_courses = Course.objects.all().prefetch_related('recordings')
-    user_account = Account.objects.filter(user=request.user).first()
-    
-    accessible_courses = set()
-    if user_account:
-        if user_account.full_course_expiry and user_account.full_course_expiry > timezone.now():
-            accessible_courses = {course.id for course in all_courses}
-        else:
-            accessible_courses = {course.id for course in user_account.purchased_courses.all()}
-    
-    demo_course = Course.objects.filter(is_demo_course=True).first()
-    if demo_course:
-        accessible_courses.add(demo_course.id)
-
-    for course in all_courses:
-        course.is_accessible = course.id in accessible_courses
+    # Fetch all courses with their recordings. The middleware has already verified access.
+    all_courses = Course.objects.all().prefetch_related('recordings').order_by('title')
 
     context = {
         'courses': all_courses,
