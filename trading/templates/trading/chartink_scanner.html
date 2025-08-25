@@ -1,281 +1,228 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Chartink Scanner Algotrading</title>
-    <link href="https://fonts.googleapis.com/css2?family=Material+Icons" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <title>Chartink Algo Scanner - AlgoTrader</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
     <style>
-        :root {
-            --color-bg: #ffffff;
-            --color-surface: #f9fafb;
-            --color-border: #e5e7eb;
-            --color-primary: #3b82f6;
-            --color-primary-hover: #2563eb;
-            --color-green: #22c55e;
-            --color-danger: #ef4444;
-            --color-text-primary: #111827;
-            --color-text-secondary: #6b7280;
-            --font-sans: 'Inter', sans-serif;
-        }
         body {
-            font-family: var(--font-sans);
-            background-color: var(--color-bg);
-            color: var(--color-text-primary);
-            margin: 0;
-            padding: 2rem;
+            font-family: 'Inter', sans-serif;
         }
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 2rem;
+        .form-input {
+            @apply w-full bg-slate-700 border border-slate-600 rounded-lg py-2 px-4 text-white placeholder-slate-400 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-colors;
         }
-        @media (min-width: 992px) {
-            .container {
-                grid-template-columns: 400px 1fr;
-            }
+        .form-label {
+            @apply block text-sm font-semibold text-slate-300 mb-2;
         }
-        .header {
-            text-align: center;
-            margin-bottom: 2rem;
-            grid-column: 1 / -1;
-        }
-        .header h1 {
-            font-size: 2.5rem;
-            color: var(--color-primary);
-            margin-bottom: 0.5rem;
-        }
-        .header p {
-            font-size: 1.1rem;
-            color: var(--color-text-secondary);
-        }
-        .info-box {
-            background-color: #eff6ff;
-            border: 1px solid #dbeafe;
-            padding: 1.5rem;
-            border-radius: 8px;
-            margin-bottom: 2rem;
-            text-align: center;
-            grid-column: 1 / -1;
-            color: #374151;
-        }
-        .card {
-            background-color: var(--color-surface);
-            padding: 2rem;
-            border-radius: 8px;
-            border: 1px solid var(--color-border);
-        }
-        .form-group {
-            margin-bottom: 1.5rem;
-        }
-        .form-group label {
-            display: block;
-            margin-bottom: 0.5rem;
-            font-weight: 500;
-            color: var(--color-text-secondary);
-        }
-        .form-group input, .form-group select, .form-group textarea {
-            width: 100%;
-            background-color: #f3f4f6;
-            border: 1px solid var(--color-border);
-            color: var(--color-text-primary);
-            padding: 0.75rem;
-            border-radius: 6px;
-            font-size: 1rem;
-        }
-        .form-group textarea {
-            min-height: 120px;
-            font-family: 'Roboto Mono', monospace;
+        .form-checkbox {
+            @apply w-5 h-5 bg-slate-700 border-slate-600 rounded text-indigo-500 focus:ring-indigo-500;
         }
         .btn {
-            background-color: var(--color-primary);
-            color: white;
-            border: none;
-            padding: 0.75rem 1.5rem;
-            border-radius: 6px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background-color 0.2s ease;
-            font-size: 1rem;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            text-decoration: none;
+            @apply inline-flex items-center justify-center gap-2 px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-800;
         }
-        .btn:hover {
-            background-color: var(--color-primary-hover);
-        }
-        .btn.secondary { background-color: #e5e7eb; color: #374151; }
-        .btn.secondary:hover { background-color: #d1d5db; }
-        .btn.danger { background-color: var(--color-danger); }
-        .btn.danger:hover { background-color: #dc2626; }
-
-        .strategy-card {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background-color: var(--color-bg);
-            padding: 1rem 1.5rem;
-            border-radius: 8px;
-            margin-bottom: 1rem;
-            border: 1px solid var(--color-border);
-        }
-        .strategy-card h3 { margin: 0; font-size: 1.1rem; }
-        .strategy-actions { display: flex; gap: 1rem; align-items: center; }
-        .status-indicator { display: flex; align-items: center; gap: 0.5rem; font-weight: 500; font-size: 0.9rem; }
-        .status-dot { width: 10px; height: 10px; border-radius: 50%; background-color: var(--color-green); }
-        .status-dot.inactive { background-color: var(--color-danger); }
+        .btn-primary { @apply bg-indigo-600 hover:bg-indigo-700 focus:ring-indigo-500; }
+        .btn-secondary { @apply bg-slate-600 hover:bg-slate-700 focus:ring-slate-500; }
+        .btn-danger { @apply bg-red-600 hover:bg-red-700 focus:ring-red-500; }
         
-        .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
+        /* Custom Switch Toggle */
+        .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
         .switch input { opacity: 0; width: 0; height: 0; }
-        .slider { position: absolute; cursor: pointer; inset: 0; background-color: #ccc; transition: .4s; border-radius: 28px; }
-        .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
-        input:checked + .slider { background-color: var(--color-primary); }
-        input:checked + .slider:before { transform: translateX(22px); }
-        
-        .modal { display: none; position: fixed; z-index: 1001; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.7); }
-        .modal-content { background-color: var(--color-surface); margin: 15% auto; padding: 2rem; border: 1px solid var(--color-border); width: 90%; max-width: 500px; border-radius: 8px; text-align: center; }
-        .modal-content h3 { margin-bottom: 1rem; }
-        .modal-content p { margin-bottom: 2rem; color: var(--color-text-secondary); }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #4b5563; transition: .4s; border-radius: 24px; }
+        .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: #4ade80; } /* Green for active */
+        input:checked + .slider:before { transform: translateX(20px); }
     </style>
 </head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>Chartink Algotrading</h1>
-            <p>Deploy your live Chartink strategies now.</p>
-            <a href="{% url 'dashboard' %}" class="btn secondary"><span class="material-icons">dashboard</span> Back to Dashboard</a>
+<body class="bg-slate-900 text-white">
 
+    <!-- Header -->
+    <header class="bg-slate-800/50 backdrop-blur-sm sticky top-0 z-50 border-b border-slate-700">
+        <div class="container mx-auto px-6 py-4 flex justify-between items-center">
+            <h1 class="text-2xl font-bold text-white flex items-center gap-3">
+                <i data-lucide="scan-line" class="text-indigo-400"></i>
+                <span>Chartink Algo Strategies</span>
+            </h1>
+            <a href="{% url 'dashboard' %}" class="btn bg-slate-700 hover:bg-slate-600">
+                <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                <span>Back to Dashboard</span>
+            </a>
         </div>
+    </header>
 
-        <div class="info-box">
-            <p><strong>Note:</strong> This feature currently supports Zerodha users only. Please configure all strategy changes before market hours.</p>
-            <p>With the basic plan, you can create up to 4 live strategies. For any questions, please Call/WhatsApp us at <strong>7749995311</strong>.</p>
-        </div>
+    <!-- Main Content -->
+    <main class="container mx-auto px-6 py-8">
+        <div class="grid lg:grid-cols-3 gap-8">
+            
+            <!-- Left Column: Strategy Form -->
+            <div class="lg:col-span-1">
+                <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 sticky top-24">
+                    <h2 class="text-xl font-bold mb-1">{% if editing_strategy %}Edit Strategy{% else %}Create New Strategy{% endif %}</h2>
+                    <p class="text-slate-400 mb-6">Design and deploy your automated trading strategy.</p>
+                    
+                    <form method="POST" class="space-y-6">
+                        {% csrf_token %}
+                        
+                        <div>
+                            <label for="{{ form.strategy_name.id_for_label }}" class="form-label">Strategy Name</label>
+                            {{ form.strategy_name }}
+                        </div>
 
-        <div class="card">
-            <h2>{% if editing_strategy %}Edit Strategy: {{ editing_strategy.strategy_name }}{% else %}Create New Chartink Algo{% endif %}</h2>
-            <form id="strategy-form" method="POST" action="{% if editing_strategy %}{% url 'edit_chartink_strategy' editing_strategy.id %}{% else %}{% url 'chartink_scanner' %}{% endif %}" style="margin-top: 2rem;">
-                {% csrf_token %}
-                <div class="form-grid">
-                    {{ form.as_p }}
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label for="{{ form.direction.id_for_label }}" class="form-label">Direction</label>
+                                {{ form.direction }}
+                            </div>
+                            <div>
+                                <label for="{{ form.total_trades_per_day.id_for_label }}" class="form-label">Max Trades/Day</label>
+                                {{ form.total_trades_per_day }}
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4">
+                             <div>
+                                <label for="{{ form.start_time.id_for_label }}" class="form-label">Start Time</label>
+                                {{ form.start_time }}
+                            </div>
+                            <div>
+                                <label for="{{ form.end_time.id_for_label }}" class="form-label">End Time</label>
+                                {{ form.end_time }}
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <label for="{{ form.trade_capital.id_for_label }}" class="form-label">Capital per Trade (₹)</label>
+                            {{ form.trade_capital }}
+                        </div>
+
+                        <div>
+                            <label for="{{ form.chartink_conditions.id_for_label }}" class="form-label">Chartink Conditions</label>
+                            {{ form.chartink_conditions }}
+                        </div>
+
+                        <div class="pt-4 border-t border-slate-700 space-y-4">
+                             <div class="flex items-center justify-between">
+                                <span class="font-semibold text-slate-300">Index-Based Exit</span>
+                                {{ form.index_exit_enabled }}
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="font-semibold text-slate-300">Top Gainer/Loser Filter</span>
+                                {{ form.gainer_loser_filter }}
+                            </div>
+                        </div>
+
+                        <div class="flex gap-4">
+                            <button type="submit" class="btn btn-primary w-full">
+                                <i data-lucide="save" class="w-4 h-4"></i>
+                                {% if editing_strategy %}Save Changes{% else %}Create Strategy{% endif %}
+                            </button>
+                            {% if editing_strategy %}
+                            <a href="{% url 'chartink_scanner' %}" class="btn btn-secondary">Cancel</a>
+                            {% endif %}
+                        </div>
+                    </form>
                 </div>
-                <div style="text-align: right; margin-top: 1.5rem;">
-                    <button type="submit" class="btn"><span class="material-icons">save</span> {% if editing_strategy %}Update Strategy{% else %}Launch Strategy{% endif %}</button>
-                </div>
-            </form>
-        </div>
+            </div>
 
-        <div class="card">
-            <h2>Your Live Strategies</h2>
-            <div id="strategies-list" style="margin-top: 1.5rem;">
-                {% for strategy in strategies %}
-                <div class="strategy-card">
-                    <div>
-                        <h3>{{ strategy.strategy_name }}</h3>
-                        <div class="status-indicator">
-                            <div class="status-dot {% if not strategy.is_active %}inactive{% endif %}"></div>
-                            <span id="status-text-{{ strategy.id }}">{% if strategy.is_active %}Live{% else %}Paused{% endif %}</span>
+            <!-- Right Column: Strategy List -->
+            <div class="lg:col-span-2">
+                <h2 class="text-xl font-bold mb-4">Your Strategies ({{ strategies|length }}/4)</h2>
+                <div class="space-y-4">
+                    {% for strategy in strategies %}
+                    <div class="bg-slate-800 rounded-lg border border-slate-700 transition-all hover:border-indigo-500">
+                        <div class="p-4 flex justify-between items-center">
+                            <div>
+                                <h3 class="text-lg font-bold text-white">{{ strategy.strategy_name }}</h3>
+                                <p class="text-sm text-slate-400">
+                                    Direction: <span class="font-semibold {% if strategy.direction == 'long' %}text-green-400{% else %}text-red-400{% endif %}">{{ strategy.get_direction_display }}</span> | 
+                                    Capital: <span class="font-semibold text-white">₹{{ strategy.trade_capital }}</span>
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-4">
+                                <div class="text-right">
+                                    <span class="text-xs text-slate-400">Status</span>
+                                    <p class="font-bold {% if strategy.is_active %}text-green-400{% else %}text-slate-500{% endif %}">
+                                        {% if strategy.is_active %}Active{% else %}Paused{% endif %}
+                                    </p>
+                                </div>
+                                <label class="switch">
+                                    <input type="checkbox" class="strategy-toggle" data-strategy-id="{{ strategy.id }}" {% if strategy.is_active %}checked{% endif %}>
+                                    <span class="slider"></span>
+                                </label>
+                                <a href="{% url 'edit_chartink_strategy' strategy.id %}" class="btn btn-secondary px-3 py-2"><i data-lucide="edit" class="w-4 h-4"></i></a>
+                                <form method="POST" action="{% url 'delete_chartink_strategy' strategy.id %}" onsubmit="return confirm('Are you sure you want to delete this strategy?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-danger px-3 py-2"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                                </form>
+                            </div>
                         </div>
                     </div>
-                    <div class="strategy-actions">
-                        <label class="switch">
-                            <input type="checkbox" class="status-toggle" data-id="{{ strategy.id }}" {% if strategy.is_active %}checked{% endif %}>
-                            <span class="slider"></span>
-                        </label>
-                        <a href="{% url 'edit_chartink_strategy' strategy.id %}" class="btn secondary"><span class="material-icons">edit</span></a>
-                        <button type="button" class="btn danger delete-btn" data-id="{{ strategy.id }}"><span class="material-icons">delete</span></button>
+                    {% empty %}
+                    <div class="text-center py-16 px-6 bg-slate-800 rounded-lg border-2 border-dashed border-slate-700">
+                        <i data-lucide="scan-search" class="w-12 h-12 mx-auto text-slate-500 mb-4"></i>
+                        <h3 class="text-xl font-bold">No Strategies Found</h3>
+                        <p class="text-slate-400">Create your first automated strategy using the form on the left.</p>
                     </div>
+                    {% endfor %}
                 </div>
-                {% empty %}
-                <p>You have not created any strategies yet.</p>
-                {% endfor %}
             </div>
         </div>
-    </div>
-
-    <!-- Delete Confirmation Modal -->
-    <div id="delete-modal" class="modal">
-        <div class="modal-content">
-            <h3>Confirm Deletion</h3>
-            <p>Are you sure you want to delete this strategy? This action cannot be undone.</p>
-            <div class="actions" style="justify-content: center;">
-                <button id="cancel-delete" class="btn secondary">Cancel</button>
-                <form id="delete-form" method="POST" style="display: contents;">
-                    {% csrf_token %}
-                    <button type="submit" class="btn danger">Delete Strategy</button>
-                </form>
-            </div>
-        </div>
-    </div>
+    </main>
 
     <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const filterToggle = document.getElementById('id_gainer_loser_filter');
-            const indicesContainer = document.getElementById('id_selected_indices').parentElement;
+        lucide.createIcons();
 
-            function toggleIndicesVisibility() {
-                if (filterToggle && indicesContainer) {
-                    indicesContainer.style.display = filterToggle.checked ? 'block' : 'none';
-                }
-            }
-
-            if(filterToggle) {
-                toggleIndicesVisibility();
-                filterToggle.addEventListener('change', toggleIndicesVisibility);
-            }
-
-            const deleteModal = document.getElementById('delete-modal');
-            const cancelDeleteBtn = document.getElementById('cancel-delete');
-            const deleteForm = document.getElementById('delete-form');
-
-            document.querySelectorAll('.delete-btn').forEach(button => {
-                button.addEventListener('click', (e) => {
-                    const strategyId = e.currentTarget.dataset.id;
-                    deleteForm.action = `/chartink-scanner/delete/${strategyId}/`;
-                    deleteModal.style.display = 'flex';
-                });
+        // Add CSS classes to form fields for styling
+        document.addEventListener('DOMContentLoaded', function() {
+            document.querySelectorAll('input[type="text"], input[type="number"], input[type="time"], select, textarea').forEach(el => {
+                el.classList.add('form-input');
             });
-
-            if(cancelDeleteBtn) {
-                cancelDeleteBtn.addEventListener('click', () => {
-                    deleteModal.style.display = 'none';
-                });
-            }
-
-            window.addEventListener('click', (e) => {
-                if (e.target == deleteModal) {
-                    deleteModal.style.display = 'none';
+            document.querySelectorAll('input[type="checkbox"]').forEach(el => {
+                if (!el.classList.contains('strategy-toggle')) {
+                   el.classList.add('form-checkbox');
                 }
             });
 
-            document.querySelectorAll('.status-toggle').forEach(toggle => {
-                toggle.addEventListener('change', (e) => {
-                    const strategyId = e.currentTarget.dataset.id;
-                    const statusText = document.getElementById(`status-text-${strategyId}`);
-                    const statusDot = statusText.previousElementSibling;
-
-                    fetch(`/api/toggle_strategy_status/${strategyId}/`, {
+            // AJAX for toggling strategy status
+            document.querySelectorAll('.strategy-toggle').forEach(toggle => {
+                toggle.addEventListener('change', function() {
+                    const strategyId = this.dataset.strategyId;
+                    const url = `/api/toggle_strategy_status/${strategyId}/`;
+                    
+                    fetch(url, {
                         method: 'POST',
                         headers: {
                             'X-CSRFToken': '{{ csrf_token }}',
                             'Content-Type': 'application/json'
-                        },
+                        }
                     })
                     .then(response => response.json())
                     .then(data => {
                         if (data.status === 'success') {
+                            // Visually update the status text without a page reload
+                            const statusText = this.closest('.flex.items-center.gap-4').querySelector('.text-right p');
                             if (data.is_active) {
-                                statusText.textContent = 'Live';
-                                statusDot.classList.remove('inactive');
+                                statusText.textContent = 'Active';
+                                statusText.classList.remove('text-slate-500');
+                                statusText.classList.add('text-green-400');
                             } else {
                                 statusText.textContent = 'Paused';
-                                statusDot.classList.add('inactive');
+                                statusText.classList.remove('text-green-400');
+                                statusText.classList.add('text-slate-500');
                             }
+                        } else {
+                            alert('Failed to update status. Please refresh the page.');
+                            // Revert the toggle on failure
+                            this.checked = !this.checked;
                         }
+                    })
+                    .catch(error => {
+                        console.error('Error toggling strategy:', error);
+                        alert('An error occurred. Please try again.');
+                        this.checked = !this.checked;
                     });
                 });
             });
