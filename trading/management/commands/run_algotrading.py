@@ -1,4 +1,3 @@
-
 import logging
 import threading
 import time
@@ -16,9 +15,8 @@ from trading.utils import get_redis_connection, get_kite
 from django.conf import settings
 from django.utils import timezone
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_not_exception_type
-from kiteconnect.exceptions import TokenException, GeneralException
-from trading.option_trading_engine import OptionsTradingClient # <-- Import the new client
-
+from kiteconnect.exceptions import TokenException, GeneralException, OrderException
+from trading.option_trading_engine import OptionsTradingClient
 # --- Logger Setup ---
 logger = logging.getLogger(__name__)
 
@@ -30,6 +28,8 @@ running_client_threads = {}
 master_lock = threading.Lock()
 running_option_client_threads = {}
 master_option_lock = threading.Lock()
+
+
 def is_trading_window_open(account):
     """
     Checks if the current time is within the user-defined trading window.
@@ -55,6 +55,7 @@ class TradingClient:
         self.ist = pytz.timezone('Asia/Kolkata')
         # --- Redis Keys ---
         today_in_india = datetime.now(self.ist).date()
+        # --- Redis Keys ---
         self.gainer_watchlist_key = f"watchlist:gainer:{self.account.id}"
         self.loser_watchlist_key = f"watchlist:loser:{self.account.id}"
         self.exiting_trades_key = f"exiting_trades:{self.account.id}"
@@ -77,12 +78,8 @@ class TradingClient:
         self._sync_trade_counts_from_db()
 
     def _sync_trade_counts_from_db(self):
-        """
-        Syncs the daily trade counts from the database to Redis on startup.
-        This ensures persistence across application restarts.
-        """
+        """Syncs the daily trade counts from the database to Redis on startup."""
         today_in_india = datetime.now(self.ist).date()
-        # Refresh the account object from the database to get the latest counts
         self.account.refresh_from_db()
 
         if self.account.last_trade_date != today_in_india:
@@ -91,13 +88,11 @@ class TradingClient:
             self.account.sell_trades_today = 0
             self.account.save(update_fields=['last_trade_date', 'buy_trades_today', 'sell_trades_today'])
             
-            # Also clear the limit flags in Redis for the new day
             redis_client.delete(self.limit_reached_key)
             logger.info(f"ALGO ({self.account.user.username}): New trading day. Resetting persistent trade counts.")
         
-        # Sync the persistent counts from the database to Redis
-        redis_client.set(f"trade_count:{self.account.id}:{today_in_india}:BUY", self.account.buy_trades_today)
-        redis_client.set(f"trade_count:{self.account.id}:{today_in_india}:SELL", self.account.sell_trades_today)
+        redis_client.set(f"trade_count:{self.account.id}:{today_in_india.isoformat()}:BUY", self.account.buy_trades_today)
+        redis_client.set(f"trade_count:{self.account.id}:{today_in_india.isoformat()}:SELL", self.account.sell_trades_today)
         logger.info(f"ALGO ({self.account.user.username}): Synced trade counts from DB to Redis (BUY: {self.account.buy_trades_today}, SELL: {self.account.sell_trades_today}).")
 
     def daily_reset(self):
@@ -106,6 +101,7 @@ class TradingClient:
         The main trade counts are now handled by _sync_trade_counts_from_db.
         """
         today_in_india = datetime.now(self.ist).date()
+        # today = date.today()
         reset_flag_key = f"daily_reset_flag:{self.account.id}:{today_in_india}"
 
         if redis_client.set(reset_flag_key, 1, nx=True, ex=86400):
@@ -265,77 +261,156 @@ class TradingClient:
             logger.error(f"ALGO ({self.account.user.username}): Redis error in get_trade_count: {e}")
             return 999 
 
+    # def check_for_breakouts(self, ticks, instrument_map, circuit_limits, today_traded_symbols, limit_flags):
+    #     """
+    #     Checks for breakout conditions before placing a trade order.
+    #     """
+    #     with self.lock:
+    #         try:
+    #             if 'TOTAL' in limit_flags:
+    #                 return
+
+    #             for tick in ticks:
+    #                 tick_symbol = instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol')
+    #                 if not tick_symbol or tick_symbol in today_traded_symbols:
+    #                     continue
+
+    #                 # --- BUY LOGIC ---
+    #                 if 'BUY' not in limit_flags:
+    #                     stock_data_raw = redis_client.hget(self.gainer_watchlist_key, tick_symbol)
+    #                     if stock_data_raw:
+    #                         stock_to_watch = json.loads(stock_data_raw)
+                            
+    #                         # --- MODIFIED: Added Open == Low condition ---
+    #                         is_breakout = tick['last_price'] >= stock_to_watch.get('day_high', float('inf'))
+    #                         is_open_low = stock_to_watch.get('day_open') == stock_to_watch.get('day_low') and stock_to_watch.get('day_open') > 0
+
+    #                         if is_breakout and is_open_low:
+    #                             limits = circuit_limits.get(tick_symbol)
+    #                             if limits and tick['last_price'] >= limits.get('upper', float('inf')):
+    #                                 logger.warning(f"ALGO ({self.account.user.username}): BUY for {tick_symbol} blocked. Stock at upper circuit.")
+    #                                 continue
+
+    #                             if self.check_and_increment_trade_count('BUY'):
+    #                                 self.place_algo_trade(stock_to_watch, 'BUY')
+    #                                 redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
+                                    
+    #                                 buy_count = self.get_trade_count('BUY')
+    #                                 sell_count = self.get_trade_count('SELL')
+    #                                 if (buy_count + sell_count) >= self.account.max_total_trades_per_day:
+    #                                     redis_client.sadd(self.limit_reached_key, 'TOTAL')
+    #                                     logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached.")
+    #                             else:
+    #                                 logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit of {self.account.max_buy_trades_per_day} reached.")
+    #                                 redis_client.sadd(self.limit_reached_key, 'BUY')
+
+    #                 # --- SELL LOGIC ---
+    #                 if 'SELL' not in limit_flags:
+    #                     stock_data_raw = redis_client.hget(self.loser_watchlist_key, tick_symbol)
+    #                     if stock_data_raw:
+    #                         stock_to_watch = json.loads(stock_data_raw)
+                            
+    #                         # --- MODIFIED: Added Open == High condition ---
+    #                         is_breakdown = tick['last_price'] <= stock_to_watch.get('day_low', 0)
+    #                         is_open_high = stock_to_watch.get('day_open') == stock_to_watch.get('day_high') and stock_to_watch.get('day_open') > 0
+
+    #                         if is_breakdown and is_open_high:
+    #                             limits = circuit_limits.get(tick_symbol)
+    #                             if limits and tick['last_price'] <= limits.get('lower', -float('inf')):
+    #                                 logger.warning(f"ALGO ({self.account.user.username}): SELL for {tick_symbol} blocked. Stock at lower circuit.")
+    #                                 continue
+
+    #                             if self.check_and_increment_trade_count('SELL'):
+    #                                 self.place_algo_trade(stock_to_watch, 'SELL')
+    #                                 redis_client.hdel(self.loser_watchlist_key, tick_symbol)
+
+    #                                 buy_count = self.get_trade_count('BUY')
+    #                                 sell_count = self.get_trade_count('SELL')
+    #                                 if (buy_count + sell_count) >= self.account.max_total_trades_per_day:
+    #                                     redis_client.sadd(self.limit_reached_key, 'TOTAL')
+    #                                     logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached.")
+    #                             else:
+    #                                 logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit of {self.account.max_sell_trades_per_day} reached.")
+    #                                 redis_client.sadd(self.limit_reached_key, 'SELL')
+
+    #         except redis.exceptions.ConnectionError as e:
+    #             logger.error(f"ALGO ({self.account.user.username}): Redis error in check_for_breakouts: {e}")
+    #         except Exception as e:
+    #             logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
     def check_for_breakouts(self, ticks, instrument_map, circuit_limits, today_traded_symbols, limit_flags):
         """
-        Checks for breakout conditions before placing a trade order.
+        Checks for breakout conditions using the LATEST market data to prevent race conditions.
         """
         with self.lock:
             try:
                 if 'TOTAL' in limit_flags:
                     return
 
+                live_data_raw = redis_client.get('live_data')
+                if not live_data_raw: return
+                live_data = json.loads(live_data_raw)
+
                 for tick in ticks:
-                    tick_symbol = instrument_map.get(str(tick.get('instrument_token')), {}).get('symbol')
+                    instrument_token = str(tick.get('instrument_token'))
+                    tick_symbol = instrument_map.get(instrument_token, {}).get('symbol')
+                    
                     if not tick_symbol or tick_symbol in today_traded_symbols:
                         continue
+                    
+                    # Get the full, most recent data for this stock
+                    full_stock_data = live_data.get(instrument_token)
+                    if not full_stock_data:
+                        continue
 
-                    # --- BUY LOGIC ---
-                    if 'BUY' not in limit_flags:
-                        stock_data_raw = redis_client.hget(self.gainer_watchlist_key, tick_symbol)
-                        if stock_data_raw:
-                            stock_to_watch = json.loads(stock_data_raw)
-                            
-                            # --- MODIFIED: Added Open == Low condition ---
-                            is_breakout = tick['last_price'] >= stock_to_watch.get('day_high', float('inf'))
-                            is_open_low = stock_to_watch.get('day_open') == stock_to_watch.get('day_low') and stock_to_watch.get('day_open') > 0
+                    # --- BUY LOGIC (using live data) ---
+                    if 'BUY' not in limit_flags and redis_client.hexists(self.gainer_watchlist_key, tick_symbol):
+                        is_breakout = tick['last_price'] >= full_stock_data.get('day_high', float('inf'))
+                        is_open_low = full_stock_data.get('day_open') == full_stock_data.get('day_low') and full_stock_data.get('day_open') > 0
+                        logger.warning(f"ALGO ({self.account.user.username}): BUY for {tick_symbol}, open: {full_stock_data.get('day_open')}, low: {full_stock_data.get('day_low')}, blocked. Stock at upper circuit.")
+                        if is_breakout and is_open_low:
+                            limits = circuit_limits.get(tick_symbol)
+                            if limits and tick['last_price'] >= limits.get('upper', float('inf')):
+                                logger.warning(f"ALGO ({self.account.user.username}): BUY for {tick_symbol} blocked. Stock at upper circuit.")
+                                continue
 
-                            if is_breakout and is_open_low:
-                                limits = circuit_limits.get(tick_symbol)
-                                if limits and tick['last_price'] >= limits.get('upper', float('inf')):
-                                    logger.warning(f"ALGO ({self.account.user.username}): BUY for {tick_symbol} blocked. Stock at upper circuit.")
-                                    continue
-
-                                if self.check_and_increment_trade_count('BUY'):
-                                    self.place_algo_trade(stock_to_watch, 'BUY')
-                                    redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
-                                    
-                                    buy_count = self.get_trade_count('BUY')
-                                    sell_count = self.get_trade_count('SELL')
-                                    if (buy_count + sell_count) >= self.account.max_total_trades_per_day:
-                                        redis_client.sadd(self.limit_reached_key, 'TOTAL')
-                                        logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached.")
-                                else:
-                                    logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit of {self.account.max_buy_trades_per_day} reached.")
-                                    redis_client.sadd(self.limit_reached_key, 'BUY')
+                            if self.check_and_increment_trade_count('BUY'):
+                                self.place_algo_trade(stock_to_watch, 'BUY')
+                                redis_client.hdel(self.gainer_watchlist_key, tick_symbol)
+                                
+                                buy_count = self.get_trade_count('BUY')
+                                sell_count = self.get_trade_count('SELL')
+                                if (buy_count + sell_count) >= self.account.max_total_trades_per_day:
+                                    redis_client.sadd(self.limit_reached_key, 'TOTAL')
+                                    logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached.")
+                            else:
+                                logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit of {self.account.max_buy_trades_per_day} reached.")
+                                redis_client.sadd(self.limit_reached_key, 'BUY')
 
                     # --- SELL LOGIC ---
-                    if 'SELL' not in limit_flags:
-                        stock_data_raw = redis_client.hget(self.loser_watchlist_key, tick_symbol)
-                        if stock_data_raw:
-                            stock_to_watch = json.loads(stock_data_raw)
-                            
-                            # --- MODIFIED: Added Open == High condition ---
-                            is_breakdown = tick['last_price'] <= stock_to_watch.get('day_low', 0)
-                            is_open_high = stock_to_watch.get('day_open') == stock_to_watch.get('day_high') and stock_to_watch.get('day_open') > 0
+                    # --- SELL LOGIC (using live data) ---
+                    if 'SELL' not in limit_flags and redis_client.hexists(self.loser_watchlist_key, tick_symbol):
+                        is_breakdown = tick['last_price'] <= full_stock_data.get('day_low', 0)
+                        is_open_high = full_stock_data.get('day_open') == full_stock_data.get('day_high') and full_stock_data.get('day_open') > 0
+                        logger.warning(f"ALGO ({self.account.user.username}): SELL for {tick_symbol}, open: {full_stock_data.get('day_open')}, high: {full_stock_data.get('day_high')}, blocked. Stock at lower circuit.")
 
-                            if is_breakdown and is_open_high:
-                                limits = circuit_limits.get(tick_symbol)
-                                if limits and tick['last_price'] <= limits.get('lower', -float('inf')):
-                                    logger.warning(f"ALGO ({self.account.user.username}): SELL for {tick_symbol} blocked. Stock at lower circuit.")
+                        if is_breakdown and is_open_high:
+                            limits = circuit_limits.get(tick_symbol)
+                            if limits and tick['last_price'] <= limits.get('lower', -float('inf')):
+                                logger.warning(f"ALGO ({self.account.user.username}): SELL for {tick_symbol} blocked. Stock at lower circuit.")
                                     continue
 
-                                if self.check_and_increment_trade_count('SELL'):
-                                    self.place_algo_trade(stock_to_watch, 'SELL')
-                                    redis_client.hdel(self.loser_watchlist_key, tick_symbol)
+                            if self.check_and_increment_trade_count('SELL'):
+                                self.place_algo_trade(stock_to_watch, 'SELL')
+                                redis_client.hdel(self.loser_watchlist_key, tick_symbol)
 
-                                    buy_count = self.get_trade_count('BUY')
-                                    sell_count = self.get_trade_count('SELL')
-                                    if (buy_count + sell_count) >= self.account.max_total_trades_per_day:
-                                        redis_client.sadd(self.limit_reached_key, 'TOTAL')
-                                        logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached.")
-                                else:
-                                    logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit of {self.account.max_sell_trades_per_day} reached.")
-                                    redis_client.sadd(self.limit_reached_key, 'SELL')
+                                buy_count = self.get_trade_count('BUY')
+                                sell_count = self.get_trade_count('SELL')
+                                if (buy_count + sell_count) >= self.account.max_total_trades_per_day:
+                                    redis_client.sadd(self.limit_reached_key, 'TOTAL')
+                                    logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached.")
+                            else:
+                                logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit of {self.account.max_sell_trades_per_day} reached.")
+                                redis_client.sadd(self.limit_reached_key, 'SELL')
 
             except redis.exceptions.ConnectionError as e:
                 logger.error(f"ALGO ({self.account.user.username}): Redis error in check_for_breakouts: {e}")
@@ -604,22 +679,14 @@ class TradingClient:
                     logger.warning(f"ALGO ({self.account.user.username}): Temporary DB error checking trade {trade.id}: {e}. Will retry on next tick.")
                     redis_client.delete(lock_key)
                     return
-                # --- FIX: Use filled_quantity for exit order ---
-                if trade_to_update.filled_quantity == 0:
-                    logger.warning(f"ALGO ({self.account.user.username}): Attempted to exit {trade.symbol} but filled quantity is zero. Marking as closed.")
-                    trade_to_update.status = 'CLOSED'
-                    trade_to_update.exit_reason = "Zero Fill Exit"
-                    trade_to_update.save()
-                    self.open_trades.pop(trade.id, None)
-                    redis_client.delete(lock_key)
-                    return
+
                 redis_client.sadd(self.exiting_trades_key, trade.id)
                 
                 exit_transaction_type = 'SELL' if trade.transaction_type == 'BUY' else 'BUY'
                 order_id = self.place_order_with_retry(
                     variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
                     tradingsymbol=trade.symbol, transaction_type=exit_transaction_type,
-                    quantity=trade_to_update.filled_quantity, product=self.kite.PRODUCT_MIS,
+                    quantity=trade.quantity, product=self.kite.PRODUCT_MIS,
                     order_type=self.kite.ORDER_TYPE_MARKET
                 )
                 
@@ -654,35 +721,24 @@ class TradingClient:
                     
                     last_order = order_history[-1]
                     if last_order['status'] == 'COMPLETE':
-                        filled_qty = last_order.get('filled_quantity', 0)
-                        if filled_qty > 0:
-                            trade.status = 'OPEN'
-                            trade.entry_price = last_order['average_price']
-                            trade.high_water_mark = trade.entry_price
-                            trade.low_water_mark = trade.entry_price
-                            if trade.index_at_entry:
-                                trade.index_high_water_mark = trade.index_at_entry
-                                trade.index_low_water_mark = trade.index_at_entry
-                            trade.save()
-                            
-                            self.open_trades[trade.id] = trade
+                        trade.status = 'OPEN'
+                        trade.entry_price = last_order['average_price']
+                        trade.high_water_mark = trade.entry_price
+                        trade.low_water_mark = trade.entry_price
+                        if trade.index_at_entry:
+                            trade.index_high_water_mark = trade.index_at_entry
+                            trade.index_low_water_mark = trade.index_at_entry
+                        trade.save()
                         
-                            pipe = redis_client.pipeline()
-                            pipe.sadd(self.monitored_symbols_key, trade.symbol)
-                            if trade.index_symbol:
-                                pipe.sadd(self.monitored_symbols_key, trade.index_symbol)
-                            pipe.execute()
-                            logger.info(f"ALGO ({self.account.user.username}): ENTRY RECONCILED for {trade.symbol} to OPEN")
-                            # "All or Nothing" Logic
-                            if self.account.enforce_full_order and filled_qty < trade.quantity * 0.95: # 95% threshold
-                                logger.warning(f"ALGO ({self.account.user.username}): Partial fill for {trade.symbol} ({filled_qty}/{trade.quantity}). Squaring off immediately.")
-                                self.exit_trade(trade, "Partial Fill Exit")
-                        else:
-                            trade.status = 'FAILED'
-                            trade.save()
-                            self._safe_decr_trade_count(trade.transaction_type)
-                            logger.warning(f"ALGO ({self.account.user.username}): Entry for {trade.symbol} FAILED (0 quantity filled).") 
-
+                        self.open_trades[trade.id] = trade
+                        
+                        pipe = redis_client.pipeline()
+                        pipe.sadd(self.monitored_symbols_key, trade.symbol)
+                        if trade.index_symbol:
+                            pipe.sadd(self.monitored_symbols_key, trade.index_symbol)
+                        pipe.execute()
+                        logger.info(f"ALGO ({self.account.user.username}): ENTRY RECONCILED for {trade.symbol} to OPEN")
+                        
                     elif last_order['status'] in ['REJECTED', 'CANCELLED']:
                         trade.status = 'FAILED'
                         trade.save()
@@ -818,7 +874,7 @@ def master_tick_listener():
 
             if not instrument_map or not circuit_limits:
                 logger.warning("ALGO: Instrument map or circuit limits are empty. Trading logic may not work.")
-                time.sleep(0.1)
+                time.sleep(1)
                 continue
 
             for message in pubsub.listen():

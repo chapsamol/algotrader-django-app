@@ -602,7 +602,8 @@ class OptionsTradingClient:
 
                     fno_stocks = set(settings.SIMULATION_FNO_STOCKS)
                     traded_today_bytes = redis_client.smembers(self.traded_symbols_key) or set()
-                    traded_today = {s.decode() for s in traded_today_bytes}
+                    traded_today = {s.decode() if isinstance(s, bytes) else s for s in traded_today_bytes}
+
                     
                     ot_logger.info(f"OPTIONS ({self.account.user.username}): Scanning {len(gainers)} gainers and {len(losers)} losers.")
 
