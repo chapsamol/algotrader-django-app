@@ -384,315 +384,466 @@
   </footer>
 <script>
   lucide.createIcons();
-  document.addEventListener('DOMContentLoaded', () => {
-    const menuToggle = document.getElementById('menuToggle');
-    const navLinks = document.getElementById('navLinks');
-    
-    // --- START OF FIX ---
-    // Add a check to ensure the elements exist before adding listeners.
-    // This prevents the script from crashing if the elements aren't found,
-    // allowing the rest of the dashboard data to load.
-    if (menuToggle && navLinks) {
-      menuToggle.addEventListener('click', () => {
-        navLinks.classList.toggle('is-open');
-      });
+ document.addEventListener('DOMContentLoaded', () => {
+  // -------------------------
+  // Utilities
+  // -------------------------
+  const qs = (sel, root = document) => root.querySelector(sel);
+  const qsa = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-      // This function closes the mobile navigation when the user scrolls.
-      window.addEventListener('scroll', () => {
-        if (navLinks.classList.contains('is-open')) {
-          navLinks.classList.remove('is-open');
-        }
-      }, { passive: true });
+  function safeText(node, text) {
+    if (!node) return;
+    node.textContent = text;
+  }
+
+  function getCookie(name) {
+    const cookies = document.cookie ? document.cookie.split('; ') : [];
+    for (let i = 0; i < cookies.length; i++) {
+      const parts = cookies[i].split('=');
+      const key = decodeURIComponent(parts.shift());
+      const value = parts.join('=');
+      if (key === name) return decodeURIComponent(value);
     }
-  
-   const FNO_STOCKS = [
-             "360ONE", "ABB", "APLAPOLLO", "AUBANK", "ADANIENSOL", "ADANIENT", "ADANIGREEN",
-    "ADANIPORTS", "ATGL", "ABCAPITAL", "ABFRL", "ALKEM", "AMBER", "AMBUJACEM",
-    "ANGELONE", "APOLLOHOSP", "ASHOKLEY", "ASIANPAINT", "ASTRAL", "AUROPHARMA",
-    "DMART", "AXISBANK", "BSE", "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV",
-    "BANDHANBNK", "BANKBARODA", "BANKINDIA", "BDL", "BEL", "BHARATFORG", "BHEL",
-    "BPCL", "BHARTIARTL", "BIOCON", "BLUESTARCO", "BOSCHLTD", "BRITANNIA", "CESC",
-    "CGPOWER", "CANBK", "CDSL", "CHOLAFIN", "CIPLA", "COALINDIA", "COFORGE", "COLPAL",
-    "CAMS", "CONCOR", "CROMPTON", "CUMMINSIND", "CYIENT", "DLF", "DABUR", "DALBHARAT",
-    "DELHIVERY", "DIVISLAB", "DIXON", "DRREDDY", "ETERNAL", "EICHERMOT", "EXIDEIND",
-    "NYKAA", "FORTIS", "GAIL", "GMRAIRPORT", "GLENMARK", "GODREJCP", "GODREJPROP",
-    "GRANULES", "GRASIM", "HCLTECH", "HDFCAMC", "HDFCBANK", "HDFCLIFE", "HFCL",
-    "HAVELLS", "HEROMOTOCO", "HINDALCO", "HAL", "HINDPETRO", "HINDUNILVR", "HINDZINC",
-    "HUDCO", "ICICIBANK", "ICICIGI", "ICICIPRULI", "IDFCFIRSTB", "IIFL", "IRB", "ITC",
-    "INDIANB", "IEX", "IOC", "IRCTC", "IRFC", "IREDA", "IGL", "INDUSTOWER", "INDUSINDBK",
-    "NAUKRI", "INFY", "INOXWIND", "INDIGO", "JSWENERGY", "JSWSTEEL", "JSL", "JINDALSTEL",
-    "JIOFIN", "JUBLFOOD", "KEI", "KPITTECH", "KALYANKJIL", "KAYNES", "KFINTECH", "KOTAKBANK",
-    "LTF", "LICHSGFIN", "LTIM", "LT", "LAURUSLABS", "LICI", "LODHA", "LUPIN", "M&M",
-    "MANAPPURAM", "MANKIND", "MARICO", "MARUTI", "MFSL", "MAXHEALTH", "MAZDOCK", "MPHASIS",
-    "MCX", "MUTHOOTFIN", "NBCC", "NCC", "NHPC", "NMDC", "NTPC", "NATIONALUM", "NESTLEIND",
-    "NUVAMA", "OBEROIRLTY", "ONGC", "OIL", "PAYTM", "OFSS", "POLICYBZR", "PGEL", "PIIND",
-    "PNBHOUSING", "PAGEIND", "PATANJALI", "PERSISTENT", "PETRONET", "PIDILITIND", "PPLPHARMA",
-    "POLYCAB", "POONAWALLA", "PFC", "POWERGRID", "PRESTIGE", "PNB", "RBLBANK", "RECLTD",
-    "RVNL", "RELIANCE", "SBICARD", "SBILIFE", "SHREECEM", "SJVN", "SRF", "MOTHERSON",
-    "SHRIRAMFIN", "SIEMENS", "SOLARINDS", "SONACOMS", "SBIN", "SAIL", "SUNPHARMA",
-    "SUPREMEIND", "SUZLON", "SYNGENE", "TATACONSUM", "TITAGARH", "TVSMOTOR", "TATACHEM",
-    "TCS", "TATAELXSI", "TATAMOTORS", "TATAPOWER", "TATASTEEL", "TATATECH", "TECHM",
-    "FEDERALBNK", "INDHOTEL", "PHOENIXLTD", "TITAN", "TORNTPHARM", "TORNTPOWER", "TRENT",
-    "TIINDIA", "UNOMINDA", "UPL", "ULTRACEMCO", "UNIONBANK", "UNITDSPR", "VBL", "VEDL",
-    "IDEA", "VOLTAS", "WIPRO", "YESBANK", "ZYDUSLIFE"
-            ];
+    return null;
+  }
 
-    const bellIcon = document.getElementById('bellIcon');
-    const notifSwitch = document.getElementById('notifSwitch');
-    let soundEnabled = true;
-    notifSwitch.addEventListener('change', () => {
-      soundEnabled = notifSwitch.checked;
-      bellIcon.textContent = soundEnabled ? 'notifications_active' : 'notifications_off';
-    });
+  // -------------------------
+  // DOM refs + initial state
+  // -------------------------
+  const menuToggle = qs('#menuToggle');
+  const navLinks = qs('#navLinks');
+  const bellIcon = qs('#bellIcon');
+  const notifSwitch = qs('#notifSwitch');
+  const notifSwitchChecked = notifSwitch ? notifSwitch.checked : true;
+  let soundEnabled = notifSwitchChecked;
+  let isUserInteracting = false;
 
-    const synth = new Tone.FMSynth({
-      harmonicity: 3, modulationIndex: 10,
+  // -------------------------
+  // F&O stock list
+  // -------------------------
+  const FNO_STOCKS = [
+    "360ONE","ABB","APLAPOLLO","AUBANK","ADANIENSOL","ADANIENT","ADANIGREEN","ADANIPORTS","ATGL","ABCAPITAL","ABFRL",
+    "ALKEM","AMBER","AMBUJACEM","ANGELONE","APOLLOHOSP","ASHOKLEY","ASIANPAINT","ASTRAL","AUROPHARMA","DMART","AXISBANK",
+    "BSE","BAJAJ-AUTO","BAJFINANCE","BAJAJFINSV","BANDHANBNK","BANKBARODA","BANKINDIA","BDL","BEL","BHARATFORG","BHEL",
+    "BPCL","BHARTIARTL","BIOCON","BLUESTARCO","BOSCHLTD","BRITANNIA","CESC","CGPOWER","CANBK","CDSL","CHOLAFIN","CIPLA",
+    "COALINDIA","COFORGE","COLPAL","CAMS","CONCOR","CROMPTON","CUMMINSIND","CYIENT","DLF","DABUR","DALBHARAT","DELHIVERY",
+    "DIVISLAB","DIXON","DRREDDY","ETERNAL","EICHERMOT","EXIDEIND","NYKAA","FORTIS","GAIL","GMRAIRPORT","GLENMARK","GODREJCP",
+    "GODREJPROP","GRANULES","GRASIM","HCLTECH","HDFCAMC","HDFCBANK","HDFCLIFE","HFCL","HAVELLS","HEROMOTOCO","HINDALCO","HAL",
+    "HINDPETRO","HINDUNILVR","HINDZINC","HUDCO","ICICIBANK","ICICIGI","ICICIPRULI","IDFCFIRSTB","IIFL","IRB","ITC","INDIANB",
+    "IEX","IOC","IRCTC","IRFC","IREDA","IGL","INDUSTOWER","INDUSINDBK","NAUKRI","INFY","INOXWIND","INDIGO","JSWENERGY","JSWSTEEL",
+    "JSL","JINDALSTEL","JIOFIN","JUBLFOOD","KEI","KPITTECH","KALYANKJIL","KAYNES","KFINTECH","KOTAKBANK","LTF","LICHSGFIN","LTIM",
+    "LT","LAURUSLABS","LICI","LODHA","LUPIN","M&M","MANAPPURAM","MANKIND","MARICO","MARUTI","MFSL","MAXHEALTH","MAZDOCK","MPHASIS",
+    "MCX","MUTHOOTFIN","NBCC","NCC","NHPC","NMDC","NTPC","NATIONALUM","NESTLEIND","NUVAMA","OBEROIRLTY","ONGC","OIL","PAYTM","OFSS",
+    "POLICYBZR","PGEL","PIIND","PNBHOUSING","PAGEIND","PATANJALI","PERSISTENT","PETRONET","PIDILITIND","PPLPHARMA","POLYCAB","POONAWALLA",
+    "PFC","POWERGRID","PRESTIGE","PNB","RBLBANK","RECLTD","RVNL","RELIANCE","SBICARD","SBILIFE","SHREECEM","SJVN","SRF","MOTHERSON",
+    "SHRIRAMFIN","SIEMENS","SOLARINDS","SONACOMS","SBIN","SAIL","SUNPHARMA","SUPREMEIND","SUZLON","SYNGENE","TATACONSUM","TITAGARH",
+    "TVSMOTOR","TATACHEM","TCS","TATAELXSI","TATAMOTORS","TATAPOWER","TATASTEEL","TATATECH","TECHM","FEDERALBNK","INDHOTEL","PHOENIXLTD",
+    "TITAN","TORNTPHARM","TORNTPOWER","TRENT","TIINDIA","UNOMINDA","UPL","ULTRACEMCO","UNIONBANK","UNITDSPR","VBL","VEDL","IDEA","VOLTAS",
+    "WIPRO","YESBANK","ZYDUSLIFE"
+  ];
+
+  // -------------------------
+  // Sound (Tone.js) setup
+  // -------------------------
+  let synth = null;
+  try {
+    synth = new Tone.FMSynth({
+      harmonicity: 3,
+      modulationIndex: 10,
       envelope: { attack: 0.01, decay: 0.2, release: 0.5 }
     }).toDestination();
-    document.body.addEventListener('click', () => Tone.start(), { once: true });
-    function play(note) { 
-        if (soundEnabled) { 
-            synth.triggerAttackRelease(note, '8n'); 
-            if (window.navigator && window.navigator.vibrate) {
-                window.navigator.vibrate(200);
-            }
-        } 
+    // Ensure Tone audio starts on first user interaction (browsers require user gesture)
+    document.body.addEventListener('click', () => {
+      if (Tone.context.state !== 'running') Tone.start();
+    }, { once: true, passive: true });
+  } catch (e) {
+    // Tone might not be loaded; guard usage
+    synth = null;
+    console.warn('Tone.js not available:', e);
+  }
+
+  function play(note) {
+    if (!soundEnabled) return;
+    if (synth) {
+      try { synth.triggerAttackRelease(note, '8n'); } catch (e) { /* ignore */ }
+    }
+    if (navigator.vibrate) navigator.vibrate(200);
+  }
+
+  // -------------------------
+  // Navbar - toggle + enhanced close behaviors
+  // -------------------------
+  if (menuToggle && navLinks) {
+    menuToggle.setAttribute('aria-expanded', 'false');
+
+    function openNav() {
+      navLinks.classList.add('is-open');
+      menuToggle.setAttribute('aria-expanded', 'true');
+      const icon = menuToggle.querySelector('.material-icons');
+      if (icon) icon.textContent = 'close';
     }
 
-    function checkAlerts(stocks, type) {
-      if (!stocks) return;
-      stocks.forEach(stock => {
-        const card = document.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`);
-        if (!card) return;
-        const key = `alerted_${stock.symbol}_${type}`;
-        if (type === 'gainer' && stock.ltp >= stock.day_high) {
-          if (!sessionStorage.getItem(key)) { play('C6'); sessionStorage.setItem(key, 'true'); }
-        } else if (type === 'loser' && stock.ltp <= stock.day_low) {
-          if (!sessionStorage.getItem(key)) { play('C3'); sessionStorage.setItem(key, 'true'); }
-        } else { sessionStorage.removeItem(key); }
-      });
+    function closeNav() {
+      navLinks.classList.remove('is-open');
+      menuToggle.setAttribute('aria-expanded', 'false');
+      const icon = menuToggle.querySelector('.material-icons');
+      if (icon) icon.textContent = 'menu';
     }
 
-    function renderStockList(containerId, items, type) {
-      const container = document.getElementById(containerId);
-      if (!container) return;
-      let html = '';
-      if (items && items.length > 0) {
-        items.forEach((s, i) => {
-          const changeClass = type === 'gainer' ? 'text-positive' : 'text-negative';
-          const changePrefix = type === 'gainer' ? '+' : '';
-          const fnoIndicator = FNO_STOCKS.includes(s.symbol) ? `<span class="fno-badge">F&O</span>` : '';
-          let signalIndicator = '';
-          if (type === 'gainer' && s.day_open > 0 && s.day_open === s.day_low) {
-              signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
-          } else if (type === 'loser' && s.day_open > 0 && s.day_open === s.day_high) {
-              signalIndicator = `<span class="signal-badge loser">O=H</span>`;
-          }
-          html += `
-            <div class="stock-card" data-symbol="${s.symbol}">
-              <div class="stock-title">${i + 1}. ${s.symbol} ${fnoIndicator} ${signalIndicator}</div>
-              <div class="stock-info">
-                  <div>LTP: ₹${s.ltp.toFixed(2)}</div>
-                  <div class="${changeClass}">${changePrefix}${s.change.toFixed(2)}%</div>
-                  <div>${type === 'gainer' ? `H: ${s.day_high}` : `L: ${s.day_low}`}</div>
-              </div>
-              <div class="actions">
-                <form action="{% url 'place_order_cash' %}" method="post" style="display:contents;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}"><button class="btn">${type === 'gainer' ? 'Buy' : 'Sell'}</button></form>
-                <form action="{% url 'place_order_option' %}" method="post" style="display:contents;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}"><button class="btn secondary">${type === 'gainer' ? 'Call' : 'Put'}</button></form>
-                <a href="https://www.tradingview.com/chart/?symbol=NSE:${s.symbol}" target="_blank" class="btn" style="flex-grow:0; background:var(--color-bg); border:1px solid var(--color-border); color:var(--color-text-secondary);"><span class="material-icons" style="margin:0;">bar_chart</span></a>
-              </div>
-            </div>`;
-        });
-      } else { html = '<p>No data available for this category.</p>'; }
-      container.innerHTML = html;
-    }
-
-    function renderSectorList(containerId, items, type) {
-      const container = document.getElementById(containerId);
-      if (!container) return;
-      let html = '';
-      if (items && items.length > 0) {
-        items.forEach(sec => {
-          const changeClass = type === 'gainer' ? 'text-positive' : 'text-negative';
-          html += `<div class="list-item"><span>${sec.symbol}</span><span class="${changeClass}">${type === 'gainer' ? '+' : ''}${sec.change.toFixed(2)}%</span></div>`;
-        });
-      } else { html = '<p style="font-size: 14px; padding: 8px 0;">No data.</p>'; }
-      container.innerHTML = html;
-    }
-
-    function renderOpenPositions(grouped) {
-        const container = document.getElementById('open-positions-container');
-        if (!container) return;
-        let html = '<table><thead><tr><th>Symbol</th><th>Type</th><th>Qty</th><th>Entry</th><th>P&L</th><th>Action</th></tr></thead><tbody>';
-        if (Object.keys(grouped).length) {
-            Object.entries(grouped).forEach(([id, grp]) => {
-                const pnlClass = grp.pnl >= 0 ? 'text-positive' : 'text-negative';
-                html += `<tr>
-                    <td>${grp.trades.map(t => t.symbol).join('<br>')}</td>
-                    <td>${grp.trades.map(t => t.transaction_type).join('<br>')}</td>
-                    <td>${grp.trades.map(t => t.quantity).join('<br>')}</td>
-                    <td>₹${grp.trades.map(t => t.entry_price.toFixed(2)).join('<br>')}</td>
-                    <td class="${pnlClass}">₹${grp.pnl.toFixed(2)}</td>
-                    <td><a href="/square_off/${id}/" class="btn danger">Square Off</a></td>
-                </tr>`;
-            });
-        } else { html += '<tr><td colspan="6" style="text-align:center; padding: 20px 0;">No open positions.</td></tr>'; }
-        html += '</tbody></table>'; container.innerHTML = html;
-    }
-
-    let isUserInteracting = false;
-    async function updateDashboardData() {
-      if(isUserInteracting) return;
-      try {
-        const response = await fetch("{% url 'get_dashboard_data' %}");
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-        const data = await response.json();
-        renderStockList('top-gaining-stocks', data.top_gainers, 'gainer');
-        renderStockList('top-losing-stocks', data.top_losers, 'loser');
-        renderSectorList('top-gaining-sectors', data.top_sectors, 'gainer');
-        renderSectorList('top-falling-sectors', data.bottom_sectors, 'loser');
-        renderOpenPositions(data.grouped_trades);
-        checkAlerts(data.top_gainers, 'gainer');
-        checkAlerts(data.top_losers, 'loser');
-      } catch (error) { console.error('Dashboard update failed:', error); }
-    }
-
-    updateDashboardData();
-    setInterval(updateDashboardData, 5000);
-    
-    // --- Pause on Interaction Logic ---
-    ['top-gaining-stocks', 'top-losing-stocks'].forEach(id => {
-        const container = document.getElementById(id);
-        if (container) {
-            container.addEventListener('mouseenter', () => isUserInteracting = true);
-            container.addEventListener('mouseleave', () => isUserInteracting = false);
-            container.addEventListener('touchstart', () => isUserInteracting = true, {passive: true});
-            container.addEventListener('touchend', () => isUserInteracting = false);
-        }
+    // Toggle on click
+    menuToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (navLinks.classList.contains('is-open')) closeNav(); else openNav();
     });
 
-    const disclaimerModal = document.getElementById('disclaimer-modal');
-    const closeDisclaimerBtn = document.getElementById('close-disclaimer-btn');
-    const twoFAPromptModal = document.getElementById('2fa-prompt-modal');
-    const remindLaterBtn = document.getElementById('remind-later-btn');
-    const twoFASuccessModal = document.getElementById('2fa-success-modal');
-    const closeSuccessBtn = document.getElementById('close-success-btn');
+    // Click/tap outside -> close
+    document.addEventListener('click', (e) => {
+      if (!navLinks.classList.contains('is-open')) return;
+      if (navLinks.contains(e.target) || menuToggle.contains(e.target)) return;
+      closeNav();
+    }, { passive: true });
 
-    function showPromptModal() {
-        if (twoFAPromptModal) {
-            twoFAPromptModal.classList.add('active');
+    // Touch swipe-up detection to close nav
+    let touchStartY = null;
+    let touchLastY = null;
+    const SWIPE_THRESHOLD = 40; // px
+
+    document.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length === 1) {
+        touchStartY = e.touches[0].clientY;
+        touchLastY = touchStartY;
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!touchStartY) return;
+      touchLastY = e.touches[0].clientY;
+    }, { passive: true });
+
+    document.addEventListener('touchend', () => {
+      if (touchStartY === null) return;
+      const delta = touchStartY - (touchLastY ?? touchStartY);
+      touchStartY = null;
+      touchLastY = null;
+      if (delta > SWIPE_THRESHOLD && navLinks.classList.contains('is-open')) {
+        closeNav();
+      }
+    });
+
+    // Close on scroll-up (content moving up -> user likely wants to see content)
+    let lastScrollY = window.pageYOffset || 0;
+    window.addEventListener('scroll', () => {
+      const currentY = window.pageYOffset || 0;
+      // If user scrolled down (content moved up) by more than 10px while menu open, close
+      if (navLinks.classList.contains('is-open') && currentY > lastScrollY + 10) {
+        closeNav();
+      }
+      lastScrollY = currentY;
+    }, { passive: true });
+  }
+
+  // -------------------------
+  // Notification toggle behavior
+  // -------------------------
+  if (notifSwitch) {
+    notifSwitch.addEventListener('change', () => {
+      soundEnabled = notifSwitch.checked;
+      if (bellIcon) bellIcon.textContent = soundEnabled ? 'notifications_active' : 'notifications_off';
+    });
+  } else {
+    soundEnabled = true;
+  }
+
+  // -------------------------
+  // Rendering helpers
+  // -------------------------
+  function renderStockList(containerId, items, type) {
+    const container = qs(`#${containerId}`);
+    if (!container) return;
+    let html = '';
+    if (items && items.length) {
+      items.forEach((s, i) => {
+        const changeClass = type === 'gainer' ? 'text-positive' : 'text-negative';
+        const changePrefix = type === 'gainer' ? '+' : '';
+        const fnoIndicator = FNO_STOCKS.includes(s.symbol) ? `<span class="fno-badge">F&O</span>` : '';
+        let signalIndicator = '';
+        if (type === 'gainer' && s.day_open > 0 && s.day_open === s.day_low) {
+          signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
+        } else if (type === 'loser' && s.day_open > 0 && s.day_open === s.day_high) {
+          signalIndicator = `<span class="signal-badge loser">O=H</span>`;
         }
-    }
 
-    function showSuccessModal() {
-        if (twoFASuccessModal) {
-            twoFASuccessModal.classList.add('active');
-        } else {
-            showPromptModal();
-        }
-    }
+        const ltpVal = (typeof s.ltp === 'number') ? s.ltp.toFixed(2) : s.ltp;
+        const changeVal = (typeof s.change === 'number') ? s.change.toFixed(2) : s.change;
 
-    if (disclaimerModal && !sessionStorage.getItem('disclaimerShown')) {
-        disclaimerModal.classList.add('active');
-        
-        const closeDisclaimer = () => {
-            disclaimerModal.classList.remove('active');
-            sessionStorage.setItem('disclaimerShown', 'true');
-            showSuccessModal(); 
-        };
-
-        closeDisclaimerBtn.addEventListener('click', closeDisclaimer);
-        disclaimerModal.addEventListener('click', (e) => {
-            if (e.target === disclaimerModal) {
-                closeDisclaimer();
-            }
-        });
+        html += `
+          <div class="stock-card" data-symbol="${s.symbol}">
+            <div class="stock-title">${i + 1}. ${s.symbol} ${fnoIndicator} ${signalIndicator}</div>
+            <div class="stock-info">
+              <div>LTP: ₹${ltpVal}</div>
+              <div class="${changeClass}">${changePrefix}${changeVal}%</div>
+              <div>${type === 'gainer' ? `H: ${s.day_high}` : `L: ${s.day_low}`}</div>
+            </div>
+            <div class="actions">
+              <form action="{% url 'place_order_cash' %}" method="post" style="display:contents;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}"><button class="btn">${type === 'gainer' ? 'Buy' : 'Sell'}</button></form>
+              <form action="{% url 'place_order_option' %}" method="post" style="display:contents;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}"><button class="btn secondary">${type === 'gainer' ? 'Call' : 'Put'}</button></form>
+              <a href="https://www.tradingview.com/chart/?symbol=NSE:${s.symbol}" target="_blank" class="btn" style="flex-grow:0; background:var(--color-bg); border:1px solid var(--color-border); color:var(--color-text-secondary);"><span class="material-icons" style="margin:0;">bar_chart</span></a>
+            </div>
+          </div>`;
+      });
     } else {
-        showSuccessModal();
+      html = '<p>No data available for this category.</p>';
     }
+    container.innerHTML = html;
+  }
 
-    if (twoFASuccessModal) {
-        const closeSuccess = () => {
-            twoFASuccessModal.classList.remove('active');
-            fetch("{% url 'clear_2fa_success_flag' %}");
-        };
-        closeSuccessBtn.addEventListener('click', closeSuccess);
+  function renderSectorList(containerId, items, type) {
+    const container = qs(`#${containerId}`);
+    if (!container) return;
+    let html = '';
+    if (items && items.length) {
+      items.forEach(sec => {
+        const changeClass = type === 'gainer' ? 'text-positive' : 'text-negative';
+        html += `<div class="list-item"><span>${sec.symbol}</span><span class="${changeClass}">${type === 'gainer' ? '+' : ''}${sec.change.toFixed(2)}%</span></div>`;
+      });
+    } else {
+      html = '<p style="font-size: 14px; padding: 8px 0;">No data.</p>';
     }
+    container.innerHTML = html;
+  }
 
-    if (twoFAPromptModal) {
-        const closePrompt = () => {
-            twoFAPromptModal.classList.remove('active');
-        };
-        remindLaterBtn.addEventListener('click', closePrompt);
-        twoFAPromptModal.addEventListener('click', (e) => {
-            if (e.target === twoFAPromptModal) {
-                closePrompt();
-            }
-        });
+  function renderOpenPositions(grouped) {
+    const container = qs('#open-positions-container');
+    if (!container) return;
+    let html = '<table><thead><tr><th>Symbol</th><th>Type</th><th>Qty</th><th>Entry</th><th>P&L</th><th>Action</th></tr></thead><tbody>';
+    if (grouped && Object.keys(grouped).length) {
+      Object.entries(grouped).forEach(([id, grp]) => {
+        const pnlClass = (grp.pnl >= 0) ? 'text-positive' : 'text-negative';
+        html += `<tr>
+          <td>${grp.trades.map(t => t.symbol).join('<br>')}</td>
+          <td>${grp.trades.map(t => t.transaction_type).join('<br>')}</td>
+          <td>${grp.trades.map(t => t.quantity).join('<br>')}</td>
+          <td>₹${grp.trades.map(t => (t.entry_price||0).toFixed(2)).join('<br>')}</td>
+          <td class="${pnlClass}">₹${(grp.pnl||0).toFixed(2)}</td>
+          <td><a href="/square_off/${id}/" class="btn danger">Square Off</a></td>
+        </tr>`;
+      });
+    } else {
+      html += '<tr><td colspan="6" style="text-align:center; padding: 20px 0;">No open positions.</td></tr>';
     }
-    
+    html += '</tbody></table>';
+    container.innerHTML = html;
+  }
+
+  // -------------------------
+  // Alert checks
+  // -------------------------
+  function checkAlerts(stocks, type) {
+    if (!stocks) return;
+    stocks.forEach(stock => {
+      // use existing rendered card if present - but our render creates new cards each update so sessionStorage keyed per symbol+type
+      const key = `alerted_${stock.symbol}_${type}`;
+      if (type === 'gainer' && stock.ltp >= stock.day_high) {
+        if (!sessionStorage.getItem(key)) { play('C6'); sessionStorage.setItem(key, 'true'); }
+      } else if (type === 'loser' && stock.ltp <= stock.day_low) {
+        if (!sessionStorage.getItem(key)) { play('C3'); sessionStorage.setItem(key, 'true'); }
+      } else {
+        sessionStorage.removeItem(key);
+      }
+    });
+  }
+
+  // -------------------------
+  // Dashboard polling
+  // -------------------------
+  let dashboardIntervalId = null;
+  async function updateDashboardData() {
+    if (isUserInteracting) return;
+    try {
+      const response = await fetch("{% url 'get_dashboard_data' %}", { credentials: 'same-origin' });
+      if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+      const data = await response.json();
+
+      renderStockList('top-gaining-stocks', data.top_gainers, 'gainer');
+      renderStockList('top-losing-stocks', data.top_losers, 'loser');
+      renderSectorList('top-gaining-sectors', data.top_sectors, 'gainer');
+      renderSectorList('top-falling-sectors', data.bottom_sectors, 'loser');
+      renderOpenPositions(data.grouped_trades);
+      checkAlerts(data.top_gainers, 'gainer');
+      checkAlerts(data.top_losers, 'loser');
+
+    } catch (error) {
+      console.error('Dashboard update failed:', error);
+    }
+  }
+
+  // initial and interval
+  updateDashboardData();
+  dashboardIntervalId = setInterval(updateDashboardData, 5000);
+
+  // Pause on interaction
+  ['top-gaining-stocks', 'top-losing-stocks'].forEach(id => {
+    const container = qs(`#${id}`);
+    if (!container) return;
+    container.addEventListener('mouseenter', () => isUserInteracting = true);
+    container.addEventListener('mouseleave', () => isUserInteracting = false);
+    container.addEventListener('touchstart', () => isUserInteracting = true, { passive: true });
+    container.addEventListener('touchend', () => isUserInteracting = false);
+  });
+
+  // -------------------------
+  // Modals: disclaimer, 2fa prompts, morning prompt
+  // -------------------------
+  const disclaimerModal = qs('#disclaimer-modal');
+  const closeDisclaimerBtn = qs('#close-disclaimer-btn');
+  const twoFAPromptModal = qs('#2fa-prompt-modal');
+  const remindLaterBtn = qs('#remind-later-btn');
+  const twoFASuccessModal = qs('#2fa-success-modal');
+  const closeSuccessBtn = qs('#close-success-btn');
+  const morningTokenPrompt = qs('#morning-token-prompt');
+
+  function showPromptModal() {
+    if (twoFAPromptModal) twoFAPromptModal.classList.add('active');
+  }
+
+  function showSuccessModal() {
+    if (twoFASuccessModal) twoFASuccessModal.classList.add('active');
+    else showPromptModal();
+  }
+
+  if (disclaimerModal && !sessionStorage.getItem('disclaimerShown')) {
+    disclaimerModal.classList.add('active');
+    const closeDisclaimer = () => {
+      disclaimerModal.classList.remove('active');
+      sessionStorage.setItem('disclaimerShown', 'true');
+      showSuccessModal();
+    };
+    if (closeDisclaimerBtn) closeDisclaimerBtn.addEventListener('click', closeDisclaimer);
+    disclaimerModal.addEventListener('click', (e) => {
+      if (e.target === disclaimerModal) closeDisclaimer();
+    });
+  } else {
+    showSuccessModal();
+  }
+
+  if (twoFASuccessModal && closeSuccessBtn) {
+    closeSuccessBtn.addEventListener('click', () => {
+      twoFASuccessModal.classList.remove('active');
+      // attempt to clear server-side flag (best-effort)
+      fetch("{% url 'clear_2fa_success_flag' %}", { credentials: 'same-origin' }).catch(() => {});
+    });
+  }
+
+  if (twoFAPromptModal && remindLaterBtn) {
+    const closePrompt = () => twoFAPromptModal.classList.remove('active');
+    remindLaterBtn.addEventListener('click', closePrompt);
+    twoFAPromptModal.addEventListener('click', (e) => { if (e.target === twoFAPromptModal) closePrompt(); });
+  }
+
+  if (morningTokenPrompt) {
     const showMorningPrompt = "{{ show_morning_prompt|yesno:'true,false' }}" === "true";
     if (showMorningPrompt) {
-        const todayStr = new Date().toISOString().split('T')[0];
-        const promptKey = `morningPromptCount_${todayStr}`;
-        let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0');
-
-        if (promptCount < 2) {
-            document.getElementById('morning-token-prompt').classList.add('active');
-            sessionStorage.setItem(promptKey, promptCount + 1);
-        }
+      const todayStr = new Date().toISOString().split('T')[0];
+      const promptKey = `morningPromptCount_${todayStr}`;
+      let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0', 10);
+      if (promptCount < 2) {
+        morningTokenPrompt.classList.add('active');
+        sessionStorage.setItem(promptKey, promptCount + 1);
+      }
+      const closeTokenBtn = qs('#close-token-prompt-btn');
+      if (closeTokenBtn) closeTokenBtn.addEventListener('click', () => morningTokenPrompt.classList.remove('active'));
     }
-    
-    document.getElementById('close-token-prompt-btn').addEventListener('click', () => {
-        document.getElementById('morning-token-prompt').classList.remove('active');
+  }
+
+  // -------------------------
+  // AJAX Forms (generic handler)
+  // -------------------------
+  function setupAjaxForms() {
+    qsa('.ajax-form').forEach(form => {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        const saveButton = this.querySelector('button[type="submit"]');
+        if (!saveButton) return;
+        const originalButtonHTML = saveButton.innerHTML;
+
+        saveButton.innerHTML = '<span class="material-icons">hourglass_top</span> Saving...';
+        saveButton.disabled = true;
+
+        const formData = new FormData(this);
+        const url = this.action || window.location.href;
+
+        // If there's a CSRF token field in the form, it's included; also set header from cookie if available
+        const headers = {};
+        const csrftoken = getCookie('csrftoken');
+        if (csrftoken) headers['X-CSRFToken'] = csrftoken;
+
+        fetch(url, {
+          method: 'POST',
+          body: formData,
+          credentials: 'same-origin',
+          headers
+        })
+          .then(response => {
+            if (response.ok) {
+              saveButton.innerHTML = '<span class="material-icons">check</span> Saved!';
+              saveButton.style.backgroundColor = 'var(--color-positive)';
+            } else {
+              saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
+              saveButton.style.backgroundColor = 'var(--color-danger)';
+              alert('An error occurred. Please try again.');
+            }
+          })
+          .catch(error => {
+            console.error('Error:', error);
+            saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
+            saveButton.style.backgroundColor = 'var(--color-danger)';
+            alert('A network error occurred. Please try again.');
+          })
+          .finally(() => {
+            setTimeout(() => {
+              saveButton.innerHTML = originalButtonHTML;
+              saveButton.style.backgroundColor = '';
+              saveButton.disabled = false;
+            }, 1500);
+          });
+      });
     });
+  }
 
-    // --- AJAX Form Submission ---
-    document.querySelectorAll('.ajax-form').forEach(form => {
-        form.addEventListener('submit', function(event) {
-            event.preventDefault();
+  setupAjaxForms(); // initial setup
 
-            const saveButton = this.querySelector('button[type="submit"]');
-            const originalButtonText = saveButton.innerHTML;
-            saveButton.innerHTML = '<span class="material-icons">hourglass_top</span> Saving...';
-            saveButton.disabled = true;
+  // If you dynamically replace forms via AJAX, re-run setupAjaxForms() after update
 
-            const formData = new FormData(this);
-            const url = this.action;
-
-            fetch(url, {
-                method: 'POST',
-                body: formData,
-                headers: {
-                    'X-CSRFToken': '{{ csrf_token }}'
-                }
-            })
-            .then(response => {
-                if (response.ok) {
-                    saveButton.innerHTML = '<span class="material-icons">check</span> Saved!';
-                    saveButton.style.backgroundColor = 'var(--color-positive)';
-                } else {
-                    saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
-                    saveButton.style.backgroundColor = 'var(--color-danger)';
-                    alert('An error occurred. Please try again.');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
-                saveButton.style.backgroundColor = 'var(--color-danger)';
-                alert('A network error occurred. Please try again.');
-            })
-            .finally(() => {
-                setTimeout(() => {
-                    saveButton.innerHTML = originalButtonText;
-                    saveButton.style.backgroundColor = '';
-                    saveButton.disabled = false;
-                }, 2000);
-            });
-        });
-    });
+  // -------------------------
+  // Accessibility: close menus with Escape
+  // -------------------------
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      // close nav if open
+      if (navLinks && navLinks.classList.contains('is-open')) {
+        navLinks.classList.remove('is-open');
+        const icon = menuToggle && menuToggle.querySelector('.material-icons');
+        if (icon) icon.textContent = 'menu';
+        menuToggle && menuToggle.setAttribute('aria-expanded', 'false');
+      }
+      // close modals
+      qsa('.modal-overlay.active').forEach(m => m.classList.remove('active'));
+    }
   });
+
+  // -------------------------
+  // Defensive: prevent interval duplication on hot reloads (dev)
+  // -------------------------
+  if (window.__algo_dashboard_interval_id) {
+    clearInterval(window.__algo_dashboard_interval_id);
+  }
+  window.__algo_dashboard_interval_id = dashboardIntervalId;
+
+  // -------------------------
+  // End of DOMContentLoaded
+  // -------------------------
+});
+
 </script>
 
 </body>
