@@ -384,21 +384,27 @@
   </footer>
 <script>
   document.addEventListener('DOMContentLoaded', () => {
-    // menuToggle and navLinks are already declared above, so do not redeclare them here.
-    menuToggle.addEventListener('click', () => {
-      navLinks.classList.toggle('is-open');
-    });
-
+    
+    const menuToggle = document.getElementById('menuToggle');
+    const navLinks = document.getElementById('navLinks');
+    
     // --- START OF FIX ---
-    // This function closes the mobile navigation when the user scrolls.
-    window.addEventListener('scroll', () => {
-      if (navLinks.classList.contains('is-open')) {
-        navLinks.classList.remove('is-open');
-      }
-    }, { passive: true });
-    // --- END OF FIX ---
+    // Add a check to ensure the elements exist before adding listeners.
+    // This prevents the script from crashing if the elements aren't found,
+    // allowing the rest of the dashboard data to load.
+    if (menuToggle && navLinks) {
+      menuToggle.addEventListener('click', () => {
+        navLinks.classList.toggle('is-open');
+      });
 
-    // --- F&O Stock List ---
+      // This function closes the mobile navigation when the user scrolls.
+      window.addEventListener('scroll', () => {
+        if (navLinks.classList.contains('is-open')) {
+          navLinks.classList.remove('is-open');
+        }
+      }, { passive: true });
+    }
+  
    const FNO_STOCKS = [
              "360ONE", "ABB", "APLAPOLLO", "AUBANK", "ADANIENSOL", "ADANIENT", "ADANIGREEN",
     "ADANIPORTS", "ATGL", "ABCAPITAL", "ABFRL", "ALKEM", "AMBER", "AMBUJACEM",
@@ -432,8 +438,6 @@
             ];
 
     // --- Sound and Notification Logic ---
-    const menuToggle = document.getElementById('menuToggle');
-    const navLinks = document.getElementById('navLinks');
     menuToggle.addEventListener('click', () => {
       navLinks.classList.toggle('is-open');
     });
