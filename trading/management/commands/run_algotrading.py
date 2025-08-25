@@ -397,7 +397,7 @@ class TradingClient:
                             limits = circuit_limits.get(tick_symbol)
                             if limits and tick['last_price'] <= limits.get('lower', -float('inf')):
                                 logger.warning(f"ALGO ({self.account.user.username}): SELL for {tick_symbol} blocked. Stock at lower circuit.")
-                                    continue
+                                continue
 
                             if self.check_and_increment_trade_count('SELL'):
                                 self.place_algo_trade(stock_to_watch, 'SELL')
