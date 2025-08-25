@@ -1,29 +1,16 @@
 from django.contrib import admin
-from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade, Course, ClassRecording
+from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade
 import uuid
 from .forms import SecretPhraseForm
 from django.contrib import messages
 from django.shortcuts import redirect
 from django.urls import reverse
 
-@admin.register(Course)
-class CourseAdmin(admin.ModelAdmin):
-    list_display = ('title', 'price', 'is_demo_course')
-    search_fields = ('title',)
-
-@admin.register(ClassRecording)
-class ClassRecordingAdmin(admin.ModelAdmin):
-    list_display = ('title', 'course_title', 'created_at')
-    list_filter = ('course',)
-    search_fields = ('title', 'course__title')
-
-    def course_title(self, obj):
-        return obj.course.title
-    course_title.short_description = 'Course'
+# The Course and ClassRecording models are no longer needed in the admin
+# as the subscription model has been simplified.
 
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
-    # --- FIX: Display new granular expiry dates for clarity ---
     list_display = ('user', 'account_name', 'is_master', 'dashboard_expiry', 'algotrading_expiry', 'chartink_algo_expiry', 'full_course_expiry')
     list_filter = ('is_master',)
     search_fields = ('user__username', 'account_name')
@@ -52,13 +39,15 @@ class AccountAdmin(admin.ModelAdmin):
 
 @admin.register(LicenseKey)
 class LicenseKeyAdmin(admin.ModelAdmin):
-    list_display = ('key', 'plan_type', 'course', 'is_used', 'used_by', 'created_at')
+    # Removed 'course' from list_display as it's no longer a primary feature
+    list_display = ('key', 'plan_type', 'is_used', 'used_by', 'created_at')
     list_filter = ('is_used', 'plan_type')
     search_fields = ('key', 'used_by__username')
     actions = ['generate_new_key']
     
     fieldsets = (
-        (None, {'fields': ('plan_type', 'course', 'key')}),
+        # Simplified the form by removing the direct course link
+        (None, {'fields': ('plan_type', 'key')}),
         ('Feature Durations (in days)', {'fields': ('dashboard_duration', 'algotrading_duration', 'chartink_algo_duration')}),
         ('Status', {'fields': ('is_used', 'used_by')}),
     )
@@ -70,7 +59,7 @@ class LicenseKeyAdmin(admin.ModelAdmin):
 
     def generate_new_key(self, request, queryset):
         for obj in queryset:
-            obj.pk = None # This creates a new object
+            obj.pk = None
             obj.key = uuid.uuid4().hex.upper()[:16]
             obj.is_used = False
             obj.used_by = None

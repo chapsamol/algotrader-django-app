@@ -24,7 +24,6 @@
             transform: translateY(-5px);
             box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
         }
-        /* Modal Styles */
         .modal-overlay {
             transition: opacity 0.3s ease;
         }
@@ -90,23 +89,40 @@
             </div>
         </section>
 
-        <!-- Course Curriculum Section -->
+        <!-- Course Features Section -->
         <section>
             <h3 class="text-3xl md:text-4xl font-bold text-center text-gray-900 mb-12">
-                Individual Course Catalog
+                Course Features & Curriculum
             </h3>
             <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-                {% for course in courses %}
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">{{ course.title }}</h4>
-                        <span class="text-xl font-bold text-indigo-600">₹{{ course.price }}</span>
-                    </div>
-                    <p class="text-gray-600 mb-4 flex-grow">{{ course.description }}</p>
-                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
-                    <button class="enroll-btn mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors" data-course-title="{{ course.title }}" data-course-price="{{ course.price }}">Enroll Now</button>
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100">
+                    <h4 class="text-lg font-bold text-gray-900 mb-3">Price Action & Technical Indicators</h4>
+                    <p class="text-gray-600">Master chart patterns, candlestick analysis, support/resistance, and key indicators (Moving Averages, RSI, MACD) to read the market like a professional.</p>
                 </div>
-                {% endfor %}
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100">
+                    <h4 class="text-lg font-bold text-gray-900">Intraday Trading Strategies</h4>
+                    <p class="text-gray-600">Learn high-probability intraday strategies, including breakout trading, scalping techniques, and how to effectively use our live dashboard scanners for momentum.</p>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100">
+                    <h4 class="text-lg font-bold text-gray-900">Swing Trading Strategies</h4>
+                    <p class="text-gray-600">Discover how to hold positions for several days to weeks. We cover trend following, counter-trend trading, and how to use our Swing Trading Scanner to find opportunities.</p>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100">
+                    <h4 class="text-lg font-bold text-gray-900">BTST (Buy Today, Sell Tomorrow)</h4>
+                    <p class="text-gray-600">Master the art of overnight trading to capitalize on short-term market movements and gap openings, managing risk effectively.</p>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100">
+                    <h4 class="text-lg font-bold text-gray-900">Index & Stock Options Trading</h4>
+                    <p class="text-gray-600">A deep dive into derivatives, from basic calls and puts to understanding option greeks, volatility, and multi-leg strategies for both Nifty/Banknifty and individual stocks.</p>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100">
+                    <h4 class="text-lg font-bold text-gray-900">Option Selling & Hedging</h4>
+                    <p class="text-gray-600">Learn to generate regular income by writing options and managing risk. We cover hedging your portfolio or individual trades using Futures and Options to protect against adverse moves.</p>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100">
+                    <h4 class="text-lg font-bold text-gray-900">Chartink Scanners & Algotrading</h4>
+                    <p class="text-gray-600">Learn to build, backtest, and deploy your own automated trading strategies using our powerful Chartink integration without writing a single line of code.</p>
+                </div>
             </div>
         </section>
 

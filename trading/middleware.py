@@ -16,7 +16,7 @@ class AdminAccessMiddleware:
     def __call__(self, request):
         if request.path.startswith('/admin/'):
             admin_login_urls = [
-                reverse('admin:login'), # Use Django's default admin login URL name
+                reverse('admin:login'),
                 reverse('admin_login'),
                 reverse('admin_otp_verify'),
                 reverse('admin_phrase_verify'),
@@ -51,19 +51,17 @@ class AdminAccessMiddleware:
 class SubscriptionCheckMiddleware:
     """
     Checks if a regular user has an active subscription for the specific feature
-    they are trying to access. This is the core of the new, granular access control.
+    they are trying to access.
     """
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        # Bypass checks for unauthenticated users and superusers
         if not request.user.is_authenticated or request.user.is_superuser:
             return self.get_response(request)
 
         path = request.path_info
         
-        # Define URLs that are always accessible
         always_allowed_paths = [
             '/',
             reverse('login'), reverse('logout'), reverse('signup'),
@@ -74,13 +72,11 @@ class SubscriptionCheckMiddleware:
             reverse('callback'),
         ]
         
-        # Define prefixes for URL groups like password reset
         always_allowed_prefixes = ['/password_reset/', '/setup-2fa/', '/otp-verify/', '/admin/']
 
         if path in always_allowed_paths or any(path.startswith(prefix) for prefix in always_allowed_prefixes):
             return self.get_response(request)
 
-        # For all other paths, perform a subscription check
         try:
             user_account = Account.objects.get(user=request.user)
         except Account.DoesNotExist:
@@ -90,9 +86,8 @@ class SubscriptionCheckMiddleware:
 
         now = timezone.now()
         access_granted = False
-        required_feature = "a valid subscription" # Default message
+        required_feature = "a valid subscription"
 
-        # --- Granular Access Control Logic ---
         if path.startswith(reverse('dashboard')) or path.startswith('/api/'):
             required_feature = "Dashboard Access"
             if user_account.dashboard_expiry and user_account.dashboard_expiry > now:
@@ -104,16 +99,10 @@ class SubscriptionCheckMiddleware:
                 access_granted = True
 
         elif path.startswith(reverse('class_recordings')):
-            required_feature = "Course Access"
-            # Grant access if they have a full course subscription OR have purchased any individual course
-            if (user_account.full_course_expiry and user_account.full_course_expiry > now) or user_account.purchased_courses.exists():
+            required_feature = "Full Course Access"
+            # Simplified: Only check for the full course expiry
+            if user_account.full_course_expiry and user_account.full_course_expiry > now:
                 access_granted = True
-        
-        # Add other feature checks here as your app grows
-        # elif path.startswith('/some-other-feature/'):
-        #     required_feature = "Some Other Feature"
-        #     if user_account.some_other_feature_expiry and user_account.some_other_feature_expiry > now:
-        #         access_granted = True
 
         if not access_granted:
             messages.error(request, f"Your subscription for '{required_feature}' has expired. Please renew your plan to continue.")

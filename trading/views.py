@@ -825,33 +825,37 @@ def subscription_view(request):
         if license_form.is_valid():
             key_str = license_form.cleaned_data['license_key']
             try:
-                license_key = LicenseKey.objects.get(key=key_str, is_used=False)
-                user_account = Account.objects.filter(user=request.user).first()
+                # Use a transaction to ensure data integrity
+                with transaction.atomic():
+                    license_key = LicenseKey.objects.select_for_update().get(key=key_str, is_used=False)
+                    user_account = Account.objects.get(user=request.user)
 
-                now = timezone.now()
+                    now = timezone.now()
 
-                # --- NEW: Granular Subscription Logic ---
-                def update_expiry(current_expiry, duration_days):
-                    start_date = max(now, current_expiry) if current_expiry else now
-                    return start_date + timedelta(days=duration_days)
+                    def update_expiry(current_expiry, duration_days):
+                        start_date = max(now, current_expiry) if current_expiry else now
+                        return start_date + timedelta(days=duration_days)
 
-                if license_key.dashboard_duration > 0:
-                    user_account.dashboard_expiry = update_expiry(user_account.dashboard_expiry, license_key.dashboard_duration)
-                if license_key.algotrading_duration > 0:
-                    user_account.algotrading_expiry = update_expiry(user_account.algotrading_expiry, license_key.algotrading_duration)
-                if license_key.chartink_algo_duration > 0:
-                    user_account.chartink_algo_expiry = update_expiry(user_account.chartink_algo_expiry, license_key.chartink_algo_duration)
+                    if license_key.dashboard_duration > 0:
+                        user_account.dashboard_expiry = update_expiry(user_account.dashboard_expiry, license_key.dashboard_duration)
+                    if license_key.algotrading_duration > 0:
+                        user_account.algotrading_expiry = update_expiry(user_account.algotrading_expiry, license_key.algotrading_duration)
+                    if license_key.chartink_algo_duration > 0:
+                        user_account.chartink_algo_expiry = update_expiry(user_account.chartink_algo_expiry, license_key.chartink_algo_duration)
 
-                if license_key.plan_type in ['basic', 'premium', 'one_to_one']:
-                    user_account.full_course_expiry = update_expiry(user_account.full_course_expiry, 365) # 1 year access
-                
-                if license_key.plan_type == 'individual' and license_key.course:
-                    user_account.purchased_courses.add(license_key.course)
+                    # Simplified: Full course access is now tied to specific plans
+                    if license_key.plan_type in ['basic', 'premium', 'one_to_one']:
+                        # Assuming a 1-year access for any full course plan
+                        user_account.full_course_expiry = update_expiry(user_account.full_course_expiry, 365) 
+                    
+                    # This logic is no longer needed as we removed individual course purchases
+                    # if license_key.plan_type == 'individual' and license_key.course:
+                    #     user_account.purchased_courses.add(license_key.course)
 
-                user_account.save()
-                license_key.is_used = True
-                license_key.used_by = request.user
-                license_key.save()
+                    user_account.save()
+                    license_key.is_used = True
+                    license_key.used_by = request.user
+                    license_key.save()
                 
                 messages.success(request, "Your plan has been successfully activated!")
                 return redirect('dashboard')
@@ -860,8 +864,7 @@ def subscription_view(request):
     else:
         license_form = LicenseKeyForm()
 
-    qr_code_url = None # Add your QR code logic here if needed
-    return render(request, 'trading/subscription.html', {'license_form': license_form, 'message': message, 'qr_code_url': qr_code_url})
+    return render(request, 'trading/subscription.html', {'license_form': license_form, 'message': message})
 
 
 @login_required
