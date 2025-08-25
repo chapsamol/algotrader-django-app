@@ -1058,13 +1058,22 @@ def delete_account(request, account_id):
 
 @login_required
 def kite_login(request, account_id):
-    account = get_object_or_404(Account, id=account_id, user=request.user)
+    # --- START OF FIX ---
+    # Allow superusers to access any account, while regular users can only access their own.
+    if request.user.is_superuser:
+        account = get_object_or_404(Account, id=account_id)
+    else:
+        account = get_object_or_404(Account, id=account_id, user=request.user)
+    # --- END OF FIX ---
+    
     if not account.api_key:
+        messages.error(request, "API Key is not set for this account. Please edit the account to add it.")
         return redirect('dashboard')
 
     request.session['kite_login_account_id'] = account_id
     kite = KiteConnect(api_key=account.api_key)
     return redirect(kite.login_url())
+
 
 @login_required
 def toggle_algo_status(request, account_id, engine_type):

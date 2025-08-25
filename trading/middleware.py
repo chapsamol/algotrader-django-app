@@ -57,6 +57,7 @@ class SubscriptionCheckMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        # Bypass all checks for unauthenticated users and superusers
         if not request.user.is_authenticated or request.user.is_superuser:
             return self.get_response(request)
 
@@ -71,8 +72,14 @@ class SubscriptionCheckMiddleware:
             reverse('user_guide'), reverse('api_setup_guide'),
             reverse('callback'),
         ]
-
-        always_allowed_prefixes = ['/kite/login/', '/password_reset/', '/setup-2fa/', '/otp-verify/', '/admin/']
+        
+        always_allowed_prefixes = [
+            '/kite/login/', 
+            '/password_reset/', 
+            '/setup-2fa/', 
+            '/otp-verify/', 
+            '/admin/'
+        ]
 
         if path in always_allowed_paths or any(path.startswith(prefix) for prefix in always_allowed_prefixes):
             return self.get_response(request)
@@ -88,10 +95,17 @@ class SubscriptionCheckMiddleware:
         access_granted = False
         required_feature = "a valid subscription"
 
-        if path.startswith(reverse('dashboard')) or path.startswith('/api/'):
-            required_feature = "Dashboard Access"
+        # --- START OF FIX ---
+        # Group all core platform features under the 'dashboard_expiry' check.
+        if (path.startswith(reverse('dashboard')) or
+            path.startswith(reverse('backtester')) or
+            path.startswith(reverse('volatility_scanner')) or
+            path.startswith(reverse('volatility_dashboard')) or
+            path.startswith('/api/')):
+            required_feature = "Dashboard & Scanner Access"
             if user_account.dashboard_expiry and user_account.dashboard_expiry > now:
                 access_granted = True
+        # --- END OF FIX ---
         
         elif path.startswith(reverse('chartink_scanner')):
             required_feature = "Chartink Algo Access"
@@ -100,7 +114,6 @@ class SubscriptionCheckMiddleware:
 
         elif path.startswith(reverse('class_recordings')):
             required_feature = "Full Course Access"
-            # Simplified: Only check for the full course expiry
             if user_account.full_course_expiry and user_account.full_course_expiry > now:
                 access_granted = True
 
