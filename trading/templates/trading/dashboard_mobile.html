@@ -384,6 +384,20 @@
   </footer>
 <script>
   document.addEventListener('DOMContentLoaded', () => {
+    // menuToggle and navLinks are already declared above, so do not redeclare them here.
+    menuToggle.addEventListener('click', () => {
+      navLinks.classList.toggle('is-open');
+    });
+
+    // --- START OF FIX ---
+    // This function closes the mobile navigation when the user scrolls.
+    window.addEventListener('scroll', () => {
+      if (navLinks.classList.contains('is-open')) {
+        navLinks.classList.remove('is-open');
+      }
+    }, { passive: true });
+    // --- END OF FIX ---
+
     // --- F&O Stock List ---
    const FNO_STOCKS = [
              "360ONE", "ABB", "APLAPOLLO", "AUBANK", "ADANIENSOL", "ADANIENT", "ADANIGREEN",
