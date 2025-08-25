@@ -64,7 +64,7 @@ class SimulationBot:
         self.kite = get_kite(master_account)
         self.is_running = True
         self.redis_client = redis_client
-        self.ist = pytz.timezone('Asia/Kolkata') # --- FIX: Add IST timezone
+        self.ist = pytz.timezone('Asia/Kolkata')
         
         # --- State and Caches ---
         self.nfo_instruments = []
@@ -86,34 +86,23 @@ class SimulationBot:
         current_ist_date = now_ist.date()
         reset_time = dt_time(20, 0) # 8 PM IST
 
-        # --- Part 1: Reset in-memory state for the current trading day ---
-        # This runs once at the beginning of a new IST day.
         if self.last_processed_date != current_ist_date:
             sim_logger.info(f"SIM ({self.user.username}): New day detected ({current_ist_date}). Resetting daily state.")
             self.daily_pnl_target_hit = False
             self.last_processed_date = current_ist_date
-            # Load any trades that might have been left open from a server restart
             self.load_open_trades_to_cache()
 
-        # --- Part 2: Clear persistent data from the previous day ---
-        # This runs once per day, after the 8 PM IST reset time.
-        # A unique Redis key ensures this block only executes once per day.
         reset_flag_key = f"sim_reset_flag:{self.user.id}:{current_ist_date}"
 
         if now_ist.time() >= reset_time:
-            # The `set` command with `nx=True` is atomic. It will only succeed once per key.
-            # We set an expiry of 8 hours, which is enough to last until the next day.
             if self.redis_client.set(reset_flag_key, 1, nx=True, ex=8 * 3600):
                 sim_logger.info(f"SIM ({self.user.username}): Post-market reset triggered for {current_ist_date}.")
                 
-                # Delete all simulation trades for this user.
                 trades_deleted, _ = SimulationTrade.objects.filter(user=self.user).delete()
                 sim_logger.info(f"SIM ({self.user.username}): Deleted {trades_deleted} old simulation trades.")
 
-                # Clear the in-memory cache as well.
                 self.open_trades_cache = {}
                 
-                # Clear the redis key for traded symbols for the day that just ended.
                 self.redis_client.delete(f"user:{self.user.id}:sim_traded_symbols:{current_ist_date}")
 
 
@@ -170,10 +159,9 @@ class SimulationBot:
             entry_price = ltp_data[f"NFO:{symbol}"]['last_price']
             if entry_price == 0: return
 
-            # --- NEW: Calculate and save the trade snapshot ---
             investment = entry_price * lot_size
             target = entry_price * 1.50  # 50% target
-            stop_loss = entry_price * 0.94 # 11% stop loss
+            stop_loss = entry_price * 0.89 # 11% stop loss (corrected from 0.94)
 
             trade = SimulationTrade.objects.create(
                 user=self.user,
@@ -212,8 +200,7 @@ class SimulationBot:
             current_ltp = ltp_data['last_price']
             trade.high_water_mark = max(trade.high_water_mark, current_ltp)
 
-            # Trailing stop loss is now calculated in real-time
-            trailing_sl_price = trade.high_water_mark * 0.95
+            trailing_sl_price = trade.high_water_mark * 0.95 # 5% trailing stop loss
 
             should_exit, exit_reason = False, ""
             if current_ltp >= trade.target_price: should_exit, exit_reason = True, "Target Hit"
@@ -221,7 +208,6 @@ class SimulationBot:
             elif current_ltp <= trailing_sl_price: should_exit, exit_reason = True, "Trailing SL Hit"
 
             if should_exit:
-                # --- NEW: Save the final trailing SL price before exiting ---
                 trade.trailing_stop_loss_price = trailing_sl_price
                 self.exit_trade(trade, current_ltp, exit_reason)
 
@@ -241,7 +227,7 @@ class SimulationBot:
                 sim_logger.info(f"SIM EXIT: {trade.symbol} at {exit_price} due to {reason}. P&L: {trade.pnl:.2f}")
             except Exception as e:
                 sim_logger.error(f"SIM ({self.user.username}): Error exiting trade {trade.symbol}: {e}")
-                self.redis_client.delete(lock_key) # Release lock on failure
+                self.redis_client.delete(lock_key)
 
     def check_portfolio_pnl(self):
         """Checks the total portfolio P&L against the daily limits."""
@@ -269,6 +255,9 @@ class SimulationBot:
             exit_price = ltp_data[f"NFO:{trade.symbol}"]['last_price'] if ltp_data else trade.entry_price
             self.exit_trade(trade, exit_price, reason)
 
+    # =============================================================================
+    # --- FIXED: The run loop now uses the real-time OHLC data for checks ---
+    # =============================================================================
     def run(self):
         """The main loop for the simulation thread."""
         sim_logger.info(f"SIM: Starting for {self.user.username}")
@@ -282,23 +271,50 @@ class SimulationBot:
                 continue
 
             try:
+                # --- START OF FIX ---
+                # 1. Fetch the single source of real-time data
+                live_ohlc_data_raw = self.redis_client.get('live_ohlc_data')
+                live_ohlc_data = json.loads(live_ohlc_data_raw) if live_ohlc_data_raw else {}
+
+                # 2. Fetch the candidate lists (gainers/losers)
                 top_gainers_raw = self.redis_client.get('top_gainers')
                 top_losers_raw = self.redis_client.get('top_losers')
                 gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
                 losers = json.loads(top_losers_raw) if top_losers_raw else []
 
-                fno_gainers = [s for s in gainers if s['symbol'] in settings.SIMULATION_FNO_STOCKS][:10]
-                fno_losers = [s for s in losers if s['symbol'] in settings.SIMULATION_FNO_STOCKS][:10]
-
+                fno_stocks = set(settings.SIMULATION_FNO_STOCKS)
                 traded_today = self.redis_client.smembers(self.traded_symbols_key)
                 
-                for stock in fno_gainers:
-                    if stock['symbol'] not in traded_today and stock['day_open'] == stock['day_low'] and stock['ltp'] >= stock['day_high']:
-                        self.place_sim_trade(stock, 'CE')
+                # 3. Check CALL candidates against real-time data
+                for stock_candidate in gainers:
+                    symbol = stock_candidate['symbol']
+                    if symbol in fno_stocks and symbol not in traded_today:
+                        # Get the real-time data for this candidate
+                        real_time_stock_data = live_ohlc_data.get(symbol)
+                        if not real_time_stock_data:
+                            continue
+                        
+                        # Perform the check using the consistent, real-time data
+                        if real_time_stock_data.get('open') == real_time_stock_data.get('low') and real_time_stock_data.get('ltp') >= real_time_stock_data.get('high'):
+                            # Add symbol to the dict before passing
+                            real_time_stock_data['symbol'] = symbol
+                            self.place_sim_trade(real_time_stock_data, 'CE')
                 
-                for stock in fno_losers:
-                    if stock['symbol'] not in traded_today and stock['day_open'] == stock['day_high'] and stock['ltp'] <= stock['day_low']:
-                        self.place_sim_trade(stock, 'PE')
+                # 4. Check PUT candidates against real-time data
+                for stock_candidate in losers:
+                    symbol = stock_candidate['symbol']
+                    if symbol in fno_stocks and symbol not in traded_today:
+                        # Get the real-time data for this candidate
+                        real_time_stock_data = live_ohlc_data.get(symbol)
+                        if not real_time_stock_data:
+                            continue
+                        
+                        # Perform the check using the consistent, real-time data
+                        if real_time_stock_data.get('open') == real_time_stock_data.get('high') and real_time_stock_data.get('ltp') <= real_time_stock_data.get('low'):
+                            # Add symbol to the dict before passing
+                            real_time_stock_data['symbol'] = symbol
+                            self.place_sim_trade(real_time_stock_data, 'PE')
+                # --- END OF FIX ---
 
                 self.monitor_and_manage_trades()
                 self.check_portfolio_pnl()

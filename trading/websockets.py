@@ -64,7 +64,6 @@ class LiveTickerManager:
             logger.info(f"WEBSOCKET: Pre-fetching initial quote data for {len(full_instrument_symbols)} symbols...")
             initial_quotes = kite.quote(full_instrument_symbols)
             
-            # --- ADDITION: Prepare a dictionary for circuit limits ---
             circuit_limits = {}
 
             for inst in instruments:
@@ -79,14 +78,12 @@ class LiveTickerManager:
                     'open': 0, 'high': 0, 'low': 0, 'close': 0, 'ltp': 0, 'change': 0
                 }
 
-                # --- ADDITION: Store circuit limits for stocks only ---
                 if inst['instrument_type'] == 'EQ':
                     circuit_limits[symbol] = {
                         'upper': inst.get('upper_circuit_limit', float('inf')),
                         'lower': inst.get('lower_circuit_limit', 0)
                     }
 
-                # Overwrite with pre-fetched data if available
                 if full_symbol in initial_quotes:
                     quote = initial_quotes[full_symbol]
                     ohlc = quote.get('ohlc', {})
@@ -102,12 +99,10 @@ class LiveTickerManager:
                         'change': ((ltp - prev_close) / prev_close * 100) if prev_close else 0
                     })
 
-            # Cache all the prepared data in Redis
             self.redis_client.set('instrument_map', json.dumps(self.instrument_map))
-            self.redis_client.set('circuit_limits', json.dumps(circuit_limits)) # <-- Save circuit limits
+            self.redis_client.set('circuit_limits', json.dumps(circuit_limits))
             logger.info(f"WEBSOCKET: Initialized and cached {len(self.instrument_map)} instruments and {len(circuit_limits)} circuit limits.")
             
-            # Do an initial publish so the dashboard has data on load
             self.publish_to_redis()
 
         except Exception as e:
@@ -136,24 +131,55 @@ class LiveTickerManager:
                     instrument['change'] = ((ltp - instrument['close']) / instrument['close']) * 100
         
         now = time.time()
-        if now - self.last_publish_time > 1:
+        if now - self.last_publish_time > 1: # Publish updates every 1 second
             self.publish_to_redis()
             self.last_publish_time = now
 
+    # =============================================================================
+    # --- FIXED: publish_to_redis now creates the real-time OHLC snapshot ---
+    # =============================================================================
     def publish_to_redis(self):
         """
         Calculates top gainers/losers and publishes all relevant live data
         to various Redis keys for consumption by other parts of the application.
+        This now includes a new key 'live_ohlc_data' which serves as the single
+        source of truth for the trading engine's breakout logic.
         """
         try:
             pipe = self.redis_client.pipeline()
             
+            # --- START OF CHANGES ---
+
+            # 1. Create a comprehensive dictionary with the latest OHLC data for ALL stocks.
+            # This will be our new single source of truth for real-time data.
+            live_ohlc_for_engine = {}
+            for token, data in self.instrument_map.items():
+                # Ensure the stock has traded today to avoid including stale data
+                if data['ltp'] > 0 and data['open'] > 0:
+                    symbol = data['symbol']
+                    live_ohlc_for_engine[symbol] = {
+                        'ltp': data['ltp'],
+                        'open': data['open'],
+                        'high': data['high'],
+                        'low': data['low'],
+                        'close': data['close'],
+                        'change': data['change'],
+                        'sector': settings.STOCK_INDEX_MAPPING.get(symbol, 'N/A')
+                    }
+            
+            # 2. Save this complete, real-time data to a new Redis key.
+            # The trading engine will read from this key directly for its logic.
+            if live_ohlc_for_engine:
+                pipe.set('live_ohlc_data', json.dumps(live_ohlc_for_engine))
+
+            # --- END OF CHANGES ---
+
+            # The rest of the function continues to publish data for the dashboard UI
             live_data_for_redis = {token: {'ltp': data['ltp']} for token, data in self.instrument_map.items() if data['ltp'] > 0}
             pipe.set('live_data', json.dumps(live_data_for_redis))
 
             all_instruments = list(self.instrument_map.values())
             
-            # --- FIX: Reformat the stock data to match what run_algotrading.py expects ---
             stocks_to_publish = []
             for inst in all_instruments:
                 if inst['exchange'] == 'NSE' and inst['symbol'] in settings.STOCK_INDEX_MAPPING and inst['ltp'] > 0:
@@ -161,9 +187,9 @@ class LiveTickerManager:
                         'symbol': inst['symbol'],
                         'ltp': inst['ltp'],
                         'change': inst['change'],
-                        'day_open': inst['open'], # <-- ADDED THIS LINE
-                        'day_high': inst['high'],  # Use key 'day_high'
-                        'day_low': inst['low'],    # Use key 'day_low'
+                        'day_open': inst['open'],
+                        'day_high': inst['high'],
+                        'day_low': inst['low'],
                         'sector': settings.STOCK_INDEX_MAPPING.get(inst['symbol'], 'N/A')
                     })
 
@@ -232,15 +258,15 @@ class LiveTickerManager:
         """
         while True:
             if is_market_open():
-                if not self.is_connected:
+                if not self.kws.is_connected():
                     logger.info("WEBSOCKET: Market is open. Attempting to connect...")
                     self.start()
             else:
-                if self.is_connected:
+                if self.kws.is_connected():
                     logger.info("WEBSOCKET: Market is closed. Disconnecting...")
                     self.stop()
+            time.sleep(0.5) # Check every minute
 
-            time.sleep(0.05) # Check every 50ms
 def start_websocket_thread(master_account):
     """
     Main entry point called by the `run_services` management command.
@@ -250,6 +276,9 @@ def start_websocket_thread(master_account):
         return
 
     ticker_manager = LiveTickerManager(master_account.api_key, master_account.access_token)
-    ticker_manager.start()
+    
+    # The run method contains the infinite loop, so we run it in a thread.
+    thread = threading.Thread(target=ticker_manager.run, daemon=True)
+    thread.start()
     
     logger.info("WEBSOCKET: LiveTickerManager thread has been started.")

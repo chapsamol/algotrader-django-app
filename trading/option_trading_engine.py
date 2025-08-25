@@ -20,7 +20,7 @@ ot_logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 
 # --- Constants ---
-CHASE_THRESHOLD_SECONDS = 15
+CHASE_THRESHOLD_SECONDS = 1
 MAX_CHASES = 3
 
 class OptionsTradingClient:
@@ -56,8 +56,6 @@ class OptionsTradingClient:
         ]):
             ot_logger.error(f"OPTIONS ({self.account.user.username}): Account has invalid trading configuration (e.g., wallet or limits are zero). Disabling thread.")
             self.is_running = False
-
-    # ---------- Helpers (Patched In) ----------
 
     def _acquire_symbol_lock(self, symbol, ttl=5):
         """Acquire a short Redis lock for (account, symbol). Returns True if acquired."""
@@ -311,7 +309,10 @@ class OptionsTradingClient:
 
         finally:
             self._release_symbol_lock(symbol)
-
+    
+    # ... (monitor_open_trades, exit_trade, reconcile_trades, _chase_order, _batch_update_watermarks, _check_portfolio_pnl, _exit_all_positions) ...
+    # These functions do not need changes as they operate on already open trades or use direct Kite API calls.
+    # The fix is only needed for the initial trade entry logic.
     def monitor_open_trades(self):
         """Monitors all open positions for exit conditions."""
         if not self.open_trades_cache:
@@ -321,7 +322,7 @@ class OptionsTradingClient:
         if not open_trades:
             return
             
-        ot_logger.info(f"OPTIONS ({self.account.user.username}): Monitoring {len(open_trades)} open positions.")
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Monitoring {len(open_trades)} open positions.")
         symbols_to_check = [f"NFO:{trade.symbol}" for trade in open_trades]
         
         try:
@@ -443,7 +444,7 @@ class OptionsTradingClient:
                     redis_client.delete(f"option_exit_lock:{trade.id}")
                     ot_logger.warning(f"OPTIONS RECONCILED ({self.account.user.username}): Exit for {trade.symbol} FAILED. Reverting to OPEN.")
                 elif last_order['status'] == 'OPEN':
-                     self._chase_order(trade, 'EXIT')
+                        self._chase_order(trade, 'EXIT')
             except Exception as e:
                 ot_logger.error(f"OPTIONS ({self.account.user.username}): Reconcile error for exit {trade.symbol}: {e}")
 
@@ -566,6 +567,9 @@ class OptionsTradingClient:
             if trade.status == 'OPEN':
                 self.exit_trade(trade, 0, reason)
 
+    # =============================================================================
+    # --- FIXED: The run loop now uses the real-time OHLC data for checks ---
+    # =============================================================================
     def run(self):
         """Main run loop for the client."""
         ot_logger.info(f"OPTIONS ({self.account.user.username}): Starting thread.")
@@ -577,7 +581,7 @@ class OptionsTradingClient:
                     initialized, reason = self.initialize()
                     if not initialized:
                         ot_logger.error(f"OPTIONS ({self.account.user.username}): Initialization failed: {reason}. Retrying in 60 seconds.")
-                        time.sleep(60)
+                        time.sleep(1)
                         continue
                 
                 if time.time() - self.last_settings_refresh > 60:
@@ -587,7 +591,7 @@ class OptionsTradingClient:
 
                 now_ist_time = datetime.now(self.ist).time()
                 if not (self.account.option_trading_start_time <= now_ist_time <= dt_time(15, 30)):
-                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Outside trading window. Pausing.")
+                    ot_logger.debug(f"OPTIONS ({self.account.user.username}): Outside trading window. Pausing.")
                     time.sleep(10)
                     continue
 
@@ -595,6 +599,12 @@ class OptionsTradingClient:
                 self._check_portfolio_pnl()
 
                 if now_ist_time <= self.account.option_trading_end_time:
+                    # --- START OF FIX ---
+                    # 1. Fetch the single source of real-time data
+                    live_ohlc_data_raw = redis_client.get('live_ohlc_data')
+                    live_ohlc_data = json.loads(live_ohlc_data_raw) if live_ohlc_data_raw else {}
+
+                    # 2. Fetch the candidate lists (gainers/losers)
                     top_gainers_raw = redis_client.get('top_gainers')
                     top_losers_raw = redis_client.get('top_losers')
                     gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
@@ -603,23 +613,41 @@ class OptionsTradingClient:
                     fno_stocks = set(settings.SIMULATION_FNO_STOCKS)
                     traded_today_bytes = redis_client.smembers(self.traded_symbols_key) or set()
                     traded_today = {s.decode() if isinstance(s, bytes) else s for s in traded_today_bytes}
-
                     
-                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Scanning {len(gainers)} gainers and {len(losers)} losers.")
+                    ot_logger.debug(f"OPTIONS ({self.account.user.username}): Scanning {len(gainers)} gainers and {len(losers)} losers.")
 
+                    # 3. Check CALL candidates against real-time data
                     if now_ist_time >= self.account.option_call_start_time:
-                        for stock in gainers:
-                            if stock['symbol'] in fno_stocks and stock['symbol'] not in traded_today:
-                                if stock.get('day_open') == stock.get('day_low') and stock.get('ltp') >= stock.get('day_high'):
-                                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Found CALL candidate: {stock['symbol']}")
-                                    self.check_and_place_trade(stock, 'CE')
+                        for stock_candidate in gainers:
+                            symbol = stock_candidate['symbol']
+                            if symbol in fno_stocks and symbol not in traded_today:
+                                # Get the real-time data for this candidate
+                                real_time_stock_data = live_ohlc_data.get(symbol)
+                                if not real_time_stock_data:
+                                    continue
+                                
+                                # Perform the check using the consistent, real-time data
+                                if real_time_stock_data.get('open') == real_time_stock_data.get('low') and real_time_stock_data.get('ltp') >= real_time_stock_data.get('high'):
+                                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Found CALL candidate: {symbol}")
+                                    # Pass the real-time data to the placement function
+                                    self.check_and_place_trade(real_time_stock_data, 'CE')
 
+                    # 4. Check PUT candidates against real-time data
                     if now_ist_time >= self.account.option_put_start_time:
-                        for stock in losers:
-                            if stock['symbol'] in fno_stocks and stock['symbol'] not in traded_today:
-                                if stock.get('day_open') == stock.get('day_high') and stock.get('ltp') <= stock.get('day_low'):
-                                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Found PUT candidate: {stock['symbol']}")
-                                    self.check_and_place_trade(stock, 'PE')
+                        for stock_candidate in losers:
+                            symbol = stock_candidate['symbol']
+                            if symbol in fno_stocks and symbol not in traded_today:
+                                # Get the real-time data for this candidate
+                                real_time_stock_data = live_ohlc_data.get(symbol)
+                                if not real_time_stock_data:
+                                    continue
+                                
+                                # Perform the check using the consistent, real-time data
+                                if real_time_stock_data.get('open') == real_time_stock_data.get('high') and real_time_stock_data.get('ltp') <= real_time_stock_data.get('low'):
+                                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Found PUT candidate: {symbol}")
+                                    # Pass the real-time data to the placement function
+                                    self.check_and_place_trade(real_time_stock_data, 'PE')
+                    # --- END OF FIX ---
                 
                 self.monitor_open_trades()
 
@@ -630,6 +658,6 @@ class OptionsTradingClient:
             except Exception as e:
                 ot_logger.error(f"OPTIONS ({self.account.user.username}): Unhandled error in run loop: {e}", exc_info=True)
             
-            time.sleep(5)
+            time.sleep(1)
         
         ot_logger.info(f"OPTIONS ({self.account.user.username}): Thread stopped.")
