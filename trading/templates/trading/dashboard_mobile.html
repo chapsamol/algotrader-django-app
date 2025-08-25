@@ -245,7 +245,7 @@
 
   <main class="content">
     <div class="page-header">
-      <h1>Dashboard</h1>
+      <h1>Intraday Momentum Scanner</h1>
       <div class="notification-toggle">
         <span class="material-icons" id="bellIcon">notifications_active</span>
         <label class="switch">
@@ -255,7 +255,23 @@
       </div>
     </div>
     {% load trading_extras %}
-
+    <!-- --- FIX: Added Trial and Subscription Banners for Mobile --- -->
+    {% if is_on_trial %}
+    <div class="card" style="background: linear-gradient(90deg, #8a2be2, #4a00e0); text-align: center; padding: 1rem;">
+        <h3 style="margin: 0 0 0.25rem 0; font-size: 1.1rem; font-weight: 600;">Free Trial Active!</h3>
+        <p style="color: #e2e8f0; margin: 0 0 1rem 0; font-size: 0.9rem;">
+            Expires in <strong>{{ primary_account.days_until_expiry }} day{{ primary_account.days_until_expiry|pluralize }}</strong>.
+        </p>
+        <a href="{% url 'subscription' %}" class="btn" style="background-color: rgba(255,255,255,0.2); color: white; padding: 0.5rem 1rem;">View Plans</a>
+    </div>
+    {% elif not user.is_superuser and has_active_subscription %}
+    <div class="card" style="background: linear-gradient(90deg, var(--color-positive), #16a34a); text-align: center; padding: 1rem;">
+        <h3 style="margin: 0 0 0.25rem 0; font-size: 1.1rem; font-weight: 600;">Premium Active</h3>
+        <p style="color: #e2e8f0; margin: 0; font-size: 0.9rem;">
+            Expires in <strong>{{ primary_account.days_until_expiry }} day{{ primary_account.days_until_expiry|pluralize }}</strong>.
+        </p>
+    </div>
+    {% endif %}
     <div class="card"><div class="card-header"><h2>Top Gaining Stocks</h2></div><div id="top-gaining-stocks" class="stock-grid"></div></div>
     <div class="card"><div class="card-header"><h2>Top Losing Stocks</h2></div><div id="top-losing-stocks" class="stock-grid"></div></div>
     <div class="card"><div class="card-header"><h2>Sector Performance</h2></div><div class="sector-list-container"><div><h3>Top Gaining Sectors</h3><div id="top-gaining-sectors"></div></div><div><h3>Top Falling Sectors</h3><div id="top-falling-sectors"></div></div></div></div>
