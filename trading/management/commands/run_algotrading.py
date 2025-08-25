@@ -361,11 +361,16 @@ class TradingClient:
                     full_stock_data = live_data.get(instrument_token)
                     if not full_stock_data:
                         continue
+                    # --- FIX: Safely get all required values before comparison ---
+                   # --- FIX: Safely get all required values before comparison ---
+                    day_open = full_stock_data.get('day_open')
+                    day_low = full_stock_data.get('day_low')
+                    day_high = full_stock_data.get('day_high')
 
                     # --- BUY LOGIC (using live data) ---
-                    if 'BUY' not in limit_flags and redis_client.hexists(self.gainer_watchlist_key, tick_symbol):
-                        is_breakout = tick['last_price'] >= full_stock_data.get('day_high', float('inf'))
-                        is_open_low = full_stock_data.get('day_open') == full_stock_data.get('day_low') and full_stock_data.get('day_open') > 0
+                    if 'BUY' not in limit_flags and redis_client.hget(self.gainer_watchlist_key, tick_symbol):
+                        is_breakout = tick['last_price'] >= day_high
+                        is_open_low = day_open == day_low and day_open > 0
                         logger.warning(f"ALGO ({self.account.user.username}): BUY for {tick_symbol}, open: {full_stock_data.get('day_open')}, low: {full_stock_data.get('day_low')}, blocked. Stock at upper circuit.")
                         if is_breakout and is_open_low:
                             limits = circuit_limits.get(tick_symbol)
@@ -386,12 +391,11 @@ class TradingClient:
                                 logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit of {self.account.max_buy_trades_per_day} reached.")
                                 redis_client.sadd(self.limit_reached_key, 'BUY')
 
-                    # --- SELL LOGIC ---
                     # --- SELL LOGIC (using live data) ---
-                    if 'SELL' not in limit_flags and redis_client.hexists(self.loser_watchlist_key, tick_symbol):
-                        is_breakdown = tick['last_price'] <= full_stock_data.get('day_low', 0)
-                        is_open_high = full_stock_data.get('day_open') == full_stock_data.get('day_high') and full_stock_data.get('day_open') > 0
-                        logger.warning(f"ALGO ({self.account.user.username}): SELL for {tick_symbol}, open: {full_stock_data.get('day_open')}, high: {full_stock_data.get('day_high')}, blocked. Stock at lower circuit.")
+                    if 'SELL' not in limit_flags and redis_client.hget(self.loser_watchlist_key, tick_symbol):
+                        is_breakdown = tick['last_price'] <= day_low
+                        is_open_high = day_open == day_high and day_open > 0
+                        logger.warning(f"ALGO ({self.account.user.username}): SELL for {tick_symbol}, open: {day_open}, high: {day_high}, blocked. Stock at lower circuit.")
 
                         if is_breakdown and is_open_high:
                             limits = circuit_limits.get(tick_symbol)
