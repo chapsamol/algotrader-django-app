@@ -57,23 +57,14 @@ class SubscriptionCheckMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        # --- START OF FIX ---
-        # The logic has been restructured for clarity and correctness.
-
-        # 1. Bypass all checks immediately if the user is not authenticated.
         if not request.user.is_authenticated:
             return self.get_response(request)
 
-        # 2. Bypass all checks if the user is a superuser. This is the critical fix.
-        #    As the app owner, the superuser should have unrestricted access to all pages.
         if request.user.is_superuser:
             return self.get_response(request)
         
-        # --- From this point on, we know the user is a regular, authenticated user. ---
-
         path = request.path_info
         
-        # 3. Define pages that even regular users can access without a subscription.
         always_allowed_paths = [
             '/',
             reverse('login'), reverse('logout'), reverse('signup'),
@@ -92,13 +83,9 @@ class SubscriptionCheckMiddleware:
             '/admin/'
         ]
 
-        # If the path is in the public list, grant access and stop further checks.
         if path in always_allowed_paths or any(path.startswith(prefix) for prefix in always_allowed_prefixes):
             return self.get_response(request)
 
-        # --- If we reach here, the user is trying to access a protected page. ---
-
-        # 4. Perform the subscription check for the specific feature.
         try:
             user_account = Account.objects.get(user=request.user)
         except Account.DoesNotExist:
@@ -110,11 +97,23 @@ class SubscriptionCheckMiddleware:
         access_granted = False
         required_feature = "a valid subscription"
 
-        if (path.startswith(reverse('dashboard')) or
-            path.startswith(reverse('backtester')) or
-            path.startswith(reverse('volatility_scanner')) or
-            path.startswith(reverse('volatility_dashboard')) or
-            path.startswith('/api/')):
+        # --- START OF FIX ---
+        # We need to add the form submission URLs to this check.
+        # This ensures that if a user has access to the dashboard, they can also save their settings.
+        dashboard_related_prefixes = [
+            reverse('dashboard'),
+            reverse('backtester'),
+            reverse('volatility_scanner'),
+            reverse('volatility_dashboard'),
+            '/api/',
+            # These are the URLs from your dashboard.html forms
+            '/update_trading_settings/',
+            '/update_user_algotrading_settings/',
+            '/update_options_trading_settings/',
+        ]
+
+        if any(path.startswith(prefix) for prefix in dashboard_related_prefixes):
+        # --- END OF FIX ---
             required_feature = "Dashboard & Scanner Access"
             if user_account.dashboard_expiry and user_account.dashboard_expiry > now:
                 access_granted = True
@@ -129,7 +128,6 @@ class SubscriptionCheckMiddleware:
             if user_account.full_course_expiry and user_account.full_course_expiry > now:
                 access_granted = True
 
-        # 5. If access is not granted for the required feature, redirect to the subscription page.
         if not access_granted:
             messages.error(request, f"Your subscription for '{required_feature}' has expired. Please renew your plan to continue.")
             return redirect('subscription')
