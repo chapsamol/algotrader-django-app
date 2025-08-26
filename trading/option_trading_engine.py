@@ -708,7 +708,8 @@ class OptionsTradingClient:
         
         return candidates
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2), retry_if_not_exception_type(TokenException))
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2), retry=retry_if_not_exception_type(TokenException))
     def place_order_with_retry(self, **kwargs):
         """Places a broker order with retry logic."""
         return self.kite.place_order(**kwargs)
+
