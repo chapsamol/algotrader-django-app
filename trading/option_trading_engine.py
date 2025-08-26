@@ -24,9 +24,9 @@ redis_client = get_redis_connection()
 # --- Constants ---
 CHASE_THRESHOLD_SECONDS = 1
 MAX_CHASES = 3
-# --- NEW: Constants for liquidity check ---
-LIQUIDITY_CHECK_TIMEOUT_SECONDS = 0.5
-MIN_VOLUME_THRESHOLD = 100000 # Example: at least 100,000 contracts traded
+# --- MODIFIED: Increased timeout and adjusted volume threshold for reliability ---
+LIQUIDITY_CHECK_TIMEOUT_SECONDS = 2.0
+MIN_VOLUME_THRESHOLD = 10 # A more reasonable threshold
 
 class OptionsTradingClient:
     """
@@ -55,6 +55,8 @@ class OptionsTradingClient:
         self.wallet_key = f"option_wallet:{self.account.id}:{today_str}"
         self.traded_symbols_key = f"option_traded_symbols:{self.account.id}:{today_str}"
         self.limit_reached_key = f"option_limit_reached:{self.account.id}:{today_str}"
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Client initialized with Redis keys for date {today_str}.")
+
 
         if not redis_client:
             ot_logger.error(f"OPTIONS ({self.account.user.username}): Redis client unavailable. Disabling thread.")
@@ -70,6 +72,7 @@ class OptionsTradingClient:
     # --- NEW: Websocket callbacks for liquidity check ---
     def _on_liquidity_ticks(self, ws, ticks):
         """Callback to process ticks for liquidity analysis."""
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Received {len(ticks)} liquidity ticks.")
         for tick in ticks:
             token = tick['instrument_token']
             depth = tick.get('depth', {})
@@ -83,8 +86,9 @@ class OptionsTradingClient:
             if best_bid > 0 and best_ask > 0:
                 self.liquidity_data[token]['spread'] = best_ask - best_bid
         
-        # Signal that we have received at least one tick
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Updated liquidity data: {self.liquidity_data}")
         if not self.liquidity_check_complete.is_set():
+            ot_logger.debug(f"OPTIONS ({self.account.user.username}): Setting liquidity check complete event.")
             self.liquidity_check_complete.set()
 
     def _on_liquidity_connect(self, ws, response):
@@ -104,6 +108,7 @@ class OptionsTradingClient:
 
     def _start_liquidity_check(self, tokens):
         """Initializes and starts a dedicated websocket for liquidity."""
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Starting liquidity check for {len(tokens)} tokens.")
         self.kws = KiteTicker(self.account.api_key, self.account.access_token)
         self.kws.on_ticks = self._on_liquidity_ticks
         self.kws.on_connect = self._on_liquidity_connect
@@ -118,6 +123,7 @@ class OptionsTradingClient:
 
     def _stop_liquidity_check(self):
         """Stops the dedicated liquidity websocket."""
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Stopping liquidity check websocket.")
         if self.kws and self.kws.is_connected():
             self.kws.unsubscribe(list(self.liquidity_data.keys()))
             self.kws.close()
@@ -127,14 +133,19 @@ class OptionsTradingClient:
     def _acquire_symbol_lock(self, symbol, ttl=10): # Increased TTL for liquidity check
         """Acquire a short Redis lock for (account, symbol). Returns True if acquired."""
         key = f"option_place_lock:{self.account.id}:{symbol}"
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Attempting to acquire lock for {symbol}.")
         try:
-            return bool(redis_client.set(key, "1", nx=True, ex=ttl))
+            is_acquired = bool(redis_client.set(key, "1", nx=True, ex=ttl))
+            if is_acquired:
+                ot_logger.debug(f"OPTIONS ({self.account.user.username}): Lock acquired for {symbol}.")
+            return is_acquired
         except Exception:
             ot_logger.exception(f"OPTIONS ({self.account.user.username}): Redis lock acquisition failed for {symbol}.")
             return False
 
     def _release_symbol_lock(self, symbol):
         key = f"option_place_lock:{self.account.id}:{symbol}"
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Releasing lock for {symbol}.")
         try:
             redis_client.delete(key)
         except Exception:
@@ -142,6 +153,7 @@ class OptionsTradingClient:
 
     def _safe_decr_trade_count(self, option_type):
         """Atomically decrement trade count but never below 0."""
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Safely decrementing trade count for {option_type}.")
         today_str = datetime.now(self.ist).date().isoformat()
         key = f"option_trade_count:{self.account.id}:{today_str}:{option_type}"
         lua = """
@@ -162,6 +174,7 @@ class OptionsTradingClient:
         """Best-effort cancel; log outcome. Returns True if order is confirmed not open."""
         if not order_id:
             return True
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Attempting to cancel order {order_id}.")
         try:
             self.kite.cancel_order(variety=self.kite.VARIETY_REGULAR, order_id=order_id)
             ot_logger.info(f"OPTIONS ({self.account.user.username}): Cancelled leftover order {order_id}.")
@@ -183,10 +196,10 @@ class OptionsTradingClient:
                 return False, reason
 
             try:
-                # Fetch NFO instruments and create a lookup for tokens
+                ot_logger.debug(f"OPTIONS ({self.account.user.username}): Fetching NFO instruments list...")
                 nfo_instruments_list = self.kite.instruments("NFO")
                 self.nfo_instruments = {inst['tradingsymbol']: inst for inst in nfo_instruments_list}
-
+                ot_logger.debug(f"OPTIONS ({self.account.user.username}): NFO instruments loaded.")
             except Exception as e:
                 reason = f"kite.instruments('NFO') raised an exception: {e}"
                 ot_logger.exception(f"OPTIONS ({self.account.user.username}): {reason}")
@@ -220,6 +233,7 @@ class OptionsTradingClient:
 
     def _sync_option_trade_counts_from_db(self):
         """Syncs daily option trade counts from the database to Redis on startup for persistence."""
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Syncing trade counts from DB to Redis.")
         today_in_india = datetime.now(self.ist).date()
         self.account.refresh_from_db()
 
@@ -241,41 +255,51 @@ class OptionsTradingClient:
 
     def load_open_trades(self):
         """Loads open option trades from the DB into the cache."""
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Loading open trades from database.")
         open_trades = AlgoTrade.objects.filter(account=self.account, status__in=['OPEN', 'PENDING_EXIT'], trade_type='OPTION')
         self.open_trades_cache = {trade.id: trade for trade in open_trades}
         ot_logger.info(f"OPTIONS ({self.account.user.username}): Loaded {len(self.open_trades_cache)} open option trades.")
 
-    # --- MODIFIED: This function now finds multiple candidates for liquidity check ---
     def _find_option_candidates(self, underlying_symbol, ltp, option_type, num_candidates=5):
         """Finds a few of the closest option contracts to the target price."""
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Finding option candidates for {underlying_symbol} at LTP {ltp}.")
         all_contracts = list(self.nfo_instruments.values())
         contracts = [i for i in all_contracts if i['name'] == underlying_symbol and i['instrument_type'] == option_type]
-        if not contracts: return []
+        if not contracts: 
+            ot_logger.warning(f"OPTIONS ({self.account.user.username}): No contracts found for underlying {underlying_symbol} and type {option_type}.")
+            return []
 
         today = date.today()
         possible_expiries = sorted([c['expiry'] for c in contracts if c['expiry'] >= today])
-        if not possible_expiries: return []
+        if not possible_expiries: 
+            ot_logger.warning(f"OPTIONS ({self.account.user.username}): No future expiries found for {underlying_symbol}.")
+            return []
         
         expiry = possible_expiries[0]
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Selected nearest expiry: {expiry}.")
         
         contracts_for_expiry = [c for c in contracts if c['expiry'] == expiry]
         if not contracts_for_expiry: return []
 
         percentage_move = self.account.option_strike_percentage / 100.0
         target_price = ltp * (1 + percentage_move if option_type == 'CE' else 1 - percentage_move)
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Calculated target strike price: {target_price:.2f}.")
 
-        # Sort contracts by how close they are to the target price
         contracts_for_expiry.sort(key=lambda c: abs(c['strike'] - target_price))
-
-        return contracts_for_expiry[:num_candidates]
+        
+        candidates = contracts_for_expiry[:num_candidates]
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Found {len(candidates)} candidates: {[c['tradingsymbol'] for c in candidates]}.")
+        return candidates
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2), retry=retry_if_not_exception_type(TokenException))
     def place_order_with_retry(self, **kwargs):
         """Places a broker order with retry logic."""
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Placing order with retry: {kwargs}")
         return self.kite.place_order(**kwargs)
 
     def check_and_increment_trade_count(self, option_type):
         """Atomically checks and increments trade count in Redis using a Lua script."""
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Checking and incrementing trade count for {option_type}.")
         today_str = datetime.now(self.ist).date().isoformat()
         key = f"option_trade_count:{self.account.id}:{today_str}:{option_type}"
         max_trades = self.account.option_max_call_trades if option_type == 'CE' else self.account.option_max_put_trades
@@ -292,18 +316,19 @@ class OptionsTradingClient:
         """
         try:
             result = redis_client.eval(lua_script, 1, key, max_trades)
+            ot_logger.debug(f"OPTIONS ({self.account.user.username}): Trade count check result for {option_type}: {bool(result)}.")
             return bool(result)
         except redis.exceptions.ConnectionError as e:
             ot_logger.error(f"OPTIONS ({self.account.user.username}): Redis error checking trade count: {e}")
             return False
 
-    # --- REBUILT: This function now performs the full liquidity check workflow ---
     def check_and_place_trade(self, stock, option_type):
         """
         Finds candidate options, checks their live liquidity via websocket,
         selects the best one, and places the trade.
         """
         symbol = stock.get('symbol')
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Entering check_and_place_trade for {symbol}, type {option_type}.")
         if not symbol:
             return
 
@@ -312,10 +337,11 @@ class OptionsTradingClient:
             return
 
         try:
-            # --- Initial checks (limits, trade counts) ---
+            ot_logger.debug(f"OPTIONS ({self.account.user.username}): Checking trade limits for {symbol}.")
             limit_flags_bytes = redis_client.smembers(self.limit_reached_key) or set()
             limit_flags = {flag.decode() for flag in limit_flags_bytes}
             if 'TOTAL' in limit_flags or option_type in limit_flags or 'PNL_EXIT' in limit_flags:
+                ot_logger.debug(f"OPTIONS ({self.account.user.username}): Trade limit reached, skipping. Flags: {limit_flags}.")
                 return
 
             if not self.check_and_increment_trade_count(option_type):
@@ -323,30 +349,34 @@ class OptionsTradingClient:
                 redis_client.sadd(self.limit_reached_key, option_type)
                 return
 
-            # --- Step 1: Find potential option contracts ---
             candidates = self._find_option_candidates(symbol, stock.get('ltp'), option_type)
             if not candidates:
                 ot_logger.warning(f"OPTIONS ({self.account.user.username}): Could not find any option candidates for {symbol}.")
                 self._safe_decr_trade_count(option_type)
                 return
 
-            # --- Step 2: Start websocket and check liquidity ---
             candidate_tokens = [c['instrument_token'] for c in candidates]
             self._start_liquidity_check(candidate_tokens)
-            self.liquidity_check_complete.wait(timeout=LIQUIDITY_CHECK_TIMEOUT_SECONDS)
             
-            # --- Step 3: Analyze results and select the best contract ---
+            if not self.liquidity_check_complete.wait(timeout=LIQUIDITY_CHECK_TIMEOUT_SECONDS):
+                ot_logger.warning(f"OPTIONS ({self.account.user.username}): Liquidity check for {symbol} timed out. No ticks received.")
+            
             best_contract = None
             best_spread = float('inf')
 
+            ot_logger.debug(f"OPTIONS ({self.account.user.username}): Analyzing liquidity for {len(candidates)} candidates.")
             for candidate in candidates:
                 token = candidate['instrument_token']
                 data = self.liquidity_data.get(token)
-                if data and data['volume'] >= MIN_VOLUME_THRESHOLD and data['spread'] < best_spread:
-                    best_spread = data['spread']
-                    best_contract = candidate
+                if data:
+                    ot_logger.debug(f"OPTIONS ({self.account.user.username}): Candidate {candidate['tradingsymbol']} - Volume: {data['volume']}, Spread: {data['spread']:.2f}")
+                    if data['spread'] < best_spread and data['volume'] >= MIN_VOLUME_THRESHOLD:
+                        best_spread = data['spread']
+                        best_contract = candidate
+                else:
+                    ot_logger.debug(f"OPTIONS ({self.account.user.username}): No liquidity data received for {candidate['tradingsymbol']}.")
             
-            self._stop_liquidity_check() # Important: Stop the websocket regardless of outcome
+            self._stop_liquidity_check()
 
             if not best_contract:
                 ot_logger.warning(f"OPTIONS ({self.account.user.username}): No liquid option contract found for {symbol} after checking {len(candidates)} candidates.")
@@ -355,11 +385,10 @@ class OptionsTradingClient:
             
             option_symbol = best_contract['tradingsymbol']
             lot_size = best_contract['lot_size']
-            ot_logger.info(f"OPTIONS ({self.account.user.username}): Selected liquid contract {option_symbol} for {symbol}.")
+            ot_logger.info(f"OPTIONS ({self.account.user.username}): Selected liquid contract {option_symbol} for {symbol} (Spread: {best_spread:.2f}, Volume: {self.liquidity_data.get(best_contract['instrument_token'], {}).get('volume')}).")
 
-            # --- Step 4: Place the order for the selected liquid contract ---
             try:
-                # We use a fresh quote call here to get the absolute latest price for placing the limit order
+                ot_logger.debug(f"OPTIONS ({self.account.user.username}): Fetching final quote for {option_symbol}.")
                 quote = self.kite.quote(f"NFO:{option_symbol}")
                 market_depth = quote.get(f"NFO:{option_symbol}", {}).get('depth', {}).get('sell')
                 if not market_depth: raise Exception("No sellers available, option is illiquid.")
@@ -373,6 +402,7 @@ class OptionsTradingClient:
             limit_price = round_to_tick(ask_price * 1.01)
             required_capital = limit_price * lot_size * self.account.option_lots
             wallet_val = float(redis_client.get(self.wallet_key) or 0)
+            ot_logger.debug(f"OPTIONS ({self.account.user.username}): Wallet check for {option_symbol}. Required: {required_capital}, Available: {wallet_val}")
             if wallet_val < required_capital:
                 self._safe_decr_trade_count(option_type)
                 ot_logger.warning(f"OPTIONS ({self.account.user.username}): Insufficient wallet for {option_symbol}. Required: {required_capital}, available: {wallet_val}")
@@ -392,8 +422,8 @@ class OptionsTradingClient:
                 self._safe_decr_trade_count(option_type)
                 return
 
-            # --- Step 5: Create DB record ---
             try:
+                ot_logger.debug(f"OPTIONS ({self.account.user.username}): Creating DB record for order {order_id}.")
                 with transaction.atomic():
                     AlgoTrade.objects.create(
                         account=self.account, symbol=option_symbol, transaction_type='BUY',
@@ -416,7 +446,7 @@ class OptionsTradingClient:
             ot_logger.info(f"OPTIONS ENTRY PLACED ({self.account.user.username}): For {option_symbol}, Order ID: {order_id}")
 
         finally:
-            self._stop_liquidity_check() # Ensure websocket is always stopped
+            self._stop_liquidity_check()
             self._release_symbol_lock(symbol)
 
     def monitor_open_trades(self):
@@ -453,11 +483,13 @@ class OptionsTradingClient:
             elif current_ltp <= trailing_sl: should_exit, reason = True, "Trailing SL Hit"
             
             if should_exit:
+                ot_logger.info(f"OPTIONS ({self.account.user.username}): Exit condition met for {trade.symbol}. Reason: {reason}. LTP: {current_ltp}")
                 self.exit_trade(trade, current_ltp, reason)
 
     def exit_trade(self, trade, exit_price, reason):
         """Places a smart limit exit order and marks the trade as PENDING_EXIT."""
         lock_key = f"option_exit_lock:{trade.id}"
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Attempting to exit trade for {trade.symbol}.")
         if redis_client.set(lock_key, 'locked', nx=True, ex=60):
             try:
                 quote = self.kite.quote(f"NFO:{trade.symbol}")
@@ -467,6 +499,7 @@ class OptionsTradingClient:
                 
                 bid_price = market_depth[0]['price']
                 limit_price = round_to_tick(bid_price * 0.99)
+                ot_logger.debug(f"OPTIONS ({self.account.user.username}): Placing exit order for {trade.symbol} at limit price {limit_price}.")
 
                 order_id = self.place_order_with_retry(
                     variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NFO,
@@ -489,21 +522,27 @@ class OptionsTradingClient:
 
     def reconcile_trades(self):
         """Periodically reconciles PENDING trades, handling fills, failures, and chasing orders."""
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Starting trade reconciliation.")
         self._reconcile_pending_entries()
         self._reconcile_pending_exits()
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Trade reconciliation finished.")
 
     def _reconcile_pending_entries(self):
         pending_entry_ids = list(AlgoTrade.objects.filter(
             account=self.account, status='PENDING_ENTRY', trade_type='OPTION'
         ).values_list('id', flat=True))
+        if not pending_entry_ids: return
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Reconciling {len(pending_entry_ids)} pending entries.")
 
         for trade_id in pending_entry_ids:
             try:
                 trade = AlgoTrade.objects.get(id=trade_id)
+                ot_logger.debug(f"OPTIONS ({self.account.user.username}): Checking order history for entry {trade.entry_order_id}.")
                 order_history = self.kite.order_history(trade.entry_order_id)
                 if not order_history: continue
                 
                 last_order = order_history[-1]
+                ot_logger.debug(f"OPTIONS ({self.account.user.username}): Order {trade.entry_order_id} status is {last_order['status']}.")
 
                 if last_order['status'] == 'COMPLETE':
                     with transaction.atomic():
@@ -542,14 +581,18 @@ class OptionsTradingClient:
         pending_exit_ids = list(AlgoTrade.objects.filter(
             account=self.account, status='PENDING_EXIT', trade_type='OPTION'
         ).values_list('id', flat=True))
+        if not pending_exit_ids: return
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Reconciling {len(pending_exit_ids)} pending exits.")
 
         for trade_id in pending_exit_ids:
             try:
                 trade = AlgoTrade.objects.get(id=trade_id)
+                ot_logger.debug(f"OPTIONS ({self.account.user.username}): Checking order history for exit {trade.exit_order_id}.")
                 order_history = self.kite.order_history(trade.exit_order_id)
                 if not order_history: continue
 
                 last_order = order_history[-1]
+                ot_logger.debug(f"OPTIONS ({self.account.user.username}): Order {trade.exit_order_id} status is {last_order['status']}.")
                 if last_order['status'] == 'COMPLETE':
                     with transaction.atomic():
                         trade = AlgoTrade.objects.select_for_update().get(id=trade_id)
@@ -628,6 +671,8 @@ class OptionsTradingClient:
                 if not market_depth: raise Exception("No buyers for replacement.")
                 new_limit_price = round_to_tick(market_depth[0]['price'] * 0.99)
                 transaction_type = self.kite.TRANSACTION_TYPE_SELL
+            
+            ot_logger.debug(f"OPTIONS ({self.account.user.username}): Placing new chased {order_type} order at {new_limit_price}.")
 
             new_order_id = self.place_order_with_retry(
                 variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NFO,
@@ -656,6 +701,7 @@ class OptionsTradingClient:
         """Efficiently saves all watermark updates to the database in a single batch."""
         trades_to_update = [t for t in self.open_trades_cache.values() if t.status == 'OPEN']
         if trades_to_update:
+            ot_logger.debug(f"OPTIONS ({self.account.user.username}): Batch updating {len(trades_to_update)} watermarks.")
             try:
                 AlgoTrade.objects.bulk_update(trades_to_update, ['high_water_mark'])
             except Exception as e:
@@ -666,6 +712,7 @@ class OptionsTradingClient:
         if not self.account.option_pnl_exit_enabled:
             return
 
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Checking portfolio P&L.")
         today_start = timezone.make_aware(datetime.combine(date.today(), dt_time.min))
         closed_trades = AlgoTrade.objects.filter(
             account=self.account, status='CLOSED', trade_type='OPTION', exit_time__gte=today_start
@@ -685,6 +732,7 @@ class OptionsTradingClient:
                 return
 
         total_pnl = realized_pnl + unrealized_pnl
+        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Total PnL: {total_pnl:.2f} (Realized: {realized_pnl:.2f}, Unrealized: {unrealized_pnl:.2f})")
         
         profit_target = self.account.option_wallet * (self.account.option_pnl_profit_target / 100)
         stop_loss = -1 * self.account.option_wallet * (self.account.option_pnl_stop_loss / 100)
@@ -702,6 +750,7 @@ class OptionsTradingClient:
 
     def _exit_all_positions(self, reason):
         """Exits all open option positions."""
+        ot_logger.info(f"OPTIONS ({self.account.user.username}): Exiting all positions due to: {reason}")
         for trade in list(self.open_trades_cache.values()):
             if trade.status == 'OPEN':
                 self.exit_trade(trade, 0, reason)
@@ -723,7 +772,7 @@ class OptionsTradingClient:
                 if time.time() - self.last_settings_refresh > 60:
                     self.account.refresh_from_db()
                     self.last_settings_refresh = time.time()
-                    ot_logger.info(f"OPTIONS ({self.account.user.username}): Refreshed settings from DB.")
+                    ot_logger.debug(f"OPTIONS ({self.account.user.username}): Refreshed settings from DB.")
 
                 now_ist_time = datetime.now(self.ist).time()
                 if not (self.account.option_trading_start_time <= now_ist_time <= dt_time(15, 30)):
