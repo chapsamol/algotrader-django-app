@@ -107,7 +107,7 @@ class SubscriptionCheckMiddleware:
             reverse('volatility_dashboard'),
             '/api/',
             # These are the URLs from your dashboard.html forms
-            '/update_trading_settings/',
+             '/update_settings/',
             '/update_user_algotrading_settings/',
             '/update_options_trading_settings/',
         ]
