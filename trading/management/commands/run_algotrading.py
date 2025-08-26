@@ -292,7 +292,13 @@ class TradingClient:
                         is_breakout = stock_data['ltp'] >= stock_data['high']
                         is_open_low = stock_data['open'] == stock_data['low'] and stock_data['open'] > 0
 
-                        if is_breakout and is_open_low:
+                         if is_breakout and is_open_low:
+                            # --- CIRCUIT LIMIT CHECK ---
+                            limits = circuit_limits.get(symbol)
+                            if limits and stock_data['ltp'] >= limits.get('upper', float('inf')):
+                                logger.warning(f"ALGO ({self.account.user.username}): BUY for {symbol} blocked. Stock at upper circuit.")
+                                continue # Skip to the next symbol
+
                             if self.check_and_increment_trade_count('BUY'):
                                 stock_data['symbol'] = symbol 
                                 self.place_algo_trade(stock_data, 'BUY')
@@ -305,6 +311,7 @@ class TradingClient:
                                 if (buy_count + sell_count) >= self.account.max_total_trades_per_day:
                                     redis_client.sadd(self.limit_reached_key, 'TOTAL')
                                     logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached.")
+
 
                 if 'SELL' not in limit_flags:
                     for symbol in loser_symbols:
@@ -319,6 +326,12 @@ class TradingClient:
                         is_open_high = stock_data['open'] == stock_data['high'] and stock_data['open'] > 0
 
                         if is_breakdown and is_open_high:
+                            # --- CIRCUIT LIMIT CHECK ---
+                            limits = circuit_limits.get(symbol)
+                            if limits and stock_data['ltp'] <= limits.get('lower', -float('inf')):
+                                logger.warning(f"ALGO ({self.account.user.username}): SELL for {symbol} blocked. Stock at lower circuit.")
+                                continue # Skip to the next symbol
+
                             if self.check_and_increment_trade_count('SELL'):
                                 stock_data['symbol'] = symbol
                                 self.place_algo_trade(stock_data, 'SELL')
@@ -781,6 +794,8 @@ def master_tick_listener():
 
             instrument_map_raw = redis_client.get('instrument_map')
             instrument_map = json.loads(instrument_map_raw) if instrument_map_raw else {}
+            circuit_limits_raw = redis_client.get('circuit_limits')
+            circuit_limits = json.loads(circuit_limits_raw) if circuit_limits_raw else {}
             if not instrument_map:
                 logger.warning("ALGO: Instrument map is empty. Trading logic may not work.")
                 time.sleep(1)
@@ -821,7 +836,8 @@ def master_tick_listener():
                         client_instance.check_for_breakouts(
                             live_ohlc_data, 
                             today_traded_symbols, 
-                            limit_flags
+                            limit_flags,
+                            circuit_limits 
                         )
                         
                         if monitored_symbols:

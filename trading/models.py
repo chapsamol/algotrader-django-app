@@ -77,6 +77,11 @@ class Account(models.Model):
     option_call_start_time = models.TimeField(default=time(9, 20, 0), verbose_name="Call Trades Start Time")
     option_put_start_time = models.TimeField(default=time(9, 20, 0), verbose_name="Put Trades Start Time")
     option_trading_end_time = models.TimeField(default=time(15, 0, 0), verbose_name="Trading End Time", help_text="No new trades will be placed after this time.")
+    # --- NEW: Advanced Filters for Options Engine ---
+    option_use_sector_filter = models.BooleanField(default=False, help_text="Only trade option stocks from top-moving sectors.")
+    option_top_n_sectors = models.PositiveIntegerField(default=2, help_text="Number of top gaining/falling sectors to consider for options.")
+    option_gainer_change_threshold = models.FloatField(default=5.0, help_text="Max % change for a stock to be considered a CALL option candidate.")
+    option_loser_change_threshold = models.FloatField(default=-5.0, help_text="Min % change for a stock to be considered a PUT option candidate.")
 
     # --- NEW: Persistent Option Trade Counts ---
     option_last_trade_date = models.DateField(default=date.today)
