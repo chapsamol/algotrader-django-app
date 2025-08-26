@@ -292,8 +292,8 @@ class TradingClient:
                         is_breakout = stock_data['ltp'] >= stock_data['high']
                         is_open_low = stock_data['open'] == stock_data['low'] and stock_data['open'] > 0
 
-                         if is_breakout and is_open_low:
-                            # --- CIRCUIT LIMIT CHECK ---
+                        if is_breakout and is_open_low:
+                        # --- CIRCUIT LIMIT CHECK ---
                             limits = circuit_limits.get(symbol)
                             if limits and stock_data['ltp'] >= limits.get('upper', float('inf')):
                                 logger.warning(f"ALGO ({self.account.user.username}): BUY for {symbol} blocked. Stock at upper circuit.")
