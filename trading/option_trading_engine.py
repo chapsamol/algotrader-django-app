@@ -24,9 +24,13 @@ redis_client = get_redis_connection()
 # --- Constants ---
 CHASE_THRESHOLD_SECONDS = 1
 MAX_CHASES = 3
-# --- MODIFIED: Increased timeout and adjusted volume threshold for reliability ---
 LIQUIDITY_CHECK_TIMEOUT_SECONDS = 2.0
-MIN_VOLUME_THRESHOLD = 10 # A more reasonable threshold
+MIN_VOLUME_THRESHOLD = 1000 
+# --- MODIFIED: Changed to 3 days for monthly expiry rollover ---
+DAYS_FOR_EXPIRY_ROLLOVER = 3
+# --- NEW: Auto square-off time ---
+AUTO_SQUARE_OFF_TIME = dt_time(15, 10)
+
 
 class OptionsTradingClient:
     """
@@ -55,6 +59,8 @@ class OptionsTradingClient:
         self.wallet_key = f"option_wallet:{self.account.id}:{today_str}"
         self.traded_symbols_key = f"option_traded_symbols:{self.account.id}:{today_str}"
         self.limit_reached_key = f"option_limit_reached:{self.account.id}:{today_str}"
+        # --- NEW: Redis key for auto square-off flag ---
+        self.squared_off_key = f"option_squared_off:{self.account.id}:{today_str}"
         ot_logger.debug(f"OPTIONS ({self.account.user.username}): Client initialized with Redis keys for date {today_str}.")
 
 
@@ -243,7 +249,9 @@ class OptionsTradingClient:
             self.account.option_put_trades_today = 0
             self.account.save(update_fields=['option_last_trade_date', 'option_call_trades_today', 'option_put_trades_today'])
             redis_client.delete(self.limit_reached_key)
-            ot_logger.info(f"OPTIONS ({self.account.user.username}): New day. Resetting persistent option trade counts.")
+            # --- NEW: Delete square off key on a new day ---
+            redis_client.delete(self.squared_off_key)
+            ot_logger.info(f"OPTIONS ({self.account.user.username}): New day. Resetting persistent option trade counts and square-off flag.")
         
         pipe = redis_client.pipeline()
         pipe.set(f"option_trade_count:{self.account.id}:{today_in_india.isoformat()}:CE", self.account.option_call_trades_today)
@@ -261,7 +269,7 @@ class OptionsTradingClient:
         ot_logger.info(f"OPTIONS ({self.account.user.username}): Loaded {len(self.open_trades_cache)} open option trades.")
 
     def _find_option_candidates(self, underlying_symbol, ltp, option_type, num_candidates=5):
-        """Finds a few of the closest option contracts to the target price."""
+        """Finds a few of the closest option contracts, handling monthly expiry rollover."""
         ot_logger.debug(f"OPTIONS ({self.account.user.username}): Finding option candidates for {underlying_symbol} at LTP {ltp}.")
         all_contracts = list(self.nfo_instruments.values())
         contracts = [i for i in all_contracts if i['name'] == underlying_symbol and i['instrument_type'] == option_type]
@@ -269,16 +277,27 @@ class OptionsTradingClient:
             ot_logger.warning(f"OPTIONS ({self.account.user.username}): No contracts found for underlying {underlying_symbol} and type {option_type}.")
             return []
 
-        today = date.today()
-        possible_expiries = sorted([c['expiry'] for c in contracts if c['expiry'] >= today])
-        if not possible_expiries: 
+        today = datetime.now(self.ist).date()
+        
+        # --- MODIFIED: Smart monthly expiry rollover logic ---
+        future_expiries = sorted(list(set(c['expiry'] for c in contracts if c['expiry'] >= today)))
+
+        if not future_expiries:
             ot_logger.warning(f"OPTIONS ({self.account.user.username}): No future expiries found for {underlying_symbol}.")
             return []
+
+        current_month_expiry = future_expiries[0]
+        days_to_current_expiry = (current_month_expiry - today).days
         
-        expiry = possible_expiries[0]
-        ot_logger.debug(f"OPTIONS ({self.account.user.username}): Selected nearest expiry: {expiry}.")
-        
-        contracts_for_expiry = [c for c in contracts if c['expiry'] == expiry]
+        selected_expiry = current_month_expiry
+        # If current expiry is too close and a next month expiry exists, roll over.
+        if days_to_current_expiry < DAYS_FOR_EXPIRY_ROLLOVER and len(future_expiries) > 1:
+            selected_expiry = future_expiries[1]
+            ot_logger.info(f"OPTIONS ({self.account.user.username}): Current expiry is in {days_to_current_expiry} days. Rolling over to next month's expiry: {selected_expiry}.")
+        else:
+            ot_logger.debug(f"OPTIONS ({self.account.user.username}): Selected current month's expiry: {selected_expiry}.")
+
+        contracts_for_expiry = [c for c in contracts if c['expiry'] == selected_expiry]
         if not contracts_for_expiry: return []
 
         percentage_move = self.account.option_strike_percentage / 100.0
@@ -755,6 +774,30 @@ class OptionsTradingClient:
             if trade.status == 'OPEN':
                 self.exit_trade(trade, 0, reason)
 
+    # --- NEW: Auto square-off function ---
+    def _auto_square_off(self):
+        """
+        Checks if it's past the square-off time and exits all open positions
+        if they haven't been squared off already for the day.
+        """
+        now_ist_time = datetime.now(self.ist).time()
+
+        # Check if we are past the square-off time
+        if now_ist_time >= AUTO_SQUARE_OFF_TIME:
+            # Check if we have already squared off today
+            if redis_client.get(self.squared_off_key):
+                return
+
+            ot_logger.warning(f"OPTIONS ({self.account.user.username}): Auto square-off time reached. Exiting all open positions.")
+            
+            # Exit all open positions
+            self._exit_all_positions("Auto Square-Off")
+
+            # Set the flag in Redis to indicate square-off is done for the day
+            # TTL of 12 hours is sufficient to last until the next trading day
+            redis_client.set(self.squared_off_key, "1", ex=43200)
+
+
     def run(self):
         """Main run loop for the client."""
         ot_logger.info(f"OPTIONS ({self.account.user.username}): Starting thread.")
@@ -779,6 +822,9 @@ class OptionsTradingClient:
                     ot_logger.debug(f"OPTIONS ({self.account.user.username}): Outside trading window. Pausing.")
                     time.sleep(10)
                     continue
+
+                # --- NEW: Call auto square-off function on each loop ---
+                self._auto_square_off()
 
                 self.reconcile_trades()
                 self._check_portfolio_pnl()
