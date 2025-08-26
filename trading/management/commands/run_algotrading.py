@@ -1,3 +1,5 @@
+# trading/management/commands/run_algotrading.py
+
 import logging
 import threading
 import time
@@ -173,8 +175,9 @@ class TradingClient:
 
         while self.is_running:
             try:
+                # --- FIX: Removed .decode() as Redis client already decodes responses ---
                 limit_flags_raw = redis_client.smembers(self.limit_reached_key)
-                limit_flags = {flag.decode() for flag in limit_flags_raw} if limit_flags_raw else set()
+                limit_flags = limit_flags_raw if limit_flags_raw else set()
 
                 if 'SELL' in limit_flags or 'TOTAL' in limit_flags:
                     redis_client.delete(self.loser_watchlist_key)
@@ -218,8 +221,9 @@ class TradingClient:
 
         while self.is_running:
             try:
+                # --- FIX: Removed .decode() as Redis client already decodes responses ---
                 limit_flags_raw = redis_client.smembers(self.limit_reached_key)
-                limit_flags = {flag.decode() for flag in limit_flags_raw} if limit_flags_raw else set()
+                limit_flags = limit_flags_raw if limit_flags_raw else set()
 
                 if 'BUY' in limit_flags or 'TOTAL' in limit_flags:
                     redis_client.delete(self.gainer_watchlist_key)
@@ -264,26 +268,18 @@ class TradingClient:
             logger.error(f"ALGO ({self.account.user.username}): Redis error in get_trade_count: {e}")
             return 999 
 
-    # =============================================================================
-    # --- FIXED: check_for_breakouts now uses real-time data ---
-    # =============================================================================
     def check_for_breakouts(self, live_ohlc_data, today_traded_symbols, limit_flags):
         """
         Checks for breakout conditions using a consistent, real-time data snapshot.
-        This function no longer uses the slightly delayed watchlist data for OHLC checks,
-        preventing timing mismatches.
         """
         with self.lock:
             try:
                 if 'TOTAL' in limit_flags:
                     return
 
-                # Get the symbols from the user's gainer/loser watchlists. The watchlist
-                # now only acts as a list of candidates to check against real-time data.
                 gainer_symbols = redis_client.hkeys(self.gainer_watchlist_key)
                 loser_symbols = redis_client.hkeys(self.loser_watchlist_key)
 
-                # --- BUY LOGIC using real-time data ---
                 if 'BUY' not in limit_flags:
                     for symbol in gainer_symbols:
                         if symbol in today_traded_symbols:
@@ -293,14 +289,11 @@ class TradingClient:
                         if not stock_data:
                             continue
 
-                        # --- CORE FIX: All conditions now use the same real-time data source ---
-                        # This ensures the ltp, high, open, and low are all from the exact same moment.
                         is_breakout = stock_data['ltp'] >= stock_data['high']
                         is_open_low = stock_data['open'] == stock_data['low'] and stock_data['open'] > 0
 
                         if is_breakout and is_open_low:
                             if self.check_and_increment_trade_count('BUY'):
-                                # Add the symbol to the dictionary before passing it to the trade function.
                                 stock_data['symbol'] = symbol 
                                 self.place_algo_trade(stock_data, 'BUY')
                                 redis_client.hdel(self.gainer_watchlist_key, symbol)
@@ -313,7 +306,6 @@ class TradingClient:
                                     redis_client.sadd(self.limit_reached_key, 'TOTAL')
                                     logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit of {self.account.max_total_trades_per_day} reached.")
 
-                # --- SELL LOGIC using real-time data ---
                 if 'SELL' not in limit_flags:
                     for symbol in loser_symbols:
                         if symbol in today_traded_symbols:
@@ -323,7 +315,6 @@ class TradingClient:
                         if not stock_data:
                             continue
 
-                        # --- CORE FIX: All conditions now use the same real-time data source ---
                         is_breakdown = stock_data['ltp'] <= stock_data['low']
                         is_open_high = stock_data['open'] == stock_data['high'] and stock_data['open'] > 0
 
@@ -429,7 +420,6 @@ class TradingClient:
     def _check_pnl_exit_conditions(self, live_data, instrument_map):
         """
         Checks if the total daily P&L has hit the profit or loss target.
-        If so, it exits all positions and disables further trading for the day.
         """
         if not self.account.pnl_exit_enabled:
             return
@@ -485,11 +475,11 @@ class TradingClient:
 
     def monitor_trades(self, ticks, instrument_map):
         """
-        Monitors all open trades for exit conditions and now also checks the total daily P&L.
+        Monitors all open trades for exit conditions.
         """
         try:
             limit_flags_raw = redis_client.smembers(self.limit_reached_key)
-            limit_flags = {flag.decode() for flag in limit_flags_raw} if limit_flags_raw else set()
+            limit_flags = limit_flags_raw if limit_flags_raw else set()
 
             if 'TOTAL' not in limit_flags:
                 live_data_raw = redis_client.get('live_data')
@@ -502,7 +492,7 @@ class TradingClient:
 
             open_trades_list = list(self.open_trades.values())
             exiting_trades_raw = redis_client.smembers(self.exiting_trades_key)
-            exiting_trades = {trade.decode() for trade in exiting_trades_raw} if exiting_trades_raw else set()
+            exiting_trades = exiting_trades_raw if exiting_trades_raw else set()
 
             for trade in open_trades_list:
                 if str(trade.id) in exiting_trades:
@@ -743,7 +733,7 @@ class TradingClient:
                 now_ts = time.time()
                 self.daily_reset()
 
-                if now_ts - self.last_settings_refresh_time > 60: # Refresh every 60 seconds
+                if now_ts - self.last_settings_refresh_time > 60:
                     try:
                         self.account.refresh_from_db()
                         self.last_settings_refresh_time = now_ts
@@ -775,14 +765,9 @@ class TradingClient:
         short_watchlist_thread.start()
         long_watchlist_thread.start()
 
-# =============================================================================
-# --- FIXED: master_tick_listener is now more efficient ---
-# =============================================================================
 def master_tick_listener():
     """
     A single, master tick listener that gets real-time data and distributes it to clients.
-    This function is now more efficient by fetching all live OHLC data in a single
-    Redis call, reducing network overhead and CPU usage.
     """
     if not redis_client:
         logger.error("ALGO: Redis client unavailable. Stopping master tick listener.")
@@ -804,7 +789,6 @@ def master_tick_listener():
             for message in pubsub.listen():
                 ticks = json.loads(message['data'])
                 
-                # --- CORE FIX: Fetch the single source of real-time data ONCE per tick batch ---
                 live_ohlc_data_raw = redis_client.get('live_ohlc_data')
                 live_ohlc_data = json.loads(live_ohlc_data_raw) if live_ohlc_data_raw else {}
 
@@ -814,36 +798,32 @@ def master_tick_listener():
                 if not active_clients or not live_ohlc_data:
                     continue
 
-                # Fetch user-specific data (traded symbols, limits) in a single pipeline for efficiency
                 pipe = redis_client.pipeline(transaction=False)
                 for client_data in active_clients:
                     ci = client_data['instance']
                     pipe.smembers(ci.traded_symbols_key)
                     pipe.smembers(ci.limit_reached_key)
-                    pipe.smembers(ci.monitored_symbols_key) # For monitor_trades
+                    pipe.smembers(ci.monitored_symbols_key)
                 results = pipe.execute()
 
-                # Process data for each client
                 for i, client_data in enumerate(active_clients):
                     try:
                         client_instance = client_data['instance']
                         if not is_trading_window_open(client_instance.account):
                             continue
 
-                        # Unpack the results from the pipeline
                         idx = i * 3
-                        today_traded_symbols = {s.decode() for s in (results[idx] or [])}
-                        limit_flags = {f.decode() for f in (results[idx + 1] or [])}
-                        monitored_symbols = {s.decode() for s in (results[idx + 2] or [])}
+                        # --- FIX: Removed .decode() as Redis client already decodes responses ---
+                        today_traded_symbols = results[idx] if results[idx] else set()
+                        limit_flags = results[idx + 1] if results[idx + 1] else set()
+                        monitored_symbols = results[idx + 2] if results[idx + 2] else set()
 
-                        # Call the updated breakout check function with real-time data
                         client_instance.check_for_breakouts(
                             live_ohlc_data, 
                             today_traded_symbols, 
                             limit_flags
                         )
                         
-                        # Filter ticks for the monitoring function
                         if monitored_symbols:
                             relevant_ticks = [
                                 tick for tick in ticks
@@ -879,14 +859,12 @@ class Command(BaseCommand):
                         active_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False).exclude(access_token__exact='')
                         active_account_ids = {acc.id for acc in active_accounts}
 
-                        # Stop threads for deactivated accounts
                         for account_id, client_data in list(running_client_threads.items()):
                             if account_id not in active_account_ids:
                                 self.stdout.write(f"Stopping thread for deactivated account {account_id}...")
                                 client_data['instance'].is_running = False
                                 del running_client_threads[account_id]
 
-                        # Start threads for new accounts
                         for account in active_accounts:
                             if account.id not in running_client_threads:
                                 self.stdout.write(f"Submitting new thread for account {account.id} ({account.user.username})...")
@@ -900,19 +878,16 @@ class Command(BaseCommand):
                                 else:
                                     self.stdout.write(self.style.WARNING(f"Could not start thread for {account.user.username} due to invalid config."))
                     
-                    # Manage Options Trading Clients
                     with master_option_lock:
                         active_option_accounts = Account.objects.filter(is_option_trading_active=True, access_token__isnull=False).exclude(access_token__exact='')
                         active_option_ids = {acc.id for acc in active_option_accounts}
 
-                        # Stop threads for deactivated option accounts
                         for account_id, client_data in list(running_option_client_threads.items()):
                             if account_id not in active_option_ids:
                                 self.stdout.write(f"Stopping OPTIONS thread for deactivated account {account_id}...")
                                 client_data['instance'].is_running = False
                                 del running_option_client_threads[account_id]
 
-                        # Start threads for new option accounts
                         for account in active_option_accounts:
                             if account.id not in running_option_client_threads:
                                 self.stdout.write(f"Submitting new OPTIONS thread for account {account.id} ({account.user.username})...")

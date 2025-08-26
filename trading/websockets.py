@@ -266,7 +266,7 @@ class LiveTickerManager:
                 if self.kws.is_connected():
                     logger.info("WEBSOCKET: Market is closed. Disconnecting...")
                     self.stop()
-            time.sleep(0.5) # Check every minute
+            time.sleep(60) # Check every minute
 
 def start_websocket_thread(master_account):
     """
