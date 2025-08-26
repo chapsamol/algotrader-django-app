@@ -136,9 +136,6 @@ class LiveTickerManager:
             self.publish_to_redis()
             self.last_publish_time = now
 
-    # =============================================================================
-    # --- FIXED: publish_to_redis now creates the real-time OHLC snapshot ---
-    # =============================================================================
     def publish_to_redis(self):
         """
         Calculates top gainers/losers and publishes all relevant live data
@@ -149,10 +146,7 @@ class LiveTickerManager:
         try:
             pipe = self.redis_client.pipeline()
             
-            # --- START OF CHANGES ---
-
             # 1. Create a comprehensive dictionary with the latest OHLC data for ALL stocks.
-            # This will be our new single source of truth for real-time data.
             live_ohlc_for_engine = {}
             for token, data in self.instrument_map.items():
                 # Ensure the stock has traded today to avoid including stale data
@@ -169,11 +163,8 @@ class LiveTickerManager:
                     }
             
             # 2. Save this complete, real-time data to a new Redis key.
-            # The trading engine will read from this key directly for its logic.
             if live_ohlc_for_engine:
                 pipe.set('live_ohlc_data', json.dumps(live_ohlc_for_engine))
-
-            # --- END OF CHANGES ---
 
             # The rest of the function continues to publish data for the dashboard UI
             live_data_for_redis = {token: {'ltp': data['ltp']} for token, data in self.instrument_map.items() if data['ltp'] > 0}
