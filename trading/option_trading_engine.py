@@ -1491,13 +1491,16 @@ class OptionsTradingClient:
 
                     if now_ist_time >= self.account.option_call_start_time:
                         for stock in gainers:
+                            ot_logger.info(f"stock gainer :{stock} ")
                             if stock['symbol'] in fno_stocks and stock['symbol'] not in traded_today:
+
                                 if stock.get('day_open') == stock.get('day_low') and stock.get('ltp') >= stock.get('day_high'):
                                     ot_logger.info(f"OPTIONS ({self.account.user.username}): Found CALL candidate: {stock['symbol']}")
                                     self.check_and_place_trade(stock, 'CE')
 
                     if now_ist_time >= self.account.option_put_start_time:
                         for stock in losers:
+                            ot_logger.info(f"stock looser :{stock} ")
                             if stock['symbol'] in fno_stocks and stock['symbol'] not in traded_today:
                                 if stock.get('day_open') == stock.get('day_high') and stock.get('ltp') <= stock.get('day_low'):
                                     ot_logger.info(f"OPTIONS ({self.account.user.username}): Found PUT candidate: {stock['symbol']}")
