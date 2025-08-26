@@ -175,24 +175,38 @@ class OptionsTradingClient:
         self.open_trades_cache = {trade.id: trade for trade in open_trades}
         ot_logger.info(f"OPTIONS ({self.account.user.username}): Loaded {len(self.open_trades_cache)} open option trades.")
 
+    # =============================================================================
+    # --- FIXED: find_option_contract is now more flexible ---
+    # =============================================================================
     def find_option_contract(self, underlying_symbol, ltp, option_type):
-        """Finds the appropriate option contract based on user settings."""
+        """
+        Finds the closest available weekly expiry option contract.
+        This is more robust than looking for an exact strike price.
+        """
         contracts = [i for i in self.nfo_instruments if i['name'] == underlying_symbol and i['instrument_type'] == option_type]
         if not contracts: return None, None
+
         today = date.today()
         possible_expiries = sorted([c['expiry'] for c in contracts if c['expiry'] >= today])
         if not possible_expiries: return None, None
+        
+        # Find the nearest weekly expiry
         expiry = possible_expiries[0]
+        
         contracts_for_expiry = [c for c in contracts if c['expiry'] == expiry]
         if not contracts_for_expiry: return None, None
-        strike_step = get_strike_step(ltp)
+
+        # Calculate the ideal target strike price based on settings
         percentage_move = self.account.option_strike_percentage / 100.0
         target_price = ltp * (1 + percentage_move if option_type == 'CE' else 1 - percentage_move)
-        target_strike = round(target_price / strike_step) * strike_step
-        for c in contracts_for_expiry:
-            if c['strike'] == target_strike:
-                return c['tradingsymbol'], c['lot_size']
-        return None, None
+
+        # Find the contract with the strike price closest to our calculated target
+        closest_contract = min(
+            contracts_for_expiry,
+            key=lambda c: abs(c['strike'] - target_price)
+        )
+
+        return closest_contract['tradingsymbol'], closest_contract['lot_size']
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2), retry=retry_if_not_exception_type(TokenException))
     def place_order_with_retry(self, **kwargs):
@@ -309,10 +323,7 @@ class OptionsTradingClient:
 
         finally:
             self._release_symbol_lock(symbol)
-    
-    # ... (monitor_open_trades, exit_trade, reconcile_trades, _chase_order, _batch_update_watermarks, _check_portfolio_pnl, _exit_all_positions) ...
-    # These functions do not need changes as they operate on already open trades or use direct Kite API calls.
-    # The fix is only needed for the initial trade entry logic.
+
     def monitor_open_trades(self):
         """Monitors all open positions for exit conditions."""
         if not self.open_trades_cache:
@@ -567,9 +578,6 @@ class OptionsTradingClient:
             if trade.status == 'OPEN':
                 self.exit_trade(trade, 0, reason)
 
-    # =============================================================================
-    # --- FIXED: The run loop now uses the real-time OHLC data for checks ---
-    # =============================================================================
     def run(self):
         """Main run loop for the client."""
         ot_logger.info(f"OPTIONS ({self.account.user.username}): Starting thread.")
@@ -599,12 +607,9 @@ class OptionsTradingClient:
                 self._check_portfolio_pnl()
 
                 if now_ist_time <= self.account.option_trading_end_time:
-                    # --- START OF FIX ---
-                    # 1. Fetch the single source of real-time data
                     live_ohlc_data_raw = redis_client.get('live_ohlc_data')
                     live_ohlc_data = json.loads(live_ohlc_data_raw) if live_ohlc_data_raw else {}
 
-                    # 2. Fetch the candidate lists (gainers/losers)
                     top_gainers_raw = redis_client.get('top_gainers')
                     top_losers_raw = redis_client.get('top_losers')
                     gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
@@ -616,38 +621,29 @@ class OptionsTradingClient:
                     
                     ot_logger.debug(f"OPTIONS ({self.account.user.username}): Scanning {len(gainers)} gainers and {len(losers)} losers.")
 
-                    # 3. Check CALL candidates against real-time data
                     if now_ist_time >= self.account.option_call_start_time:
                         for stock_candidate in gainers:
                             symbol = stock_candidate['symbol']
                             if symbol in fno_stocks and symbol not in traded_today:
-                                # Get the real-time data for this candidate
                                 real_time_stock_data = live_ohlc_data.get(symbol)
                                 if not real_time_stock_data:
                                     continue
                                 
-                                # Perform the check using the consistent, real-time data
                                 if real_time_stock_data.get('open') == real_time_stock_data.get('low') and real_time_stock_data.get('ltp') >= real_time_stock_data.get('high'):
                                     ot_logger.info(f"OPTIONS ({self.account.user.username}): Found CALL candidate: {symbol}")
-                                    # Pass the real-time data to the placement function
                                     self.check_and_place_trade(real_time_stock_data, 'CE')
 
-                    # 4. Check PUT candidates against real-time data
                     if now_ist_time >= self.account.option_put_start_time:
                         for stock_candidate in losers:
                             symbol = stock_candidate['symbol']
                             if symbol in fno_stocks and symbol not in traded_today:
-                                # Get the real-time data for this candidate
                                 real_time_stock_data = live_ohlc_data.get(symbol)
                                 if not real_time_stock_data:
                                     continue
                                 
-                                # Perform the check using the consistent, real-time data
                                 if real_time_stock_data.get('open') == real_time_stock_data.get('high') and real_time_stock_data.get('ltp') <= real_time_stock_data.get('low'):
                                     ot_logger.info(f"OPTIONS ({self.account.user.username}): Found PUT candidate: {symbol}")
-                                    # Pass the real-time data to the placement function
                                     self.check_and_place_trade(real_time_stock_data, 'PE')
-                    # --- END OF FIX ---
                 
                 self.monitor_open_trades()
 
