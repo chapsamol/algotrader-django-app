@@ -1,10 +1,13 @@
 from django.contrib import admin
-from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade, Course, ClassRecording, CustomAlgoInquiry, ChartinkStrategy
+from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade
 import uuid
 from .forms import SecretPhraseForm
 from django.contrib import messages
 from django.shortcuts import redirect
 from django.urls import reverse
+
+# The Course and ClassRecording models are no longer needed in the admin
+# as the subscription model has been simplified.
 
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
@@ -36,12 +39,14 @@ class AccountAdmin(admin.ModelAdmin):
 
 @admin.register(LicenseKey)
 class LicenseKeyAdmin(admin.ModelAdmin):
+    # Removed 'course' from list_display as it's no longer a primary feature
     list_display = ('key', 'plan_type', 'is_used', 'used_by', 'created_at')
     list_filter = ('is_used', 'plan_type')
     search_fields = ('key', 'used_by__username')
     actions = ['generate_new_key']
     
     fieldsets = (
+        # Simplified the form by removing the direct course link
         (None, {'fields': ('plan_type', 'key')}),
         ('Feature Durations (in days)', {'fields': ('dashboard_duration', 'algotrading_duration', 'chartink_algo_duration')}),
         ('Status', {'fields': ('is_used', 'used_by')}),
@@ -64,8 +69,7 @@ class LicenseKeyAdmin(admin.ModelAdmin):
 
 @admin.register(Trade)
 class TradeAdmin(admin.ModelAdmin):
-    # **BUG FIX**: Replaced 'timestamp' with 'entry_time' which exists in the model
-    list_display = ('account', 'symbol', 'trade_type', 'status', 'entry_price', 'exit_price', 'entry_time')
+    list_display = ('account', 'symbol', 'trade_type', 'status', 'entry_price', 'exit_price', 'timestamp')
     list_filter = ('status', 'trade_type')
     search_fields = ('symbol', 'account__account_name')
 
@@ -77,13 +81,6 @@ class SimulationTradeAdmin(admin.ModelAdmin):
 
 @admin.register(AlgoTrade)
 class AlgoTradeAdmin(admin.ModelAdmin):
-    # **BUG FIX**: Added 'account' to the display and corrected the filter/search fields
     list_display = ('account', 'symbol', 'transaction_type', 'entry_price', 'exit_price', 'status', 'pnl', 'entry_time', 'exit_time')
     list_filter = ('status', 'transaction_type', 'account__user__username')
     search_fields = ('symbol', 'account__user__username')
-
-# Registering other models to make them accessible in the admin panel
-admin.site.register(Course)
-admin.site.register(ClassRecording)
-admin.site.register(CustomAlgoInquiry)
-admin.site.register(ChartinkStrategy)
