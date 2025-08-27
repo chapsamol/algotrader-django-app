@@ -162,14 +162,16 @@ document.addEventListener('DOMContentLoaded', function() {
         feather.replace();
     }
 
-    function renderSectorList(containerId, items, type) {
+    function renderSectorList(containerId, items) {
         const container = document.getElementById(containerId);
         if (!container) return;
         let content = '';
         if (items && items.length > 0) {
             items.forEach(sector => {
-                const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
-                const changePrefix = type === 'gainer' ? '+' : '';
+                // BUG FIX: Determine color and prefix based on the actual value
+                const isPositive = sector.change >= 0;
+                const changeColor = isPositive ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+                const changePrefix = isPositive ? '+' : '';
                 content += `
                     <div class="list-item">
                         <span class="name">${sector.symbol}</span>
@@ -182,6 +184,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         container.innerHTML = content;
     }
+
 
     function renderOpenPositions(grouped_trades) {
         const container = document.getElementById('open-positions-container');
