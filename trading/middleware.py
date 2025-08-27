@@ -110,7 +110,7 @@ class SubscriptionCheckMiddleware:
              '/update_settings/',
             '/update_user_algotrading_settings/',
             '/update_options_trading_settings/',
-            '/accounts/' # This will cover add, edit, and delete
+            '/accounts/'
         ]
 
         if any(path.startswith(prefix) for prefix in dashboard_related_prefixes):

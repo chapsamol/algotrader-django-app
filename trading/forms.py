@@ -11,34 +11,31 @@ from .models import ChartinkStrategy
 PLACEHOLDER_SECRET = '••••••••••••••••••••SECRET••••••••••••••••••••'
 
 class AccountForm(forms.ModelForm):
-    # The 'required=False' is important here
-    api_key = forms.CharField(widget=forms.PasswordInput(render_value=False), required=False)
-    api_secret = forms.CharField(widget=forms.PasswordInput(render_value=False), required=False)
-
+    api_secret = forms.CharField(widget=forms.PasswordInput(render_value=True), required=False)
+    
     class Meta:
         model = Account
         fields = ['account_name', 'api_key', 'api_secret']
+        widgets = {
+            'api_key': forms.PasswordInput(render_value=True),
+            'api_secret': forms.PasswordInput(render_value=True),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Set a placeholder in the form field's attributes if the value exists
         if self.instance and self.instance.pk:
             if self.instance.api_key:
-                self.fields['api_key'].widget.attrs['placeholder'] = PLACEHOLDER_SECRET
+                self.initial['api_key'] = PLACEHOLDER_SECRET
             if self.instance.api_secret:
-                self.fields['api_secret'].widget.attrs['placeholder'] = PLACEHOLDER_SECRET
+                self.initial['api_secret'] = PLACEHOLDER_SECRET
 
-    def clean_api_key(self):
-        # If the user didn't enter a new key, return the existing one
-        if not self.cleaned_data.get('api_key') and self.instance.api_key:
-            return self.instance.api_key
-        return self.cleaned_data.get('api_key')
-
-    def clean_api_secret(self):
-        # If the user didn't enter a new secret, return the existing one
-        if not self.cleaned_data.get('api_secret') and self.instance.api_secret:
-            return self.instance.api_secret
-        return self.cleaned_data.get('api_secret')
+    def clean(self):
+        cleaned_data = super().clean()
+        sensitive_fields = ['api_key', 'api_secret']
+        for field_name in sensitive_fields:
+            if cleaned_data.get(field_name) == PLACEHOLDER_SECRET:
+                cleaned_data.pop(field_name, None)
+        return cleaned_data
 
 class TradingSettingsForm(forms.ModelForm):
     class Meta:
@@ -63,7 +60,7 @@ class TradingSettingsForm(forms.ModelForm):
 
 class CustomSignupForm(UserCreationForm):
     secret_question = forms.ChoiceField(choices=Account.SECRET_QUESTION_CHOICES, required=True)
-    secret_answer = forms.CharField(widget=forms.PasswordInput, required=True, label="Your Answer")
+    secret_answer = forms.CharField(widget=forms.TextInput, required=True, label="Your Answer")
 
     class Meta(UserCreationForm.Meta):
         model = User
