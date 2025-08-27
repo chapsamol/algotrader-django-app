@@ -1,213 +1,125 @@
-# =============================================================================
-# trading/models.py
-# =============================================================================
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
-from datetime import timedelta
 from django.contrib.auth.hashers import make_password, check_password
-from datetime import date, timedelta, time # <-- FIX: This import was missing
-# from datetime import timedelta, time as dt_time # Use an alias to avoid name collision
+import uuid
+from django.conf import settings
+from django_cryptography.fields import EncryptedCharField, EncryptedTextField
 
-class Course(models.Model):
-    """Represents a single course in the academy."""
-    title = models.CharField(max_length=200, unique=True)
-    description = models.TextField()
-    price = models.PositiveIntegerField(default=1500)
-    is_demo_course = models.BooleanField(default=False, help_text="New users get access to this course for free.")
-
-    def __str__(self):
-        return self.title
-
-class ClassRecording(models.Model):
-    """A video recording that belongs to a specific course."""
-    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name='recordings')
-    title = models.CharField(max_length=200)
-    youtube_url = models.URLField()
-    created_at = models.DateTimeField(auto_now_add=True)
-    created_by = models.ForeignKey(User, on_delete=models.CASCADE)
-
-    def __str__(self):
-        return f"{self.course.title} - {self.title}"
 class Account(models.Model):
     SECRET_QUESTION_CHOICES = [
-        ('pet', 'What was the name of your first pet?'),
+        ('pet', 'What was your first pet\'s name?'),
         ('city', 'In what city were you born?'),
-        ('mother', "What is your mother's maiden name?"),
+        ('maiden_name', 'What is your mother\'s maiden name?'),
     ]
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accounts')
-    account_name = models.CharField(max_length=100, default='Unnamed Account')
-    api_key = models.CharField(max_length=100, blank=True)
-    api_secret = models.CharField(max_length=100, blank=True)
-    access_token = models.CharField(max_length=255, blank=True, null=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    account_name = models.CharField(max_length=100)
     is_master = models.BooleanField(default=False)
-    is_algotrading_active = models.BooleanField(default=False, help_text="Enable the automated trading bot for this account.")
-    # --- ADD THESE NEW FIELDS ---
-    last_trade_date = models.DateField(default=date.today)
-    buy_trades_today = models.PositiveIntegerField(default=0)
-    sell_trades_today = models.PositiveIntegerField(default=0)
-    # --- NEW: Fields for P&L Based Exit Strategy ---
-    pnl_exit_enabled = models.BooleanField(default=False, verbose_name="Enable P&L Based Exit")
-    pnl_profit_target_percentage = models.FloatField(default=2.0, verbose_name="Profit Target (%)")
-    pnl_stoploss_percentage = models.FloatField(default=1.5, verbose_name="Stop Loss (%)")
-    brokerage_points_per_trade = models.FloatField(default=40.0, verbose_name="Brokerage (Points)")
-    # --- NEW: Field for Regular User 2FA ---
+    
+    # Encrypt sensitive credentials
+    api_key = EncryptedCharField(max_length=255, blank=True, null=True)
+    api_secret = EncryptedCharField(max_length=255, blank=True, null=True)
+    access_token = EncryptedTextField(blank=True, null=True)
+
+    # Security fields
+    secret_question = models.CharField(max_length=20, choices=SECRET_QUESTION_CHOICES)
+    secret_answer_hash = models.CharField(max_length=128)
+    secret_phrase = EncryptedTextField(blank=True, null=True)
     is_2fa_enabled = models.BooleanField(default=False)
 
-    # --- Manual Dashboard Trading Settings ---
-    trade_capital = models.PositiveIntegerField(default=10000, verbose_name="Manual Cash Capital")
-    manual_option_lots = models.PositiveIntegerField(default=1, verbose_name="Manual Option Lots")
-    manual_option_strike_percentage = models.FloatField(default=4.0, verbose_name="Manual Strike %")
-     # --- Options Trading Engine Settings ---
-    is_option_trading_active = models.BooleanField(default=False, verbose_name="Enable Options Trading Engine")
-    option_wallet = models.PositiveIntegerField(default=150000, verbose_name="Options Wallet (₹)", help_text="Total capital limit for all option trades for the day.")
-    option_lots = models.PositiveIntegerField(default=1, verbose_name="Lots per Trade")
-    option_strike_percentage = models.FloatField(default=1.0, verbose_name="Strike Distance (%)", help_text="How far from the current price to select the strike.")
-    option_max_total_trades = models.PositiveIntegerField(default=10, verbose_name="Max Total Option Trades/Day")
-    option_max_call_trades = models.PositiveIntegerField(default=5, verbose_name="Max Call Trades/Day")
-    option_max_put_trades = models.PositiveIntegerField(default=5, verbose_name="Max Put Trades/Day")
-    option_target_percentage = models.FloatField(default=50.0, verbose_name="Target (%)", help_text="Target profit in percentage of the premium.")
-    option_sl_percentage = models.FloatField(default=11.0, verbose_name="Stop Loss (%)", help_text="Stop loss in percentage of the premium.")
-    option_trailing_sl_percentage = models.FloatField(default=5.0, verbose_name="Trailing SL (%)", help_text="Trailing stop loss in percentage from the high.")
-     # --- NEW: P&L and Time Settings for Options Engine ---
-    option_pnl_exit_enabled = models.BooleanField(default=False, verbose_name="Enable P&L Based Exit")
-    option_pnl_profit_target = models.FloatField(default=10.0, verbose_name="Daily Profit Target (%)", help_text="Percentage of Options Wallet.")
-    option_pnl_stop_loss = models.FloatField(default=10.0, verbose_name="Daily Stop Loss (%)", help_text="Percentage of Options Wallet.")
-    option_trading_start_time = models.TimeField(default=time(9, 20, 0), verbose_name="Trading Start Time")
-    option_call_start_time = models.TimeField(default=time(9, 20, 0), verbose_name="Call Trades Start Time")
-    option_put_start_time = models.TimeField(default=time(9, 20, 0), verbose_name="Put Trades Start Time")
-    option_trading_end_time = models.TimeField(default=time(15, 0, 0), verbose_name="Trading End Time", help_text="No new trades will be placed after this time.")
-    # --- NEW: Advanced Filters for Options Engine ---
-    option_use_sector_filter = models.BooleanField(default=False, help_text="Only trade option stocks from top-moving sectors.")
-    option_top_n_sectors = models.PositiveIntegerField(default=2, help_text="Number of top gaining/falling sectors to consider for options.")
-    option_gainer_change_threshold = models.FloatField(default=5.0, help_text="Max % change for a stock to be considered a CALL option candidate.")
-    option_loser_change_threshold = models.FloatField(default=-5.0, help_text="Min % change for a stock to be considered a PUT option candidate.")
-
-    # --- NEW: Persistent Option Trade Counts ---
-    option_last_trade_date = models.DateField(default=date.today)
-    option_call_trades_today = models.PositiveIntegerField(default=0)
-    option_put_trades_today = models.PositiveIntegerField(default=0)
-    # Subscription
-    subscription_expiry = models.DateTimeField(null=True, blank=True)
-
-    # User-specific Telegram Settings
-    telegram_bot_token = models.CharField(max_length=100, blank=True, null=True)
-    telegram_chat_id = models.CharField(max_length=100, blank=True, null=True)
-    cash_target_percentage = models.FloatField(default=5.0)
-    cash_sl_percentage = models.FloatField(default=2.0)
-    telegram_option_target_percentage = models.FloatField(default=80.0, verbose_name="Telegram Option Target %")
-    telegram_option_sl_percentage = models.FloatField(default=20.0, verbose_name="Telegram Option SL %")
-
-
-    # New Algotrading Settings
-    # Algotrading Settings (now per-account)
-    algotrading_capital = models.PositiveIntegerField(default=10000, help_text="Capital per trade for this account's bot.")
-    algotrading_target_percentage = models.FloatField(default=2.0)
-    algotrading_stoploss_percentage = models.FloatField(default=1.0)
-    algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
-    enforce_full_order = models.BooleanField(default=True, verbose_name="Enforce Full Order Execution", help_text="If enabled, partially filled orders will be squared off immediately.")
-
-    # Trade Limits
-    max_total_trades_per_day = models.PositiveIntegerField(default=4)
-    max_buy_trades_per_day = models.PositiveIntegerField(default=2)
-    max_sell_trades_per_day = models.PositiveIntegerField(default=2)
-
-    # Entry Filters
-    top_n_candidates = models.PositiveIntegerField(default=10, help_text="Number of top gainers/losers to consider.")
-    gainer_change_threshold = models.FloatField(default=5.0, help_text="Max % change for a stock to be considered a buy candidate.")
-    loser_change_threshold = models.FloatField(default=-5.0, help_text="Min % change for a stock to be considered a sell candidate.")
-    # Sector Filters
-    use_sector_filter = models.BooleanField(default=False, help_text="Only trade stocks from top-moving sectors.")
-    top_n_sectors = models.PositiveIntegerField(default=2, help_text="Number of top gaining/falling sectors to consider.")
-
-    # Timing
-    trading_start_time = models.TimeField(default=time(9, 15, 0))
-    trading_end_time = models.TimeField(default=time(15, 15, 0))
-    long_entry_start_time = models.TimeField(default=time(9, 15, 10))
-    short_entry_start_time = models.TimeField(default=time(9, 15, 0))
-     # Exit Strategy
-    use_index_exit = models.BooleanField(default=False, help_text="Exit trades based on index performance instead of stock performance.")
-    index_target_percentage = models.FloatField(default=1.0)
-    index_stoploss_percentage = models.FloatField(default=0.5)
-    index_trailing_stoploss_percentage = models.FloatField(default=0.3)
-
-    # Stock-based Exit (already exists, but now used as a fallback)
-    algotrading_target_percentage = models.FloatField(default=2.0)
-    algotrading_stoploss_percentage = models.FloatField(default=1.0)
-    algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
-    # --- NEW: Granular Expiry Dates for Features ---
+    # Subscription expiry fields
     dashboard_expiry = models.DateTimeField(null=True, blank=True)
     algotrading_expiry = models.DateTimeField(null=True, blank=True)
     chartink_algo_expiry = models.DateTimeField(null=True, blank=True)
     full_course_expiry = models.DateTimeField(null=True, blank=True)
 
-    # --- NEW: Tracks which individual courses a user has purchased ---
-    purchased_courses = models.ManyToManyField(Course, blank=True)
+    # Trading settings
+    trade_capital = models.FloatField(default=5000)
+    manual_option_lots = models.IntegerField(default=1)
+    manual_option_strike_percentage = models.FloatField(default=0.3)
+    telegram_bot_token = models.CharField(max_length=255, blank=True, null=True)
+    telegram_chat_id = models.CharField(max_length=255, blank=True, null=True)
+    cash_target_percentage = models.FloatField(default=1.0)
+    cash_sl_percentage = models.FloatField(default=1.0)
+    telegram_option_target_percentage = models.FloatField(default=20.0)
+    telegram_option_sl_percentage = models.FloatField(default=20.0)
 
-    # New fields for Secret Question password reset
-    secret_question = models.CharField(max_length=255, choices=SECRET_QUESTION_CHOICES, blank=True, null=True)
-    secret_answer = models.CharField(max_length=128, blank=True, null=True)  # Will store a hash
-     # New field for the superuser's secret recovery phrase
-    secret_phrase = models.CharField(max_length=255, null=True, blank=True, help_text="A securely hashed version of the superuser's 15-word recovery phrase.")
+    # Algotrading settings
+    is_algotrading_active = models.BooleanField(default=False)
+    algotrading_capital = models.FloatField(default=5000)
+    enforce_full_order = models.BooleanField(default=True)
+    max_total_trades_per_day = models.IntegerField(default=10)
+    max_buy_trades_per_day = models.IntegerField(default=5)
+    max_sell_trades_per_day = models.IntegerField(default=5)
+    top_n_candidates = models.IntegerField(default=5)
+    gainer_change_threshold = models.FloatField(default=5.0)
+    loser_change_threshold = models.FloatField(default=-5.0)
+    use_sector_filter = models.BooleanField(default=False)
+    top_n_sectors = models.IntegerField(default=3)
+    trading_start_time = models.TimeField(default='09:30:00')
+    trading_end_time = models.TimeField(default='15:00:00')
+    long_entry_start_time = models.TimeField(default='09:30:00')
+    short_entry_start_time = models.TimeField(default='09:30:00')
+    use_index_exit = models.BooleanField(default=False)
+    index_target_percentage = models.FloatField(default=1.0)
+    index_stoploss_percentage = models.FloatField(default=1.0)
+    index_trailing_stoploss_percentage = models.FloatField(default=0.5)
+    algotrading_target_percentage = models.FloatField(default=1.0)
+    algotrading_stoploss_percentage = models.FloatField(default=1.0)
+    algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
+    pnl_exit_enabled = models.BooleanField(default=False)
+    pnl_profit_target_percentage = models.FloatField(default=2.0)
+    pnl_stoploss_percentage = models.FloatField(default=1.0)
+    brokerage_points_per_trade = models.FloatField(default=0.01)
 
-    def set_secret_phrase(self, raw_phrase):
-        self.secret_phrase = make_password(raw_phrase)
-
-    def check_secret_phrase(self, raw_phrase):
-        return check_password(raw_phrase, self.secret_phrase)
-    def set_secret_answer(self, raw_answer):
-        """Hashes the raw secret answer before saving."""
-        self.secret_answer = make_password(raw_answer)
-
-    def check_secret_answer(self, raw_answer):
-        """Checks the raw answer against the stored hash."""
-        if not self.secret_answer:
-            return False
-        return check_password(raw_answer, self.secret_answer)
-
-    def __str__(self):
-        return f"{self.user.username} - {self.account_name}"
+    # Options trading settings
+    is_option_trading_active = models.BooleanField(default=False)
+    option_wallet = models.FloatField(default=10000)
+    option_lots = models.IntegerField(default=1)
+    option_strike_percentage = models.FloatField(default=0.3)
+    option_max_total_trades = models.IntegerField(default=10)
+    option_max_call_trades = models.IntegerField(default=5)
+    option_max_put_trades = models.IntegerField(default=5)
+    option_target_percentage = models.FloatField(default=20.0)
+    option_sl_percentage = models.FloatField(default=20.0)
+    option_trailing_sl_percentage = models.FloatField(default=10.0)
+    option_pnl_exit_enabled = models.BooleanField(default=False)
+    option_pnl_profit_target = models.FloatField(default=2000)
+    option_pnl_stop_loss = models.FloatField(default=1000)
+    option_trading_start_time = models.TimeField(default='09:30:00')
+    option_call_start_time = models.TimeField(default='09:30:00')
+    option_put_start_time = models.TimeField(default='09:30:00')
+    option_trading_end_time = models.TimeField(default='15:00:00')
+    option_use_sector_filter = models.BooleanField(default=False)
+    option_top_n_sectors = models.IntegerField(default=3)
+    option_gainer_change_threshold = models.FloatField(default=1.0)
+    option_loser_change_threshold = models.FloatField(default=-1.0)
 
     @property
     def is_subscription_active(self):
-        if self.user.is_superuser:
-            return True
-        if self.subscription_expiry:
-            return timezone.now() < self.subscription_expiry
-        return False
+        return self.dashboard_expiry and self.dashboard_expiry > timezone.now()
 
     @property
     def days_until_expiry(self):
-        if self.subscription_expiry and self.is_subscription_active:
-            return (self.subscription_expiry - timezone.now()).days
+        if self.dashboard_expiry:
+            delta = self.dashboard_expiry - timezone.now()
+            return max(0, delta.days)
         return 0
 
+    def set_secret_answer(self, raw_answer):
+        self.secret_answer_hash = make_password(raw_answer.strip().lower())
 
-class LicenseKey(models.Model):
-    """
-    A key that grants access to specific features for a set duration.
-    """
-    PLAN_CHOICES = [
-        ('individual', 'Individual Course'),
-        ('basic', 'Basic Full Course'),
-        ('premium', 'Premium Full Course'),
-        ('one_to_one', 'One-to-One Mentorship'),
-    ]
-    key = models.CharField(max_length=100, unique=True)
-    plan_type = models.CharField(max_length=20, choices=PLAN_CHOICES, default='individual')
-    course = models.ForeignKey(Course, on_delete=models.SET_NULL, null=True, blank=True, help_text="Select if this is an individual course key.")
-    
-    # Duration in days for each feature
-    dashboard_duration = models.PositiveIntegerField(default=30, help_text="Access to dashboard and all scanners.")
-    algotrading_duration = models.PositiveIntegerField(default=7, help_text="Access to the main algotrading bot.")
-    chartink_algo_duration = models.PositiveIntegerField(default=0, help_text="Access to the Chartink algo feature.")
-    
-    is_used = models.BooleanField(default=False)
-    used_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+    def check_secret_answer(self, raw_answer):
+        return check_password(raw_answer.strip().lower(), self.secret_answer_hash)
+
+    def set_secret_phrase(self, raw_phrase):
+        self.secret_phrase = raw_phrase
+
+    def check_secret_phrase(self, raw_phrase):
+        return self.secret_phrase == raw_phrase
 
     def __str__(self):
-        return f"{self.get_plan_type_display()} - {self.key}"
+        return self.account_name
 
 class Trade(models.Model):
     account = models.ForeignKey(Account, on_delete=models.CASCADE)
@@ -215,17 +127,17 @@ class Trade(models.Model):
     transaction_type = models.CharField(max_length=4)
     trade_type = models.CharField(max_length=10)
     quantity = models.IntegerField()
-    entry_price = models.FloatField(null=True, blank=True)
-    entry_order_id = models.CharField(max_length=100)
-    exit_price = models.FloatField(null=True, blank=True)
+    status = models.CharField(max_length=20, default='PENDING_ENTRY', db_index=True)
+    entry_order_id = models.CharField(max_length=100, unique=True)
     exit_order_id = models.CharField(max_length=100, null=True, blank=True)
-    status = models.CharField(max_length=20)
-    timestamp = models.DateTimeField(auto_now_add=True)
-    trade_group_id = models.CharField(max_length=100, null=True, blank=True)
+    entry_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    exit_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    entry_time = models.DateTimeField(auto_now_add=True)
+    exit_time = models.DateTimeField(null=True, blank=True)
+    trade_group_id = models.UUIDField(default=uuid.uuid4, editable=False)
 
     def __str__(self):
-        return f"{self.account.account_name} - {self.symbol} - {self.status}"
-
+        return f"{self.transaction_type} {self.quantity} of {self.symbol} @ {self.entry_price}"
 
 class SimulationTrade(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -233,127 +145,97 @@ class SimulationTrade(models.Model):
     option_type = models.CharField(max_length=2)
     entry_price = models.FloatField()
     exit_price = models.FloatField(null=True, blank=True)
-    status = models.CharField(max_length=20)
-    pnl = models.FloatField(default=0)
     entry_time = models.DateTimeField(auto_now_add=True)
     exit_time = models.DateTimeField(null=True, blank=True)
-    exit_reason = models.CharField(max_length=50, null=True, blank=True)
-    high_water_mark = models.FloatField(default=0)
-    lot_size = models.IntegerField(default=1)
-
-    # --- NEW: Fields for Trade Snapshot ---
-    investment_amount = models.FloatField(default=0.0)
-    target_price = models.FloatField(default=0.0)
-    stop_loss_price = models.FloatField(default=0.0)
-    trailing_stop_loss_price = models.FloatField(default=0.0)
+    quantity = models.IntegerField()
+    pnl = models.FloatField(default=0.0)
+    status = models.CharField(max_length=10, default='OPEN')
+    target_price = models.FloatField()
+    stop_loss_price = models.FloatField()
+    exit_reason = models.CharField(max_length=100, null=True, blank=True)
 
     def __str__(self):
-        return f"{self.user.username} - {self.symbol} - {self.status}"
+        return f"Simulated {self.option_type} on {self.symbol}"
 
+class LicenseKey(models.Model):
+    PLAN_CHOICES = [
+        ('basic', 'Basic Plan'),
+        ('premium', 'Premium Plan'),
+        ('one_to_one', 'One-to-One Mentorship'),
+        ('individual', 'Individual Course'),
+    ]
+    key = models.CharField(max_length=100, unique=True, default=uuid.uuid4)
+    plan_type = models.CharField(max_length=20, choices=PLAN_CHOICES)
+    dashboard_duration = models.IntegerField(default=0, help_text="Duration in days for dashboard access")
+    algotrading_duration = models.IntegerField(default=0, help_text="Duration in days for algotrading access")
+    chartink_algo_duration = models.IntegerField(default=0, help_text="Duration in days for Chartink algo access")
+    is_used = models.BooleanField(default=False)
+    used_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.get_plan_type_display()} - {self.key}"
 
 class AlgoTrade(models.Model):
-    """Represents a single trade executed by the algotrading engine."""
-    # FIX: Add the missing ForeignKey to the Account model
-    account = models.ForeignKey(Account, on_delete=models.CASCADE, related_name='algotrades', null=True)
-    
-    symbol = models.CharField(max_length=50)
-    transaction_type = models.CharField(max_length=4)  # 'BUY' or 'SELL'
-    quantity = models.PositiveIntegerField()
-    filled_quantity = models.PositiveIntegerField(default=0)
-    entry_price = models.FloatField()
-    exit_price = models.FloatField(null=True, blank=True)
-    status = models.CharField(max_length=20, default='PENDING_ENTRY')  # PENDING_ENTRY, OPEN, PENDING_EXIT, CLOSED, FAILED
-    entry_order_id = models.CharField(max_length=50)
-    exit_order_id = models.CharField(max_length=50, null=True, blank=True)
+    symbol = models.CharField(max_length=100)
+    transaction_type = models.CharField(max_length=4)
+    entry_price = models.DecimalField(max_digits=10, decimal_places=2)
+    exit_price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     entry_time = models.DateTimeField(auto_now_add=True)
     exit_time = models.DateTimeField(null=True, blank=True)
-    pnl = models.FloatField(default=0.0)
-    high_water_mark = models.FloatField(default=0.0)
-    low_water_mark = models.FloatField(default=0.0)
-    # New fields for index-based exits
-    index_symbol = models.CharField(max_length=50, null=True, blank=True)
-    index_at_entry = models.FloatField(null=True, blank=True)
-    index_high_water_mark = models.FloatField(null=True, blank=True)
-    index_low_water_mark = models.FloatField(null=True, blank=True)
-    trade_type = models.CharField(max_length=10, default='CASH') 
+    quantity = models.IntegerField()
+    status = models.CharField(max_length=10, default='OPEN')
+    pnl = models.DecimalField(max_digits=10, decimal_places=2, default=0.0)
+    exit_reason = models.CharField(max_length=100, null=True, blank=True)
 
     def __str__(self):
-        return f"{self.transaction_type} {self.quantity} {self.symbol} @ {self.entry_price}"
+        return f"Algo {self.transaction_type} {self.symbol}"
+
+class Course(models.Model):
+    title = models.CharField(max_length=200)
+    description = models.TextField()
+
+    def __str__(self):
+        return self.title
+
+class ClassRecording(models.Model):
+    course = models.ForeignKey(Course, related_name='recordings', on_delete=models.CASCADE)
+    title = models.CharField(max_length=200)
+    youtube_url = models.URLField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+
+    def __str__(self):
+        return f"{self.course.title} - {self.title}"
 
 class CustomAlgoInquiry(models.Model):
-    """Represents an inquiry submitted through the custom algo solutions page."""
     email = models.EmailField()
     strategy_requirements = models.TextField()
     submitted_at = models.DateTimeField(auto_now_add=True)
-    responded = models.BooleanField(default=False)
 
     def __str__(self):
         return f"Inquiry from {self.email} on {self.submitted_at.strftime('%Y-%m-%d')}"
 
-    class Meta:
-        verbose_name_plural = "Custom Algo Inquiries"
-class IndexSymbol(models.Model):
-    """A simple model to store the names of tradable index symbols."""
-    name = models.CharField(max_length=100, unique=True)
-
-    def __str__(self):
-        return self.name
-# trading/models.py
-
-class HistoricalData(models.Model):
-    symbol = models.CharField(max_length=50, db_index=True)
-    timestamp = models.DateTimeField(db_index=True)
-    open = models.FloatField()
-    high = models.FloatField()
-    low = models.FloatField()
-    close = models.FloatField()
-    volume = models.PositiveIntegerField()
-
-    class Meta:
-        unique_together = ('symbol', 'timestamp') # Prevents duplicate data
 class ChartinkStrategy(models.Model):
-    """
-    Represents a single Chartink-based trading strategy created by a user.
-    """
-    DIRECTION_CHOICES = [
-        ('long', 'Long'),
-        ('short', 'Short'),
-    ]
-
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='chartink_strategies')
+    DIRECTION_CHOICES = [('BUY', 'Buy (Long)'), ('SELL', 'Sell (Short)')]
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
     strategy_name = models.CharField(max_length=100)
-    direction = models.CharField(max_length=5, choices=DIRECTION_CHOICES, default='long')
-    
-    start_time = models.TimeField(default=time(9, 20))
-    end_time = models.TimeField(default=time(15, 0))
-    
-    alert_name = models.CharField(max_length=100, blank=True, null=True, help_text="Optional: The exact name of the alert in Chartink.")
-    
-    gainer_loser_filter = models.BooleanField(default=True, verbose_name="Use Top Gainer/Loser Sector Filter")
-    
-    # --- NEW: Link to selected index symbols ---
-    # selected_indices = models.ManyToManyField(IndexSymbol, blank=True)
+    direction = models.CharField(max_length=4, choices=DIRECTION_CHOICES)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    alert_name = models.CharField(max_length=100, blank=True, null=True)
+    gainer_loser_filter = models.BooleanField(default=False)
     selected_indices = models.JSONField(default=list, blank=True)
-    
-    trade_capital = models.PositiveIntegerField(default=50000)
-    total_trades_per_day = models.PositiveIntegerField(default=4)
-    
-    target_percentage = models.FloatField(default=2.0)
-    stoploss_percentage = models.FloatField(default=1.0)
-    trailing_stoploss_percentage = models.FloatField(default=0.5)
-    
-    index_exit_enabled = models.BooleanField(default=False, verbose_name="Enable Index-Based Exit")
-    
-    time_based_exit_minutes = models.PositiveIntegerField(blank=True, null=True, help_text="Optional: Exit trade automatically after this many minutes.")
-    
-    chartink_conditions = models.TextField(blank=True, null=True, help_text="The raw scanner conditions pasted from Chartink.")
-    
-    is_active = models.BooleanField(default=True, help_text="Denotes if the strategy is currently live and running.")
+    trade_capital = models.FloatField()
+    total_trades_per_day = models.IntegerField()
+    target_percentage = models.FloatField()
+    stoploss_percentage = models.FloatField()
+    trailing_stoploss_percentage = models.FloatField()
+    index_exit_enabled = models.BooleanField(default=False)
+    time_based_exit_minutes = models.IntegerField(blank=True, null=True)
+    chartink_conditions = models.TextField()
+    is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"{self.strategy_name} ({self.user.username})"
-
-    class Meta:
-        verbose_name = "Chartink Strategy"
-        verbose_name_plural = "Chartink Strategies"
+        return f"{self.user.username} - {self.strategy_name}"
