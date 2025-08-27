@@ -87,7 +87,8 @@ class SubscriptionCheckMiddleware:
             return self.get_response(request)
 
         try:
-            user_account = Account.objects.get(user=request.user)
+            # user_account = Account.objects.get(user=request.user)
+            user_account = Account.objects.filter(user=request.user, is_master=True).first()
         except Account.DoesNotExist:
             auth.logout(request)
             messages.error(request, "Your account profile could not be found. Please log in again.")
