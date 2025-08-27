@@ -5,8 +5,12 @@ from django.contrib.auth.hashers import make_password, check_password
 import uuid
 from django.conf import settings
 # FIX: Import the modern EncryptedField
-from django_cryptography.fields import EncryptedField
+from django_cryptography.fields import encrypt
 
+from django.utils import timezone
+from datetime import timedelta
+from datetime import date, timedelta, time # <-- FIX: This import was missing
+# from datetime import timedelta, time as dt_time # Use an alias to avoid name collision
 class Account(models.Model):
     SECRET_QUESTION_CHOICES = [
         ('pet', 'What was your first pet\'s name?'),
@@ -17,15 +21,15 @@ class Account(models.Model):
     account_name = models.CharField(max_length=100)
     is_master = models.BooleanField(default=False)
     
-    # FIX: Wrap standard Django fields with EncryptedField
-    api_key = EncryptedField(models.CharField(max_length=255, blank=True, null=True))
-    api_secret = EncryptedField(models.CharField(max_length=255, blank=True, null=True))
-    access_token = EncryptedField(models.TextField(blank=True, null=True))
+    # FIX: Wrap standard Django fields with the encrypt() function
+    api_key = encrypt(models.CharField(max_length=255, blank=True, null=True))
+    api_secret = encrypt(models.CharField(max_length=255, blank=True, null=True))
+    access_token = encrypt(models.TextField(blank=True, null=True))
 
     # Security fields
     secret_question = models.CharField(max_length=20, choices=SECRET_QUESTION_CHOICES)
     secret_answer_hash = models.CharField(max_length=128)
-    secret_phrase = EncryptedField(models.TextField(blank=True, null=True))
+    secret_phrase = encrypt(models.TextField(blank=True, null=True))
     is_2fa_enabled = models.BooleanField(default=False)
 
     # Subscription expiry fields
