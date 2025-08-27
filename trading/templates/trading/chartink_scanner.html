@@ -1,4 +1,4 @@
-{% load static %}
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -206,24 +206,35 @@
 
         <div class="card">
             <h2>{% if editing_strategy %}Edit Strategy: {{ editing_strategy.strategy_name }}{% else %}Create New Strategy{% endif %}</h2>
-            <form id="strategy-form" method="POST" action="{% if editing_strategy %}{% url 'edit_chartink_strategy' editing_strategy.id %}{% else %}{% url 'chartink_scanner' %}{% endif %}">
-                {% csrf_token %}
-                
-                <!-- Manually render form fields for better styling -->
-                {% for field in form %}
-                <div class="form-group">
-                    {{ field.label_tag }}
-                    {{ field }}
-                    {% if field.help_text %}
-                        <p class="help-text" style="font-size: 0.8rem; color: var(--color-text-secondary); margin-top: 0.5rem;">{{ field.help_text }}</p>
-                    {% endif %}
+            
+            {% if strategies|length >= 4 and not editing_strategy %}
+                <div style="text-align: center; color: var(--color-text-secondary); padding: 2rem 0;">
+                    <span class="material-icons" style="font-size: 48px; color: var(--color-primary);">lock</span>
+                    <h3 style="margin-top: 1rem; font-size: 1.25rem; color: var(--color-text-primary);">Strategy Limit Reached</h3>
+                    <p>You have reached the maximum of 4 strategies for your current plan.</p>
+                    <button type="button" id="upgrade-plan-btn" class="btn" style="margin-top: 1.5rem;">
+                        <span class="material-icons">workspace_premium</span> Upgrade to Premium
+                    </button>
                 </div>
-                {% endfor %}
+            {% else %}
+                <form id="strategy-form" method="POST" action="{% if editing_strategy %}{% url 'edit_chartink_strategy' editing_strategy.id %}{% else %}{% url 'chartink_scanner' %}{% endif %}">
+                    {% csrf_token %}
+                    
+                    {% for field in form %}
+                    <div class="form-group">
+                        {{ field.label_tag }}
+                        {{ field }}
+                        {% if field.help_text %}
+                            <p class="help-text" style="font-size: 0.8rem; color: var(--color-text-secondary); margin-top: 0.5rem;">{{ field.help_text }}</p>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
 
-                <div style="display: flex; justify-content: flex-end; margin-top: 2rem;">
-                    <button type="submit" class="btn"><span class="material-icons">save</span> {% if editing_strategy %}Update Strategy{% else %}Launch Strategy{% endif %}</button>
-                </div>
-            </form>
+                    <div style="display: flex; justify-content: flex-end; margin-top: 2rem;">
+                        <button type="submit" class="btn"><span class="material-icons">save</span> {% if editing_strategy %}Update Strategy{% else %}Launch Strategy{% endif %}</button>
+                    </div>
+                </form>
+            {% endif %}
         </div>
 
         <div class="card">
@@ -268,6 +279,19 @@
             </div>
         </div>
     </div>
+
+    <!-- Upgrade Plan Modal -->
+    <div id="upgrade-modal" class="modal">
+        <div class="modal-content">
+            <h3>Upgrade Your Plan</h3>
+            <p>Your current plan allows for a maximum of 4 live strategies. To run more strategies concurrently, please upgrade to a premium plan.</p>
+            <div class="actions" style="justify-content: center; gap: 1rem;">
+                <button id="close-upgrade-modal" class="btn secondary">Close</button>
+                <a href="{% url 'subscription' %}" class="btn">Upgrade Now</a>
+            </div>
+        </div>
+    </div>
+
 
     <script>
         
@@ -373,7 +397,30 @@
             });
         });
     }
+
+    // --- Upgrade Modal Logic ---
+    const upgradeModal = document.getElementById('upgrade-modal');
+    const upgradeBtn = document.getElementById('upgrade-plan-btn');
+    const closeUpgradeBtn = document.getElementById('close-upgrade-modal');
+
+    if (upgradeModal && upgradeBtn && closeUpgradeBtn) {
+        // Show the modal when the upgrade button is clicked
+        upgradeBtn.addEventListener('click', () => {
+            upgradeModal.style.display = 'flex';
+        });
+        // Hide the modal when the close button is clicked
+        closeUpgradeBtn.addEventListener('click', () => {
+            upgradeModal.style.display = 'none';
+        });
+        // Hide the modal if the user clicks outside of it
+        window.addEventListener('click', (e) => {
+            if (e.target == upgradeModal) {
+                upgradeModal.style.display = 'none';
+            }
+        });
+    }
 });
+
 </script>
 </body>
 </html>
