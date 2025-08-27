@@ -127,7 +127,9 @@ AXES_CACHE = 'default'
 AXES_ENABLED = True
 AXES_LOCKOUT_PARAMETERS = ["username", "ip_address"]
 AXES_IPWARE_META_PRECEDENCE_ORDER = ["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"]
-AXES_HANDLER = 'axes.handlers.cache.AxesCacheHandler'
+# AXES_HANDLER = 'axes.handlers.cache.AxesCacheHandler'
+AXES_HANDLER = "axes.handlers.database.AxesDatabaseHandler"
+
 AXES_ADMIN_LOGIN_FAILURE_LIMIT = 3
 AXES_ADMIN_LOGIN_COOLOFF_TIME = timedelta(minutes=10)
 
