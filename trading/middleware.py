@@ -87,8 +87,7 @@ class SubscriptionCheckMiddleware:
             return self.get_response(request)
 
         try:
-            # user_account = Account.objects.get(user=request.user)
-            user_account = Account.objects.filter(user=request.user, is_master=True).first()
+            user_account = Account.objects.get(user=request.user)
         except Account.DoesNotExist:
             auth.logout(request)
             messages.error(request, "Your account profile could not be found. Please log in again.")
@@ -111,7 +110,6 @@ class SubscriptionCheckMiddleware:
              '/update_settings/',
             '/update_user_algotrading_settings/',
             '/update_options_trading_settings/',
-            '/accounts/'
         ]
 
         if any(path.startswith(prefix) for prefix in dashboard_related_prefixes):
