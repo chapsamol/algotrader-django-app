@@ -137,6 +137,7 @@ def logout_view(request):
             del request.session['admin_access_granted']
     
     logout(request)
+    messages.success(request, "You have been successfully logged out.")
     return redirect('login')
 
 def signup_view(request):
@@ -217,6 +218,10 @@ def otp_verify_view(request):
     """
     Handles OTP verification for regular users during the login process.
     """
+    storage = get_messages(request)
+    for message in storage:
+        pass
+    storage.used = True
     user_id = request.session.get('pre_2fa_user_id')
     if not user_id:
         return redirect('login')
@@ -247,6 +252,10 @@ def otp_verify_view(request):
 def admin_login(request):
     # --- SIMPLIFIED: The middleware now handles all access control. ---
     # This view is now only for processing the login form for superusers.
+    storage = get_messages(request)
+    for message in storage:
+        pass
+    storage.used = True
     if request.method == 'POST':
         form = CustomAuthenticationForm(request, data=request.POST)
         if form.is_valid():
