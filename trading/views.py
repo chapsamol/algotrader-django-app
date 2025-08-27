@@ -140,6 +140,29 @@ def logout_view(request):
     messages.success(request, "You have been successfully logged out.")
     return redirect('login')
 
+# def signup_view(request):
+#     if request.user.is_authenticated:
+#         return redirect('dashboard')
+#     if request.method == 'POST':
+#         form = CustomSignupForm(request.POST)
+#         if form.is_valid():
+#             user = form.save()
+#             account = Account.objects.create(
+#                 user=user,
+#                 account_name=f"{user.username}-account",
+#                 is_master=False,
+#                 # --- FIX: Changed trial period from 1 day to 2 days ---
+#                 subscription_expiry=timezone.now() + timedelta(days=2),
+#                 secret_question=form.cleaned_data['secret_question']
+#             )
+#             account.set_secret_answer(form.cleaned_data['secret_answer'])
+#             account.save()
+#             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+#             logger.info(f"New user {user.username} signed up and logged in")
+#             return redirect('dashboard')
+#     else:
+#         form = CustomSignupForm()
+#     return render(request, 'registration/signup.html', {'form': form})
 def signup_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -147,16 +170,24 @@ def signup_view(request):
         form = CustomSignupForm(request.POST)
         if form.is_valid():
             user = form.save()
+            
+            # **BUG FIX**: Set the correct expiry dates for all trial features
+            trial_end_date = timezone.now() + timedelta(days=2)
+            
             account = Account.objects.create(
                 user=user,
                 account_name=f"{user.username}-account",
                 is_master=False,
-                # --- FIX: Changed trial period from 1 day to 2 days ---
-                subscription_expiry=timezone.now() + timedelta(days=2),
-                secret_question=form.cleaned_data['secret_question']
+                secret_question=form.cleaned_data['secret_question'],
+                # Set specific expiry dates for trial access
+                dashboard_expiry=trial_end_date,
+                algotrading_expiry=trial_end_date,
+                chartink_algo_expiry=trial_end_date,
+                full_course_expiry=trial_end_date, # Grant course access for trial
             )
             account.set_secret_answer(form.cleaned_data['secret_answer'])
             account.save()
+            
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             logger.info(f"New user {user.username} signed up and logged in")
             return redirect('dashboard')
