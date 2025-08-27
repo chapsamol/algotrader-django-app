@@ -37,13 +37,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const navLinks = document.getElementById('navLinks');
     if (menuToggle && navLinks) {
         menuToggle.addEventListener('click', () => {
-            // BUG FIX: Use 'active' class to match the CSS file
-            navLinks.classList.toggle('active');
+            // BUG FIX: Use 'is-open' class to match the CSS file
+            navLinks.classList.toggle('is-open');
         });
         // Auto-collapse navbar on scroll
         window.addEventListener('scroll', () => {
-            if (navLinks.classList.contains('active')) {
-                navLinks.classList.remove('active');
+            if (navLinks.classList.contains('is-open')) {
+                navLinks.classList.remove('is-open');
             }
         });
     }
