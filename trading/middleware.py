@@ -80,7 +80,8 @@ class SubscriptionCheckMiddleware:
             '/password_reset/', 
             '/setup-2fa/', 
             '/otp-verify/', 
-            '/admin/'
+            '/admin/',
+            '/accounts/'
         ]
 
         if path in always_allowed_paths or any(path.startswith(prefix) for prefix in always_allowed_prefixes):
@@ -110,6 +111,7 @@ class SubscriptionCheckMiddleware:
              '/update_settings/',
             '/update_user_algotrading_settings/',
             '/update_options_trading_settings/',
+            
         ]
 
         if any(path.startswith(prefix) for prefix in dashboard_related_prefixes):
