@@ -1956,6 +1956,10 @@ def download_backtest_result(request, job_id):
     return redirect('backtester')
 def custom_solutions_view(request):
     """Renders the custom algo solutions page with a blank inquiry form."""
+    storage = get_messages(request)
+    for message in storage:
+        pass
+    storage.used = True
     form = CustomAlgoInquiryForm()
     return render(request, 'trading/custom_algotrading_service_page.html', {'form': form})
 
