@@ -425,8 +425,12 @@ def custom_password_reset_confirm(request, token):
             return redirect('login')
     else:
         form = FormClass(user)
-
-    return render(request, 'registration/custom_password_reset_confirm.html', {'form': form, 'user': user})
+    context = {
+        'form': form,
+        'user': user,
+        'token': token 
+    }
+    return render(request, 'registration/custom_password_reset_confirm.html', context)
 
 
 
