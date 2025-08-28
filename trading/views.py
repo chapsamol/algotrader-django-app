@@ -315,18 +315,30 @@ def forgot_password_step1(request):
             username = form.cleaned_data['username']
             try:
                 user = User.objects.get(username=username)
+                # **SECURITY FIX**: Generate a secure token for the password reset link
+                token = uuid.uuid4()
+                request.session['password_reset_token'] = str(token)
+                request.session['password_reset_user_id'] = user.id
                 if user.is_superuser:
                     request.session['password_reset_user_id'] = user.id
                     return redirect('superuser_password_reset_step1')
-                
-                return redirect('password_reset_verify_secret', user_id=user.id)
+
+                return redirect('password_reset_verify_secret', token=token)
             except User.DoesNotExist:
                 form.add_error('username', 'No user found with that email address.')
     else:
         form = ForgotPasswordStep1Form()
     return render(request, 'registration/password_reset_step1.html', {'form': form})
 
-def password_reset_verify_secret(request, user_id):
+def password_reset_verify_secret(request, token):
+    # **SECURITY FIX**: Validate the token from the URL against the one in the session
+    session_token = request.session.get('password_reset_token')
+    user_id = request.session.get('password_reset_user_id')
+    
+    if not session_token or str(token) != session_token:
+        messages.error(request, "Invalid or expired password reset link.")
+        return redirect('password_reset')
+
     user = get_object_or_404(User, id=user_id)
     account = get_object_or_404(Account, user=user)
 
@@ -335,10 +347,9 @@ def password_reset_verify_secret(request, user_id):
         if form.is_valid():
             device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
             if device:
-                # --- FIX: Redirect to the new, unique URL name ---
-                return redirect('custom_password_reset_confirm', user_id=user.id)
+                return redirect('custom_password_reset_confirm', token=token)
             else:
-                return redirect('password_reset_setup_2fa', user_id=user.id)
+                return redirect('password_reset_setup_2fa', token=token)
     else:
         form = ForgotPasswordSecretAnswerForm(user)
 
@@ -347,7 +358,15 @@ def password_reset_verify_secret(request, user_id):
         'secret_question': account.get_secret_question_display()
     })
 
-def password_reset_setup_2fa(request, user_id):
+def password_reset_setup_2fa(request, token):
+    # **SECURITY FIX**: Validate the token from the URL against the one in the session
+    session_token = request.session.get('password_reset_token')
+    user_id = request.session.get('password_reset_user_id')
+
+    if not session_token or str(token) != session_token:
+        messages.error(request, "Invalid or expired password reset link.")
+        return redirect('password_reset')
+
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=False).first()
     if not device:
@@ -378,6 +397,12 @@ def password_reset_setup_2fa(request, user_id):
 
 # --- FIX: Renamed view to match the new URL pattern ---
 def custom_password_reset_confirm(request, user_id):
+    session_token = request.session.get('password_reset_token')
+    user_id = request.session.get('password_reset_user_id')
+
+    if not session_token or str(token) != session_token:
+        messages.error(request, "Invalid or expired password reset link.")
+        return redirect('password_reset')
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
 
@@ -388,12 +413,12 @@ def custom_password_reset_confirm(request, user_id):
 
     FormClass = ForgotPasswordSetPasswordForm if device else CustomSetPasswordForm
     
-    if request.method == 'POST':
-        form = FormClass(user, request.POST)
-        if form.is_valid():
-            form.save()
-            messages.success(request, "Your password has been successfully reset.")
-            return redirect('login')
+    if form.is_valid():
+        form.save()
+        del request.session['password_reset_token']
+        del request.session['password_reset_user_id']
+        messages.success(request, "Your password has been successfully reset.")
+        return redirect('login')
     else:
         form = FormClass(user)
 
