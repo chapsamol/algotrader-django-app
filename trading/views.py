@@ -118,7 +118,9 @@ def login_view(request):
                 
                 if not user.is_superuser:
                     if not TOTPDevice.objects.filter(user=user, confirmed=True).exists():
-                         request.session['show_2fa_popup'] = True
+                        request.session['show_2fa_popup'] = True
+                    else:
+                        request.session.pop('show_2fa_popup', None)  # Clear if 2FA is set up
 
                 return redirect('dashboard')
             else:
@@ -202,8 +204,9 @@ def setup_2fa_view(request):
             messages.success(request, "Two-Factor Authentication has been successfully enabled!")
             # --- FIX: Set a success flag and clear the prompt flag ---
             request.session['show_2fa_success_popup'] = True
-            if 'show_2fa_popup' in request.session:
-                del request.session['show_2fa_popup']
+            # if 'show_2fa_popup' in request.session:
+            #     del request.session['show_2fa_popup']
+            request.session.pop('show_2fa_popup', None)
             return redirect('dashboard')
         else:
             messages.error(request, "Invalid OTP token. Please scan the QR code again and enter the new code.")
@@ -618,9 +621,20 @@ def dashboard(request):
         
         if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
             show_morning_prompt = True
+    # 2FA Popup Logic
+    show_2fa_popup = False
+    show_2fa_success_popup = request.session.get('show_2fa_success_popup', False)
     
-    show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
-    show_2fa_popup = request.session.pop('show_2fa_popup', False)
+    # Check if user needs to set up 2FA (non-superuser without confirmed 2FA)
+    if not request.user.is_superuser and not TOTPDevice.objects.filter(user=request.user, confirmed=True).exists():
+        show_2fa_popup = True
+        request.session['show_2fa_popup'] = True  # Persist until 2FA is set up
+    
+    # Clear success popup flag after including it in context
+    if show_2fa_success_popup:
+        request.session.pop('show_2fa_success_popup', None)
+    # show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
+    # show_2fa_popup = request.session.pop('show_2fa_popup', False)
     
     context = {
         'accounts': accounts,
