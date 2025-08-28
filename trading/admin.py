@@ -5,7 +5,7 @@ from .forms import SecretPhraseForm
 from django.contrib import messages
 from django.shortcuts import redirect
 from django.urls import reverse
-
+from django.db.models import Sum, Count
 # The Course and ClassRecording models are no longer needed in the admin
 # as the subscription model has been simplified.
 @admin.register(UserSummary)
@@ -24,8 +24,8 @@ class UserSummaryAdmin(admin.ModelAdmin):
     def get_queryset(self, request):
         # Annotate the queryset with the calculated P&L and trade count
         queryset = super().get_queryset(request).annotate(
-            total_pnl=sum('account__algotrade__pnl'),
-            total_trades=len('account__algotrade')
+            total_pnl=Sum('account__algotrade__pnl'),
+            total_trades=Count('account__algotrade')
         )
         return queryset
 
