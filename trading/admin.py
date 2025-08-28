@@ -12,8 +12,8 @@ from django.db.models import Sum, Count
 class UserSummaryAdmin(admin.ModelAdmin):
     list_display = ('username', 'email', 'total_trades', 'total_pnl')
     search_fields = ('username', 'email')
-    change_form_template = 'admin/trading/usersummary/change_form.html'
-    
+    change_form_template = 'admin/trading/account/change_form.html'
+
     # Disable add and delete functionality for this proxy model
     def has_add_permission(self, request):
         return False
