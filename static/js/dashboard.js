@@ -248,6 +248,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         <th>Stop Loss</th>
                         <th>P&L</th>
                         <th>Status</th>
+                        <th>Entry Time (IST)</th>
+                        <th>Exit Time (IST)</th>
                         <th>Exit Reason</th>
                     </tr>
                 </thead>
