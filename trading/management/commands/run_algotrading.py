@@ -860,9 +860,9 @@ def master_tick_listener():
                         limit_flags_raw = results[idx + 1] or set()
                         monitored_symbols_raw = results[idx + 2] or set()
 
-                        today_traded_symbols = {s.decode('utf-8') for s in today_traded_symbols_raw}
-                        limit_flags = {f.decode('utf-8') for f in limit_flags_raw}
-                        monitored_symbols = {s.decode('utf-8') for s in monitored_symbols_raw}
+                        today_traded_symbols = {s.decode('utf-8') if isinstance(s, bytes) else str(s) for s in today_traded_symbols_raw}
+                        limit_flags = {f.decode('utf-8') if isinstance(f, bytes) else str(f) for f in limit_flags_raw}
+                        monitored_symbols = {s.decode('utf-8') if isinstance(s, bytes) else str(s) for s in monitored_symbols_raw}
 
                         client_instance.check_for_breakouts(
                             live_ohlc_data, 
