@@ -19,7 +19,7 @@ redis_client = get_redis_connection()
 
 # --- Constants ---
 MAX_CHASES = 3  # Max attempts to chase an unfilled order
-CHASE_THRESHOLD_SECONDS = 5  # Time to wait before chasing an order
+CHASE_THRESHOLD_SECONDS = 1  # Time to wait before chasing an order
 DAYS_FOR_EXPIRY_ROLLOVER = 3  # Days before expiry to roll over to next contract
 AUTO_SQUARE_OFF_TIME = dt_time(15, 10)  # 3:10 PM IST
 
