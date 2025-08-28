@@ -80,33 +80,37 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function checkAlerts(stocks, type) {
         if (!stocks) return;
+        let anyAlerts = false;
         stocks.forEach(stock => {
-            const el = document.querySelector(`[data-symbol="${stock.symbol}"]`);
-            if (!el) return;
-            const bellIcon = el.querySelector('.icon[data-feather="bell"]');
-            if (!bellIcon) return;
-            const ltp = stock.ltp;
-            const alertKey = `alerted_${stock.symbol}_${type}`;
+            const key = `alerted_${stock.symbol}_${type}`;
             let shouldAlert = false;
 
-            if (type === 'gainer' && stock.day_high > 0) {
+             if (type === 'gainer' && stock.day_high > 0) {
                 if (ltp >= stock.day_high * 0.998) shouldAlert = true;
             } else if (type === 'loser' && stock.day_low > 0) {
                 if (ltp <= stock.day_low * 1.002) shouldAlert = true;
             }
 
             if (shouldAlert) {
-                if (!sessionStorage.getItem(alertKey)) {
-                    bellIcon.classList.add('vibrating');
-                    playSound(type === 'gainer' ? highSynth : lowSynth, type === 'gainer' ? 'C5' : 'C3');
-                    sessionStorage.setItem(alertKey, 'true');
+                anyAlerts = true;
+                if (!sessionStorage.getItem(key)) {
+                    play(type === 'gainer' ? 'C5' : 'C3');
+                    sessionStorage.setItem(key, 'true');
                 }
             } else {
-                sessionStorage.removeItem(alertKey);
-                bellIcon.classList.remove('vibrating');
+                sessionStorage.removeItem(key);
             }
         });
+        
+        // Toggle the main bell icon's vibrating class based on any active alerts
+        if (anyAlerts) {
+            bellIcon.classList.add('vibrating');
+        } else {
+            bellIcon.classList.remove('vibrating');
+        }
     }
+    // --- END OF FIX ---
+
     
     function renderStockList(containerId, items, type) {
         const container = document.getElementById(containerId);

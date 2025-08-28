@@ -275,13 +275,16 @@
         details[open] > summary::before { transform: rotate(45deg); }
         details > summary:hover { background-color: var(--md-sys-color-surface-variant); }
         
-        .vibrating { animation: vibrate 0.3s linear infinite; color: var(--md-sys-color-warning); }
-        @keyframes vibrate {
-            0%, 100% { transform: translate(0); }
-            25% { transform: translate(2px, -2px) rotate(2deg); }
-            50% { transform: translate(0); }
-            75% { transform: translate(-2px, 2px) rotate(-2deg); }
-        }
+        .vibrating {
+        animation: vibrate 0.5s linear infinite;
+        color: var(--color-warning);
+    }
+    @keyframes vibrate {
+        0%, 100% { transform: translateX(0); }
+        25% { transform: translateX(-2px) rotate(-1deg); }
+        50% { transform: translateX(2px) rotate(1deg); }
+        75% { transform: translateX(-2px) rotate(-1deg); }
+    }
 
         /* --- Responsiveness --- */
         @media (max-width: 768px) {
