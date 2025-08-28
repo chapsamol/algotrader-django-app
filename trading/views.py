@@ -137,7 +137,6 @@ def logout_view(request):
             del request.session['admin_access_granted']
     
     logout(request)
-    messages.success(request, "You have been successfully logged out.")
     return redirect('login')
 
 def signup_view(request):
@@ -171,6 +170,7 @@ def signup_view(request):
     else:
         form = CustomSignupForm()
     return render(request, 'registration/signup.html', {'form': form})
+
 
 @login_required
 def setup_2fa_view(request):
@@ -226,10 +226,6 @@ def otp_verify_view(request):
     """
     Handles OTP verification for regular users during the login process.
     """
-    storage = get_messages(request)
-    for message in storage:
-        pass
-    storage.used = True
     user_id = request.session.get('pre_2fa_user_id')
     if not user_id:
         return redirect('login')
@@ -260,10 +256,6 @@ def otp_verify_view(request):
 def admin_login(request):
     # --- SIMPLIFIED: The middleware now handles all access control. ---
     # This view is now only for processing the login form for superusers.
-    storage = get_messages(request)
-    for message in storage:
-        pass
-    storage.used = True
     if request.method == 'POST':
         form = CustomAuthenticationForm(request, data=request.POST)
         if form.is_valid():
@@ -545,7 +537,6 @@ def dashboard(request):
             is_on_trial = True
         elif has_used_key and primary_account.is_subscription_active:
             has_active_subscription = True
-    
     # --- NEW: Server-side check for morning token prompt ---
     show_morning_prompt = False
     if primary_account:
@@ -557,23 +548,22 @@ def dashboard(request):
         # Check if it's a weekday, within the time window, AND the token is missing
         if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
             show_morning_prompt = True
-            
-    # **BUG FIX**: Use .pop() to read and remove session flags so they only appear once.
+    
     show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
     show_2fa_popup = request.session.pop('show_2fa_popup', False)
-
     # Assemble the Final Context Dictionary
     context = {
         'accounts': accounts,
         'account_algo_forms': account_algo_forms,
-        'account_options_forms': account_options_forms,
+        'account_options_forms': account_options_forms, # <-- Add new forms to context
         'show_morning_prompt': show_morning_prompt,
         'primary_account': primary_account,
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
-        'show_2fa_success_popup': show_2fa_success_popup,
+	    'show_2fa_success_popup': show_2fa_success_popup,
         'show_2fa_popup': show_2fa_popup,
+    
     }
     
     # Render the Correct Template
@@ -876,7 +866,7 @@ def subscription_view(request):
                     
                     # This logic is no longer needed as we removed individual course purchases
                     # if license_key.plan_type == 'individual' and license_key.course:
-                    #    user_account.purchased_courses.add(license_key.course)
+                    #     user_account.purchased_courses.add(license_key.course)
 
                     user_account.save()
                     license_key.is_used = True
