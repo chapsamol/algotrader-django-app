@@ -293,7 +293,7 @@ class TradingClient:
 
                 if 'BUY' not in limit_flags:
                     for symbol_bytes in gainer_symbols:
-                        symbol = symbol_bytes.decode('utf-8')
+                        symbol = symbol_bytes.decode('utf-8') if isinstance(symbol_bytes, bytes) else symbol_bytes
                         if symbol in today_traded_symbols:
                             continue
                         
@@ -326,7 +326,7 @@ class TradingClient:
 
                 if 'SELL' not in limit_flags:
                     for symbol_bytes in loser_symbols:
-                        symbol = symbol_bytes.decode('utf-8')
+                        symbol = symbol_bytes.decode('utf-8') if isinstance(symbol_bytes, bytes) else symbol_bytes
                         if symbol in today_traded_symbols:
                             continue
 
