@@ -396,7 +396,12 @@ def password_reset_setup_2fa(request, token):
     return render(request, 'registration/password_reset_force_setup_2fa.html', {'qr_code': qr_code_data})
 
 # --- FIX: Renamed view to match the new URL pattern ---
-def custom_password_reset_confirm(request, user_id):
+def custom_password_reset_confirm(request, token):
+    storage = get_messages(request)
+    for message in storage:
+        pass
+    storage.used = True
+
     session_token = request.session.get('password_reset_token')
     user_id = request.session.get('password_reset_user_id')
 
@@ -405,24 +410,24 @@ def custom_password_reset_confirm(request, user_id):
         return redirect('password_reset')
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-
-    storage = get_messages(request)
-    for message in storage:
-        pass
-    storage.used = True
-
     FormClass = ForgotPasswordSetPasswordForm if device else CustomSetPasswordForm
-    
-    if form.is_valid():
-        form.save()
-        del request.session['password_reset_token']
-        del request.session['password_reset_user_id']
-        messages.success(request, "Your password has been successfully reset.")
-        return redirect('login')
+   
+    if request.method == 'POST':
+        form = FormClass(user, request.POST)
+        if form.is_valid():
+            form.save()
+            # On successful password reset, clear the tokens from the session
+            if 'password_reset_token' in request.session:
+                del request.session['password_reset_token']
+            if 'password_reset_user_id' in request.session:
+                del request.session['password_reset_user_id']
+            messages.success(request, "Your password has been successfully reset.")
+            return redirect('login')
     else:
         form = FormClass(user)
 
     return render(request, 'registration/custom_password_reset_confirm.html', {'form': form, 'user': user})
+
 
 
 def superuser_password_reset_step1_totp(request):
