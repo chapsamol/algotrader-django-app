@@ -1,4 +1,3 @@
-# trading/websocket.py
 
 import json
 import logging
@@ -274,5 +273,5 @@ def start_websocket_thread(master_account):
     thread.start()
     
     logger.info("WEBSOCKET: LiveTickerManager thread has been started.")
-trading/websocket.py
+
 
