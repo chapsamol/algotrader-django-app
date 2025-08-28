@@ -516,7 +516,7 @@ class TradingClient:
 
             open_trades_list = list(self.open_trades.values())
             exiting_trades = redis_client.smembers(self.exiting_trades_key) or set()
-            exiting_trade_ids = {t.decode('utf-8') for t in exiting_trades}
+            exiting_trade_ids = {t.decode('utf-8') if isinstance(t, bytes) else t for t in exiting_trades}
 
 
             for trade in open_trades_list:

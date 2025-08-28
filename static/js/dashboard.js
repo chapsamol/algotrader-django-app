@@ -270,6 +270,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         <td>₹${trade.stop_loss_price.toFixed(2)}</td>
                         <td class="${pnlClass}">${pnl}</td>
                         <td>${trade.status}</td>
+                        <td>${trade.entry_time || 'N/A'}</td>
+                        <td>${trade.exit_time || 'N/A'}</td>
                         <td>${trade.exit_reason || 'N/A'}</td>
                     </tr>
                 `;

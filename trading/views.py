@@ -861,11 +861,21 @@ def get_dashboard_data(request):
             algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
             data['algotrades'] = list(algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
             # --- NEW: Fetch and serialize detailed simulation trades ---
+            ist = pytz.timezone('Asia/Kolkata')
             sim_trades_qs = SimulationTrade.objects.filter(user=request.user).order_by('-entry_time')
-            data['simulation_trades'] = list(sim_trades_qs.values(
-                'symbol', 'option_type', 'entry_price', 'exit_price', 'pnl', 
-                'status', 'target_price', 'stop_loss_price', 'exit_reason'
-            ))
+            data['simulation_trades'] = [{
+                'symbol': trade.symbol,
+                'option_type': trade.option_type,
+                'entry_price': trade.entry_price,
+                'exit_price': trade.exit_price,
+                'pnl': trade.pnl,
+                'status': trade.status,
+                'target_price': trade.target_price,
+                'stop_loss_price': trade.stop_loss_price,
+                'exit_reason': trade.exit_reason,
+                'entry_time': trade.entry_time.astimezone(ist).strftime('%Y-%m-%d %H:%M:%S %Z') if trade.entry_time else None,
+                'exit_time': trade.exit_time.astimezone(ist).strftime('%Y-%m-%d %H:%M:%S %Z') if trade.exit_time else None,
+            } for trade in sim_trades_qs]
     return JsonResponse(data)
 
 
