@@ -24,8 +24,8 @@ class UserSummaryAdmin(admin.ModelAdmin):
     def get_queryset(self, request):
         # Annotate the queryset with the calculated P&L and trade count
         queryset = super().get_queryset(request).annotate(
-            total_pnl=Sum('account__algotrade__pnl'),
-            total_trades=Count('account__algotrade')
+            total_pnl=sum('account__algotrade__pnl'),
+            total_trades=len('account__algotrade')
         )
         return queryset
 
