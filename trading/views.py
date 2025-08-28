@@ -1960,6 +1960,10 @@ def custom_solutions_view(request):
     return render(request, 'trading/custom_algotrading_service_page.html', {'form': form})
 
 def submit_inquiry_view(request):
+    storage = get_messages(request)
+    for message in storage:
+        pass
+    storage.used = True
     """Handles the submission of the custom algo inquiry form."""
     if request.method == 'POST':
         form = CustomAlgoInquiryForm(request.POST)
