@@ -1,5 +1,59 @@
 {% extends "admin/change_form.html" %}
-{% load i18n admin_urls %}
+{% load admin_urls %}
+
+{% block content %}
+{{ block.super }}
+
+<div class="module">
+    <h2>Trade Summary for {{ user_summary.username }}</h2>
+    <div style="padding: 20px;">
+        <h3 style="font-size: 1.5em; margin-bottom: 1em;">
+            Total Realized P&L: 
+            {% if total_pnl >= 0 %}
+                <strong style="color: #22c55e;">
+            {% else %}
+                <strong style="color: #ef4444;">
+            {% endif %}
+                ₹{{ total_pnl|floatformat:2 }}
+            </strong>
+            </strong>
+        </h3>
+        
+        <table id="trade-summary-table" style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="background-color: #f3f4f6;">
+                    <th style="padding: 12px; text-align: left; border-bottom: 1px solid #e5e7eb;">Symbol</th>
+                    <th style="padding: 12px; text-align: left; border-bottom: 1px solid #e5e7eb;">Type</th>
+                    <th style="padding: 12px; text-align: left; border-bottom: 1px solid #e5e7eb;">Entry Price</th>
+                    <th style="padding: 12px; text-align: left; border-bottom: 1px solid #e5e7eb;">Exit Price</th>
+                    <th style="padding: 12px; text-align: left; border-bottom: 1px solid #e5e7eb;">P&L</th>
+                    <th style="padding: 12px; text-align: left; border-bottom: 1px solid #e5e7eb;">Entry Time</th>
+                    <th style="padding: 12px; text-align: left; border-bottom: 1px solid #e5e7eb;">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for trade in all_trades %}
+                <tr style="border-bottom: 1px solid #e5e7eb;">
+                    <td style="padding: 12px;">{{ trade.symbol }}</td>
+                    <td style="padding: 12px;">{{ trade.transaction_type }}</td>
+                    <td style="padding: 12px;">₹{{ trade.entry_price|floatformat:2 }}</td>
+                    <td style="padding: 12px;">{% if trade.exit_price %}₹{{ trade.exit_price|floatformat:2 }}{% else %}N/A{% endif %}</td>
+                    <td style="padding: 12px; color: '{% if trade.pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %}';">
+                        {% if trade.pnl is not None %}₹{{ trade.pnl|floatformat:2 }}{% else %}N/A{% endif %}
+                    </td>
+                    <td style="padding: 12px;">{{ trade.entry_time|date:"Y-m-d H:i" }}</td>
+                    <td style="padding: 12px;">{{ trade.status }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" style="padding: 20px; text-align: center; color: #6b7280;">This user has no trades.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
 
 {% block after_field_sets %}
     {# This block injects our custom form after the standard model form #}

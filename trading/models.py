@@ -357,3 +357,10 @@ class ChartinkStrategy(models.Model):
     class Meta:
         verbose_name = "Chartink Strategy"
         verbose_name_plural = "Chartink Strategies"
+
+class UserSummary(User):
+    """A proxy model to create a custom admin view for user summaries."""
+    class Meta:
+        proxy = True
+        verbose_name = 'User Trading Summary'
+        verbose_name_plural = 'User Trading Summaries'

@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade
+from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade,Course, ClassRecording, CustomAlgoInquiry, ChartinkStrategy, UserSummary
 import uuid
 from .forms import SecretPhraseForm
 from django.contrib import messages
@@ -8,6 +8,49 @@ from django.urls import reverse
 
 # The Course and ClassRecording models are no longer needed in the admin
 # as the subscription model has been simplified.
+@admin.register(UserSummary)
+class UserSummaryAdmin(admin.ModelAdmin):
+    list_display = ('username', 'email', 'total_trades', 'total_pnl')
+    search_fields = ('username', 'email')
+    change_form_template = 'admin/trading/usersummary/change_form.html'
+    
+    # Disable add and delete functionality for this proxy model
+    def has_add_permission(self, request):
+        return False
+    
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_queryset(self, request):
+        # Annotate the queryset with the calculated P&L and trade count
+        queryset = super().get_queryset(request).annotate(
+            total_pnl=Sum('account__algotrade__pnl'),
+            total_trades=Count('account__algotrade')
+        )
+        return queryset
+
+    def total_pnl(self, obj):
+        # Format the P&L for display in the admin list
+        return f"₹{obj.total_pnl:.2f}" if obj.total_pnl is not None else "₹0.00"
+    total_pnl.short_description = "Total P&L"
+    total_pnl.admin_order_field = 'total_pnl'
+
+    def total_trades(self, obj):
+        return obj.total_trades
+    total_trades.short_description = "Total Trades"
+    total_trades.admin_order_field = 'total_trades'
+    
+    def change_view(self, request, object_id, form_url='', extra_context=None):
+        # This method prepares the data for the custom detail template
+        user = self.get_object(request, object_id)
+        all_trades = AlgoTrade.objects.filter(account__user=user).order_by('-entry_time')
+        
+        extra_context = extra_context or {}
+        extra_context['user_summary'] = user
+        extra_context['all_trades'] = all_trades
+        extra_context['total_pnl'] = all_trades.aggregate(total=Sum('pnl'))['total'] or 0
+        
+        return super().change_view(request, object_id, form_url, extra_context=extra_context)
 
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
@@ -84,3 +127,8 @@ class AlgoTradeAdmin(admin.ModelAdmin):
     list_display = ('account', 'symbol', 'transaction_type', 'entry_price', 'exit_price', 'status', 'pnl', 'entry_time', 'exit_time')
     list_filter = ('status', 'transaction_type', 'account__user__username')
     search_fields = ('symbol', 'account__user__username')
+# Registering other models to make them accessible in the admin panel
+admin.site.register(Course)
+admin.site.register(ClassRecording)
+admin.site.register(CustomAlgoInquiry)
+admin.site.register(ChartinkStrategy)
