@@ -504,6 +504,75 @@ def admin_secret_phrase_verify_view(request):
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 
+# @login_required
+# def dashboard(request):
+#     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
+#         logger.info(f"Admin {request.user.username} not OTP verified, redirecting")
+#         return redirect('login')
+    
+#     # Device Detection
+#     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
+#     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
+    
+#     # Fetch Core Data
+#     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
+#     primary_account = accounts.first()
+    
+#     # Prepare User-Specific Algotrading Forms
+#     account_algo_forms = {
+#         account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}")
+#         for account in accounts
+#     }
+#     account_options_forms = {
+#         account.id: OptionsTradingSettingsForm(instance=account, prefix=f"options-{account.id}")
+#         for account in accounts
+#     }
+    
+#     # Determine Subscription Status
+#     is_on_trial = False
+#     has_active_subscription = False
+#     if primary_account and not request.user.is_superuser:
+#         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
+#         if not has_used_key and primary_account.is_subscription_active:
+#             is_on_trial = True
+#         elif has_used_key and primary_account.is_subscription_active:
+#             has_active_subscription = True
+#     # --- NEW: Server-side check for morning token prompt ---
+#     show_morning_prompt = False
+#     if primary_account:
+#         ist = pytz.timezone('Asia/Kolkata')
+#         now_ist = datetime.now(ist)
+#         prompt_start_time = dt_time(7, 45)
+#         prompt_end_time = dt_time(9, 0)
+        
+#         # Check if it's a weekday, within the time window, AND the token is missing
+#         if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
+#             show_morning_prompt = True
+    
+#     show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
+#     show_2fa_popup = request.session.pop('show_2fa_popup', False)
+#     # Assemble the Final Context Dictionary
+#     context = {
+#         'accounts': accounts,
+#         'account_algo_forms': account_algo_forms,
+#         'account_options_forms': account_options_forms, # <-- Add new forms to context
+#         'show_morning_prompt': show_morning_prompt,
+#         'primary_account': primary_account,
+#         'market_open': is_market_open(),
+#         'is_on_trial': is_on_trial,
+#         'has_active_subscription': has_active_subscription,
+# 	    'show_2fa_success_popup': show_2fa_success_popup,
+#         'show_2fa_popup': show_2fa_popup,
+    
+#     }
+    
+#     # Render the Correct Template
+#     if is_mobile:
+#         logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
+#         return render(request, 'trading/dashboard_mobile.html', context)
+#     else:
+#         logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
+#         return render(request, 'trading/dashboard.html', context)
 @login_required
 def dashboard(request):
     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
@@ -517,6 +586,8 @@ def dashboard(request):
     # Fetch Core Data
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
     primary_account = accounts.first()
+    if primary_account:
+        primary_account.refresh_from_db()  # Ensure latest DB state
     
     # Prepare User-Specific Algotrading Forms
     account_algo_forms = {
@@ -537,7 +608,7 @@ def dashboard(request):
             is_on_trial = True
         elif has_used_key and primary_account.is_subscription_active:
             has_active_subscription = True
-    # --- NEW: Server-side check for morning token prompt ---
+    
     show_morning_prompt = False
     if primary_account:
         ist = pytz.timezone('Asia/Kolkata')
@@ -545,35 +616,31 @@ def dashboard(request):
         prompt_start_time = dt_time(7, 45)
         prompt_end_time = dt_time(9, 0)
         
-        # Check if it's a weekday, within the time window, AND the token is missing
         if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
             show_morning_prompt = True
     
     show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
     show_2fa_popup = request.session.pop('show_2fa_popup', False)
-    # Assemble the Final Context Dictionary
+    
     context = {
         'accounts': accounts,
         'account_algo_forms': account_algo_forms,
-        'account_options_forms': account_options_forms, # <-- Add new forms to context
+        'account_options_forms': account_options_forms,
         'show_morning_prompt': show_morning_prompt,
         'primary_account': primary_account,
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
-	    'show_2fa_success_popup': show_2fa_success_popup,
+        'show_2fa_success_popup': show_2fa_success_popup,
         'show_2fa_popup': show_2fa_popup,
-    
     }
     
-    # Render the Correct Template
     if is_mobile:
-        logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
+        logger.info(f"Mobile device detected for {request.user.username}. Serving mobile dashboard.")
         return render(request, 'trading/dashboard_mobile.html', context)
     else:
-        logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
+        logger.info(f"Desktop device detected for {request.user.username}. Serving desktop dashboard.")
         return render(request, 'trading/dashboard.html', context)
-
 @login_required
 def chartink_scanner_view(request, strategy_id=None):
     """
