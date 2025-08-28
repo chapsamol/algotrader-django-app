@@ -111,6 +111,10 @@ class SubscriptionCheckMiddleware:
              '/update_settings/',
             '/update_user_algotrading_settings/',
             '/update_options_trading_settings/',
+            '/place_order_cash/',  # Added for cash order placement
+            '/place_order_option/',  # Added for option order placement
+            '/place_basket_order/',  # Added for basket order placement
+            '/square_off_trade/',  # Added for trade square-off
             
         ]
 
