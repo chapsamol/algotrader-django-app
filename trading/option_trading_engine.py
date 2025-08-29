@@ -878,6 +878,13 @@ MAX_CHASES = 3
 DAYS_FOR_EXPIRY_ROLLOVER = 3
 AUTO_SQUARE_OFF_TIME = dt_time(15, 10)
 
+# --- FIX: JSON serializer for date objects ---
+def json_date_converter(o):
+    """Converts date objects to ISO 8601 string format for JSON serialization."""
+    if isinstance(o, date):
+        return o.isoformat()
+    raise TypeError(f"Object of type {o.__class__.__name__} is not JSON serializable")
+
 # --- OPTIMIZATION: Pre-Market NFO Caching Function ---
 # This should be run once per day via a scheduled management command (e.g., at 8:35 AM IST)
 def cache_nfo_instruments_for_day():
@@ -904,7 +911,8 @@ def cache_nfo_instruments_for_day():
                 structured_instruments[underlying].append(inst)
 
         if structured_instruments:
-            redis_client.set('nfo_instrument_cache', json.dumps(structured_instruments), ex=86400) # Expires in 24 hours
+            # FIX: Use the custom date converter to handle date objects in the instrument data
+            redis_client.set('nfo_instrument_cache', json.dumps(structured_instruments, default=str), ex=86400) # Expires in 24 hours
             ot_logger.info(f"NFO_CACHE: Successfully cached NFO instruments for {len(structured_instruments)} underlyings.")
         else:
             ot_logger.error("NFO_CACHE: No NFO instruments were fetched or structured.")
@@ -1393,8 +1401,9 @@ class OptionsTradingClient:
         today = datetime.now(IST).date()
         for trade in list(self.open_trades_cache.values()):
             if trade.status == 'OPEN':
+                # FIX: Correctly parse date from ISO string format after cache fix
                 instrument = next((inst for V in self.nfo_instruments.values() for inst in V if inst['tradingsymbol'] == trade.symbol), None)
-                if instrument and datetime.fromisoformat(instrument['expiry']).date() == today:
+                if instrument and date.fromisoformat(instrument['expiry']) == today:
                     ot_logger.warning(f"EXPIRY DAY ({self.account.user.username}): Exiting {trade.symbol}.")
                     self.exit_trade(trade, "Expiry Day Exit", use_market_order=True)
 
@@ -1468,14 +1477,15 @@ class OptionsTradingClient:
         if not contracts: return None, None
 
         today = datetime.now(IST).date()
-        future_expiries = sorted(list(set([datetime.fromisoformat(c['expiry']).date() for c in contracts if datetime.fromisoformat(c['expiry']).date() >= today])))
+        # FIX: Correctly parse date from ISO string format after cache fix
+        future_expiries = sorted(list(set([date.fromisoformat(c['expiry']) for c in contracts if date.fromisoformat(c['expiry']) >= today])))
         if not future_expiries: return None, None
 
         selected_expiry = future_expiries[0]
         if (selected_expiry - today).days < DAYS_FOR_EXPIRY_ROLLOVER and len(future_expiries) > 1:
             selected_expiry = future_expiries[1]
 
-        contracts_for_expiry = [c for c in contracts if datetime.fromisoformat(c['expiry']).date() == selected_expiry]
+        contracts_for_expiry = [c for c in contracts if date.fromisoformat(c['expiry']) == selected_expiry]
         strike_step = get_strike_step(ltp)
         target_price = ltp * (1 + (self.account.option_strike_percentage / 100.0) if option_type == 'CE' else 1 - (self.account.option_strike_percentage / 100.0))
         target_strike = round(target_price / strike_step) * strike_step
@@ -1536,7 +1546,7 @@ class OptionsTradingClient:
         return redis_client.eval("""
             local count = redis.call('GET', KEYS[1]) or 0
             if tonumber(count) < tonumber(ARGV[1]) then
-                return redis_client.call('INCR', KEYS[1])
+                return redis.call('INCR', KEYS[1])
             end
             return nil
         """, 1, key, max_trades)
@@ -1620,3 +1630,4 @@ class OptionsTradingClient:
     def place_order_with_retry(self, **kwargs):
         """Places a broker order with retry logic."""
         return self.kite.place_order(**kwargs)
+
