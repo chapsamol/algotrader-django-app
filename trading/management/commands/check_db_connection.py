@@ -1,6 +1,8 @@
+# trading/management/commands/check_db_connection.py
 import os
 from django.core.management.base import BaseCommand
-from django.db import connection, settings
+from django.db import connection
+from django.conf import settings # <-- FIX: Corrected import location for settings
 from django.db.utils import OperationalError
 
 class Command(BaseCommand):
