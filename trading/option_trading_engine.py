@@ -155,7 +155,6 @@ class OptionsTradingClient:
                         ot_logger.warning(f"OPTIONS ({self.account.user.username}): No OHLC data for CALL candidate {symbol}")
                         continue
                     
-                    # Bug Fix: More robust data validation
                     if not all(key in data and isinstance(data[key], (int, float)) for key in ['open', 'low', 'high', 'ltp']):
                         ot_logger.warning(f"OPTIONS ({self.account.user.username}): Incomplete or invalid OHLC data for {symbol}: {data}")
                         continue
@@ -178,7 +177,6 @@ class OptionsTradingClient:
                         ot_logger.warning(f"OPTIONS ({self.account.user.username}): No OHLC data for PUT candidate {symbol}")
                         continue
                     
-                    # Bug Fix: More robust data validation
                     if not all(key in data and isinstance(data[key], (int, float)) for key in ['open', 'high', 'low', 'ltp']):
                         ot_logger.warning(f"OPTIONS ({self.account.user.username}): Incomplete or invalid OHLC data for {symbol}: {data}")
                         continue
@@ -192,7 +190,6 @@ class OptionsTradingClient:
         Handles the entire process of placing a new trade, from DB creation to order placement.
         This flow prevents orphaned orders by creating a DB record first.
         """
-        # Bug Fix: The parameter was named 'stock' but it's a dictionary of data. Renamed for clarity.
         if not isinstance(stock_data, dict) or 'symbol' not in stock_data:
             ot_logger.error(f"OPTIONS ({self.account.user.username}): Invalid stock data for {option_type} trade: {stock_data}")
             return
@@ -205,18 +202,17 @@ class OptionsTradingClient:
 
         trade = None
         try:
-            # Improvement: Moved trade count check to happen before finding contracts to fail faster.
             if not self._can_place_trade(option_type):
                 return
 
             option_symbol, lot_size = self._find_best_option_contract(stock_data, option_type)
             if not option_symbol:
-                self._safe_decr_trade_count(option_type) # Revert the count if we fail to find a contract
+                self._safe_decr_trade_count(option_type)
                 return
 
             limit_price, required_capital = self._calculate_order_details(option_symbol, lot_size)
             if not self._has_sufficient_capital(required_capital, option_symbol):
-                self._safe_decr_trade_count(option_type) # Revert the count
+                self._safe_decr_trade_count(option_type)
                 return
 
             quantity = lot_size * self.account.option_lots
@@ -246,7 +242,6 @@ class OptionsTradingClient:
             if trade and trade.id:
                 trade.status = 'FAILED'
                 trade.save(update_fields=['status'])
-            # Ensure trade count is reverted on any failure during initiation
             self._safe_decr_trade_count(option_type)
         finally:
             redis_client.delete(lock_key)
@@ -255,7 +250,6 @@ class OptionsTradingClient:
         """Fetches OHLC data from Kite API as a fallback if Redis data is unavailable."""
         try:
             symbols = settings.SIMULATION_FNO_STOCKS
-            # Improvement: Use a more specific prefix for NFO stocks if applicable
             quotes = self.kite.quote([f"NSE:{symbol}" for symbol in symbols])
             ohlc_data = {}
             for symbol in symbols:
@@ -302,7 +296,6 @@ class OptionsTradingClient:
             return
 
         try:
-            # Improvement: Refresh trade from DB to ensure we have the latest state before exiting
             trade.refresh_from_db()
             if trade.status != 'OPEN':
                 ot_logger.warning(f"OPTIONS ({self.account.user.username}): Attempted to exit trade {trade.id} which is not in OPEN state. Current status: {trade.status}")
@@ -328,7 +321,7 @@ class OptionsTradingClient:
             ot_logger.info(f"OPTIONS EXIT PLACED ({self.account.user.username}): For {trade.symbol} due to {reason}. Order ID: {order_id}, Type: {order_type}")
         except Exception as e:
             ot_logger.error(f"OPTIONS ({self.account.user.username}): Failed to place exit for {trade.symbol}: {e}")
-            redis_client.delete(lock_key) # Ensure lock is released on failure
+            redis_client.delete(lock_key)
 
     # --- Reconciliation Logic ---
 
@@ -365,7 +358,7 @@ class OptionsTradingClient:
             if filled_quantity > 0:
                 trade.status = 'OPEN'
                 trade.entry_price = last_order['average_price']
-                trade.high_water_mark = trade.entry_price # Initialize watermark
+                trade.high_water_mark = trade.entry_price
                 
                 if filled_quantity < trade.quantity:
                     ot_logger.warning(f"PARTIAL FILL ({self.account.user.username}): Entry for {trade.symbol}. Original: {trade.quantity}, Filled: {filled_quantity}.")
@@ -376,7 +369,7 @@ class OptionsTradingClient:
                 executed_capital = trade.entry_price * trade.quantity
                 redis_client.incrbyfloat(self.wallet_key, -float(executed_capital))
                 ot_logger.info(f"RECONCILED ({self.account.user.username}): {trade.symbol} to OPEN.")
-            else: # Complete but 0 filled quantity (edge case)
+            else:
                 trade.status = 'FAILED'
                 trade.save()
                 self._safe_decr_trade_count('CE' if 'CE' in trade.symbol else 'PE')
@@ -411,10 +404,8 @@ class OptionsTradingClient:
                 redis_client.delete(f"option_exit_lock:{trade.id}")
                 ot_logger.info(f"RECONCILED ({self.account.user.username}): {trade.symbol} to CLOSED.")
             elif 0 < filled_quantity < trade.quantity:
-                # Bug Fix: Simplified partial exit logic. Update existing trade instead of creating a new one.
                 ot_logger.warning(f"PARTIAL FILL ({self.account.user.username}): Exit for {trade.symbol}. Original: {trade.quantity}, Exited: {filled_quantity}.")
                 
-                # Create a separate record for the closed portion
                 AlgoTrade.objects.create(
                     account=self.account, symbol=trade.symbol, transaction_type='SELL',
                     trade_type='OPTION', quantity=filled_quantity, entry_price=trade.entry_price,
@@ -423,14 +414,12 @@ class OptionsTradingClient:
                     entry_time=trade.entry_time, exit_time=timezone.now()
                 )
                 
-                # Update the original trade with the remaining quantity
                 trade.quantity -= filled_quantity
-                trade.status = 'OPEN' # Revert to OPEN
+                trade.status = 'OPEN'
                 trade.exit_order_id = None
                 trade.save()
-                self.open_trades_cache[trade.id] = trade # Update cache
+                self.open_trades_cache[trade.id] = trade
                 redis_client.delete(f"option_exit_lock:{trade.id}")
-                # Immediately try to exit the remaining quantity
                 self.exit_trade(trade, "Partial Exit Remainder")
 
         elif last_order['status'] in ['REJECTED', 'CANCELLED']:
@@ -446,11 +435,10 @@ class OptionsTradingClient:
 
     def _reconcile_failed_placements(self):
         """Finds trades in DB without an order_id and marks them as FAILED."""
-        # Improvement: Add a time constraint to avoid marking newly created trades as failed too quickly.
         time_threshold = timezone.now() - timedelta(seconds=30)
         failed_placements = AlgoTrade.objects.filter(
             account=self.account, status='PENDING_ENTRY', trade_type='OPTION', 
-            entry_order_id__isnull=True, created_at__lt=time_threshold
+            entry_order_id__isnull=True, entry_time__lt=time_threshold
         )
         for trade in failed_placements:
             ot_logger.warning(f"RECONCILED ({self.account.user.username}): Found trade {trade.id} without order_id. Marking as FAILED.")
@@ -465,7 +453,6 @@ class OptionsTradingClient:
             ot_logger.error(f"OPTIONS ({self.account.user.username}): Cannot chase order for trade {trade.id}, missing order ID.")
             return
 
-        # Fetch the latest order status to prevent chasing a filled order
         try:
             order_history = self.kite.order_history(order_id_to_check)
             if not order_history or order_history[-1]['status'] != 'OPEN':
@@ -484,8 +471,8 @@ class OptionsTradingClient:
                 if order_type == 'ENTRY':
                     trade.status = 'FAILED'
                     self._safe_decr_trade_count('CE' if 'CE' in trade.symbol else 'PE')
-                else: # EXIT
-                    trade.status = 'OPEN' # Revert to open if exit fails repeatedly
+                else:
+                    trade.status = 'OPEN'
                     trade.exit_order_id = None
                 trade.save()
             redis_client.delete(chase_key)
@@ -496,7 +483,7 @@ class OptionsTradingClient:
             ot_logger.info(f"OPTIONS ({self.account.user.username}): Cancelled order {order_id_to_check} to chase.")
         except OrderException:
             ot_logger.warning(f"OPTIONS ({self.account.user.username}): Cancel failed for {order_id_to_check}, may be filled. Reconciliation will handle.")
-            return # Let the main reconciliation loop handle it
+            return
 
         try:
             if order_type == 'ENTRY':
@@ -509,7 +496,7 @@ class OptionsTradingClient:
                 )
                 trade.entry_order_id = new_order_id
                 trade.entry_time = timezone.now()
-            else:  # EXIT
+            else:
                 new_price = self._get_exit_limit_price(trade.symbol)
                 new_order_id = self.place_order_with_retry(
                     variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NFO,
@@ -532,7 +519,6 @@ class OptionsTradingClient:
         """Checks total daily P&L and exits all positions if limits are breached."""
         if not self.account.option_pnl_exit_enabled: return
         
-        # Prevent repeated PNL exits
         if 'PNL_EXIT' in self._get_redis_set(self.limit_reached_key): return
 
         today_start = timezone.make_aware(datetime.combine(date.today(), dt_time.min), self.ist)
@@ -588,7 +574,6 @@ class OptionsTradingClient:
 
     def check_exit_conditions(self, trade, current_ltp):
         """Checks target, stop-loss, and trailing stop-loss for a single trade."""
-        # Bug Fix: Ensure high_water_mark is not None before comparison
         trade.high_water_mark = max(trade.high_water_mark or current_ltp, current_ltp)
         
         target = trade.entry_price * (1 + self.account.option_target_percentage / 100)
@@ -610,7 +595,6 @@ class OptionsTradingClient:
     def exit_all_positions(self, reason, use_market_order=False):
         """Exits all open option positions."""
         ot_logger.info(f"OPTIONS ({self.account.user.username}): Exiting all positions due to: {reason}")
-        # Improvement: Create a copy of values to avoid issues with modifying the cache while iterating
         for trade in list(self.open_trades_cache.values()):
             if trade.status == 'OPEN':
                 self.exit_trade(trade, reason, use_market_order)
@@ -647,7 +631,6 @@ class OptionsTradingClient:
         open_trades = AlgoTrade.objects.filter(account=self.account, status__in=['OPEN', 'PENDING_EXIT'], trade_type='OPTION')
         self.open_trades_cache = {}
         for trade in open_trades:
-            # Improvement: Ensure high_water_mark is initialized on load
             if trade.status == 'OPEN' and not trade.high_water_mark:
                 trade.high_water_mark = trade.entry_price
             self.open_trades_cache[trade.id] = trade
@@ -658,7 +641,6 @@ class OptionsTradingClient:
         underlying_symbol = stock_data['symbol']
         ltp = stock_data['ltp']
         
-        # Improvement: Filter instruments once and cache if possible, but for now this is safer.
         contracts = [
             inst for inst in self.nfo_instruments.values() 
             if inst.get('name') == underlying_symbol and inst.get('instrument_type') == option_type
@@ -673,7 +655,6 @@ class OptionsTradingClient:
             ot_logger.warning(f"OPTIONS ({self.account.user.username}): No valid expiries for {underlying_symbol}, {option_type}")
             return None, None
 
-        # De-duplicate expiries
         unique_future_expiries = sorted(list(set(future_expiries)))
 
         selected_expiry = unique_future_expiries[0]
@@ -715,21 +696,46 @@ class OptionsTradingClient:
     def _can_place_trade(self, option_type):
         """Checks Redis for various trade limits before incrementing the count."""
         limit_flags = self._get_redis_set(self.limit_reached_key)
-        if 'TOTAL' in limit_flags or option_type in limit_flags or 'PNL_EXIT' in limit_flags:
-            ot_logger.warning(f"OPTIONS ({self.account.user.username}): Trade limit reached for {option_type}")
+        if 'PNL_EXIT' in limit_flags:
+            return False # Hard stop if PNL limit was hit
+
+        # *** NEW FIX: Enforce the total trades limit ***
+        if self.account.option_max_total_trades > 0:
+            today_iso = date.today().isoformat()
+            call_key = f"option_trade_count:{self.account.id}:{today_iso}:CE"
+            put_key = f"option_trade_count:{self.account.id}:{today_iso}:PE"
+            
+            pipe = redis_client.pipeline()
+            pipe.get(call_key)
+            pipe.get(put_key)
+            results = pipe.execute()
+            
+            call_count = int(results[0] or 0)
+            put_count = int(results[1] or 0)
+            
+            if (call_count + put_count) >= self.account.option_max_total_trades:
+                if 'TOTAL' not in limit_flags:
+                    ot_logger.warning(f"OPTIONS ({self.account.user.username}): Max total trades limit reached ({self.account.option_max_total_trades}).")
+                    redis_client.sadd(self.limit_reached_key, 'TOTAL')
+                return False
+
+        if option_type in limit_flags:
+            ot_logger.warning(f"OPTIONS ({self.account.user.username}): Trade limit for {option_type} already marked as reached.")
             return False
         
         if not self._check_and_increment_trade_count(option_type):
             ot_logger.warning(f"OPTIONS ({self.account.user.username}): {option_type} trade limit reached.")
             redis_client.sadd(self.limit_reached_key, option_type)
             return False
+            
         return True
     
     def _check_and_increment_trade_count(self, option_type):
         """Atomically checks and increments trade count in Redis."""
         key = f"option_trade_count:{self.account.id}:{date.today().isoformat()}:{option_type}"
         max_trades = self.account.option_max_call_trades if option_type == 'CE' else self.account.option_max_put_trades
-        # This Lua script is atomic and safe.
+        if max_trades <= 0: return False # If limit is 0, can't trade
+        
         return redis_client.eval("""
             local count = redis.call('GET', KEYS[1]) or 0
             if tonumber(count) < tonumber(ARGV[1]) then
@@ -741,7 +747,6 @@ class OptionsTradingClient:
     def _safe_decr_trade_count(self, option_type):
         """Atomically decrements trade count, ensuring it doesn't go below zero."""
         key = f"option_trade_count:{self.account.id}:{date.today().isoformat()}:{option_type}"
-        # This Lua script is atomic and safe.
         redis_client.eval("""
             local count = tonumber(redis.call('GET', KEYS[1]) or '0')
             if count > 0 then
@@ -751,7 +756,6 @@ class OptionsTradingClient:
 
     def _update_account_trade_count(self, option_type, increment):
         """Updates the trade count on the Account model instance."""
-        # This is now called within a transaction in initiate_trade, making it safer.
         if option_type == 'CE':
             self.account.option_call_trades_today += increment
         else:
@@ -778,8 +782,7 @@ class OptionsTradingClient:
 
     def _batch_update_watermarks(self):
         """Efficiently saves all watermark updates to the database."""
-        # Improvement: Only update if the watermark has actually changed.
-        if time.time() - self.last_watermark_update_time < 5: # Update every 5 seconds max
+        if time.time() - self.last_watermark_update_time < 5:
             return
             
         trades_to_update = [t for t in self.open_trades_cache.values() if t.status == 'OPEN']
@@ -807,13 +810,11 @@ class OptionsTradingClient:
             raw_set = redis_client.smembers(key)
             decoded_set = set()
             for s in raw_set:
-                # Check if the item is bytes, and if so, decode it.
                 if isinstance(s, bytes):
                     try:
                         decoded_set.add(s.decode('utf-8'))
                     except UnicodeDecodeError:
                         ot_logger.warning(f"OPTIONS ({self.account.user.username}): Could not UTF-8 decode a member of Redis set {key}")
-                # If it's already a string, just add it directly.
                 elif isinstance(s, str):
                     decoded_set.add(s)
             return decoded_set
@@ -830,14 +831,14 @@ class OptionsTradingClient:
             if option_type == 'CE':
                 top_sectors = self._get_redis_json('top_sectors', [])
                 allowed_sectors = {s.get('symbol') for s in top_sectors[:self.account.option_top_n_sectors]}
-            else:  # PE
+            else:
                 bottom_sectors = self._get_redis_json('bottom_sectors', [])
                 allowed_sectors = {s.get('symbol') for s in bottom_sectors[:self.account.option_top_n_sectors]}
             candidates = [c for c in candidates if c.get('sector') in allowed_sectors]
 
         if option_type == 'CE':
             candidates = [c for c in candidates if c.get('change', 0) < self.account.option_gainer_change_threshold]
-        else:  # PE
+        else:
             candidates = [c for c in candidates if c.get('change', 0) > self.account.option_loser_change_threshold]
         
         return candidates
