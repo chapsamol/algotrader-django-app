@@ -262,9 +262,10 @@ class AlgoTrade(models.Model):
     filled_quantity = models.PositiveIntegerField(default=0)
     entry_price = models.FloatField()
     exit_price = models.FloatField(null=True, blank=True)
-    status = models.CharField(max_length=20, default='PENDING_ENTRY')  # PENDING_ENTRY, OPEN, PENDING_EXIT, CLOSED, FAILED
-    entry_order_id = models.CharField(max_length=50)
-    exit_order_id = models.CharField(max_length=50, null=True, blank=True)
+    status = models.CharField(max_length=20, default='PENDING_ENTRY',db_index=True)  # PENDING_ENTRY, OPEN, PENDING_EXIT, CLOSED, FAILED
+    entry_order_id = models.CharField(max_length=50,db_index=True)
+    exit_order_id = models.CharField(max_length=50, null=True, blank=True,db_index=True)
+    trade_type = models.CharField(max_length=10, default='CASH',db_index=True) 
     entry_time = models.DateTimeField(auto_now_add=True)
     exit_time = models.DateTimeField(null=True, blank=True)
     pnl = models.FloatField(default=0.0)
@@ -275,8 +276,7 @@ class AlgoTrade(models.Model):
     index_at_entry = models.FloatField(null=True, blank=True)
     index_high_water_mark = models.FloatField(null=True, blank=True)
     index_low_water_mark = models.FloatField(null=True, blank=True)
-    trade_type = models.CharField(max_length=10, default='CASH') 
-
+    
     def __str__(self):
         return f"{self.transaction_type} {self.quantity} {self.symbol} @ {self.entry_price}"
 
