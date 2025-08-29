@@ -1201,7 +1201,7 @@ class TradingClient:
             # Long Breakouts
             if 'BUY' not in limit_flags:
                 gainer_symbols_raw = redis_client.hkeys(self.gainer_watchlist_key)
-                gainer_symbols = {s.decode('utf-8') for s in gainer_symbols_raw}
+                gainer_symbols = {s.decode('utf-8') if isinstance(s, bytes) else s for s in gainer_symbols_raw}
                 for symbol in gainer_symbols:
                     if symbol in today_traded_symbols: continue
                     stock_data = live_ohlc_data.get(symbol)
@@ -1230,7 +1230,7 @@ class TradingClient:
             # Short Breakdowns
             if 'SELL' not in limit_flags:
                 loser_symbols_raw = redis_client.hkeys(self.loser_watchlist_key)
-                loser_symbols = {s.decode('utf-8') for s in loser_symbols_raw}
+                loser_symbols = {s.decode('utf-8') if isinstance(s, bytes) else s for s in loser_symbols_raw}
                 for symbol in loser_symbols:
                     if symbol in today_traded_symbols: continue
                     stock_data = live_ohlc_data.get(symbol)
