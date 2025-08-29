@@ -1604,10 +1604,16 @@ class OptionsTradingClient:
             return default
 
     def _get_redis_set(self, key):
-        """Safely gets a set from Redis."""
+        """
+        Safely gets a set from Redis, correctly handling both bytes and strings.
+        """
         try:
-            return {s.decode('utf-8') for s in (redis_client.smembers(key) or set())}
-        except redis.RedisError:
+            raw_set = redis_client.smembers(key) or set()
+            # The redis client might return bytes or strings depending on configuration.
+            # This handles both cases gracefully to prevent crashes.
+            return {s.decode('utf-8') if isinstance(s, bytes) else s for s in raw_set}
+        except redis.RedisError as e:
+            ot_logger.error(f"OPTIONS ({self.account.user.username}): Failed to fetch Redis set {key}: {e}")
             return set()
 
     def _filter_candidates(self, candidates, option_type):

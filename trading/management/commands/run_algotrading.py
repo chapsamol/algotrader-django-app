@@ -1759,8 +1759,9 @@ class TradingClient:
                     today_traded_symbols_raw = results[0] or set()
                     limit_flags_raw = results[1] or set()
 
-                    today_traded_symbols = {s.decode('utf-8') for s in today_traded_symbols_raw}
-                    limit_flags = {f.decode('utf-8') for f in limit_flags_raw}
+                    
+                    today_traded_symbols = {s.decode('utf-8') if isinstance(s, bytes) else str(s) for s in today_traded_symbols_raw}
+                    limit_flags = {f.decode('utf-8') if isinstance(f, bytes) else str(f) for f in limit_flags_raw}
 
                     # 2. Execute trading logic
                     self.check_for_breakouts(live_ohlc_data, today_traded_symbols, limit_flags, circuit_limits)
