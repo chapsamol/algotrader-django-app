@@ -95,7 +95,7 @@ class OptionsTradingClient:
                 
                 now_ist = datetime.now(self.ist)
                 # Improvement: Check if trading is enabled for the account
-                if not self.account.option_trading_enabled:
+                if not self.account.is_option_trading_active:
                     time.sleep(60) # Sleep longer if trading is disabled
                     continue
 
