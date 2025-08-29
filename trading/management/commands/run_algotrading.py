@@ -1111,7 +1111,8 @@ class TradingClient:
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
     def check_and_increment_trade_count(self, trade_type):
         """Atomically checks and increments trade count in Redis using a Lua script."""
-        key = f"trade_count:{self.account.id}:{date.today()}:{trade_type}"
+        # FIX: Use timezone-aware date
+        key = f"trade_count:{self.account.id}:{datetime.now(IST).date().isoformat()}:{trade_type}"
         max_trades = self.account.max_buy_trades_per_day if trade_type == 'BUY' else self.account.max_sell_trades_per_day
 
         lua_script = """
@@ -1260,11 +1261,14 @@ class TradingClient:
 
     def _check_total_limit(self):
         """Helper to check if the total trade limit has been breached."""
-        buy_count = int(redis_client.get(f"trade_count:{self.account.id}:{date.today()}:BUY") or 0)
-        sell_count = int(redis_client.get(f"trade_count:{self.account.id}:{date.today()}:SELL") or 0)
+        # FIX: Use timezone-aware date
+        today_str = datetime.now(IST).date().isoformat()
+        buy_count = int(redis_client.get(f"trade_count:{self.account.id}:{today_str}:BUY") or 0)
+        sell_count = int(redis_client.get(f"trade_count:{self.account.id}:{today_str}:SELL") or 0)
         if (buy_count + sell_count) >= self.account.max_total_trades_per_day:
             redis_client.sadd(self.limit_reached_key, 'TOTAL')
             logger.warning(f"ALGO ({self.account.user.username}): TOTAL trade limit reached.")
+
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2), retry=retry_if_not_exception_type(TokenException))
     def place_order_with_retry(self, **kwargs):
@@ -1272,16 +1276,14 @@ class TradingClient:
         return self.kite.place_order(**kwargs)
 
     def place_algo_trade(self, symbol, ltp, transaction_type):
-        """Places an algo trade order and records it in the database."""
-        trade = None # Initialize trade to None
+        """Places an algo trade order and handles all potential failure modes."""
+        trade = None
         try:
             quantity = math.floor(self.account.algotrading_capital / ltp)
-            logger.debug(f"ALGO ({self.account.user.username}): [Place Trade] Calculated quantity for {symbol} is {quantity} based on capital {self.account.algotrading_capital} and LTP {ltp}.")
             if quantity == 0:
-                logger.warning(f"ALGO ({self.account.user.username}): Insufficient capital for {symbol}. Reverting trade count.")
-                redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
+                self._handle_failed_placement(None, transaction_type, reason="Insufficient capital")
                 return
-
+            
             index_symbol, index_at_entry = None, None
             if self.account.use_index_exit:
                 index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
@@ -1290,22 +1292,29 @@ class TradingClient:
                         full_index_symbol = f"NSE:{index_symbol}"
                         quote = self.kite.quote(full_index_symbol)
                         index_at_entry = quote[full_index_symbol]['last_price']
-                        logger.debug(f"ALGO ({self.account.user.username}): [Place Trade] Fetched index price for {index_symbol} at {index_at_entry}.")
                     except Exception as e:
                         logger.warning(f"ALGO ({self.account.user.username}): Could not fetch index price for {index_symbol}. Error: {e}")
                         index_symbol, index_at_entry = None, None
-            
+
             with transaction.atomic():
-                # Create DB record first to prevent orphaned orders
                 trade = AlgoTrade.objects.create(
-                    account=self.account, symbol=symbol, transaction_type=transaction_type,
-                    entry_price=ltp, quantity=quantity, status='PENDING_ENTRY', 
-                    index_symbol=index_symbol, index_at_entry=index_at_entry,
+                    account=self.account, 
+                    symbol=symbol, 
+                    transaction_type=transaction_type,
+                    entry_price=ltp, 
+                    quantity=quantity, 
+                    status='PENDING_ENTRY', 
+                    index_symbol=index_symbol, 
+                    index_at_entry=index_at_entry
                 )
-                logger.debug(f"ALGO ({self.account.user.username}): [Place Trade] Created PENDING_ENTRY trade record with ID {trade.id}.")
-                if transaction_type == 'BUY': self.account.buy_trades_today += 1
-                else: self.account.sell_trades_today += 1
-                self.account.save(update_fields=['buy_trades_today', 'sell_trades_today'])
+                account_to_update = Account.objects.select_for_update().get(id=self.account.id)
+                if transaction_type == 'BUY':
+                    account_to_update.buy_trades_today += 1
+                else:
+                    account_to_update.sell_trades_today += 1
+                account_to_update.save(update_fields=['buy_trades_today', 'sell_trades_today'])
+                self.account = account_to_update
+
 
             order_id = self.place_order_with_retry(
                 variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
@@ -1321,26 +1330,40 @@ class TradingClient:
             logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}, Order ID: {order_id}")
 
         except TokenException as e:
-            logger.critical(f"ALGO ({self.account.user.username}): TOKEN EXPIRED: {e}.")
+            logger.critical(f"ALGO ({self.account.user.username}): TOKEN EXPIRED. Stopping thread. {e}")
             self.is_running = False
-            self._handle_failed_placement(trade, transaction_type)
+            self._handle_failed_placement(trade, transaction_type, reason="TokenException")
+        except (GeneralException, OrderException) as e:
+             logger.error(f"ALGO ({self.account.user.username}): Broker error on placing order for {symbol}: {e}")
+             self._handle_failed_placement(trade, transaction_type, reason="BrokerException")
         except Exception as e:
-            logger.error(f"ALGO ({self.account.user.username}): Failed ENTRY for {symbol}: {e}", exc_info=True)
-            self._handle_failed_placement(trade, transaction_type)
+            logger.error(f"ALGO ({self.account.user.username}): Unhandled error on placing order for {symbol}: {e}", exc_info=True)
+            self._handle_failed_placement(trade, transaction_type, reason="UnhandledException")
 
-    def _handle_failed_placement(self, trade, transaction_type):
-        """Handles DB/Redis rollback for a failed trade placement."""
-        logger.debug(f"ALGO ({self.account.user.username}): [Rollback] Handling failed placement for trade {trade.id if trade else 'N/A'}")
-        if trade and trade.id:
-            trade.status = 'FAILED'
-            trade.save()
-        redis_client.decr(f"trade_count:{self.account.id}:{date.today()}:{transaction_type}")
-        with transaction.atomic():
-            self.account.refresh_from_db()
-            if transaction_type == 'BUY': self.account.buy_trades_today -= 1
-            else: self.account.sell_trades_today -= 1
-            self.account.save(update_fields=['buy_trades_today', 'sell_trades_today'])
-        logger.warning(f"ALGO ({self.account.user.username}): [Rollback] Trade placement failed. Reverted trade counts.")
+    def _handle_failed_placement(self, trade, transaction_type, reason=""):
+        """Robustly rolls back state after a failed trade placement."""
+        logger.warning(f"ALGO ({self.account.user.username}): Rolling back failed {transaction_type} trade. Reason: {reason}")
+        
+        # FIX: Use timezone-aware date
+        today_str = datetime.now(IST).date().isoformat()
+        redis_client.decr(f"trade_count:{self.account.id}:{today_str}:{transaction_type}")
+
+        try:
+            with transaction.atomic():
+                if trade and trade.id:
+                    trade_to_fail = AlgoTrade.objects.get(id=trade.id)
+                    trade_to_fail.status = 'FAILED'
+                    trade_to_fail.save()
+                
+                account_to_update = Account.objects.select_for_update().get(id=self.account.id)
+                if transaction_type == 'BUY':
+                    account_to_update.buy_trades_today -= 1
+                else:
+                    account_to_update.sell_trades_today -= 1
+                account_to_update.save(update_fields=['buy_trades_today', 'sell_trades_today'])
+                self.account = account_to_update
+        except Exception as e:
+            logger.error(f"ALGO ({self.account.user.username}): CRITICAL: Failed to rollback DB state after failed placement: {e}", exc_info=True)
 
 
     def monitor_trades(self, live_ohlc_data):
@@ -1375,10 +1398,10 @@ class TradingClient:
         """
         if not self.account.pnl_exit_enabled:
             return
-
-        today = date.today()
-        start_of_day = timezone.make_aware(datetime.combine(today, dt_time.min))
-        end_of_day = timezone.make_aware(datetime.combine(today, dt_time.max))
+        today_str = datetime.now(IST).date().isoformat()
+        # today = date.today()
+        start_of_day = timezone.make_aware(datetime.combine(today_str, dt_time.min))
+        end_of_day = timezone.make_aware(datetime.combine(today_str, dt_time.max))
 
         closed_trades = AlgoTrade.objects.filter(
             account=self.account, 
