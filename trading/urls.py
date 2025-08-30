@@ -8,7 +8,6 @@ into the `views` package. It reflects the new modular structure.
 # --- Django Imports ---
 # ==============================================================================
 from django.urls import path
-from django.contrib.auth import views as auth_views
 
 # ==============================================================================
 # --- Local Application Imports from the new 'views' package ---
@@ -32,7 +31,7 @@ urlpatterns = [
     # --- Core and Dashboard ---
     path('', core_views.home, name='home'),
     path('dashboard/<str:token>/', core_views.dashboard, name='dashboard'),
-    path('generate-link/', core_views.generate_link_view, name='generate_link_view'),
+    path('generate-link/<str:token>/', core_views.generate_link_view, name='generate_link_view'),
 
     # --- Authentication ---
     path('login/', auth_views.login_view, name='login'),
@@ -88,7 +87,6 @@ urlpatterns = [
     path('analysis-hub/backtest/run/5ema/<str:token>/', backtesting_views.run_5ema_backtest_view, name='run_5ema_backtest'),
     path('analysis-hub/backtest/download/<str:job_id>/<str:token>/', backtesting_views.download_backtest_result, name='download_backtest_result'),
 
-
     # --- Utility and Content Pages ---
     path('subscription/<str:token>/', core_views.subscription_view, name='subscription'),
     path('class-recordings/<str:token>/', core_views.class_recordings, name='class_recordings'),
@@ -107,12 +105,11 @@ urlpatterns = [
     path('privacy-policy/', utility_views.privacy_policy_view, name='privacy_policy'),
     path('terms-and-conditions/', utility_views.terms_and_conditions_view, name='terms_and_conditions'),
 
-    # --- API Endpoints (Typically do not need tokens if secured by login_required) ---
+    # --- API Endpoints ---
     path('api/dashboard-data/', api_views.get_dashboard_data, name='get_dashboard_data'),
     path('api/volatility-scanner-data/', api_views.get_volatility_scanner_data, name='get_volatility_scanner_data'),
     path('api/live-scanner-data/', api_views.get_live_scanner_data, name='get_live_scanner_data'),
-    path('api/nifty50-live-data/', api_views.get_live_nifty50_data, name='get_live_nifty50_data'),
-    path('api/nifty500-performance-data/', api_views.get_nifty500_performance_data, name='get_nifty500_performance_data'),
+    path('api/nifty50-live-data/', api_views.get_live_nifty50_data, name='get_nifty500_performance_data'),
     path('api/backtest/status/<str:job_id>/', api_views.check_backtest_status, name='check_backtest_status'),
     path('api/backtest/stop/<str:job_id>/', backtesting_views.stop_backtest_job, name='stop_backtest_job'),
     path('api/clear-2fa-flag/', auth_views.clear_2fa_success_flag, name='clear_2fa_success_flag'),
@@ -124,4 +121,3 @@ urlpatterns = [
     path('settings/toggle-algo-status/<int:account_id>/<str:engine_type>/', account_views.toggle_algo_status, name='toggle_algo_status'),
     path('actions/send-telegram/<str:token>/', trading_views.send_telegram_view, name='send_telegram'),
 ]
-
