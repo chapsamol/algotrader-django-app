@@ -37,9 +37,10 @@ class Account(models.Model):
     ]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accounts')
     account_name = models.CharField(max_length=100, default='Unnamed Account')
-    api_key = encrypt(models.CharField(max_length=100, blank=True))
-    api_secret = encrypt(models.CharField(max_length=100, blank=True))
-    access_token = encrypt(models.CharField(max_length=255, blank=True, null=True))
+       # --- FIX: Changed to TextField to store longer encrypted values ---
+    api_key = encrypt(models.TextField(blank=True))
+    api_secret = encrypt(models.TextField(blank=True))
+    access_token = encrypt(models.TextField(blank=True, null=True))
     is_master = models.BooleanField(default=False)
     is_algotrading_active = models.BooleanField(default=False, help_text="Enable the automated trading bot for this account.")
     # --- ADD THESE NEW FIELDS ---
