@@ -1,93 +1,121 @@
-from django.urls import path
-from trading import views
-from trading.views import (
-    home, login_view, logout_view, signup_view, setup_2fa_view, otp_verify_view,
-    admin_login, admin_otp_verify, admin_secret_phrase_verify_view,
-    forgot_password_step1, password_reset_verify_secret, password_reset_setup_2fa,
-    custom_password_reset_confirm, superuser_password_reset_step1_totp,
-    superuser_password_reset_step2_phrase, superuser_password_reset_step3_confirm,
-    dashboard, chartink_scanner_view, delete_chartink_strategy, toggle_strategy_status,
-    get_dashboard_data, update_user_algotrading_settings, update_options_trading_settings,
-    subscription_view, class_recordings, delete_recording, volatility_scanner,
-    get_volatility_scanner_data, place_single_option_sell, add_account, edit_account,
-    delete_account, kite_login, toggle_algo_status, callback, update_trading_settings,
-    check_ws_status, place_order_cash, place_order_option, square_off_trade,
-    send_telegram_view, start_simulation_view, stop_simulation_view,
-    export_simulation_csv, reconcile_entry_orders, reconcile_exit_orders,
-    volatility_dashboard, academy_view, user_guide_view, api_setup_guide_view,
-    backtester_view, stop_backtest_job, get_live_scanner_data,
-    get_live_nifty50_data, get_nifty500_performance_data, run_5ema_backtest_view,
-    check_backtest_status, download_backtest_result, place_basket_order,
-    clear_2fa_success_flag
-)
-from trading.views.utility_views import privacy_policy_view, terms_and_conditions_view, custom_solutions_view, submit_inquiry_view
+# trading/urls.py
 
-app_name = 'trading'
+from django.urls import path
+from . import views
 
 urlpatterns = [
-    path('', home, name='home'),
-    path('login/', login_view, name='login'),
-    path('logout/', logout_view, name='logout'),
-    path('signup/', signup_view, name='signup'),
-    path('2fa/setup/<str:token>/', setup_2fa_view, name='setup_2fa'),
-    path('2fa/verify/<str:token>/', otp_verify_view, name='otp_verify'),
-    path('admin/login/', admin_login, name='admin_login'),
-    path('admin/otp-verify/', admin_otp_verify, name='admin_otp_verify'),
-    path('admin/phrase-verify/', admin_secret_phrase_verify_view, name='admin_phrase_verify'),
-    path('password_reset/', forgot_password_step1, name='password_reset'),
-    path('password_reset/verify/<str:token>/', password_reset_verify_secret, name='password_reset_verify_secret'),
-    path('password_reset/setup_2fa/<str:token>/', password_reset_setup_2fa, name='password_reset_setup_2fa'),
-    path('password_reset/confirm/<str:token>/', custom_password_reset_confirm, name='custom_password_reset_confirm'),
-    path('superuser/password_reset/step1/', superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),
-    path('superuser/password_reset/step2/', superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
-    path('superuser/password_reset/step3/', superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
-    path('dashboard/', dashboard, name='dashboard'),
-    path('chartink-scanner/', chartink_scanner_view, name='chartink_scanner'),
-    path('chartink-scanner/<int:strategy_id>/', chartink_scanner_view, name='edit_chartink_strategy'),
-    path('chartink-scanner/delete/<int:strategy_id>/', delete_chartink_strategy, name='delete_chartink_strategy'),
-    path('chartink-scanner/toggle/<int:strategy_id>/', toggle_strategy_status, name='toggle_strategy_status'),
-    path('api/get-dashboard-data/', get_dashboard_data, name='get_dashboard_data'),
-    path('update-algotrading/<int:account_id>/', update_user_algotrading_settings, name='update_user_algotrading_settings'),
-    path('update-options-trading/<int:account_id>/', update_options_trading_settings, name='update_options_trading_settings'),
-    path('subscription/', subscription_view, name='subscription'),
-    path('class-recordings/', class_recordings, name='class_recordings'),
-    path('class-recordings/delete/<int:recording_id>/', delete_recording, name='delete_recording'),
-    path('volatility-scanner/', volatility_scanner, name='volatility_scanner'),
-    path('api/get-volatility-scanner-data/', get_volatility_scanner_data, name='get_volatility_scanner_data'),
-    path('place-single-option-sell/', place_single_option_sell, name='place_single_option_sell'),
-    path('add-account/', add_account, name='add_account'),
-    path('edit-account/<int:account_id>/', edit_account, name='edit_account'),
-    path('delete-account/<int:account_id>/', delete_account, name='delete_account'),
-    path('kite-login/<int:account_id>/', kite_login, name='kite_login'),
-    path('toggle-algo/<int:account_id>/<str:engine_type>/', toggle_algo_status, name='toggle_algo_status'),
-    path('callback/', callback, name='callback'),
-    path('update-trading-settings/<int:account_id>/', update_trading_settings, name='update_trading_settings'),
-    path('check-ws-status/', check_ws_status, name='check_ws_status'),
-    path('place-order-cash/', place_order_cash, name='place_order_cash'),
-    path('place-order-option/', place_order_option, name='place_order_option'),
-    path('square-off/<str:trade_group_id>/', square_off_trade, name='square_off_trade'),
-    path('send-telegram/', send_telegram_view, name='send_telegram'),
-    path('start-simulation/', start_simulation_view, name='start_simulation'),
-    path('stop-simulation/', stop_simulation_view, name='stop_simulation'),
-    path('export-simulation-csv/', export_simulation_csv, name='export_simulation_csv'),
-    path('reconcile-entry-orders/', reconcile_entry_orders, name='reconcile_entry_orders'),
-    path('reconcile-exit-orders/', reconcile_exit_orders, name='reconcile_exit_orders'),
-    path('volatility-dashboard/', volatility_dashboard, name='volatility_dashboard'),
-    path('academy/', academy_view, name='academy'),
-    path('user-guide/', user_guide_view, name='user_guide'),
-    path('api-setup-guide/', api_setup_guide_view, name='api_setup_guide'),
-    path('backtester/', backtester_view, name='backtester'),
-    path('stop-backtest/<str:job_id>/', stop_backtest_job, name='stop_backtest_job'),
-    path('api/get-live-scanner-data/', get_live_scanner_data, name='get_live_scanner_data'),
-    path('api/get-live-nifty50-data/', get_live_nifty50_data, name='get_live_nifty50_data'),
-    path('api/get-nifty500-performance-data/', get_nifty500_performance_data, name='get_nifty500_performance_data'),
-    path('run-5ema-backtest/', run_5ema_backtest_view, name='run_5ema_backtest'),
-    path('check-backtest-status/<str:job_id>/', check_backtest_status, name='check_backtest_status'),
-    path('download-backtest-result/<str:job_id>/', download_backtest_result, name='download_backtest_result'),
-    path('place-basket-order/', place_basket_order, name='place_basket_order'),
-    path('privacy-policy/', privacy_policy_view, name='privacy_policy'),
-    path('terms-and-conditions/', terms_and_conditions_view, name='terms_and_conditions'),
-    path('custom-solutions/', custom_solutions_view, name='custom_solutions'),
-    path('submit-inquiry/', submit_inquiry_view, name='submit_inquiry'),
-    path('clear-2fa-success-flag/', clear_2fa_success_flag, name='clear_2fa_success_flag'),
+    # --- Main App URLs ---
+    path('', views.home, name='home'),
+    path('dashboard/', views.dashboard, name='dashboard'),
+    path('subscription/', views.subscription_view, name='subscription'),
+    path('academy/', views.academy_view, name='academy'),
+    path('volatility_scanner/', views.volatility_scanner, name='volatility_scanner'),
+    path('volatility/', views.volatility_dashboard, name='volatility_dashboard'),
+    path('backtester/', views.backtester_view, name='backtester'),
+    
+    # --- Authentication URLs ---
+    path('signup/', views.signup_view, name='signup'),
+    path('login/', views.login_view, name='login'),
+    path('logout/', views.logout_view, name='logout'),
+    
+    # --- CORRECTED: Security and 2FA URLs ---
+    path('setup-2fa/', views.setup_2fa_view, name='setup_2fa'),
+    path('otp-verify/', views.otp_verify_view, name='otp_verify'), # Standardized name
+    path('admin_login/', views.admin_login, name='admin_login'),
+    path('admin_otp_verify/', views.admin_otp_verify, name='admin_otp_verify'),
+    path('verify-phrase/', views.admin_secret_phrase_verify_view, name='admin_phrase_verify'),
+
+    
+    # --- NEW: Multi-Step Password Reset URLs ---
+    path('password_reset/', views.forgot_password_step1, name='password_reset'),
+    path('password_reset/verify_secret/<uuid:token>/', views.password_reset_verify_secret, name='password_reset_verify_secret'),
+    path('password_reset/setup_2fa/<uuid:token>/', views.password_reset_setup_2fa, name='password_reset_setup_2fa'),
+    # --- FIX: Renamed to avoid conflicts with Django's default auth URLs ---
+    path('password_reset/confirm/<uuid:token>/', views.custom_password_reset_confirm, name='custom_password_reset_confirm'),
+    path('password_reset/done/', views.password_reset_done, name='password_reset_done'),
+    
+    # Superuser password reset flow remains the same
+    path('password-reset/superuser/step1/', views.superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),
+    path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
+    path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
+    path('api/clear_2fa_success_flag/', views.clear_2fa_success_flag, name='clear_2fa_success_flag'),
+
+    
+    # Superuser password reset flow remains the same
+    path('password-reset/superuser/step1/', views.superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),
+    path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
+    path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
+
+    # --- Account and Trading URLs ---
+    path('accounts/add/', views.add_account, name='add_account'),
+    path('accounts/edit/<int:account_id>/', views.edit_account, name='edit_account'),
+    path('accounts/delete/<int:account_id>/', views.delete_account, name='delete_account'),
+    path('kite/login/<int:account_id>/', views.kite_login, name='kite_login'),
+    path('callback/', views.callback, name='callback'),
+    path('update_settings/<int:account_id>/', views.update_trading_settings, name='update_trading_settings'),
+    path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
+    # --- NEW: URL for updating options settings ---
+    path('update_options_trading_settings/<int:account_id>/', views.update_options_trading_settings, name='update_options_trading_settings'),
+
+    path('place_order/cash/', views.place_order_cash, name='place_order_cash'),
+    path('place_order/option/', views.place_order_option, name='place_order_option'),
+    path('place_order/single_option/', views.place_single_option_sell, name='place_single_option_sell'),
+    path('place_basket_order/', views.place_basket_order, name='place_basket_order'),
+    path('square_off/<str:trade_group_id>/', views.square_off_trade, name='square_off_trade'),
+    path('reconcile/entry/', views.reconcile_entry_orders, name='reconcile_entry'),
+    path('reconcile/exit/', views.reconcile_exit_orders, name='reconcile_exit'),
+
+    # --- API Endpoints ---
+    path('api/dashboard_data/', views.get_dashboard_data, name='get_dashboard_data'),
+    path('api/check_ws_status/', views.check_ws_status, name='check_ws_status'),
+    path('api/volatility_scanner_data/', views.get_volatility_scanner_data, name='get_volatility_scanner_data'),
+    path('api/live_scanner_data/', views.get_live_scanner_data, name='get_live_scanner_data'),
+    path('api/toggle_algo_status/<int:account_id>/<str:engine_type>/', views.toggle_algo_status, name='toggle_algo_status'), # <-- THIS LINE IS THE FIX
+
+# --- NEW: Analysis Hub & Backtester URLs ---
+
+    # Main page for the Analysis Hub
+    path('backtester/', views.backtester_view, name='backtester'),
+
+    # API endpoint for the live Nifty 50 leaderboard
+    path('api/live_nifty50_data/', views.get_live_nifty50_data, name='get_live_nifty50_data'),
+
+    # API endpoint for the Nifty 500 performance scanner
+    path('api/nifty500_performance_data/', views.get_nifty500_performance_data, name='get_nifty500_performance_data'),
+
+    # URL to trigger the 5 EMA backtest job
+    path('backtester/run_5ema/', views.run_5ema_backtest_view, name='run_5ema_backtest'),
+
+    # API endpoint for the frontend to poll for a job's status
+    path('api/backtest_status/<str:job_id>/', views.check_backtest_status, name='check_backtest_status'),
+
+    # URL to download the final CSV report for a completed backtest
+    path('backtester/download/<str:job_id>/', views.download_backtest_result, name='download_backtest_result'),
+    path('api/stop_backtest/<str:job_id>/', views.stop_backtest_job, name='stop_backtest_job'),
+    # path('backtester/run_5ema/', views.run_5ema_backtest_view, name='run_5ema_backtest'),
+
+    
+    # --- Other Feature URLs ---
+    path('send_telegram/', views.send_telegram_view, name='send_telegram'),
+    path('simulation/start/', views.start_simulation_view, name='start_simulation'),
+    path('simulation/stop/', views.stop_simulation_view, name='stop_simulation'),
+    path('simulation/export_csv/', views.export_simulation_csv, name='export_simulation_csv'),
+
+    path('class-recordings/', views.class_recordings, name='class_recordings'),
+    path('custom-solutions/', views.custom_solutions_view, name='custom_solutions'),
+    path('submit-inquiry/', views.submit_inquiry_view, name='submit_inquiry'),
+    
+    # --- Documentation & Legal ---
+    path('privacy-policy/', views.privacy_policy_view, name='privacy_policy'),
+    path('terms-and-conditions/', views.terms_and_conditions_view, name='terms_and_conditions'),
+    path('documentation/user-guide/', views.user_guide_view, name='user_guide'),
+    path('documentation/api-setup/', views.api_setup_guide_view, name='api_setup_guide'),
+     # --- Chartink Scanner URLs ---
+    path('chartink-scanner/', views.chartink_scanner_view, name='chartink_scanner'),
+    path('api/toggle_strategy_status/<int:strategy_id>/', views.toggle_strategy_status, name='toggle_strategy_status'),
+    # --- NEW: URLs for Editing and Deleting Strategies ---
+    path('chartink-scanner/edit/<int:strategy_id>/', views.chartink_scanner_view, name='edit_chartink_strategy'),
+    path('chartink-scanner/delete/<int:strategy_id>/', views.delete_chartink_strategy, name='delete_chartink_strategy'),
+    path('class-recordings/delete/<int:recording_id>/', views.delete_recording, name='delete_recording'),
+
 ]

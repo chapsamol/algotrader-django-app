@@ -1,124 +1,75 @@
-# ==============================================================================
-# ---  Core Django and Python Imports ---
-# ==============================================================================
-import base64
-import calendar
-import csv
 import json
+import redis
+import ssl 
 import logging
 import math
-import os
-import ssl
 import time
-import uuid
-from datetime import date, datetime, timedelta
-from datetime import time as dt_time
-from functools import wraps
-from io import BytesIO, StringIO
-
-# Third-Party Library Imports
+import calendar
+from datetime import datetime, timedelta, date, time as dt_time
 import pytz
-import qrcode
-import redis
-from django_ratelimit.decorators import ratelimit
-from kiteconnect import KiteConnect
-
-# Django Imports
+import uuid
+import csv
+import os
+from io import StringIO
 from django.conf import settings
-from django.contrib import messages
-from django.contrib.auth import authenticate, login, logout
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.contrib.auth.forms import AuthenticationForm, SetPasswordForm
 from django.contrib.auth.models import User
-from django.contrib.messages import get_messages
+from django.http import HttpResponse, JsonResponse
 from django.core.files.storage import FileSystemStorage
+from django.contrib import messages
 from django.core.management import call_command
-from django.core.signing import BadSignature, dumps, loads
-from django.db import transaction
-from django.http import (Http404, HttpResponse, HttpResponseBadRequest,
-                         JsonResponse)
-from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import NoReverseMatch, reverse
+from django.contrib.staticfiles.storage import staticfiles_storage
 from django.utils import timezone
-from django.views.decorators.http import require_POST
-
-# Django OTP Imports
-from django_otp import login as otp_login
-from django_otp import verify_token
+from kiteconnect import KiteConnect
 from django_otp.plugins.otp_totp.models import TOTPDevice
-
-# Local Application Imports
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import render, redirect
+from django.contrib.auth import authenticate, login
+from django_otp import verify_token
+from django.shortcuts import redirect
+import qrcode
+from io import BytesIO
+import  base64
+from django.urls import reverse
+from .utils import is_market_open
+from .forms import CustomAlgoInquiryForm
+from django.contrib import messages
+from django.shortcuts  import render, redirect
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from .forms import (
+    AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm, 
+    CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm, CustomSetPasswordForm,OptionsTradingSettingsForm
+)
+from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording
+from .utils import (
+    is_market_open, get_kite, get_strike_step, send_telegram_message, 
+    round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection
+)
 from . import simulation
-from .forms import (AccountForm, AlgoTradingSettingsForm, ChartinkStrategyForm,
-                    CustomAlgoInquiryForm, CustomAuthenticationForm,
-                    CustomSetPasswordForm, CustomSignupForm,
-                    ForgotPasswordSecretAnswerForm,
-                    ForgotPasswordSetPasswordForm, ForgotPasswordStep1Form,
-                    LicenseKeyForm, OptionsTradingSettingsForm,
-                    TradingSettingsForm)
-# --- Application-Specific Model Imports ---
-from .models import (Account, AlgoTrade, ChartinkStrategy, ClassRecording,
-                     Course, LicenseKey, SimulationTrade, Trade)
-from .utils import (get_kite, get_last_thursday_of_month,
-                    get_redis_connection, get_strike_step, implied_volatility,
-                    is_market_open, round_to_tick, send_telegram_message)
-
-# ==============================================================================
-# LOGGERS AND GLOBAL VARIABLES
-# ==============================================================================
+from django_otp import login as otp_login
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
 redis_client = get_redis_connection()
+from django_otp.plugins.otp_totp.models import TOTPDevice
+from django.contrib.auth.forms import SetPasswordForm
+from django.contrib.messages import get_messages
+from django_ratelimit.decorators import ratelimit
+from .models import ChartinkStrategy
+from .forms import ChartinkStrategyForm
+from .utils import send_telegram_message
+from .models import Account, Course, ClassRecording
+from django.utils import timezone
+from django.db import transaction
+from django.http import JsonResponse, HttpResponseBadRequest
+from django.views.decorators.http import require_POST
+from .models import Account  # adjust import path if needed
+
 def is_superuser(user):
     return user.is_superuser
-
-# ==============================================================================
-# +++ START: TOKENIZATION AND SECURITY CODE +++
-# This is the core logic that protects your URLs.
-# ==============================================================================
-
-# NOTE: The global 'signer' object has been removed. We now use the module-level
-# `dumps` and `loads` functions from django.core.signing directly.
-
-def token_required(view_func):
-    """
-    A decorator that checks for a valid, non-expired token in the URL.
-    This protects a view from being accessed by a direct, bookmarked, or guessed URL.
-    """
-    @wraps(view_func)
-    def _wrapped_view(request, *args, **kwargs):
-        token = kwargs.get('token')
-        if not token:
-            raise Http404("Access token is missing from the URL.")
-        try:
-            # Verify the token using Django's `loads` function.
-            # max_age provides timestamp checking, equivalent to the previous implementation.
-            loads(token, max_age=3600)
-        except BadSignature:
-            raise Http404("This link is either invalid or has expired. Please generate a new link.")
-        kwargs.pop('token', None)
-        return view_func(request, *args, **kwargs)
-    return _wrapped_view
-
-@login_required
-def generate_link_view(request):
-    """
-    A centralized view to generate tokenized URLs for any protected page.
-    It reads the target page's URL name and any required parameters from the GET request query string.
-    """
-    target_url_name = request.GET.get('target')
-    if not target_url_name:
-        raise Http404("No target URL was specified for link generation.")
-    kwargs_for_reverse = {key: value for key, value in request.GET.items() if key != 'target'}
-    # Generate the security token using Django's `dumps` function.
-    token = dumps({'user_id': request.user.id})
-    kwargs_for_reverse['token'] = token
-    try:
-        secure_url = reverse(target_url_name, kwargs=kwargs_for_reverse)
-        return redirect(secure_url)
-    except NoReverseMatch:
-        raise Http404("The requested page does not exist or the link parameters are incorrect.")
-
 
 def home(request):
     """
@@ -126,13 +77,13 @@ def home(request):
     Otherwise, show them the new landing page.
     """
     if request.user.is_authenticated:
-         return redirect(reverse('generate_link_view') + '?target=dashboard')
+        return redirect('dashboard')
     return render(request, 'trading/landing_page.html')
 
 @ratelimit(key='ip', rate='5/m', block=True) 
 def login_view(request):
     if request.user.is_authenticated:
-        return redirect(reverse('generate_link_view') + '?target=dashboard')
+        return redirect('dashboard')
     # --- FIX: Clear any old messages before rendering the login page ---
     storage = get_messages(request)
     for message in storage:
@@ -171,7 +122,7 @@ def login_view(request):
                     else:
                         request.session.pop('show_2fa_popup', None)  # Clear if 2FA is set up
 
-                return redirect(reverse('generate_link_view') + '?target=dashboard')
+                return redirect('dashboard')
             else:
                 messages.error(request, "Invalid username or password.")
     else:
@@ -189,10 +140,10 @@ def logout_view(request):
     
     logout(request)
     return redirect('login')
-@ratelimit(key='ip', rate='5/m', block=True)
+
 def signup_view(request):
     if request.user.is_authenticated:
-        return redirect(reverse('generate_link_view') + '?target=dashboard')
+        return redirect('dashboard')
     if request.method == 'POST':
         form = CustomSignupForm(request.POST)
         if form.is_valid():
@@ -217,7 +168,7 @@ def signup_view(request):
             
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             logger.info(f"New user {user.username} signed up and logged in")
-            return redirect(reverse('generate_link_view') + '?target=dashboard')
+            return redirect('dashboard')
     else:
         form = CustomSignupForm()
     return render(request, 'registration/signup.html', {'form': form})
@@ -228,7 +179,7 @@ def setup_2fa_view(request):
     user = request.user
     if TOTPDevice.objects.filter(user=user, confirmed=True).exists():
         messages.error(request, "2FA is already configured for your account.")
-        return redirect(reverse('generate_link_view') + '?target=dashboard')
+        return redirect('dashboard')
     # --- FIX: Clear any old messages before rendering the 2FA page ---
     storage = get_messages(request)
     for message in storage:
@@ -256,7 +207,7 @@ def setup_2fa_view(request):
             # if 'show_2fa_popup' in request.session:
             #     del request.session['show_2fa_popup']
             request.session.pop('show_2fa_popup', None)
-            return redirect(reverse('generate_link_view') + '?target=dashboard')
+            return redirect('dashboard')
         else:
             messages.error(request, "Invalid OTP token. Please scan the QR code again and enter the new code.")
 
@@ -298,7 +249,7 @@ def otp_verify_view(request):
             
             otp_login(request, device)
             del request.session['pre_2fa_user_id']
-            return redirect(reverse('generate_link_view') + '?target=dashboard')
+            return redirect('dashboard')
         else:
             messages.error(request, "Invalid OTP token. Please try again.")
     
@@ -660,7 +611,6 @@ def password_reset_done(request):
 #         logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
 #         return render(request, 'trading/dashboard.html', context)
 @login_required
-@token_required
 def dashboard(request):
     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
         logger.info(f"Admin {request.user.username} not OTP verified, redirecting")
@@ -740,7 +690,6 @@ def dashboard(request):
         logger.info(f"Desktop device detected for {request.user.username}. Serving desktop dashboard.")
         return render(request, 'trading/dashboard.html', context)
 @login_required
-@token_required
 def chartink_scanner_view(request, strategy_id=None):
     """
     Handles the logic for the Chartink Scanner Algotrading page.
@@ -806,7 +755,7 @@ def chartink_scanner_view(request, strategy_id=None):
             send_telegram_message(message)
 
             messages.success(request, f"Strategy '{strategy.strategy_name}' has been saved successfully!")
-            return redirect(reverse('generate_link_view') + '?target=chartink_scanner')
+            return redirect('chartink_scanner')
         else:
             messages.error(request, "Please correct the errors below.")
     else:
@@ -823,8 +772,6 @@ def chartink_scanner_view(request, strategy_id=None):
 
 
 @login_required
-@token_required
-@require_POST
 def delete_chartink_strategy(request, strategy_id):
     """
     Handles the deletion of a Chartink strategy.
@@ -842,8 +789,7 @@ def delete_chartink_strategy(request, strategy_id):
         send_telegram_message(message)
 
         messages.success(request, f"Strategy '{strategy_name}' has been deleted.")
-    return redirect(reverse('generate_link_view') + '?target=chartink_scanner')
-
+    return redirect('chartink_scanner')
 
 
 @login_required
@@ -993,11 +939,9 @@ def update_options_trading_settings(request, account_id):
             for field, errors in form.errors.items():
                 for error in errors:
                     messages.error(request, f"{field.replace('_', ' ').title()}: {error}")
-    return redirect(reverse('generate_link_view') + '?target=dashboard')
+    return redirect('dashboard')
 
 @login_required
-@token_required
-@require_POST
 def update_user_algotrading_settings(request, account_id):
     """Handles the form submission for user-specific algo settings."""
     account = get_object_or_404(Account, id=account_id, user=request.user)
@@ -1012,10 +956,9 @@ def update_user_algotrading_settings(request, account_id):
             for field, errors in form.errors.items():
                 for error in errors:
                     messages.error(request, f"{field.replace('_', ' ').title()}: {error}")
-    return redirect(reverse('generate_link_view') + '?target=dashboard')
+    return redirect('dashboard')
 
 @login_required
-@token_required
 def subscription_view(request):
     message = None
     if request.method == 'POST' and 'activate_license' in request.POST:
@@ -1056,7 +999,7 @@ def subscription_view(request):
                     license_key.save()
                 
                 messages.success(request, "Your plan has been successfully activated!")
-                return redirect(reverse('generate_link_view') + '?target=dashboard')
+                return redirect('dashboard')
             except LicenseKey.DoesNotExist:
                 message = "Invalid or already used license key."
     else:
@@ -1066,7 +1009,6 @@ def subscription_view(request):
 
 
 @login_required
-@token_required
 def class_recordings(request):
     """
     Displays the course library for subscribed users. Access is controlled by middleware.
@@ -1100,8 +1042,6 @@ def class_recordings(request):
     return render(request, 'trading/class_recordings.html', context)
 
 @login_required
-@token_required
-@require_POST
 def delete_recording(request, recording_id):
     """Handles the deletion of a single class recording."""
     if not request.user.is_superuser:
@@ -1115,7 +1055,6 @@ def delete_recording(request, recording_id):
     return redirect('class_recordings')
 
 @login_required
-@token_required
 def volatility_scanner(request):
     """
     Renders the correct volatility scanner template based on device.
@@ -1147,8 +1086,6 @@ def get_volatility_scanner_data(request):
 
     return JsonResponse(data)
 @login_required
-@token_required
-@require_POST
 def place_single_option_sell(request):
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
@@ -1212,7 +1149,6 @@ def place_single_option_sell(request):
 
 
 @login_required
-@token_required
 def add_account(request):
     if request.method == 'POST':
         form = AccountForm(request.POST)
@@ -1222,14 +1158,13 @@ def add_account(request):
             if not request.user.is_superuser:
                 account.is_master = False
             account.save()
-            return redirect(reverse('generate_link_view') + '?target=dashboard')
+            return redirect('dashboard')
     else:
         form = AccountForm()
     return render(request, 'trading/add_account.html', {'form': form})
 
 
 @login_required
-@token_required
 def edit_account(request, account_id):
     account = get_object_or_404(Account, id=account_id, user=request.user)
     if request.method == 'POST':
@@ -1247,23 +1182,21 @@ def edit_account(request, account_id):
                 updated_account.access_token = None
 
             updated_account.save()
-            return redirect(reverse('generate_link_view') + '?target=dashboard')
+            return redirect('dashboard')
     else:
         form = AccountForm(instance=account)
     return render(request, 'trading/edit_account.html', {'form': form, 'account': account})
 
+
 @login_required
-@token_required
-@require_POST
 def delete_account(request, account_id):
     account = get_object_or_404(Account, id=account_id, user=request.user)
     if not account.is_master:
         account.delete()
-    return redirect(reverse('generate_link_view') + '?target=dashboard')
+    return redirect('dashboard')
 
 
 @login_required
-@token_required
 def kite_login(request, account_id):
     # --- START OF FIX ---
     # Allow superusers to access any account, while regular users can only access their own.
@@ -1275,7 +1208,7 @@ def kite_login(request, account_id):
     
     if not account.api_key:
         messages.error(request, "API Key is not set for this account. Please edit the account to add it.")
-        return redirect(reverse('generate_link_view') + '?target=dashboard')
+        return redirect('dashboard')
 
     request.session['kite_login_account_id'] = account_id
     kite = KiteConnect(api_key=account.api_key)
@@ -1327,18 +1260,17 @@ def callback(request):
     except Exception as e:
         print(f"Error generating session for account {account_id}: {e}")
 
-    return redirect(reverse('generate_link_view') + '?target=dashboard')
+    return redirect('dashboard')
+
 
 @login_required
-@token_required
-@require_POST
 def update_trading_settings(request, account_id):
     account = get_object_or_404(Account, id=account_id, user=request.user)
     if request.method == 'POST':
         form = TradingSettingsForm(request.POST, instance=account)
         if form.is_valid():
             form.save()
-    return redirect(reverse('generate_link_view') + '?target=dashboard')
+    return redirect('dashboard')
 
 
 def check_ws_status(request):
@@ -1348,8 +1280,6 @@ def check_ws_status(request):
 
 
 @login_required
-@token_required
-@require_POST
 def place_order_cash(request):
     if not is_market_open():
         messages.error(request, "Market is closed.")
@@ -1425,8 +1355,6 @@ def place_order_cash(request):
 
 
 @login_required
-@token_required
-@require_POST
 def place_order_option(request):
     if not is_market_open():
         return HttpResponse("Market is closed. Cannot place intraday orders.", status=400)
@@ -1539,8 +1467,6 @@ def place_order_option(request):
     return redirect('dashboard')
 
 @login_required
-@token_required
-@require_POST
 def square_off_trade(request, trade_group_id):
     trades_to_close = Trade.objects.filter(trade_group_id=trade_group_id, account__user=request.user, status='OPEN')
     if not trades_to_close:
@@ -1589,8 +1515,6 @@ def square_off_trade(request, trade_group_id):
     return JsonResponse(data)
 
 @login_required
-@token_required
-@require_POST
 def send_telegram_view(request):
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
@@ -1687,7 +1611,6 @@ def send_telegram_view(request):
 
 
 @login_required
-@token_required
 @user_passes_test(is_superuser)
 def start_simulation_view(request):
     simulation.start_simulation(request.user)
@@ -1695,7 +1618,6 @@ def start_simulation_view(request):
 
 
 @login_required
-@token_required
 @user_passes_test(is_superuser)
 def stop_simulation_view(request):
     simulation.stop_simulation()
@@ -1703,7 +1625,6 @@ def stop_simulation_view(request):
 
 
 @login_required
-@token_required
 @user_passes_test(is_superuser)
 def export_simulation_csv(request):
     response = HttpResponse(content_type='text/csv')
@@ -1730,7 +1651,6 @@ def export_simulation_csv(request):
 
 
 @login_required
-@token_required
 def reconcile_entry_orders(request):
     pending_trades = Trade.objects.filter(account__user=request.user, status='PENDING_ENTRY')
     for trade in pending_trades:
@@ -1759,7 +1679,6 @@ def reconcile_entry_orders(request):
 
 
 @login_required
-@token_required
 def reconcile_exit_orders(request):
     pending_trades = Trade.objects.filter(account__user=request.user, status='PENDING_EXIT')
     for trade in pending_trades:
@@ -1789,7 +1708,6 @@ def reconcile_exit_orders(request):
 
 
 @login_required
-@token_required
 def volatility_dashboard(request):
     context = {}
     try:
@@ -1913,23 +1831,18 @@ def volatility_dashboard(request):
         return render(request, 'trading/volatility_dashboard.html', context)
 
 @login_required
-@token_required
 def academy_view(request):
     """Renders the academy page."""
     return render(request, 'trading/academy.html')
-@login_required
-@token_required
 def user_guide_view(request):
     """Renders the user guide documentation page."""
     return render(request, 'trading/documentation/user_guide.html')
-@login_required
-@token_required
+
 def api_setup_guide_view(request):
     """Renders the API setup guide documentation page."""
     return render(request, 'trading/documentation/api_setup_guide.html')
     
 @login_required
-@token_required
 def backtester_view(request):
     """
     Renders the main "Analysis Hub" page.
@@ -2024,7 +1937,6 @@ def get_nifty500_performance_data(request):
 
     return JsonResponse(data)
 @login_required
-@token_required
 def run_5ema_backtest_view(request):
     """
     Submits a new job to the Redis queue for the 5 EMA Crossover Backtester
@@ -2063,7 +1975,6 @@ def check_backtest_status(request, job_id):
     return JsonResponse(status_data)
 
 @login_required
-@token_required
 def download_backtest_result(request, job_id):
     """Serves the generated CSV file for a completed backtest job."""
     try:
@@ -2106,8 +2017,6 @@ def submit_inquiry_view(request):
     # Redirect GET requests back to the main page
     return redirect('custom_solutions')
 @login_required
-@token_required
-@require_POST
 def place_basket_order(request):
     # 1. Check if the market is open before proceeding
     if not is_market_open():
