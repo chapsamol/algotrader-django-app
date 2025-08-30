@@ -1,3 +1,6 @@
+# ==============================================================================
+# ---  Core Django and Python Imports ---
+# ==============================================================================
 import base64
 import calendar
 import csv
@@ -30,7 +33,7 @@ from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.core.files.storage import FileSystemStorage
 from django.core.management import call_command
-from django.core.signing import BadSignature, URLSafeTimedSerializer
+from django.core.signing import BadSignature, dumps, loads
 from django.db import transaction
 from django.http import (Http404, HttpResponse, HttpResponseBadRequest,
                          JsonResponse)
@@ -74,7 +77,8 @@ def is_superuser(user):
 # This is the core logic that protects your URLs.
 # ==============================================================================
 
-signer = URLSafeTimedSerializer(settings.SECRET_KEY)
+# NOTE: The global 'signer' object has been removed. We now use the module-level
+# `dumps` and `loads` functions from django.core.signing directly.
 
 def token_required(view_func):
     """
@@ -87,8 +91,9 @@ def token_required(view_func):
         if not token:
             raise Http404("Access token is missing from the URL.")
         try:
-            # Verify the token. max_age sets expiration to 3600 seconds (1 hour).
-            signer.loads(token, max_age=3600)
+            # Verify the token using Django's `loads` function.
+            # max_age provides timestamp checking, equivalent to the previous implementation.
+            loads(token, max_age=3600)
         except BadSignature:
             raise Http404("This link is either invalid or has expired. Please generate a new link.")
         kwargs.pop('token', None)
@@ -105,13 +110,15 @@ def generate_link_view(request):
     if not target_url_name:
         raise Http404("No target URL was specified for link generation.")
     kwargs_for_reverse = {key: value for key, value in request.GET.items() if key != 'target'}
-    token = signer.dumps({'user_id': request.user.id})
+    # Generate the security token using Django's `dumps` function.
+    token = dumps({'user_id': request.user.id})
     kwargs_for_reverse['token'] = token
     try:
         secure_url = reverse(target_url_name, kwargs=kwargs_for_reverse)
         return redirect(secure_url)
     except NoReverseMatch:
         raise Http404("The requested page does not exist or the link parameters are incorrect.")
+
 
 def home(request):
     """
