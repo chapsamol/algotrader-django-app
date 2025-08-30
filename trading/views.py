@@ -1,72 +1,79 @@
+import base64
+import calendar
+import csv
 import json
-import redis
-import ssl 
 import logging
 import math
-import time
-import calendar
-from datetime import datetime, timedelta, date, time as dt_time
-import pytz
-import uuid
-import csv
 import os
-from io import StringIO
-from django.conf import settings
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.forms import AuthenticationForm
-from django.contrib.auth import login, logout
-from django.contrib.auth.decorators import login_required, user_passes_test
-from django.contrib.auth.models import User
-from django.http import HttpResponse, JsonResponse
-from django.core.files.storage import FileSystemStorage
-from django.contrib import messages
-from django.core.management import call_command
-from django.contrib.staticfiles.storage import staticfiles_storage
-from django.utils import timezone
-from kiteconnect import KiteConnect
-from django_otp.plugins.otp_totp.models import TOTPDevice
-from django.contrib.auth.decorators import login_required
-from django.shortcuts import render, redirect
-from django.contrib.auth import authenticate, login
-from django_otp import verify_token
-from django.shortcuts import redirect
+import ssl
+import time
+import uuid
+from datetime import date, datetime, timedelta
+from datetime import time as dt_time
+from functools import wraps
+from io import BytesIO, StringIO
+
+# Third-Party Library Imports
+import pytz
 import qrcode
-from io import BytesIO
-import  base64
-from django.urls import reverse
-from .utils import is_market_open
-from .forms import CustomAlgoInquiryForm
+import redis
+from django_ratelimit.decorators import ratelimit
+from kiteconnect import KiteConnect
+
+# Django Imports
+from django.conf import settings
 from django.contrib import messages
-from django.shortcuts  import render, redirect
+from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django_otp.plugins.otp_totp.models import TOTPDevice
-from .forms import (
-    AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm, 
-    CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm, CustomSetPasswordForm,OptionsTradingSettingsForm
-)
-from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording
-from .utils import (
-    is_market_open, get_kite, get_strike_step, send_telegram_message, 
-    round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection
-)
-from . import simulation
+from django.contrib.auth.forms import AuthenticationForm, SetPasswordForm
+from django.contrib.auth.models import User
+from django.contrib.messages import get_messages
+from django.core.files.storage import FileSystemStorage
+from django.core.management import call_command
+from django.core.signing import BadSignature, URLSafeTimedSerializer
+from django.db import transaction
+from django.http import (Http404, HttpResponse, HttpResponseBadRequest,
+                         JsonResponse)
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import NoReverseMatch, reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+# Django OTP Imports
 from django_otp import login as otp_login
+from django_otp import verify_token
+from django_otp.plugins.otp_totp.models import TOTPDevice
+
+# Local Application Imports
+from . import simulation
+from .forms import (AccountForm, AlgoTradingSettingsForm, ChartinkStrategyForm,
+                    CustomAlgoInquiryForm, CustomAuthenticationForm,
+                    CustomSetPasswordForm, CustomSignupForm,
+                    ForgotPasswordSecretAnswerForm,
+                    ForgotPasswordSetPasswordForm, ForgotPasswordStep1Form,
+                    LicenseKeyForm, OptionsTradingSettingsForm,
+                    TradingSettingsForm)
+# --- Application-Specific Model Imports ---
+from .models import (Account, AlgoTrade, ChartinkStrategy, ClassRecording,
+                     Course, LicenseKey, SimulationTrade, Trade)
+from .utils import (get_kite, get_last_thursday_of_month,
+                    get_redis_connection, get_strike_step, implied_volatility,
+                    is_market_open, round_to_tick, send_telegram_message)
+
+# ==============================================================================
+# LOGGERS AND GLOBAL VARIABLES
+# ==============================================================================
 logger = logging.getLogger(__name__)
 order_logger = logging.getLogger('trading.views')
 redis_client = get_redis_connection()
-from django_otp.plugins.otp_totp.models import TOTPDevice
-from django.contrib.auth.forms import SetPasswordForm
-from django.contrib.messages import get_messages
-from django_ratelimit.decorators import ratelimit
-from .models import ChartinkStrategy
-from .forms import ChartinkStrategyForm
-from .utils import send_telegram_message
-from .models import Account, Course, ClassRecording
-from django.utils import timezone
-from django.db import transaction
-from django.http import JsonResponse, HttpResponseBadRequest
-from django.views.decorators.http import require_POST
-from .models import Account  # adjust import path if needed
+def is_superuser(user):
+    return user.is_superuser
+
+# ==============================================================================
+# +++ START: TOKENIZATION AND SECURITY CODE +++
+# This is the core logic that protects your URLs.
+# ==============================================================================
+
 signer = URLSafeTimedSerializer(settings.SECRET_KEY)
 
 def token_required(view_func):
@@ -105,9 +112,6 @@ def generate_link_view(request):
         return redirect(secure_url)
     except NoReverseMatch:
         raise Http404("The requested page does not exist or the link parameters are incorrect.")
-
-def is_superuser(user):
-    return user.is_superuser
 
 def home(request):
     """
