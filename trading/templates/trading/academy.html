@@ -1,4 +1,3 @@
-
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
@@ -67,7 +66,7 @@
                         <li class="flex items-start"><i data-lucide="bar-chart-2" class="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 mr-2 sm:mr-3 mt-0.5 sm:mt-1 flex-shrink-0"></i><span><strong>1 Year Chartink Algo Access</strong></span></li>
                         <li class="flex items-start"><i data-lucide="star" class="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 mr-2 sm:mr-3 mt-0.5 sm:mt-1 flex-shrink-0"></i><span>All Algotrader benefits for one year</span></li>
                     </ul>
-                    <button class="enroll-btn mt-auto bg-indigo-600 text-white text-center font-semibold py-2 sm:py-3 px-4 sm:px-6 rounded-lg hover:bg-indigo-700 transition-colors text-sm sm:text-base">Enroll Now</button>
+                    <button class="enroll-btn mt-auto bg-indigo-600 text-white text-center font-semibold py-2 sm:py-3 px-4 sm:px-6 rounded-lg hover:bg-indigo-700 transition-colors text-sm sm:text-base" data-course-title="One-to-One Mentorship" data-course-price="30,000">Enroll Now</button>
                 </div>
                 <!-- Group Classes Plan -->
                 <div class="bg-white rounded-2xl shadow-lg p-6 sm:p-8 border border-gray-200 flex flex-col card-hover-effect">
@@ -197,14 +196,28 @@
             button.addEventListener('click', () => {
                 const targetId = button.dataset.copyTarget;
                 const textToCopy = document.getElementById(targetId).innerText;
-                navigator.clipboard.writeText(textToCopy).then(() => {
+                
+                // Using a textarea element for broader compatibility
+                const textArea = document.createElement("textarea");
+                textArea.value = textToCopy;
+                textArea.style.position = "fixed";  // Avoid scrolling to bottom
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+
+                try {
+                    document.execCommand('copy');
                     button.innerHTML = '<i data-lucide="check" class="text-green-500 w-4 h-4 sm:w-5 sm:h-5"></i>';
                     lucide.createIcons();
                     setTimeout(() => {
                         button.innerHTML = '<i data-lucide="copy" class="w-4 h-4 sm:w-5 sm:h-5"></i>';
                         lucide.createIcons();
                     }, 2000);
-                });
+                } catch (err) {
+                    console.error('Fallback: Oops, unable to copy', err);
+                }
+
+                document.body.removeChild(textArea);
             });
         });
     </script>
