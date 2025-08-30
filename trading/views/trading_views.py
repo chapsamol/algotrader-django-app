@@ -2,8 +2,8 @@ from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import HttpResponse
-from .utils import is_market_open, get_kite, get_strike_step, round_to_tick, get_last_thursday_of_month, send_telegram_message
-from .models import Account, Trade
+from trading.utils import is_market_open, get_kite, get_strike_step, round_to_tick, get_last_thursday_of_month, send_telegram_message
+from trading.models import Account, Trade
 from kiteconnect import KiteConnect
 import uuid
 import math

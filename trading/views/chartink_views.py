@@ -2,9 +2,9 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
-from .forms import ChartinkStrategyForm
-from .models import ChartinkStrategy
-from .utils import send_telegram_message
+from trading.forms import ChartinkStrategyForm
+from trading.models import ChartinkStrategy
+from trading.utils import send_telegram_message
 from trading.decorators import token_required  # Updated import
 
 @login_required

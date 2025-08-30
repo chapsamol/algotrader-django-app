@@ -2,9 +2,9 @@ from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
-from .models import Account
+from trading.models import Account
 from trading.decorators import token_required  # Updated import
-from .forms import InquiryForm  # Assuming a form for inquiry submission
+from trading.forms import InquiryForm  # Assuming a form for inquiry submission
 
 @login_required
 @token_required

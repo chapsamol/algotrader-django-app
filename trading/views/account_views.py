@@ -1,9 +1,9 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from trading.decorators import token_required  # Updated import
-from .forms import AccountForm, TradingSettingsForm, AlgoTradingSettingsForm, OptionsTradingSettingsForm
-from .models import Account
+from trading.decorators import token_required  # Ensure 'token_required' exists in 'trading/decorators.py'
+from trading.forms import AccountForm, TradingSettingsForm, AlgoTradingSettingsForm, OptionsTradingSettingsForm  # Ensure these forms exist in 'trading/forms.py'
+from trading.models import Account  # Use absolute import for clarity and to avoid ImportError
 from kiteconnect import KiteConnect
 from django.http import JsonResponse
 

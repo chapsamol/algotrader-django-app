@@ -4,9 +4,9 @@ from django.contrib import messages
 from django.utils import timezone
 from django.db import transaction
 from trading.decorators import token_required  # Updated import
-from .forms import LicenseKeyForm, AlgoTradingSettingsForm, OptionsTradingSettingsForm
-from .models import Account, Course, ClassRecording, LicenseKey
-from .utils import is_market_open
+from trading.forms import LicenseKeyForm, AlgoTradingSettingsForm, OptionsTradingSettingsForm
+from trading.models import Account, Course, ClassRecording, LicenseKey
+from trading.utils import is_market_open
 import pytz
 from datetime import datetime, time as dt_time
 import logging
