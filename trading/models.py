@@ -8,7 +8,7 @@ from datetime import timedelta
 from django.contrib.auth.hashers import make_password, check_password
 from datetime import date, timedelta, time # <-- FIX: This import was missing
 # from datetime import timedelta, time as dt_time # Use an alias to avoid name collision
-
+from django_cryptography.fields import encrypt
 class Course(models.Model):
     """Represents a single course in the academy."""
     title = models.CharField(max_length=200, unique=True)
@@ -37,9 +37,9 @@ class Account(models.Model):
     ]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accounts')
     account_name = models.CharField(max_length=100, default='Unnamed Account')
-    api_key = models.CharField(max_length=100, blank=True)
-    api_secret = models.CharField(max_length=100, blank=True)
-    access_token = models.CharField(max_length=255, blank=True, null=True)
+    api_key = encrypt(models.CharField(max_length=100, blank=True))
+    api_secret = encrypt(models.CharField(max_length=100, blank=True))
+    access_token = encrypt(models.CharField(max_length=255, blank=True, null=True))
     is_master = models.BooleanField(default=False)
     is_algotrading_active = models.BooleanField(default=False, help_text="Enable the automated trading bot for this account.")
     # --- ADD THESE NEW FIELDS ---
