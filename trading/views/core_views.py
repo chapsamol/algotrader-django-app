@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.utils import timezone
 from django.db import transaction
-from .decorators import token_required
+from trading.decorators import token_required  # Updated import
 from .forms import LicenseKeyForm, AlgoTradingSettingsForm, OptionsTradingSettingsForm
 from .models import Account, Course, ClassRecording, LicenseKey
 from .utils import is_market_open

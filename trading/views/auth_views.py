@@ -16,7 +16,7 @@ from io import BytesIO
 import base64
 import uuid
 import logging
-
+from trading.decorators import token_required  # Updated import
 logger = logging.getLogger(__name__)
 
 @ratelimit(key='ip', rate='5/m', block=True)

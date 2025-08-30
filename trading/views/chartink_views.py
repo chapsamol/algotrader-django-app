@@ -5,7 +5,7 @@ from django.http import JsonResponse
 from .forms import ChartinkStrategyForm
 from .models import ChartinkStrategy
 from .utils import send_telegram_message
-from .decorators import token_required
+from trading.decorators import token_required  # Updated import
 
 @login_required
 @token_required

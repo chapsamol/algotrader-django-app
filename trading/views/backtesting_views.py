@@ -7,7 +7,7 @@ from django.contrib import messages
 import uuid
 import json
 import csv
-from .decorators import token_required
+from trading.decorators import token_required  # Updated import
 
 redis_client = get_redis_connection()
 

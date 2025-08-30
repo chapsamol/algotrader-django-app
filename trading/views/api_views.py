@@ -4,7 +4,7 @@ from .utils import is_market_open, get_redis_connection
 from .models import Trade, SimulationTrade, AlgoTrade
 import json
 import logging
-
+from trading.decorators import token_required  # Updated import
 logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
 

@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.http import JsonResponse
 from .models import Account
-from .decorators import token_required
+from trading.decorators import token_required  # Updated import
 from .forms import InquiryForm  # Assuming a form for inquiry submission
 
 @login_required

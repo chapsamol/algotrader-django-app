@@ -10,8 +10,7 @@ import math
 import logging
 from datetime import datetime
 import time
-from .decorators import token_required
-
+from trading.decorators import token_required  # Updated import
 order_logger = logging.getLogger('trading.views')
 
 @login_required
