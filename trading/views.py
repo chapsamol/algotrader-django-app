@@ -126,7 +126,7 @@ def home(request):
     Otherwise, show them the new landing page.
     """
     if request.user.is_authenticated:
-        return redirect('dashboard')
+         return redirect(reverse('generate_link_view') + '?target=dashboard')
     return render(request, 'trading/landing_page.html')
 
 @ratelimit(key='ip', rate='5/m', block=True) 
