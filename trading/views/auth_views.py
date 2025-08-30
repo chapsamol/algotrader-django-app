@@ -5,11 +5,11 @@ from django.contrib import messages
 from django.utils import timezone
 from django_otp import login as otp_login
 from django_otp.plugins.otp_totp.models import TOTPDevice
-from .forms import (
+from trading.forms import (
     CustomAuthenticationForm, CustomSignupForm, ForgotPasswordStep1Form,
     ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm, CustomSetPasswordForm
 )
-from .models import Account, User
+from trading.models import Account, User
 from django_ratelimit.decorators import ratelimit
 import qrcode
 from io import BytesIO
