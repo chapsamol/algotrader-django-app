@@ -118,7 +118,9 @@ def login_view(request):
                 
                 if not user.is_superuser:
                     if not TOTPDevice.objects.filter(user=user, confirmed=True).exists():
-                         request.session['show_2fa_popup'] = True
+                        request.session['show_2fa_popup'] = True
+                    else:
+                        request.session.pop('show_2fa_popup', None)  # Clear if 2FA is set up
 
                 return redirect('dashboard')
             else:
@@ -146,21 +148,31 @@ def signup_view(request):
         form = CustomSignupForm(request.POST)
         if form.is_valid():
             user = form.save()
+            
+            # **BUG FIX**: Set the correct expiry dates for all trial features
+            trial_end_date = timezone.now() + timedelta(days=2)
+            
             account = Account.objects.create(
                 user=user,
                 account_name=f"{user.username}-account",
                 is_master=False,
-                subscription_expiry=timezone.now() + timedelta(days=1),
-                secret_question=form.cleaned_data['secret_question']
+                secret_question=form.cleaned_data['secret_question'],
+                # Set specific expiry dates for trial access
+                dashboard_expiry=trial_end_date,
+                algotrading_expiry=trial_end_date,
+                chartink_algo_expiry=trial_end_date,
+                full_course_expiry=trial_end_date, # Grant course access for trial
             )
             account.set_secret_answer(form.cleaned_data['secret_answer'])
             account.save()
+            
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             logger.info(f"New user {user.username} signed up and logged in")
             return redirect('dashboard')
     else:
         form = CustomSignupForm()
     return render(request, 'registration/signup.html', {'form': form})
+
 
 @login_required
 def setup_2fa_view(request):
@@ -192,8 +204,9 @@ def setup_2fa_view(request):
             messages.success(request, "Two-Factor Authentication has been successfully enabled!")
             # --- FIX: Set a success flag and clear the prompt flag ---
             request.session['show_2fa_success_popup'] = True
-            if 'show_2fa_popup' in request.session:
-                del request.session['show_2fa_popup']
+            # if 'show_2fa_popup' in request.session:
+            #     del request.session['show_2fa_popup']
+            request.session.pop('show_2fa_popup', None)
             return redirect('dashboard')
         else:
             messages.error(request, "Invalid OTP token. Please scan the QR code again and enter the new code.")
@@ -302,18 +315,30 @@ def forgot_password_step1(request):
             username = form.cleaned_data['username']
             try:
                 user = User.objects.get(username=username)
+                # **SECURITY FIX**: Generate a secure token for the password reset link
+                token = uuid.uuid4()
+                request.session['password_reset_token'] = str(token)
+                request.session['password_reset_user_id'] = user.id
                 if user.is_superuser:
                     request.session['password_reset_user_id'] = user.id
                     return redirect('superuser_password_reset_step1')
-                
-                return redirect('password_reset_verify_secret', user_id=user.id)
+
+                return redirect('password_reset_verify_secret', token=token)
             except User.DoesNotExist:
                 form.add_error('username', 'No user found with that email address.')
     else:
         form = ForgotPasswordStep1Form()
     return render(request, 'registration/password_reset_step1.html', {'form': form})
 
-def password_reset_verify_secret(request, user_id):
+def password_reset_verify_secret(request, token):
+    # **SECURITY FIX**: Validate the token from the URL against the one in the session
+    session_token = request.session.get('password_reset_token')
+    user_id = request.session.get('password_reset_user_id')
+    
+    if not session_token or str(token) != session_token:
+        messages.error(request, "Invalid or expired password reset link.")
+        return redirect('password_reset')
+
     user = get_object_or_404(User, id=user_id)
     account = get_object_or_404(Account, user=user)
 
@@ -322,10 +347,9 @@ def password_reset_verify_secret(request, user_id):
         if form.is_valid():
             device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
             if device:
-                # --- FIX: Redirect to the new, unique URL name ---
-                return redirect('custom_password_reset_confirm', user_id=user.id)
+                return redirect('custom_password_reset_confirm', token=token)
             else:
-                return redirect('password_reset_setup_2fa', user_id=user.id)
+                return redirect('password_reset_setup_2fa', token=token)
     else:
         form = ForgotPasswordSecretAnswerForm(user)
 
@@ -334,7 +358,15 @@ def password_reset_verify_secret(request, user_id):
         'secret_question': account.get_secret_question_display()
     })
 
-def password_reset_setup_2fa(request, user_id):
+def password_reset_setup_2fa(request, token):
+    # **SECURITY FIX**: Validate the token from the URL against the one in the session
+    session_token = request.session.get('password_reset_token')
+    user_id = request.session.get('password_reset_user_id')
+
+    if not session_token or str(token) != session_token:
+        messages.error(request, "Invalid or expired password reset link.")
+        return redirect('password_reset')
+
     user = get_object_or_404(User, id=user_id)
     device = TOTPDevice.objects.filter(user=user, confirmed=False).first()
     if not device:
@@ -364,27 +396,42 @@ def password_reset_setup_2fa(request, user_id):
     return render(request, 'registration/password_reset_force_setup_2fa.html', {'qr_code': qr_code_data})
 
 # --- FIX: Renamed view to match the new URL pattern ---
-def custom_password_reset_confirm(request, user_id):
-    user = get_object_or_404(User, id=user_id)
-    device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
-
+def custom_password_reset_confirm(request, token):
     storage = get_messages(request)
     for message in storage:
         pass
     storage.used = True
 
+    session_token = request.session.get('password_reset_token')
+    user_id = request.session.get('password_reset_user_id')
+
+    if not session_token or str(token) != session_token:
+        messages.error(request, "Invalid or expired password reset link.")
+        return redirect('password_reset')
+    user = get_object_or_404(User, id=user_id)
+    device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
     FormClass = ForgotPasswordSetPasswordForm if device else CustomSetPasswordForm
-    
+   
     if request.method == 'POST':
         form = FormClass(user, request.POST)
         if form.is_valid():
             form.save()
+            # On successful password reset, clear the tokens from the session
+            if 'password_reset_token' in request.session:
+                del request.session['password_reset_token']
+            if 'password_reset_user_id' in request.session:
+                del request.session['password_reset_user_id']
             messages.success(request, "Your password has been successfully reset.")
             return redirect('login')
     else:
         form = FormClass(user)
+    context = {
+        'form': form,
+        'user': user,
+        'token': token 
+    }
+    return render(request, 'registration/custom_password_reset_confirm.html', context)
 
-    return render(request, 'registration/custom_password_reset_confirm.html', {'form': form, 'user': user})
 
 
 def superuser_password_reset_step1_totp(request):
@@ -494,6 +541,75 @@ def admin_secret_phrase_verify_view(request):
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 
+# @login_required
+# def dashboard(request):
+#     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
+#         logger.info(f"Admin {request.user.username} not OTP verified, redirecting")
+#         return redirect('login')
+    
+#     # Device Detection
+#     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
+#     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
+    
+#     # Fetch Core Data
+#     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
+#     primary_account = accounts.first()
+    
+#     # Prepare User-Specific Algotrading Forms
+#     account_algo_forms = {
+#         account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}")
+#         for account in accounts
+#     }
+#     account_options_forms = {
+#         account.id: OptionsTradingSettingsForm(instance=account, prefix=f"options-{account.id}")
+#         for account in accounts
+#     }
+    
+#     # Determine Subscription Status
+#     is_on_trial = False
+#     has_active_subscription = False
+#     if primary_account and not request.user.is_superuser:
+#         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
+#         if not has_used_key and primary_account.is_subscription_active:
+#             is_on_trial = True
+#         elif has_used_key and primary_account.is_subscription_active:
+#             has_active_subscription = True
+#     # --- NEW: Server-side check for morning token prompt ---
+#     show_morning_prompt = False
+#     if primary_account:
+#         ist = pytz.timezone('Asia/Kolkata')
+#         now_ist = datetime.now(ist)
+#         prompt_start_time = dt_time(7, 45)
+#         prompt_end_time = dt_time(9, 0)
+        
+#         # Check if it's a weekday, within the time window, AND the token is missing
+#         if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
+#             show_morning_prompt = True
+    
+#     show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
+#     show_2fa_popup = request.session.pop('show_2fa_popup', False)
+#     # Assemble the Final Context Dictionary
+#     context = {
+#         'accounts': accounts,
+#         'account_algo_forms': account_algo_forms,
+#         'account_options_forms': account_options_forms, # <-- Add new forms to context
+#         'show_morning_prompt': show_morning_prompt,
+#         'primary_account': primary_account,
+#         'market_open': is_market_open(),
+#         'is_on_trial': is_on_trial,
+#         'has_active_subscription': has_active_subscription,
+# 	    'show_2fa_success_popup': show_2fa_success_popup,
+#         'show_2fa_popup': show_2fa_popup,
+    
+#     }
+    
+#     # Render the Correct Template
+#     if is_mobile:
+#         logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
+#         return render(request, 'trading/dashboard_mobile.html', context)
+#     else:
+#         logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
+#         return render(request, 'trading/dashboard.html', context)
 @login_required
 def dashboard(request):
     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
@@ -507,6 +623,8 @@ def dashboard(request):
     # Fetch Core Data
     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
     primary_account = accounts.first()
+    if primary_account:
+        primary_account.refresh_from_db()  # Ensure latest DB state
     
     # Prepare User-Specific Algotrading Forms
     account_algo_forms = {
@@ -527,7 +645,7 @@ def dashboard(request):
             is_on_trial = True
         elif has_used_key and primary_account.is_subscription_active:
             has_active_subscription = True
-    # --- NEW: Server-side check for morning token prompt ---
+    
     show_morning_prompt = False
     if primary_account:
         ist = pytz.timezone('Asia/Kolkata')
@@ -535,29 +653,42 @@ def dashboard(request):
         prompt_start_time = dt_time(7, 45)
         prompt_end_time = dt_time(9, 0)
         
-        # Check if it's a weekday, within the time window, AND the token is missing
         if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
             show_morning_prompt = True
-    # Assemble the Final Context Dictionary
+    # 2FA Popup Logic
+    show_2fa_popup = False
+    show_2fa_success_popup = request.session.get('show_2fa_success_popup', False)
+    
+    # Check if user needs to set up 2FA (non-superuser without confirmed 2FA)
+    if not request.user.is_superuser and not TOTPDevice.objects.filter(user=request.user, confirmed=True).exists():
+        show_2fa_popup = True
+        request.session['show_2fa_popup'] = True  # Persist until 2FA is set up
+    
+    # Clear success popup flag after including it in context
+    if show_2fa_success_popup:
+        request.session.pop('show_2fa_success_popup', None)
+    # show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
+    # show_2fa_popup = request.session.pop('show_2fa_popup', False)
+    
     context = {
         'accounts': accounts,
         'account_algo_forms': account_algo_forms,
-        'account_options_forms': account_options_forms, # <-- Add new forms to context
+        'account_options_forms': account_options_forms,
         'show_morning_prompt': show_morning_prompt,
         'primary_account': primary_account,
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
+        'show_2fa_success_popup': show_2fa_success_popup,
+        'show_2fa_popup': show_2fa_popup,
     }
     
-    # Render the Correct Template
     if is_mobile:
-        logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
+        logger.info(f"Mobile device detected for {request.user.username}. Serving mobile dashboard.")
         return render(request, 'trading/dashboard_mobile.html', context)
     else:
-        logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
+        logger.info(f"Desktop device detected for {request.user.username}. Serving desktop dashboard.")
         return render(request, 'trading/dashboard.html', context)
-
 @login_required
 def chartink_scanner_view(request, strategy_id=None):
     """
@@ -778,11 +909,21 @@ def get_dashboard_data(request):
             algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
             data['algotrades'] = list(algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
             # --- NEW: Fetch and serialize detailed simulation trades ---
+            ist = pytz.timezone('Asia/Kolkata')
             sim_trades_qs = SimulationTrade.objects.filter(user=request.user).order_by('-entry_time')
-            data['simulation_trades'] = list(sim_trades_qs.values(
-                'symbol', 'option_type', 'entry_price', 'exit_price', 'pnl', 
-                'status', 'target_price', 'stop_loss_price', 'exit_reason'
-            ))
+            data['simulation_trades'] = [{
+                'symbol': trade.symbol,
+                'option_type': trade.option_type,
+                'entry_price': trade.entry_price,
+                'exit_price': trade.exit_price,
+                'pnl': trade.pnl,
+                'status': trade.status,
+                'target_price': trade.target_price,
+                'stop_loss_price': trade.stop_loss_price,
+                'exit_reason': trade.exit_reason,
+                'entry_time': trade.entry_time.astimezone(ist).strftime('%Y-%m-%d %H:%M:%S %Z') if trade.entry_time else None,
+                'exit_time': trade.exit_time.astimezone(ist).strftime('%Y-%m-%d %H:%M:%S %Z') if trade.exit_time else None,
+            } for trade in sim_trades_qs]
     return JsonResponse(data)
 
 
@@ -825,33 +966,37 @@ def subscription_view(request):
         if license_form.is_valid():
             key_str = license_form.cleaned_data['license_key']
             try:
-                license_key = LicenseKey.objects.get(key=key_str, is_used=False)
-                user_account = Account.objects.filter(user=request.user).first()
+                # Use a transaction to ensure data integrity
+                with transaction.atomic():
+                    license_key = LicenseKey.objects.select_for_update().get(key=key_str, is_used=False)
+                    user_account = Account.objects.get(user=request.user)
 
-                now = timezone.now()
+                    now = timezone.now()
 
-                # --- NEW: Granular Subscription Logic ---
-                def update_expiry(current_expiry, duration_days):
-                    start_date = max(now, current_expiry) if current_expiry else now
-                    return start_date + timedelta(days=duration_days)
+                    def update_expiry(current_expiry, duration_days):
+                        start_date = max(now, current_expiry) if current_expiry else now
+                        return start_date + timedelta(days=duration_days)
 
-                if license_key.dashboard_duration > 0:
-                    user_account.dashboard_expiry = update_expiry(user_account.dashboard_expiry, license_key.dashboard_duration)
-                if license_key.algotrading_duration > 0:
-                    user_account.algotrading_expiry = update_expiry(user_account.algotrading_expiry, license_key.algotrading_duration)
-                if license_key.chartink_algo_duration > 0:
-                    user_account.chartink_algo_expiry = update_expiry(user_account.chartink_algo_expiry, license_key.chartink_algo_duration)
+                    if license_key.dashboard_duration > 0:
+                        user_account.dashboard_expiry = update_expiry(user_account.dashboard_expiry, license_key.dashboard_duration)
+                    if license_key.algotrading_duration > 0:
+                        user_account.algotrading_expiry = update_expiry(user_account.algotrading_expiry, license_key.algotrading_duration)
+                    if license_key.chartink_algo_duration > 0:
+                        user_account.chartink_algo_expiry = update_expiry(user_account.chartink_algo_expiry, license_key.chartink_algo_duration)
 
-                if license_key.plan_type in ['basic', 'premium', 'one_to_one']:
-                    user_account.full_course_expiry = update_expiry(user_account.full_course_expiry, 365) # 1 year access
-                
-                if license_key.plan_type == 'individual' and license_key.course:
-                    user_account.purchased_courses.add(license_key.course)
+                    # Simplified: Full course access is now tied to specific plans
+                    if license_key.plan_type in ['basic', 'premium', 'one_to_one']:
+                        # Assuming a 1-year access for any full course plan
+                        user_account.full_course_expiry = update_expiry(user_account.full_course_expiry, 365) 
+                    
+                    # This logic is no longer needed as we removed individual course purchases
+                    # if license_key.plan_type == 'individual' and license_key.course:
+                    #     user_account.purchased_courses.add(license_key.course)
 
-                user_account.save()
-                license_key.is_used = True
-                license_key.used_by = request.user
-                license_key.save()
+                    user_account.save()
+                    license_key.is_used = True
+                    license_key.used_by = request.user
+                    license_key.save()
                 
                 messages.success(request, "Your plan has been successfully activated!")
                 return redirect('dashboard')
@@ -860,14 +1005,16 @@ def subscription_view(request):
     else:
         license_form = LicenseKeyForm()
 
-    qr_code_url = None # Add your QR code logic here if needed
-    return render(request, 'trading/subscription.html', {'license_form': license_form, 'message': message, 'qr_code_url': qr_code_url})
+    return render(request, 'trading/subscription.html', {'license_form': license_form, 'message': message})
 
 
 @login_required
 def class_recordings(request):
+    """
+    Displays the course library for subscribed users. Access is controlled by middleware.
+    Superusers can also add new recordings from this page.
+    """
     if request.method == 'POST' and request.user.is_superuser:
-        # Logic for adding a new recording
         course_id = request.POST.get('course')
         title = request.POST.get('title')
         youtube_url = request.POST.get('youtube_url')
@@ -885,23 +1032,8 @@ def class_recordings(request):
             messages.error(request, "All fields are required to add a new recording.")
         return redirect('class_recordings')
 
-    # Logic for displaying the page (GET request)
-    all_courses = Course.objects.all().prefetch_related('recordings')
-    user_account = Account.objects.filter(user=request.user).first()
-    
-    accessible_courses = set()
-    if user_account:
-        if user_account.full_course_expiry and user_account.full_course_expiry > timezone.now():
-            accessible_courses = {course.id for course in all_courses}
-        else:
-            accessible_courses = {course.id for course in user_account.purchased_courses.all()}
-    
-    demo_course = Course.objects.filter(is_demo_course=True).first()
-    if demo_course:
-        accessible_courses.add(demo_course.id)
-
-    for course in all_courses:
-        course.is_accessible = course.id in accessible_courses
+    # Fetch all courses with their recordings. The middleware has already verified access.
+    all_courses = Course.objects.all().prefetch_related('recordings').order_by('title')
 
     context = {
         'courses': all_courses,
@@ -1066,13 +1198,22 @@ def delete_account(request, account_id):
 
 @login_required
 def kite_login(request, account_id):
-    account = get_object_or_404(Account, id=account_id, user=request.user)
+    # --- START OF FIX ---
+    # Allow superusers to access any account, while regular users can only access their own.
+    if request.user.is_superuser:
+        account = get_object_or_404(Account, id=account_id)
+    else:
+        account = get_object_or_404(Account, id=account_id, user=request.user)
+    # --- END OF FIX ---
+    
     if not account.api_key:
+        messages.error(request, "API Key is not set for this account. Please edit the account to add it.")
         return redirect('dashboard')
 
     request.session['kite_login_account_id'] = account_id
     kite = KiteConnect(api_key=account.api_key)
     return redirect(kite.login_url())
+
 
 @login_required
 def toggle_algo_status(request, account_id, engine_type):
@@ -1849,10 +1990,18 @@ def download_backtest_result(request, job_id):
     return redirect('backtester')
 def custom_solutions_view(request):
     """Renders the custom algo solutions page with a blank inquiry form."""
+    storage = get_messages(request)
+    for message in storage:
+        pass
+    storage.used = True
     form = CustomAlgoInquiryForm()
     return render(request, 'trading/custom_algotrading_service_page.html', {'form': form})
 
 def submit_inquiry_view(request):
+    storage = get_messages(request)
+    for message in storage:
+        pass
+    storage.used = True
     """Handles the submission of the custom algo inquiry form."""
     if request.method == 'POST':
         form = CustomAlgoInquiryForm(request.POST)

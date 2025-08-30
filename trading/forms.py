@@ -242,10 +242,16 @@ class OptionsTradingSettingsForm(forms.ModelForm):
             'option_call_start_time',
             'option_put_start_time',
             'option_trading_end_time',
+             # --- NEW: Add the advanced filter fields ---
+            'option_use_sector_filter',
+            'option_top_n_sectors',
+            'option_gainer_change_threshold',
+            'option_loser_change_threshold',
         ]
         widgets = {
             'is_option_trading_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'option_pnl_exit_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'option_use_sector_filter': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'option_trading_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'option_call_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'option_put_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),

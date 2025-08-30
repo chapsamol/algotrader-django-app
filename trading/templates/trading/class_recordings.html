@@ -1,25 +1,123 @@
+
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Class Recordings</title>
+    <title>Class Recordings - AlgoTrader Academy</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .sidebar-link { transition: all 0.2s ease; }
+        .sidebar-link.active { background-color: #4f46e5; color: white; }
+        .sidebar-link:not(.active):hover { background-color: #eef2ff; color: #312e81; }
+    </style>
 </head>
-<body class="bg-gray-100">
-    <div class="container mx-auto p-6">
-        <h1 class="text-4xl font-bold text-center text-indigo-800 mb-8">Course Library</h1>
+<body class="bg-gray-50">
+    <div class="flex flex-col sm:flex-row min-h-screen">
+        <!-- Hamburger Menu for Mobile -->
+        <div class="sm:hidden bg-white shadow-md p-4 flex justify-between items-center">
+            <a href="{% url 'home' %}" class="text-xl font-bold text-indigo-600">AlgoTrader Academy</a>
+            <button id="toggle-sidebar-btn" class="text-gray-700 focus:outline-none">
+                <i data-lucide="menu" class="w-6 h-6"></i>
+            </button>
+        </div>
 
-        {% if is_superuser %}
-        <div class="bg-white shadow-lg rounded-lg p-6 mb-8">
-            <h2 class="text-2xl font-semibold text-indigo-700 mb-4">Add New Class Recording</h2>
-            <form method="POST" class="space-y-4">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="w-full sm:w-64 bg-white shadow-lg flex-shrink-0 hidden sm:block">
+            <div class="p-4 sm:p-6">
+                <a href="{% url 'home' %}" class="text-xl sm:text-2xl font-bold text-indigo-600 hidden sm:block">AlgoTrader Academy</a>
+            </div>
+            <nav class="mt-4 sm:mt-6">
+                <ul>
+                    {% for course in courses %}
+                    <li>
+                        <a href="#course-{{ course.id }}" class="sidebar-link flex items-center py-2 sm:py-3 px-4 sm:px-6 text-gray-700 font-semibold text-sm sm:text-base" data-course-id="{{ course.id }}">
+                            <i data-lucide="book-marked" class="w-4 h-4 sm:w-5 sm:h-5 mr-2 sm:mr-3"></i>
+                            <span>{{ course.title }}</span>
+                        </a>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </nav>
+            <div class="p-4 sm:p-6 mt-auto">
+                <a href="{% url 'dashboard' %}" class="flex items-center justify-center w-full bg-indigo-100 text-indigo-700 font-semibold py-2 sm:py-3 px-4 rounded-lg hover:bg-indigo-200 transition-colors text-sm sm:text-base">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4 sm:w-5 sm:h-5 mr-2"></i>
+                    <span>Back to Dashboard</span>
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 overflow-y-auto p-4 sm:p-8 md:p-12">
+            {% if is_superuser %}
+            <div class="flex justify-end mb-6 sm:mb-8">
+                <button id="add-recording-btn" class="bg-indigo-600 text-white font-semibold py-2 px-4 sm:px-5 rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-2 text-sm sm:text-base">
+                    <i data-lucide="plus-circle" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+                    Add New Recording
+                </button>
+            </div>
+            {% endif %}
+
+            {% for course in courses %}
+            <section id="course-{{ course.id }}" class="course-section mb-8 sm:mb-12">
+                <h2 class="text-xl sm:text-2xl font-bold text-gray-800 mb-2">{{ course.title }}</h2>
+                <p class="text-gray-600 mb-6 sm:mb-8 text-sm sm:text-base">{{ course.description|linebreaks }}</p>
+                <div class="space-y-4">
+                    {% for recording in course.recordings.all %}
+                    <div class="flex items-center justify-between bg-white p-3 sm:p-4 rounded-lg shadow-sm border border-gray-200 hover:border-indigo-500 transition-colors">
+                        <a href="{{ recording.youtube_url }}" target="_blank" class="flex items-center space-x-3 sm:space-x-4 group">
+                            <i data-lucide="play-circle" class="w-6 h-6 sm:w-8 sm:h-8 text-indigo-500 group-hover:text-indigo-700"></i>
+                            <div>
+                                <p class="font-semibold text-gray-900 group-hover:text-indigo-700 text-sm sm:text-base">{{ recording.title }}</p>
+                                <p class="text-xs sm:text-sm text-gray-500">{{ recording.created_at|date:"F d, Y" }}</p>
+                            </div>
+                        </a>
+                        {% if is_superuser %}
+                        <form method="POST" action="{% url 'delete_recording' recording.id %}" onsubmit="return confirm('Are you sure you want to delete this recording?');">
+                            {% csrf_token %}
+                            <button type="submit" class="text-red-500 hover:text-red-700">
+                                <i data-lucide="trash-2" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% empty %}
+                    <div class="text-center bg-gray-100 p-4 sm:p-6 rounded-lg">
+                        <i data-lucide="video-off" class="w-8 h-8 sm:w-12 sm:h-12 text-gray-400 mx-auto mb-3 sm:mb-4"></i>
+                        <p class="text-gray-600 text-sm sm:text-base">No recordings available for this course yet.</p>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+            {% empty %}
+            <div class="text-center bg-white p-6 sm:p-10 rounded-lg shadow-md">
+                <i data-lucide="book-open" class="w-12 h-12 sm:w-16 sm:h-16 text-indigo-300 mx-auto mb-3 sm:mb-4"></i>
+                <h2 class="text-xl sm:text-2xl font-bold text-gray-800">Welcome to the Course Library!</h2>
+                <p class="text-gray-600 text-sm sm:text-base">Recordings will appear here once they are added by the administrator.</p>
+            </div>
+            {% endfor %}
+        </main>
+    </div>
+
+    <!-- Add Recording Modal (for superuser) -->
+    {% if is_superuser %}
+    <div id="add-recording-modal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white rounded-lg shadow-xl p-6 sm:p-8 max-w-md sm:max-w-lg w-full max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4 sm:mb-6">
+                <h2 class="text-xl sm:text-2xl font-bold text-gray-800">Add New Recording</h2>
+                <button id="close-modal-btn" class="text-gray-500 hover:text-gray-800">
+                    <i data-lucide="x" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+                </button>
+            </div>
+            <form method="POST" action="{% url 'class_recordings' %}" class="space-y-4">
                 {% csrf_token %}
                 <div>
                     <label for="course" class="block text-sm font-medium text-gray-700">Course</label>
-                    <select name="course" id="course" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                    <select name="course" id="course" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 py-2 px-3 text-sm sm:text-base">
                         {% for course in courses %}
                         <option value="{{ course.id }}">{{ course.title }}</option>
                         {% endfor %}
@@ -27,63 +125,75 @@
                 </div>
                 <div>
                     <label for="title" class="block text-sm font-medium text-gray-700">Recording Title</label>
-                    <input type="text" name="title" id="title" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                    <input type="text" name="title" id="title" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 py-2 px-3 text-sm sm:text-base">
                 </div>
                 <div>
                     <label for="youtube_url" class="block text-sm font-medium text-gray-700">YouTube URL</label>
-                    <input type="url" name="youtube_url" id="youtube_url" required class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500">
+                    <input type="url" name="youtube_url" id="youtube_url" required placeholder="https://www.youtube.com/watch?v=..." class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 py-2 px-3 text-sm sm:text-base">
                 </div>
-                <button type="submit" class="w-full bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700">
-                    Add Recording
-                </button>
+                <button type="submit" class="w-full bg-indigo-600 text-white py-2 sm:py-3 px-4 rounded-md hover:bg-indigo-700 font-semibold text-sm sm:text-base">Add Recording</button>
             </form>
         </div>
-        {% endif %}
-
-        <div class="space-y-8">
-            {% for course in courses %}
-            <div class="bg-white shadow-lg rounded-lg p-6">
-                <h2 class="text-2xl font-semibold text-indigo-700 mb-4">{{ course.title }}</h2>
-                <p class="text-gray-600 mb-6">{{ course.description|linebreaks }}</p>
-                
-                {% if course.is_accessible %}
-                    <div class="space-y-4">
-                        {% for recording in course.recordings.all %}
-                        <div class="flex items-center justify-between bg-gray-50 p-4 rounded-md hover:bg-indigo-50 transition-colors">
-                            <a href="{{ recording.youtube_url }}" target="_blank" class="flex items-center space-x-4">
-                                <i data-lucide="play-circle" class="w-6 h-6 text-indigo-500"></i>
-                                <span class="font-medium text-gray-800">{{ recording.title }}</span>
-                            </a>
-                            <div class="flex items-center space-x-4">
-                                <span class="text-sm text-gray-500">{{ recording.created_at|date:"F d, Y" }}</span>
-                                {% if is_superuser %}
-                                <form method="POST" action="{% url 'delete_recording' recording.id %}" onsubmit="return confirm('Are you sure you want to delete this recording?');">
-                                    {% csrf_token %}
-                                    <button type="submit" class="text-red-500 hover:text-red-700">
-                                        <i data-lucide="trash-2" class="w-5 h-5"></i>
-                                    </button>
-                                </form>
-                                {% endif %}
-                            </div>
-                        </div>
-                        {% empty %}
-                        <p class="text-gray-500">No recordings available for this course yet.</p>
-                        {% endfor %}
-                    </div>
-                {% else %}
-                    <div class="text-center bg-gray-100 p-6 rounded-lg">
-                        <i data-lucide="lock" class="w-12 h-12 text-gray-400 mx-auto mb-4"></i>
-                        <h3 class="text-lg font-semibold text-gray-700">This Course is Locked</h3>
-                        <p class="text-gray-500 mb-4">Purchase this course or a full plan to get access.</p>
-                        <a href="{% url 'academy' %}" class="bg-indigo-600 text-white py-2 px-4 rounded-md hover:bg-indigo-700">View Plans</a>
-                    </div>
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
     </div>
+    {% endif %}
+
     <script>
         lucide.createIcons();
+
+        // Sidebar toggle for mobile
+        const toggleSidebarBtn = document.getElementById('toggle-sidebar-btn');
+        const sidebar = document.getElementById('sidebar');
+        if (toggleSidebarBtn && sidebar) {
+            toggleSidebarBtn.addEventListener('click', () => {
+                sidebar.classList.toggle('hidden');
+            });
+        }
+
+        // Sidebar navigation logic
+        const sidebarLinks = document.querySelectorAll('.sidebar-link');
+        const courseSections = document.querySelectorAll('.course-section');
+
+        sidebarLinks.forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                sidebarLinks.forEach(l => l.classList.remove('active'));
+                link.classList.add('active');
+                const targetId = link.getAttribute('href');
+                document.querySelector(targetId).scrollIntoView({ behavior: 'smooth' });
+                // Close sidebar on mobile after clicking a link
+                if (window.innerWidth < 640) {
+                    sidebar.classList.add('hidden');
+                }
+            });
+        });
+
+        // Activate sidebar link on scroll
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    sidebarLinks.forEach(link => {
+                        link.classList.toggle('active', link.getAttribute('href').slice(1) === entry.target.id);
+                    });
+                }
+            });
+        }, { rootMargin: "-50% 0px -50% 0px" });
+
+        courseSections.forEach(section => observer.observe(section));
+
+        // Modal logic for superuser
+        const isSuperuser = "{{ is_superuser|yesno:'true,false' }}";
+        if (isSuperuser) {
+            const addRecordingBtn = document.getElementById('add-recording-btn');
+            const addRecordingModal = document.getElementById('add-recording-modal');
+            const closeModalBtn = document.getElementById('close-modal-btn');
+
+            addRecordingBtn.addEventListener('click', () => addRecordingModal.classList.remove('hidden'));
+            const closeModal = () => addRecordingModal.classList.add('hidden');
+            closeModalBtn.addEventListener('click', closeModal);
+            addRecordingModal.addEventListener('click', (e) => {
+                if (e.target === addRecordingModal) closeModal();
+            });
+        }
     </script>
 </body>
 </html>

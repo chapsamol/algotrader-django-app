@@ -77,6 +77,11 @@ class Account(models.Model):
     option_call_start_time = models.TimeField(default=time(9, 20, 0), verbose_name="Call Trades Start Time")
     option_put_start_time = models.TimeField(default=time(9, 20, 0), verbose_name="Put Trades Start Time")
     option_trading_end_time = models.TimeField(default=time(15, 0, 0), verbose_name="Trading End Time", help_text="No new trades will be placed after this time.")
+    # --- NEW: Advanced Filters for Options Engine ---
+    option_use_sector_filter = models.BooleanField(default=False, help_text="Only trade option stocks from top-moving sectors.")
+    option_top_n_sectors = models.PositiveIntegerField(default=2, help_text="Number of top gaining/falling sectors to consider for options.")
+    option_gainer_change_threshold = models.FloatField(default=5.0, help_text="Max % change for a stock to be considered a CALL option candidate.")
+    option_loser_change_threshold = models.FloatField(default=-5.0, help_text="Min % change for a stock to be considered a PUT option candidate.")
 
     # --- NEW: Persistent Option Trade Counts ---
     option_last_trade_date = models.DateField(default=date.today)
@@ -257,9 +262,10 @@ class AlgoTrade(models.Model):
     filled_quantity = models.PositiveIntegerField(default=0)
     entry_price = models.FloatField()
     exit_price = models.FloatField(null=True, blank=True)
-    status = models.CharField(max_length=20, default='PENDING_ENTRY')  # PENDING_ENTRY, OPEN, PENDING_EXIT, CLOSED, FAILED
-    entry_order_id = models.CharField(max_length=50)
-    exit_order_id = models.CharField(max_length=50, null=True, blank=True)
+    status = models.CharField(max_length=20, default='PENDING_ENTRY',db_index=True)  # PENDING_ENTRY, OPEN, PENDING_EXIT, CLOSED, FAILED
+    entry_order_id = models.CharField(max_length=50,db_index=True)
+    exit_order_id = models.CharField(max_length=50, null=True, blank=True,db_index=True)
+    trade_type = models.CharField(max_length=10, default='CASH',db_index=True) 
     entry_time = models.DateTimeField(auto_now_add=True)
     exit_time = models.DateTimeField(null=True, blank=True)
     pnl = models.FloatField(default=0.0)
@@ -270,8 +276,7 @@ class AlgoTrade(models.Model):
     index_at_entry = models.FloatField(null=True, blank=True)
     index_high_water_mark = models.FloatField(null=True, blank=True)
     index_low_water_mark = models.FloatField(null=True, blank=True)
-    trade_type = models.CharField(max_length=10, default='CASH') 
-
+    
     def __str__(self):
         return f"{self.transaction_type} {self.quantity} {self.symbol} @ {self.entry_price}"
 
@@ -352,3 +357,10 @@ class ChartinkStrategy(models.Model):
     class Meta:
         verbose_name = "Chartink Strategy"
         verbose_name_plural = "Chartink Strategies"
+
+class UserSummary(User):
+    """A proxy model to create a custom admin view for user summaries."""
+    class Meta:
+        proxy = True
+        verbose_name = 'User Trading Summary'
+        verbose_name_plural = 'User Trading Summaries'

@@ -1,182 +1,153 @@
+
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Subscription - AlgoTrader</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/feather-icons"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
     <style>
-        :root {
-            --bg-color-start: #0f172a;
-            --bg-color-end: #1e293b;
-            --card-color: #1f2a44;
-            --border-color: rgba(255, 255, 255, 0.15);
-            --text-color: #f8fafc;
-            --text-secondary: #d1d5db;
-            --primary-color: #3b82f6;
-            --primary-hover: #2563eb;
-            --green-color: #22c55e;
-            --purple-color: #8b5cf6;
-            --red-color: #ef4444;
-            --highlight-color: #facc15;
-            --shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-            --transition: all 0.2s ease;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-            font-family: 'Inter', sans-serif;
-            background: linear-gradient(135deg, var(--bg-color-start), var(--bg-color-end));
-            color: var(--text-color);
-            min-height: 100vh;
-            font-size: 16px;
-            line-height: 1.6;
-        }
-        .container { max-width: 1200px; width: 100%; padding: 2rem; margin: 0 auto; }
-        .header { text-align: center; margin-bottom: 3rem; }
-        h1 { font-size: 2.5rem; font-weight: 700; margin-bottom: 1rem; }
-        .plans-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 2rem; margin: 2rem 0; }
-        .plan-card { background: var(--card-color); padding: 2rem; border-radius: 12px; border: 1px solid var(--border-color); transition: var(--transition); display: flex; flex-direction: column; }
-        .plan-card:hover { transform: translateY(-5px); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4); }
-        .plan-card.premium { border-color: var(--purple-color); }
-        .plan-card h3 { font-size: 1.5rem; font-weight: 600; color: var(--primary-color); margin: 0 0 1rem 0; }
-        .plan-card.premium h3 { color: var(--purple-color); }
-        .plan-card .price { font-size: 2.5rem; font-weight: 700; margin: 1rem 0; color: var(--text-color); }
-        .plan-card .price small { font-size: 1rem; color: var(--text-secondary); }
-        .plan-card .features { list-style: none; padding: 0; margin: 1.5rem 0; text-align: left; flex-grow: 1; }
-        .plan-card .features li { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; font-size: 0.95rem; }
-        .plan-card .features .icon { color: var(--green-color); }
-        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1.5rem; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; font-size: 1rem; color: white; text-decoration: none; transition: var(--transition); box-shadow: var(--shadow); }
-        .btn:hover { transform: translateY(-2px); opacity: 0.95; }
-        .btn-primary { background-color: var(--primary-color); }
-        .btn-primary:hover { background-color: var(--primary-hover); }
-        .btn-secondary { background-color: var(--purple-color); }
-        .btn-secondary:hover { background-color: #7c3aed; }
-        .custom-plan-card { text-align: center; }
-        .payment-section { background-color: var(--card-color); border-radius: 12px; padding: 2rem; border: 1px solid var(--border-color); margin-top: 3rem; }
-        .payment-grid { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2rem; }
-        .upi-info { text-align: center; }
-        .upi-details { display: flex; flex-direction: column; gap: 1rem; }
-        .upi-item { background: var(--bg-color-start); padding: 1rem; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-width: 250px; }
-        .upi-item p { font-size: 1.1rem; font-weight: 600; margin: 0; color: var(--text-color); }
-        .btn-copy { background-color: var(--border-color); padding: 0.5rem; }
-        .qr-code img { width: 200px; height: 200px; border-radius: 8px; background: white; padding: 10px; box-shadow: var(--shadow); }
-        .license-form { max-width: 500px; margin: 2rem auto 0; text-align: center; }
-        .license-form input { width: 100%; padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color); background-color: var(--bg-color-start); color: var(--text-color); font-size: 1rem; margin-bottom: 1rem; }
-        .error-message { color: var(--red-color); font-size: 0.9rem; margin-top: 1rem; }
+        body { font-family: 'Inter', sans-serif; }
     </style>
 </head>
-<body>
-    <div class="container">
-        <div class="header">
-            <h1>Choose Your Plan</h1>
-            <p style="color: var(--text-secondary);">Unlock the full potential of algorithmic trading.</p>
+<body class="bg-slate-900 text-white">
+    <div class="container mx-auto px-4 py-8 sm:px-6 sm:py-12">
+        <div class="text-center mb-8 sm:mb-12">
+            <h1 class="text-3xl sm:text-4xl md:text-5xl font-extrabold mb-3 sm:mb-4">Choose Your Plan</h1>
+            <p class="text-slate-400 text-base sm:text-lg max-w-xl mx-auto">Unlock the full potential of algorithmic trading with our comprehensive plans.</p>
+            <a href="{% url 'dashboard' %}" class="inline-flex items-center space-x-2 text-indigo-400 font-semibold hover:text-indigo-300 transition-colors mt-3 sm:mt-4">
+                <i data-lucide="arrow-left" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+                <span>Back to Dashboard</span>
+            </a>
         </div>
 
-        <div class="plans-container">
-            <div class="plan-card">
-                <h3>Basic Plan</h3>
-                <p class="price">₹4500 <small>/ 2 months</small></p>
-                <ul class="features">
-                    <li><i data-feather="check-circle" class="icon"></i> Full Stock Market Course (Live & Recorded)</li>
-                    <li><i data-feather="check-circle" class="icon"></i> Live Momentum Dashboard Scanner</li>
-                    <li><i data-feather="check-circle" class="icon"></i> Nifty & Banknifty Options Selling Scanner</li>
-                    <li><i data-feather="check-circle" class="icon"></i> Chartink Algotrading (2 Months)</li>
-                    <li><i data-feather="check-circle" class="icon"></i> Spot & Future Spread Scanner</li>
-                    <li><i data-feather="check-circle" class="icon"></i> Swing Trading Scanner</li>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 max-w-5xl mx-auto">
+            <!-- Basic Plan -->
+            <div class="bg-slate-800 p-6 sm:p-8 rounded-2xl border border-slate-700 flex flex-col">
+                <h3 class="text-xl sm:text-2xl font-bold text-indigo-400 mb-3 sm:mb-4">Basic Plan</h3>
+                <p class="text-4xl sm:text-5xl font-bold mb-4 sm:mb-6">₹4500 <span class="text-base sm:text-lg font-normal text-slate-400">/ 2 months</span></p>
+                <ul class="space-y-2 sm:space-y-3 text-slate-300 mb-6 sm:mb-8 flex-grow text-sm sm:text-base">
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>Full Stock Market Course</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>Live Momentum Dashboard</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>Options Selling Scanner</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>Chartink Algotrading (2 Months)</span></li>
                 </ul>
-                <a href="#payment" class="btn btn-primary">Choose Basic</a>
+                <button class="enroll-btn mt-auto bg-indigo-600 text-white font-semibold py-2 sm:py-3 px-4 sm:px-6 rounded-lg hover:bg-indigo-700 transition-colors text-sm sm:text-base" data-course-title="Basic Plan" data-course-price="4500">Choose Basic</button>
             </div>
-            <div class="plan-card premium">
-                <h3>Premium Plan</h3>
-                <p class="price">₹7500 <small>/ 3 months</small></p>
-                <ul class="features">
-                    <li><i data-feather="check-circle" class="icon"></i> <strong>Access to High-Frequency Trading Algo</strong></li>
-                    <li><i data-feather="check-circle" class="icon"></i> Full Stock Market Course (Live & Recorded)</li>
-                    <li><i data-feather="check-circle" class="icon"></i> Live Momentum Dashboard Scanner</li>
-                    <li><i data-feather="check-circle" class="icon"></i> Nifty & Banknifty Options Selling Scanner</li>
-                    <li><i data-feather="check-circle" class="icon"></i> Chartink Algotrading (3 Months)</li>
-                    <li><i data-feather="check-circle" class="icon"></i> Spot & Future Spread Scanner</li>
-                    <li><i data-feather="check-circle" class="icon"></i> Swing Trading Scanner</li>
+
+            <!-- Premium Plan -->
+            <div class="bg-slate-800 p-6 sm:p-8 rounded-2xl border-2 border-purple-500 flex flex-col relative">
+                <div class="absolute top-0 -translate-y-1/2 w-full flex justify-center">
+                    <span class="bg-purple-500 text-white text-xs font-bold px-3 sm:px-4 py-1 rounded-full uppercase">Most Popular</span>
+                </div>
+                <h3 class="text-xl sm:text-2xl font-bold text-purple-400 mb-3 sm:mb-4">Premium Plan</h3>
+                <p class="text-4xl sm:text-5xl font-bold mb-4 sm:mb-6">₹7500 <span class="text-base sm:text-lg font-normal text-slate-400">/ 3 months</span></p>
+                <ul class="space-y-2 sm:space-y-3 text-slate-300 mb-6 sm:mb-8 flex-grow text-sm sm:text-base">
+                    <li class="flex items-start"><i data-lucide="star" class="w-4 h-4 sm:w-5 sm:h-5 text-purple-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span class="font-bold">Access to High-Frequency Trading Algo</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>All Basic Plan Features</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>Chartink Algotrading (3 Months)</span></li>
                 </ul>
-                <a href="#payment" class="btn btn-secondary">Choose Premium</a>
-            </div>
-            <div class="plan-card custom-plan-card">
-                <h3>Custom Individual Plan</h3>
-                <p style="font-size: 1.1rem; margin-top: 1rem;">Need a bespoke solution? We build custom algotrading platforms with complex conditions and low-latency execution.</p>
-                <p>Delivery as soon as within a week based on your requirements.</p>
-                <a href="https://wa.me/917749995311" target="_blank" class="btn">Contact Our Team: 7749995311</a>
+                <button class="enroll-btn mt-auto bg-purple-600 text-white font-semibold py-2 sm:py-3 px-4 sm:px-6 rounded-lg hover:bg-purple-700 transition-colors text-sm sm:text-base" data-course-title="Premium Plan" data-course-price="7500">Choose Premium</button>
             </div>
         </div>
         
-        <div id="payment" class="payment-section">
-            <h2>Payment & Activation</h2>
-            <p style="color: var(--text-secondary);">After payment, send a screenshot to 7749995311 on WhatsApp to receive your license key.</p>
-            <div class="payment-grid">
-                <div class="upi-info">
-                    <div class="upi-details">
-                        <div class="upi-item">
-                            <p id="upi-id">charpe.amol193@oksbi</p>
-                            <button class="btn btn-copy" id="copy-upi-id-btn" title="Copy UPI ID"><i data-feather="copy" class="icon"></i></button>
-                        </div>
-                        <div class="upi-item">
-                            <p id="upi-number">7749995311</p>
-                            <button class="btn btn-copy" id="copy-upi-number-btn" title="Copy UPI Number"><i data-feather="copy" class="icon"></i></button>
-                        </div>
-                    </div>
-                </div>
-                <div class="qr-code">
-                    <!-- FIX: Use the static template tag for robust file loading -->
-                    <img src="{% static 'images/upi_qr.png' %}" alt="UPI QR Code" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
-                    <p style="color: var(--text-secondary); display: none;">QR code not available.</p>
-                </div>
-            </div>
-            
-            <!-- FIX: Re-integrated the license activation form -->
-            <div class="license-form">
-                <h3 style="margin-bottom: 1rem; font-size: 1.25rem;">Already have a key?</h3>
-                <form method="post" name="activate_license">
+        <!-- License Activation Section -->
+        <div class="max-w-xl mx-auto mt-12 sm:mt-16 text-center">
+            <div class="bg-slate-800 p-6 sm:p-8 rounded-2xl border border-slate-700">
+                <h3 class="text-xl sm:text-2xl font-bold mb-3 sm:mb-4">Already Paid?</h3>
+                <p class="text-slate-400 mb-4 sm:mb-6 text-sm sm:text-base">Enter the license key you received on WhatsApp to activate your plan.</p>
+                <form method="post" action="{% url 'subscription' %}">
                     {% csrf_token %}
                     <input type="hidden" name="activate_license" value="true">
-                    {{ license_form.license_key }}
-                    <button type="submit" class="btn btn-primary">Activate License</button>
+                    <div class="flex flex-col gap-3 sm:gap-4">
+                        <input type="text" name="license_key" placeholder="Enter your license key" class="w-full bg-slate-700 border border-slate-600 rounded-lg py-2 sm:py-3 px-3 sm:px-4 text-white placeholder-slate-400 focus:ring-2 focus:ring-indigo-500 focus:outline-none text-sm sm:text-base">
+                        <button type="submit" class="bg-green-600 text-white font-semibold py-2 sm:py-3 px-4 sm:px-6 rounded-lg hover:bg-green-700 transition-colors text-sm sm:text-base">Activate</button>
+                    </div>
                 </form>
                 {% if message %}
-                    <p class="error-message">{{ message }}</p>
+                    <p class="text-red-400 mt-4 text-sm sm:text-base">{{ message }}</p>
                 {% endif %}
             </div>
         </div>
     </div>
 
+    <!-- Payment Modal -->
+    <div id="payment-modal" class="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 sm:p-8 max-w-lg w-full text-gray-800 relative max-h-[90vh] overflow-y-auto">
+            <button id="close-modal-btn" class="absolute top-3 sm:top-4 right-3 sm:right-4 text-gray-500 hover:text-gray-800">
+                <i data-lucide="x" class="w-6 h-6 sm:w-8 sm:h-8"></i>
+            </button>
+            <h2 class="text-xl sm:text-2xl font-bold text-center mb-2">Complete Your Enrollment</h2>
+            <p class="text-center text-gray-600 mb-4 sm:mb-6 text-sm sm:text-base">To enroll in the <strong id="modal-course-title" class="text-indigo-600"></strong>, please complete the payment below.</p>
+            <div class="bg-indigo-50 p-4 sm:p-6 rounded-lg text-center mb-4 sm:mb-6">
+                <p class="text-base sm:text-lg text-gray-700">Amount to Pay</p>
+                <p class="text-3xl sm:text-4xl font-extrabold text-indigo-600" id="modal-course-price"></p>
+            </div>
+            <div class="flex flex-col sm:flex-row items-center gap-6 sm:gap-8">
+                <div class="flex-1 text-center">
+                    <h4 class="font-semibold mb-2 text-sm sm:text-base">Scan QR Code to Pay</h4>
+                    <img src="{% static 'images/upi_qr.png' %}" alt="UPI QR Code" class="w-32 h-32 sm:w-48 sm:h-48 mx-auto rounded-lg bg-white p-2 shadow-md">
+                </div>
+                <div class="flex-1">
+                    <h4 class="font-semibold mb-3 sm:mb-4 text-center sm:text-left text-sm sm:text-base">Or Pay Using UPI ID</h4>
+                    <div class="space-y-2 sm:space-y-3">
+                        <div class="bg-gray-100 p-2 sm:p-3 rounded-lg flex justify-between items-center">
+                            <span id="upi-id" class="font-mono text-gray-700 text-sm sm:text-base">charpe.amol193@oksbi</span>
+                            <button class="copy-btn" data-copy-target="upi-id"><i data-lucide="copy" class="w-4 h-4 sm:w-5 sm:h-5"></i></button>
+                        </div>
+                        <div class="bg-gray-100 p-2 sm:p-3 rounded-lg flex justify-between items-center">
+                            <span id="upi-number" class="font-mono text-gray-700 text-sm sm:text-base">7749995311</span>
+                            <button class="copy-btn" data-copy-target="upi-number"><i data-lucide="copy" class="w-4 h-4 sm:w-5 sm:h-5"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-6 sm:mt-8 p-3 sm:p-4 bg-green-50 border-l-4 border-green-500">
+                <h4 class="font-bold text-green-800 text-sm sm:text-base">After Payment:</h4>
+                <p class="text-green-700 text-sm sm:text-base">Please send a screenshot of your payment to <strong class="font-mono">7749995311</strong> on WhatsApp to receive your license key instantly.</p>
+            </div>
+        </div>
+    </div>
+
     <script>
-        feather.replace();
+        lucide.createIcons();
+        const paymentModal = document.getElementById('payment-modal');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const enrollButtons = document.querySelectorAll('.enroll-btn');
+        const modalCourseTitle = document.getElementById('modal-course-title');
+        const modalCoursePrice = document.getElementById('modal-course-price');
 
-        function setupCopyButton(buttonId, textId) {
-            const copyBtn = document.getElementById(buttonId);
-            if (copyBtn) {
-                copyBtn.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    const textToCopy = document.getElementById(textId).innerText;
+        enrollButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                const title = button.dataset.courseTitle;
+                const price = button.dataset.coursePrice;
+                modalCourseTitle.textContent = title;
+                modalCoursePrice.textContent = `₹${price}`;
+                paymentModal.classList.remove('hidden');
+            });
+        });
 
-                    navigator.clipboard.writeText(textToCopy).then(() => {
-                        copyBtn.innerHTML = '<i data-feather="check" class="icon"></i>';
-                        feather.replace();
-                        setTimeout(() => {
-                            copyBtn.innerHTML = '<i data-feather="copy" class="icon"></i>';
-                            feather.replace();
-                        }, 2000);
-                    }).catch(err => {
-                        console.error('Failed to copy: ', err);
-                    });
+        const closeModal = () => { paymentModal.classList.add('hidden'); };
+        closeModalBtn.addEventListener('click', closeModal);
+        paymentModal.addEventListener('click', (e) => { if (e.target === paymentModal) closeModal(); });
+
+        document.querySelectorAll('.copy-btn').forEach(button => {
+            button.addEventListener('click', () => {
+                const targetId = button.dataset.copyTarget;
+                const textToCopy = document.getElementById(targetId).innerText;
+                navigator.clipboard.writeText(textToCopy).then(() => {
+                    button.innerHTML = '<i data-lucide="check" class="text-green-500 w-4 h-4 sm:w-5 sm:h-5"></i>';
+                    lucide.createIcons();
+                    setTimeout(() => {
+                        button.innerHTML = '<i data-lucide="copy" class="w-4 h-4 sm:w-5 sm:h-5"></i>';
+                        lucide.createIcons();
+                    }, 2000);
                 });
-            }
-        }
-
-        setupCopyButton('copy-upi-id-btn', 'upi-id');
-        setupCopyButton('copy-upi-number-btn', 'upi-number');
+            });
+        });
     </script>
 </body>
 </html>

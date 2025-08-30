@@ -1,3 +1,4 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,214 +8,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Material+Icons" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
-  <style>
-    /* --- Professional Dark Theme & Mobile-First Reset --- */
-    :root {
-      --color-primary: #3b82f6; --color-primary-hover: #2563eb;
-      --color-secondary: #14b8a6; --color-secondary-hover: #0d9488;
-      --color-danger: #ef4444; --color-danger-hover: #dc2626;
-      --color-positive: #22c55e;
-      --color-bg: #0f172a;
-      --color-surface: #1e293b;
-      --color-border: #334155;
-      --color-text-primary: #e2e8f0;
-      --color-text-secondary: #94a3b8;
-      --color-text-on-primary: #ffffff;
-      --font-sans: 'Inter', sans-serif;
-      --font-mono: 'Roboto Mono', monospace;
-      --topbar-height: 64px;
-      --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
-      --border-radius: 8px;
-      --transition-speed: 0.3s;
-      --highlight-yellow: #FFD700;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      background: var(--color-bg);
-      color: var(--color-text-primary);
-      font-family: var(--font-sans);
-      font-size: 16px;
-    }
-    
-    /* --- Responsive Top Navigation Bar --- */
-    .topbar {
-      position: fixed; top: 0; left: 0; right: 0;
-      display: flex; align-items: center; justify-content: space-between;
-      height: var(--topbar-height);
-      background: var(--color-surface);
-      border-bottom: 1px solid var(--color-border);
-      padding: 0 16px;
-      z-index: 1000;
-    }
-    .topbar .brand {
-      display: flex; align-items: center;
-      gap: 12px; color: var(--color-text-primary); text-decoration: none;
-    }
-    .topbar .brand .material-icons { color: var(--color-primary); }
-    .topbar .brand span { font-weight: 700; font-size: 20px; }
-    .menu-toggle {
-      background: none; border: none; color: var(--color-text-primary);
-      cursor: pointer; padding: 8px; display: block; /* Visible on mobile */
-    }
-    .nav-links {
-      position: absolute; top: var(--topbar-height); left: 0; right: 0;
-      background: var(--color-surface);
-      border-bottom: 1px solid var(--color-border);
-      list-style: none;
-      max-height: 0;
-      overflow: hidden;
-      transition: max-height 0.4s ease-in-out;
-    }
-    .nav-links.is-open {
-      max-height: 500px; /* Animate open */
-    }
-    .nav-links a, .nav-links form {
-      display: flex; align-items: center;
-      padding: 16px; color: var(--color-text-secondary);
-      text-decoration: none; border-bottom: 1px solid var(--color-border);
-    }
-    .nav-links a:hover {
-      background: rgba(59, 130, 246, 0.1);
-      color: var(--color-text-primary);
-    }
-    .nav-links .material-icons { margin-right: 16px; }
-    .nav-links .logout-btn {
-      width: calc(100% - 32px); margin: 16px;
-      background: var(--color-danger); color: white;
-      justify-content: center; border: none;
-      font-weight: 600; padding: 12px; border-radius: 6px;
-    }
-    .nav-links .logout-btn:hover { background: var(--color-danger-hover); }
-
-    /* --- Main Content Area --- */
-    main.content {
-      padding: var(--topbar-height) 16px 16px 16px;
-      width: 100%;
-    }
-    .page-header {
-      display: flex; justify-content: space-between; align-items: center;
-      margin-top: 16px; margin-bottom: 24px;
-    }
-    h1 { font-size: 24px; font-weight: 600; }
-    .notification-toggle { display: flex; align-items: center; gap: 12px; }
-
-    /* --- Universal Card Style --- */
-    .card {
-      background: var(--color-surface);
-      border-radius: var(--border-radius);
-      box-shadow: var(--shadow-md);
-      padding: 16px;
-      margin-bottom: 24px;
-      border: 1px solid var(--color-border);
-    }
-    .card-header {
-      display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 16px; padding-bottom: 16px;
-      border-bottom: 1px solid var(--color-border);
-    }
-    h2 { font-size: 18px; font-weight: 600; }
-
-    /* --- Responsive Grids --- */
-    .stock-grid, .sector-list-container, .algo-settings-form {
-      display: grid;
-      grid-template-columns: 1fr; /* Single column on mobile */
-      gap: 16px;
-    }
-    
-    /* --- Component Styles (FIXED FOR COMPACTNESS) --- */
-    .stock-card {
-      background: var(--color-bg); border-radius: var(--border-radius);
-      border: 1px solid var(--color-border); padding: 12px; position: relative;
-    }
-    .stock-title { font-weight: 600; margin-bottom: 6px; font-size: 15px; }
-    .stock-info { margin-bottom: 10px; font-size: 13px; font-family: var(--font-mono); }
-    .text-positive { color: var(--color-positive) !important; }
-    .text-negative { color: var(--color-danger) !important; }
-    
-    .list-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; }
-    
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center;
-      padding: 6px 10px; border: 1px solid transparent; border-radius: 6px;
-      background: var(--color-primary); color: var(--color-text-on-primary);
-      cursor: pointer; text-decoration: none; font-weight: 500;
-      transition: background-color 0.2s ease; font-size: 13px; flex-grow: 1;
-    }
-    .btn .material-icons { font-size: 16px; margin-right: 4px; }
-    .btn.secondary { background: var(--color-secondary); }
-    .btn.danger { background: var(--color-danger); }
-    a[href*="delete_account"] { background-color: var(--color-surface); border: 1px solid var(--color-danger); color: var(--color-danger); }
-
-    .table-container { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 12px; text-align: left; border-bottom: 1px solid var(--color-border); font-size: 14px;}
-    th { font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--color-text-secondary); }
-    td { font-family: var(--font-mono); }
-    
-    .form-group label { font-size: 12px; margin-bottom: 4px; color: var(--color-text-secondary); }
-    input[type="text"], input[type="number"], .algo-settings-form select {
-      width: 100%; background: var(--color-bg); border: 1px solid var(--color-border);
-      border-radius: 6px; padding: 8px 12px; color: var(--color-text-primary); font-family: var(--font-mono);
-    }
-    fieldset { border: 1px solid var(--color-border); padding: 16px; border-radius: var(--border-radius); }
-    legend { padding: 0 8px; font-weight: 600; }
-    fieldset > div { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
-    fieldset .checkbox-group { flex-direction: row; align-items: center; gap: 8px; }
-
-
-    .switch { position: relative; display: inline-block; width: 44px; height: 24px; }
-    .switch input { opacity: 0; width: 0; height: 0; }
-    .slider { position: absolute; cursor: pointer; inset: 0; background: var(--color-border); transition: 0.2s; border-radius: 24px; }
-    .slider:before { content: ""; position: absolute; height: 18px; width: 18px; left: 3px; bottom: 3px; background: #fff; transition: 0.2s; border-radius: 50%; }
-    input:checked + .slider { background: var(--color-primary); }
-    input:checked + .slider:before { transform: translateX(20px); }
-
-    /* --- Modal Styles --- */
-    .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.85); display: flex; justify-content: center; align-items: center; z-index: 2000; opacity: 0; visibility: hidden; transition: opacity var(--transition-speed) ease, visibility var(--transition-speed) ease; }
-    .modal-overlay.active { opacity: 1; visibility: visible; }
-    .modal-content { background-color: var(--color-surface); padding: 2rem; border-radius: 12px; width: 90%; max-width: 600px; box-shadow: 0 5px 20px var(--shadow-color); transform: scale(0.9); transition: transform var(--transition-speed) ease; position: relative; }
-    .modal-overlay.active .modal-content { transform: scale(1); }
-    .modal-close-btn { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: var(--color-text-secondary); cursor: pointer; transition: color var(--transition-speed); }
-    .modal-close-btn:hover { color: var(--text-primary); }
-    .modal-title { font-family: var(--font-sans); font-size: 1.5rem; font-weight: 600; margin: 0 0 1rem 0; color: var(--highlight-yellow); display: flex; align-items: center; gap: 0.5rem;}
-    .modal-body p { color: var(--color-text-secondary); line-height: 1.7; font-size: 1rem; margin-bottom: 1rem; }
-    
-    .fno-badge, .signal-badge {
-        font-size: 0.65rem;
-        font-weight: 600;
-        color: #121212;
-        padding: 2px 6px;
-        border-radius: 8px;
-        margin-left: 0.5rem;
-        vertical-align: middle;
-    }
-    .fno-badge { background-color: var(--highlight-yellow); }
-    .signal-badge.gainer { background-color: var(--color-positive); color: white; }
-    .signal-badge.loser { background-color: var(--color-danger); color: white; }
-
-
-    /* --- Media Query for Larger Screens --- */
-    @media (min-width: 768px) {
-      .stock-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-      .sector-list-container { grid-template-columns: 1fr 1fr; }
-      .card { padding: 24px; }
-      main.content { padding: var(--topbar-height) 24px 24px 24px; }
-    }
-    
-    @media (min-width: 992px) {
-      .menu-toggle { display: none; }
-      .nav-links {
-        position: static; max-height: initial; flex-direction: row;
-        align-items: center; gap: 8px; border: none; overflow: visible;
-      }
-      .nav-links a, .nav-links form { border: none; padding: 8px 12px; }
-      .nav-links .logout-form { margin: 0; }
-      .nav-links .logout-btn { width: auto; margin: 0; }
-      .algo-settings-form { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
-    }
-  </style>
+  <link rel="stylesheet" type="text/css" href="{% static 'css/dashboard_mobile.css' %}">
 </head>
 <body>
   <header class="topbar">
@@ -245,7 +39,7 @@
 
   <main class="content">
     <div class="page-header">
-      <h1>Dashboard</h1>
+      <h1>Intraday Momentum Scanner</h1>
       <div class="notification-toggle">
         <span class="material-icons" id="bellIcon">notifications_active</span>
         <label class="switch">
@@ -255,7 +49,23 @@
       </div>
     </div>
     {% load trading_extras %}
-
+    <!-- --- FIX: Added Trial and Subscription Banners for Mobile --- -->
+    {% if is_on_trial %}
+    <div class="card" style="background: linear-gradient(90deg, #8a2be2, #4a00e0); text-align: center; padding: 1rem;">
+        <h3 style="margin: 0 0 0.25rem 0; font-size: 1.1rem; font-weight: 600;">Free Trial Active!</h3>
+        <p style="color: #e2e8f0; margin: 0 0 1rem 0; font-size: 0.9rem;">
+            Expires in <strong>{{ primary_account.days_until_expiry }} day{{ primary_account.days_until_expiry|pluralize }}</strong>.
+        </p>
+        <a href="{% url 'subscription' %}" class="btn" style="background-color: rgba(255,255,255,0.2); color: white; padding: 0.5rem 1rem;">View Plans</a>
+    </div>
+    {% elif not user.is_superuser and has_active_subscription %}
+    <div class="card" style="background: linear-gradient(90deg, var(--color-positive), #16a34a); text-align: center; padding: 1rem;">
+        <h3 style="margin: 0 0 0.25rem 0; font-size: 1.1rem; font-weight: 600;">Premium Active</h3>
+        <p style="color: #e2e8f0; margin: 0; font-size: 0.9rem;">
+            Expires in <strong>{{ primary_account.days_until_expiry }} day{{ primary_account.days_until_expiry|pluralize }}</strong>.
+        </p>
+    </div>
+    {% endif %}
     <div class="card"><div class="card-header"><h2>Top Gaining Stocks</h2></div><div id="top-gaining-stocks" class="stock-grid"></div></div>
     <div class="card"><div class="card-header"><h2>Top Losing Stocks</h2></div><div id="top-losing-stocks" class="stock-grid"></div></div>
     <div class="card"><div class="card-header"><h2>Sector Performance</h2></div><div class="sector-list-container"><div><h3>Top Gaining Sectors</h3><div id="top-gaining-sectors"></div></div><div><h3>Top Falling Sectors</h3><div id="top-falling-sectors"></div></div></div></div>
@@ -312,6 +122,8 @@
                 <fieldset><legend>Exit Strategy (Premium %)</legend><div>{{ form.option_target_percentage.label_tag }} {{ form.option_target_percentage }}</div><div>{{ form.option_sl_percentage.label_tag }} {{ form.option_sl_percentage }}</div><div>{{ form.option_trailing_sl_percentage.label_tag }} {{ form.option_trailing_sl_percentage }}</div></fieldset>
                 <fieldset><legend>P&L Exit Strategy</legend><div class="checkbox-group">{{ form.option_pnl_exit_enabled }} {{ form.option_pnl_exit_enabled.label_tag }}</div><div>{{ form.option_pnl_profit_target.label_tag }} {{ form.option_pnl_profit_target }}</div><div>{{ form.option_pnl_stop_loss.label_tag }} {{ form.option_pnl_stop_loss }}</div></fieldset>
                 <fieldset><legend>Timing</legend><div>{{ form.option_trading_start_time.label_tag }} {{ form.option_trading_start_time }}</div><div>{{ form.option_call_start_time.label_tag }} {{ form.option_call_start_time }}</div><div>{{ form.option_put_start_time.label_tag }} {{ form.option_put_start_time }}</div><div>{{ form.option_trading_end_time.label_tag }} {{ form.option_trading_end_time }}</div></fieldset>
+                <fieldset><legend>Advanced Entry Filters</legend><div class="checkbox-group">{{ form.option_use_sector_filter }} {{ form.option_use_sector_filter.label_tag }}</div><div>{{ form.option_top_n_sectors.label_tag }} {{ form.option_top_n_sectors }}</div><div>{{ form.option_gainer_change_threshold.label_tag }} {{ form.option_gainer_change_threshold }}</div><div>{{ form.option_loser_change_threshold.label_tag }} {{ form.option_loser_change_threshold }}</div></fieldset>
+
             </div>
             <div style="text-align:right;margin-top:16px;"><button type="submit" class="btn">Save Options Settings</button></div>{% endwith %}
           </form>
@@ -383,304 +195,13 @@
       <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
   </footer>
 <script>
-  document.addEventListener('DOMContentLoaded', () => {
-    // --- F&O Stock List ---
-   const FNO_STOCKS = [
-             "360ONE", "ABB", "APLAPOLLO", "AUBANK", "ADANIENSOL", "ADANIENT", "ADANIGREEN",
-    "ADANIPORTS", "ATGL", "ABCAPITAL", "ABFRL", "ALKEM", "AMBER", "AMBUJACEM",
-    "ANGELONE", "APOLLOHOSP", "ASHOKLEY", "ASIANPAINT", "ASTRAL", "AUROPHARMA",
-    "DMART", "AXISBANK", "BSE", "BAJAJ-AUTO", "BAJFINANCE", "BAJAJFINSV",
-    "BANDHANBNK", "BANKBARODA", "BANKINDIA", "BDL", "BEL", "BHARATFORG", "BHEL",
-    "BPCL", "BHARTIARTL", "BIOCON", "BLUESTARCO", "BOSCHLTD", "BRITANNIA", "CESC",
-    "CGPOWER", "CANBK", "CDSL", "CHOLAFIN", "CIPLA", "COALINDIA", "COFORGE", "COLPAL",
-    "CAMS", "CONCOR", "CROMPTON", "CUMMINSIND", "CYIENT", "DLF", "DABUR", "DALBHARAT",
-    "DELHIVERY", "DIVISLAB", "DIXON", "DRREDDY", "ETERNAL", "EICHERMOT", "EXIDEIND",
-    "NYKAA", "FORTIS", "GAIL", "GMRAIRPORT", "GLENMARK", "GODREJCP", "GODREJPROP",
-    "GRANULES", "GRASIM", "HCLTECH", "HDFCAMC", "HDFCBANK", "HDFCLIFE", "HFCL",
-    "HAVELLS", "HEROMOTOCO", "HINDALCO", "HAL", "HINDPETRO", "HINDUNILVR", "HINDZINC",
-    "HUDCO", "ICICIBANK", "ICICIGI", "ICICIPRULI", "IDFCFIRSTB", "IIFL", "IRB", "ITC",
-    "INDIANB", "IEX", "IOC", "IRCTC", "IRFC", "IREDA", "IGL", "INDUSTOWER", "INDUSINDBK",
-    "NAUKRI", "INFY", "INOXWIND", "INDIGO", "JSWENERGY", "JSWSTEEL", "JSL", "JINDALSTEL",
-    "JIOFIN", "JUBLFOOD", "KEI", "KPITTECH", "KALYANKJIL", "KAYNES", "KFINTECH", "KOTAKBANK",
-    "LTF", "LICHSGFIN", "LTIM", "LT", "LAURUSLABS", "LICI", "LODHA", "LUPIN", "M&M",
-    "MANAPPURAM", "MANKIND", "MARICO", "MARUTI", "MFSL", "MAXHEALTH", "MAZDOCK", "MPHASIS",
-    "MCX", "MUTHOOTFIN", "NBCC", "NCC", "NHPC", "NMDC", "NTPC", "NATIONALUM", "NESTLEIND",
-    "NUVAMA", "OBEROIRLTY", "ONGC", "OIL", "PAYTM", "OFSS", "POLICYBZR", "PGEL", "PIIND",
-    "PNBHOUSING", "PAGEIND", "PATANJALI", "PERSISTENT", "PETRONET", "PIDILITIND", "PPLPHARMA",
-    "POLYCAB", "POONAWALLA", "PFC", "POWERGRID", "PRESTIGE", "PNB", "RBLBANK", "RECLTD",
-    "RVNL", "RELIANCE", "SBICARD", "SBILIFE", "SHREECEM", "SJVN", "SRF", "MOTHERSON",
-    "SHRIRAMFIN", "SIEMENS", "SOLARINDS", "SONACOMS", "SBIN", "SAIL", "SUNPHARMA",
-    "SUPREMEIND", "SUZLON", "SYNGENE", "TATACONSUM", "TITAGARH", "TVSMOTOR", "TATACHEM",
-    "TCS", "TATAELXSI", "TATAMOTORS", "TATAPOWER", "TATASTEEL", "TATATECH", "TECHM",
-    "FEDERALBNK", "INDHOTEL", "PHOENIXLTD", "TITAN", "TORNTPHARM", "TORNTPOWER", "TRENT",
-    "TIINDIA", "UNOMINDA", "UPL", "ULTRACEMCO", "UNIONBANK", "UNITDSPR", "VBL", "VEDL",
-    "IDEA", "VOLTAS", "WIPRO", "YESBANK", "ZYDUSLIFE"
-            ];
-
-    // --- Sound and Notification Logic ---
-    const menuToggle = document.getElementById('menuToggle');
-    const navLinks = document.getElementById('navLinks');
-    menuToggle.addEventListener('click', () => {
-      navLinks.classList.toggle('is-open');
-    });
-
-    const bellIcon = document.getElementById('bellIcon');
-    const notifSwitch = document.getElementById('notifSwitch');
-    let soundEnabled = true;
-    notifSwitch.addEventListener('change', () => {
-      soundEnabled = notifSwitch.checked;
-      bellIcon.textContent = soundEnabled ? 'notifications_active' : 'notifications_off';
-    });
-
-    const synth = new Tone.FMSynth({
-      harmonicity: 3, modulationIndex: 10,
-      envelope: { attack: 0.01, decay: 0.2, release: 0.5 }
-    }).toDestination();
-    document.body.addEventListener('click', () => Tone.start(), { once: true });
-    function play(note) { 
-        if (soundEnabled) { 
-            synth.triggerAttackRelease(note, '8n'); 
-            if (window.navigator && window.navigator.vibrate) {
-                window.navigator.vibrate(200);
-            }
-        } 
-    }
-
-    function checkAlerts(stocks, type) {
-      if (!stocks) return;
-      stocks.forEach(stock => {
-        const card = document.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`);
-        if (!card) return;
-        const key = `alerted_${stock.symbol}_${type}`;
-        if (type === 'gainer' && stock.ltp >= stock.day_high) {
-          if (!sessionStorage.getItem(key)) { play('C6'); sessionStorage.setItem(key, 'true'); }
-        } else if (type === 'loser' && stock.ltp <= stock.day_low) {
-          if (!sessionStorage.getItem(key)) { play('C3'); sessionStorage.setItem(key, 'true'); }
-        } else { sessionStorage.removeItem(key); }
-      });
-    }
-
-    function renderStockList(containerId, items, type) {
-      const container = document.getElementById(containerId);
-      if (!container) return;
-      let html = '';
-      if (items && items.length > 0) {
-        items.forEach((s, i) => {
-          const changeClass = type === 'gainer' ? 'text-positive' : 'text-negative';
-          const changePrefix = type === 'gainer' ? '+' : '';
-          const fnoIndicator = FNO_STOCKS.includes(s.symbol) ? `<span class="fno-badge">F&O</span>` : '';
-          let signalIndicator = '';
-          if (type === 'gainer' && s.day_open > 0 && s.day_open === s.day_low) {
-              signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
-          } else if (type === 'loser' && s.day_open > 0 && s.day_open === s.day_high) {
-              signalIndicator = `<span class="signal-badge loser">O=H</span>`;
-          }
-          html += `
-            <div class="stock-card" data-symbol="${s.symbol}">
-              <div class="stock-title">${i + 1}. ${s.symbol} ${fnoIndicator} ${signalIndicator}</div>
-              <div class="stock-info">
-                  <div>LTP: ₹${s.ltp.toFixed(2)}</div>
-                  <div class="${changeClass}">${changePrefix}${s.change.toFixed(2)}%</div>
-                  <div>${type === 'gainer' ? `H: ${s.day_high}` : `L: ${s.day_low}`}</div>
-              </div>
-              <div class="actions">
-                <form action="{% url 'place_order_cash' %}" method="post" style="display:contents;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}"><button class="btn">${type === 'gainer' ? 'Buy' : 'Sell'}</button></form>
-                <form action="{% url 'place_order_option' %}" method="post" style="display:contents;">{% csrf_token %}<input type="hidden" name="symbol" value="${s.symbol}"><input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}"><button class="btn secondary">${type === 'gainer' ? 'Call' : 'Put'}</button></form>
-                <a href="https://www.tradingview.com/chart/?symbol=NSE:${s.symbol}" target="_blank" class="btn" style="flex-grow:0; background:var(--color-bg); border:1px solid var(--color-border); color:var(--color-text-secondary);"><span class="material-icons" style="margin:0;">bar_chart</span></a>
-              </div>
-            </div>`;
-        });
-      } else { html = '<p>No data available for this category.</p>'; }
-      container.innerHTML = html;
-    }
-
-    function renderSectorList(containerId, items, type) {
-      const container = document.getElementById(containerId);
-      if (!container) return;
-      let html = '';
-      if (items && items.length > 0) {
-        items.forEach(sec => {
-          const changeClass = type === 'gainer' ? 'text-positive' : 'text-negative';
-          html += `<div class="list-item"><span>${sec.symbol}</span><span class="${changeClass}">${type === 'gainer' ? '+' : ''}${sec.change.toFixed(2)}%</span></div>`;
-        });
-      } else { html = '<p style="font-size: 14px; padding: 8px 0;">No data.</p>'; }
-      container.innerHTML = html;
-    }
-
-    function renderOpenPositions(grouped) {
-        const container = document.getElementById('open-positions-container');
-        if (!container) return;
-        let html = '<table><thead><tr><th>Symbol</th><th>Type</th><th>Qty</th><th>Entry</th><th>P&L</th><th>Action</th></tr></thead><tbody>';
-        if (Object.keys(grouped).length) {
-            Object.entries(grouped).forEach(([id, grp]) => {
-                const pnlClass = grp.pnl >= 0 ? 'text-positive' : 'text-negative';
-                html += `<tr>
-                    <td>${grp.trades.map(t => t.symbol).join('<br>')}</td>
-                    <td>${grp.trades.map(t => t.transaction_type).join('<br>')}</td>
-                    <td>${grp.trades.map(t => t.quantity).join('<br>')}</td>
-                    <td>₹${grp.trades.map(t => t.entry_price.toFixed(2)).join('<br>')}</td>
-                    <td class="${pnlClass}">₹${grp.pnl.toFixed(2)}</td>
-                    <td><a href="/square_off/${id}/" class="btn danger">Square Off</a></td>
-                </tr>`;
-            });
-        } else { html += '<tr><td colspan="6" style="text-align:center; padding: 20px 0;">No open positions.</td></tr>'; }
-        html += '</tbody></table>'; container.innerHTML = html;
-    }
-
-    let isUserInteracting = false;
-    async function updateDashboardData() {
-      if(isUserInteracting) return;
-      try {
-        const response = await fetch("{% url 'get_dashboard_data' %}");
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-        const data = await response.json();
-        renderStockList('top-gaining-stocks', data.top_gainers, 'gainer');
-        renderStockList('top-losing-stocks', data.top_losers, 'loser');
-        renderSectorList('top-gaining-sectors', data.top_sectors, 'gainer');
-        renderSectorList('top-falling-sectors', data.bottom_sectors, 'loser');
-        renderOpenPositions(data.grouped_trades);
-        checkAlerts(data.top_gainers, 'gainer');
-        checkAlerts(data.top_losers, 'loser');
-      } catch (error) { console.error('Dashboard update failed:', error); }
-    }
-
-    updateDashboardData();
-    setInterval(updateDashboardData, 5000);
-    
-    // --- Pause on Interaction Logic ---
-    ['top-gaining-stocks', 'top-losing-stocks'].forEach(id => {
-        const container = document.getElementById(id);
-        if (container) {
-            container.addEventListener('mouseenter', () => isUserInteracting = true);
-            container.addEventListener('mouseleave', () => isUserInteracting = false);
-            container.addEventListener('touchstart', () => isUserInteracting = true, {passive: true});
-            container.addEventListener('touchend', () => isUserInteracting = false);
-        }
-    });
-
-    const disclaimerModal = document.getElementById('disclaimer-modal');
-    const closeDisclaimerBtn = document.getElementById('close-disclaimer-btn');
-    const twoFAPromptModal = document.getElementById('2fa-prompt-modal');
-    const remindLaterBtn = document.getElementById('remind-later-btn');
-    const twoFASuccessModal = document.getElementById('2fa-success-modal');
-    const closeSuccessBtn = document.getElementById('close-success-btn');
-
-    function showPromptModal() {
-        if (twoFAPromptModal) {
-            twoFAPromptModal.classList.add('active');
-        }
-    }
-
-    function showSuccessModal() {
-        if (twoFASuccessModal) {
-            twoFASuccessModal.classList.add('active');
-        } else {
-            showPromptModal();
-        }
-    }
-
-    if (disclaimerModal && !sessionStorage.getItem('disclaimerShown')) {
-        disclaimerModal.classList.add('active');
-        
-        const closeDisclaimer = () => {
-            disclaimerModal.classList.remove('active');
-            sessionStorage.setItem('disclaimerShown', 'true');
-            showSuccessModal(); 
-        };
-
-        closeDisclaimerBtn.addEventListener('click', closeDisclaimer);
-        disclaimerModal.addEventListener('click', (e) => {
-            if (e.target === disclaimerModal) {
-                closeDisclaimer();
-            }
-        });
-    } else {
-        showSuccessModal();
-    }
-
-    if (twoFASuccessModal) {
-        const closeSuccess = () => {
-            twoFASuccessModal.classList.remove('active');
-            fetch("{% url 'clear_2fa_success_flag' %}");
-        };
-        closeSuccessBtn.addEventListener('click', closeSuccess);
-    }
-
-    if (twoFAPromptModal) {
-        const closePrompt = () => {
-            twoFAPromptModal.classList.remove('active');
-        };
-        remindLaterBtn.addEventListener('click', closePrompt);
-        twoFAPromptModal.addEventListener('click', (e) => {
-            if (e.target === twoFAPromptModal) {
-                closePrompt();
-            }
-        });
-    }
-    
-    const showMorningPrompt = "{{ show_morning_prompt|yesno:'true,false' }}" === "true";
-    if (showMorningPrompt) {
-        const todayStr = new Date().toISOString().split('T')[0];
-        const promptKey = `morningPromptCount_${todayStr}`;
-        let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0');
-
-        if (promptCount < 2) {
-            document.getElementById('morning-token-prompt').classList.add('active');
-            sessionStorage.setItem(promptKey, promptCount + 1);
-        }
-    }
-    
-    document.getElementById('close-token-prompt-btn').addEventListener('click', () => {
-        document.getElementById('morning-token-prompt').classList.remove('active');
-    });
-
-    // --- AJAX Form Submission ---
-    document.querySelectorAll('.ajax-form').forEach(form => {
-        form.addEventListener('submit', function(event) {
-            event.preventDefault();
-
-            const saveButton = this.querySelector('button[type="submit"]');
-            const originalButtonText = saveButton.innerHTML;
-            saveButton.innerHTML = '<span class="material-icons">hourglass_top</span> Saving...';
-            saveButton.disabled = true;
-
-            const formData = new FormData(this);
-            const url = this.action;
-
-            fetch(url, {
-                method: 'POST',
-                body: formData,
-                headers: {
-                    'X-CSRFToken': '{{ csrf_token }}'
-                }
-            })
-            .then(response => {
-                if (response.ok) {
-                    saveButton.innerHTML = '<span class="material-icons">check</span> Saved!';
-                    saveButton.style.backgroundColor = 'var(--color-positive)';
-                } else {
-                    saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
-                    saveButton.style.backgroundColor = 'var(--color-danger)';
-                    alert('An error occurred. Please try again.');
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                saveButton.innerHTML = '<span class="material-icons">error</span> Error!';
-                saveButton.style.backgroundColor = 'var(--color-danger)';
-                alert('A network error occurred. Please try again.');
-            })
-            .finally(() => {
-                setTimeout(() => {
-                    saveButton.innerHTML = originalButtonText;
-                    saveButton.style.backgroundColor = '';
-                    saveButton.disabled = false;
-                }, 2000);
-            });
-        });
-    });
-  });
-</script>
+    // Pass Django URLs to JavaScript
+    const dashboardDataUrl = "{% url 'get_dashboard_data' %}";
+    const placeOrderCashUrl = "{% url 'place_order_cash' %}";
+    const placeOrderOptionUrl = "{% url 'place_order_option' %}";
+    const csrfToken = "{{ csrf_token }}";
+  </script>
+  <script src="{% static 'js/dashboard_mobile.js' %}"></script>
 
 </body>
 </html>

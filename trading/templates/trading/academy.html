@@ -1,3 +1,5 @@
+
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -23,181 +25,188 @@
             transform: translateY(-5px);
             box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
         }
+        .modal-overlay {
+            transition: opacity 0.3s ease;
+        }
     </style>
 </head>
 <body class="bg-gray-50 text-gray-800">
 
     <!-- Header Section -->
     <header class="bg-white shadow-md sticky top-0 z-50">
-        <div class="container mx-auto px-6 py-4 flex justify-between items-center">
-            <a href="{% url 'home' %}" class="text-2xl font-bold text-gray-900">
+        <div class="container mx-auto px-4 sm:px-6 py-3 sm:py-4 flex justify-between items-center">
+            <a href="{% url 'home' %}" class="text-xl sm:text-2xl font-bold text-gray-900">
                 <span class="gradient-text">AlgoTrader Academy</span>
             </a>
-            <a href="{% url 'dashboard' %}" class="hidden md:flex items-center space-x-2 text-indigo-600 font-semibold hover:text-indigo-800 transition-colors">
-                <i data-lucide="layout-dashboard"></i>
+            <a href="{% url 'dashboard' %}" class="flex items-center space-x-1 sm:space-x-2 text-indigo-600 font-semibold hover:text-indigo-800 transition-colors text-sm sm:text-base">
+                <i data-lucide="layout-dashboard" class="w-4 h-4 sm:w-5 sm:h-5"></i>
                 <span>Back to Dashboard</span>
             </a>
         </div>
     </header>
 
     <!-- Main Content -->
-    <main class="container mx-auto px-6 py-12 md:py-20">
-
+    <main class="container mx-auto px-4 sm:px-6 py-8 sm:py-12 md:py-20">
         <!-- Hero Section -->
-        <section class="text-center mb-16 md:mb-24">
-            <h2 class="text-4xl md:text-6xl font-extrabold text-gray-900 leading-tight mb-4">
-                Master the Markets, Your Way
-            </h2>
-            <p class="text-lg md:text-xl text-gray-600 max-w-3xl mx-auto">
-                Choose between personalized one-to-one mentorship or collaborative group classes. Learn proven strategies from NISM-certified experts.
-            </p>
+        <section class="text-center mb-12 sm:mb-16 md:mb-24">
+            <h2 class="text-3xl sm:text-4xl md:text-5xl font-extrabold text-gray-900 leading-tight mb-3 sm:mb-4">Master the Markets, Your Way</h2>
+            <p class="text-base sm:text-lg md:text-xl text-gray-600 max-w-3xl mx-auto">Choose between personalized one-to-one mentorship or collaborative group classes. Learn proven strategies from NISM-certified experts.</p>
         </section>
 
-        <!-- NEW: Full Course Plans Section -->
-        <section class="mb-16 md:mb-24">
-            <div class="grid md:grid-cols-2 gap-8">
+        <!-- Full Course Plans Section -->
+        <section class="mb-12 sm:mb-16 md:mb-24">
+            <h3 class="text-2xl sm:text-3xl md:text-4xl font-bold text-center text-gray-900 mb-8 sm:mb-12">Comprehensive Plans</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
                 <!-- One-to-One Plan -->
-                <div class="bg-white rounded-2xl shadow-lg p-8 border border-indigo-500 flex flex-col">
-                    <h3 class="text-3xl font-bold text-indigo-600 mb-4">One-to-One Mentorship</h3>
-                    <p class="text-5xl font-bold text-gray-900 mb-6">₹30,000</p>
-                    <ul class="space-y-4 text-gray-700 mb-8 flex-grow">
-                        <li class="flex items-start"><i data-lucide="user-check" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span><strong>Exclusive One-to-One Mentorship</strong> (No group classes)</span></li>
-                        <li class="flex items-start"><i data-lucide="calendar-days" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span><strong>1 Year Full Access</strong> to Algotrading Platform</span></li>
-                        <li class="flex items-start"><i data-lucide="bar-chart-2" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span><strong>1 Year Chartink Algo Access</strong></span></li>
-                        <li class="flex items-start"><i data-lucide="star" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span>All Algotrader benefits for one year</span></li>
+                <div class="bg-white rounded-2xl shadow-lg p-6 sm:p-8 border border-indigo-500 flex flex-col card-hover-effect">
+                    <h3 class="text-xl sm:text-2xl font-bold text-indigo-600 mb-3 sm:mb-4">One-to-One Mentorship</h3>
+                    <p class="text-3xl sm:text-4xl font-bold text-gray-900 mb-4 sm:mb-6">₹30,000</p>
+                    <ul class="space-y-3 sm:space-y-4 text-gray-700 mb-6 sm:mb-8 flex-grow text-sm sm:text-base">
+                        <li class="flex items-start"><i data-lucide="user-check" class="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 mr-2 sm:mr-3 mt-0.5 sm:mt-1 flex-shrink-0"></i><span><strong>Exclusive One-to-One Mentorship</strong> (No group classes)</span></li>
+                        <li class="flex items-start"><i data-lucide="calendar-days" class="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 mr-2 sm:mr-3 mt-0.5 sm:mt-1 flex-shrink-0"></i><span><strong>1 Year Full Access</strong> to Algotrading Platform</span></li>
+                        <li class="flex items-start"><i data-lucide="bar-chart-2" class="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 mr-2 sm:mr-3 mt-0.5 sm:mt-1 flex-shrink-0"></i><span><strong>1 Year Chartink Algo Access</strong></span></li>
+                        <li class="flex items-start"><i data-lucide="star" class="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 mr-2 sm:mr-3 mt-0.5 sm:mt-1 flex-shrink-0"></i><span>All Algotrader benefits for one year</span></li>
                     </ul>
-                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-3 px-6 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
+                    <button class="enroll-btn mt-auto bg-indigo-600 text-white text-center font-semibold py-2 sm:py-3 px-4 sm:px-6 rounded-lg hover:bg-indigo-700 transition-colors text-sm sm:text-base">Enroll Now</button>
                 </div>
                 <!-- Group Classes Plan -->
-                <div class="bg-white rounded-2xl shadow-lg p-8 border border-gray-200 flex flex-col">
-                    <h3 class="text-3xl font-bold text-gray-900 mb-4">Full Course (Group Classes)</h3>
-                    <p class="text-5xl font-bold text-gray-900 mb-6">Starting from ₹4500</p>
-                    <ul class="space-y-4 text-gray-700 mb-8 flex-grow">
-                        <li class="flex items-start"><i data-lucide="users" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span>Collaborative group learning environment</span></li>
-                        <li class="flex items-start"><i data-lucide="package" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span>Includes all features from our Basic & Premium plans</span></li>
-                        <li class="flex items-start"><i data-lucide="zap" class="w-6 h-6 text-indigo-500 mr-3 mt-1 flex-shrink-0"></i><span>Access to High-Frequency Trading Algo (Premium Plan)</span></li>
+                <div class="bg-white rounded-2xl shadow-lg p-6 sm:p-8 border border-gray-200 flex flex-col card-hover-effect">
+                    <h3 class="text-xl sm:text-2xl font-bold text-gray-900 mb-3 sm:mb-4">Full Course (Group Classes)</h3>
+                    <p class="text-3xl sm:text-4xl font-bold text-gray-900 mb-4 sm:mb-6">Starting from ₹4500</p>
+                    <ul class="space-y-3 sm:space-y-4 text-gray-700 mb-6 sm:mb-8 flex-grow text-sm sm:text-base">
+                        <li class="flex items-start"><i data-lucide="users" class="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 mr-2 sm:mr-3 mt-0.5 sm:mt-1 flex-shrink-0"></i><span>Collaborative group learning environment</span></li>
+                        <li class="flex items-start"><i data-lucide="package" class="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 mr-2 sm:mr-3 mt-0.5 sm:mt-1 flex-shrink-0"></i><span>Includes all features from our Basic & Premium plans</span></li>
+                        <li class="flex items-start"><i data-lucide="zap" class="w-5 h-5 sm:w-6 sm:h-6 text-indigo-500 mr-2 sm:mr-3 mt-0.5 sm:mt-1 flex-shrink-0"></i><span>Access to High-Frequency Trading Algo (Premium Plan)</span></li>
                     </ul>
-                    <a href="{% url 'subscription' %}" class="mt-auto bg-gray-800 text-white text-center font-semibold py-3 px-6 rounded-lg hover:bg-gray-900 transition-colors">View Subscription Plans</a>
+                    <a href="{% url 'subscription' %}" class="mt-auto bg-gray-800 text-white text-center font-semibold py-2 sm:py-3 px-4 sm:px-6 rounded-lg hover:bg-gray-900 transition-colors text-sm sm:text-base">View Subscription Plans</a>
                 </div>
             </div>
         </section>
 
-        <!-- Course Curriculum Section -->
+        <!-- Course Features Section -->
         <section>
-            <h3 class="text-3xl md:text-4xl font-bold text-center text-gray-900 mb-12">
-                Individual Course Catalog
-            </h3>
-            <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-                
-                <!-- Individual Course Cards -->
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Price Action & Indicator Mastery</h4>
-                        <span class="text-xl font-bold text-indigo-600">₹1999</span>
-                    </div>
-                    <p class="text-gray-600 mb-4 flex-grow">Master chart patterns, candlestick analysis, and key indicators to read the market like a professional.</p>
-                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
-                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
+            <h3 class="text-2xl sm:text-3xl md:text-4xl font-bold text-center text-gray-900 mb-8 sm:mb-12">Course Features & Curriculum</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+                <div class="bg-white p-4 sm:p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+                    <h4 class="text-base sm:text-lg font-bold text-gray-900 mb-2 sm:mb-3">Price Action & Technical Indicators</h4>
+                    <p class="text-gray-600 text-sm sm:text-base">Master chart patterns, candlestick analysis, support/resistance, and key indicators (Moving Averages, RSI, MACD) to read the market like a professional.</p>
                 </div>
-
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Comprehensive Options Trading</h4>
-                        <span class="text-xl font-bold text-indigo-600">₹2499</span>
-                    </div>
-                    <p class="text-gray-600 mb-4 flex-grow">Learn advanced derivatives trading, from basic calls and puts to complex multi-leg strategies.</p>
-                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
-                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
+                <div class="bg-white p-4 sm:p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+                    <h4 class="text-base sm:text-lg font-bold text-gray-900 mb-2 sm:mb-3">Intraday Trading Strategies</h4>
+                    <p class="text-gray-600 text-sm sm:text-base">Learn high-probability intraday strategies, including breakout trading, scalping techniques, and how to effectively use our live dashboard scanners for momentum.</p>
                 </div>
-
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Intraday & Swing Strategies</h4>
-                        <span class="text-xl font-bold text-indigo-600">₹1799</span>
-                    </div>
-                    <p class="text-gray-600 mb-4 flex-grow">Discover proven strategies for both short-term day trading and medium-term swing trading.</p>
-                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
-                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
+                <div class="bg-white p-4 sm:p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+                    <h4 class="text-base sm:text-lg font-bold text-gray-900 mb-2 sm:mb-3">Swing Trading Strategies</h4>
+                    <p class="text-gray-600 text-sm sm:text-base">Discover how to hold positions for several days to weeks. We cover trend following, counter-trend trading, and how to use our Swing Trading Scanner to find opportunities.</p>
                 </div>
-
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Income Generation with Option Selling</h4>
-                        <span class="text-xl font-bold text-indigo-600">₹2199</span>
-                    </div>
-                    <p class="text-gray-600 mb-4 flex-grow">Learn to generate regular income by writing options and managing risk with our Nifty & Banknifty scanners.</p>
-                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
-                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
+                <div class="bg-white p-4 sm:p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+                    <h4 class="text-base sm:text-lg font-bold text-gray-900 mb-2 sm:mb-3">BTST (Buy Today, Sell Tomorrow)</h4>
+                    <p class="text-gray-600 text-sm sm:text-base">Master the art of overnight trading to capitalize on short-term market movements and gap openings, managing risk effectively.</p>
                 </div>
-
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Smart Money Concepts</h4>
-                        <span class="text-xl font-bold text-indigo-600">₹2499</span>
-                    </div>
-                    <p class="text-gray-600 mb-4 flex-grow">Track and trade alongside institutional investors by understanding their market-moving strategies.</p>
-                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
-                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
+                <div class="bg-white p-4 sm:p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+                    <h4 class="text-base sm:text-lg font-bold text-gray-900 mb-2 sm:mb-3">Index & Stock Options Trading</h4>
+                    <p class="text-gray-600 text-sm sm:text-base">A deep dive into derivatives, from basic calls and puts to understanding option greeks, volatility, and multi-leg strategies for both Nifty/Banknifty and individual stocks.</p>
                 </div>
-
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Introduction to Algotrading</h4>
-                        <span class="text-xl font-bold text-indigo-600">₹1499</span>
-                    </div>
-                    <p class="text-gray-600 mb-4 flex-grow">Learn the fundamentals of automated trading systems and how to leverage them with Chartink.</p>
-                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
-                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
+                <div class="bg-white p-4 sm:p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+                    <h4 class="text-base sm:text-lg font-bold text-gray-900 mb-2 sm:mb-3">Option Selling & Hedging</h4>
+                    <p class="text-gray-600 text-sm sm:text-base">Learn to generate regular income by writing options and managing risk. We cover hedging your portfolio or individual trades using Futures and Options to protect against adverse moves.</p>
                 </div>
-
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Commodity Trading Essentials</h4>
-                        <span class="text-xl font-bold text-indigo-600">₹1599</span>
-                    </div>
-                    <p class="text-gray-600 mb-4 flex-grow">Understand the dynamics of the commodities market and learn effective trading techniques.</p>
-                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
-                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
-                </div>
-
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">BTST (Buy Today, Sell Tomorrow)</h4>
-                        <span class="text-xl font-bold text-indigo-600">₹1499</span>
-                    </div>
-                    <p class="text-gray-600 mb-4 flex-grow">Master the art of overnight trading to capitalize on short-term market movements.</p>
-                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
-                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
-                </div>
-
-                <div class="bg-white p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect flex flex-col">
-                    <div class="flex items-center justify-between mb-3">
-                        <h4 class="text-lg font-bold text-gray-900">Strategy Development Workshop</h4>
-                        <span class="text-xl font-bold text-indigo-600">₹2299</span>
-                    </div>
-                    <p class="text-gray-600 mb-4 flex-grow">Learn to design, backtest, and deploy your own unique trading strategies from scratch.</p>
-                    <p class="text-sm font-semibold text-green-600 mb-4">+ 1 Week Access to High-Frequency Algo</p>
-                    <a href="{% url 'subscription' %}" class="mt-auto bg-indigo-600 text-white text-center font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">Enroll Now</a>
+                <div class="bg-white p-4 sm:p-6 rounded-lg shadow-md border border-gray-100 card-hover-effect">
+                    <h4 class="text-base sm:text-lg font-bold text-gray-900 mb-2 sm:mb-3">Chartink Scanners & Algotrading</h4>
+                    <p class="text-gray-600 text-sm sm:text-base">Learn to build, backtest, and deploy your own automated trading strategies using our powerful Chartink integration without writing a single line of code.</p>
                 </div>
             </div>
         </section>
-
     </main>
 
     <!-- Footer -->
-    <footer class="bg-gray-800 text-white mt-16">
-        <div class="container mx-auto px-6 py-8 text-center">
-            <h3 class="text-2xl font-bold mb-4">Ready to Start Your Trading Journey?</h3>
-            <p class="mb-6">Contact us today to enroll and take the first step towards financial mastery.</p>
-            <div class="inline-block bg-indigo-600 text-white font-bold py-3 px-8 rounded-lg text-lg hover:bg-indigo-700 transition-colors">
-                <a href="tel:7749995311">Contact to Enroll: 7749995311</a>
-            </div>
-            <p class="mt-8 text-gray-400 text-sm">&copy; 2025 AlgoTrader by Ione Algo Solution. All Rights Reserved.</p>
+    <footer class="bg-gray-800 text-white mt-12 sm:mt-16">
+        <div class="container mx-auto px-4 sm:px-6 py-6 sm:py-8 text-center">
+            <p class="mt-6 sm:mt-8 text-gray-400 text-xs sm:text-sm">&copy; 2025 AlgoTrader by Ione Algo Solution. All Rights Reserved.</p>
         </div>
     </footer>
 
+    <!-- Payment Modal -->
+    <div id="payment-modal" class="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center p-4 z-50 hidden modal-overlay">
+        <div class="bg-white rounded-2xl shadow-2xl p-6 sm:p-8 max-w-lg w-full text-gray-800 relative max-h-[90vh] overflow-y-auto">
+            <button id="close-modal-btn" class="absolute top-3 sm:top-4 right-3 sm:right-4 text-gray-500 hover:text-gray-800">
+                <i data-lucide="x" class="w-6 h-6 sm:w-8 sm:h-8"></i>
+            </button>
+            <h2 class="text-xl sm:text-2xl font-bold text-center mb-2 sm:mb-3">Complete Your Enrollment</h2>
+            <p class="text-center text-gray-600 mb-4 sm:mb-6 text-sm sm:text-base">To enroll in the <strong id="modal-course-title" class="text-indigo-600"></strong> course, please complete the payment below.</p>
+            <div class="bg-indigo-50 p-4 sm:p-6 rounded-lg text-center mb-4 sm:mb-6">
+                <p class="text-base sm:text-lg text-gray-700">Amount to Pay</p>
+                <p class="text-3xl sm:text-4xl font-extrabold text-indigo-600" id="modal-course-price"></p>
+            </div>
+            <div class="flex flex-col sm:flex-row items-center gap-6 sm:gap-8">
+                <div class="flex-1 text-center">
+                    <h4 class="font-semibold mb-2 text-sm sm:text-base">Scan QR Code to Pay</h4>
+                    <img src="{% static 'images/upi_qr.png' %}" alt="UPI QR Code" class="w-32 h-32 sm:w-48 sm:h-48 mx-auto rounded-lg bg-white p-2 shadow-md">
+                </div>
+                <div class="flex-1">
+                    <h4 class="font-semibold mb-3 sm:mb-4 text-center sm:text-left text-sm sm:text-base">Or Pay Using UPI ID</h4>
+                    <div class="space-y-2 sm:space-y-3">
+                        <div class="bg-gray-100 p-2 sm:p-3 rounded-lg flex justify-between items-center">
+                            <span id="upi-id" class="font-mono text-gray-700 text-sm sm:text-base">charpe.amol193@oksbi</span>
+                            <button class="copy-btn" data-copy-target="upi-id"><i data-lucide="copy" class="w-4 h-4 sm:w-5 sm:h-5"></i></button>
+                        </div>
+                        <div class="bg-gray-100 p-2 sm:p-3 rounded-lg flex justify-between items-center">
+                            <span id="upi-number" class="font-mono text-gray-700 text-sm sm:text-base">7749995311</span>
+                            <button class="copy-btn" data-copy-target="upi-number"><i data-lucide="copy" class="w-4 h-4 sm:w-5 sm:h-5"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-6 sm:mt-8 p-3 sm:p-4 bg-green-50 border-l-4 border-green-500">
+                <h4 class="font-bold text-green-800 text-sm sm:text-base">After Payment:</h4>
+                <p class="text-green-700 text-sm sm:text-base">Please send a screenshot of your payment to <strong class="font-mono">7749995311</strong> on WhatsApp to receive your license key instantly.</p>
+            </div>
+        </div>
+    </div>
+
     <script>
         lucide.createIcons();
+        const paymentModal = document.getElementById('payment-modal');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const enrollButtons = document.querySelectorAll('.enroll-btn');
+        const modalCourseTitle = document.getElementById('modal-course-title');
+        const modalCoursePrice = document.getElementById('modal-course-price');
+
+        enrollButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                const title = button.dataset.courseTitle;
+                const price = button.dataset.coursePrice;
+                modalCourseTitle.textContent = title;
+                modalCoursePrice.textContent = `₹${price}`;
+                paymentModal.classList.remove('hidden');
+            });
+        });
+
+        const closeModal = () => {
+            paymentModal.classList.add('hidden');
+        };
+
+        closeModalBtn.addEventListener('click', closeModal);
+        paymentModal.addEventListener('click', (e) => {
+            if (e.target === paymentModal) {
+                closeModal();
+            }
+        });
+
+        document.querySelectorAll('.copy-btn').forEach(button => {
+            button.addEventListener('click', () => {
+                const targetId = button.dataset.copyTarget;
+                const textToCopy = document.getElementById(targetId).innerText;
+                navigator.clipboard.writeText(textToCopy).then(() => {
+                    button.innerHTML = '<i data-lucide="check" class="text-green-500 w-4 h-4 sm:w-5 sm:h-5"></i>';
+                    lucide.createIcons();
+                    setTimeout(() => {
+                        button.innerHTML = '<i data-lucide="copy" class="w-4 h-4 sm:w-5 sm:h-5"></i>';
+                        lucide.createIcons();
+                    }, 2000);
+                });
+            });
+        });
     </script>
 </body>
 </html>
