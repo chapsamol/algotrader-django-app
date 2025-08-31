@@ -1467,53 +1467,185 @@ def place_order_option(request):
     return redirect('dashboard')
 
 @login_required
+@require_http_methods(["POST"]) # Use POST for individual square off
 def square_off_trade(request, trade_group_id):
+    """
+    Squares off all trades within a specific group for the user via an AJAX request.
+    """
     trades_to_close = Trade.objects.filter(trade_group_id=trade_group_id, account__user=request.user, status='OPEN')
-    if not trades_to_close:
-        return redirect('dashboard')
+    if not trades_to_close.exists():
+        return JsonResponse({'status': 'error', 'message': 'No open trades found for this group.'}, status=404)
 
-    symbol_to_report = trades_to_close.first().symbol
+    # Use a single primary account's Kite connection for fetching live data
+    primary_account = Account.objects.filter(user=request.user, is_master=True).first()
+    if not primary_account:
+        primary_account = Account.objects.filter(user=request.user).first()
+    
+    if not primary_account or not primary_account.access_token:
+        return JsonResponse({'status': 'error', 'message': 'Primary trading account not connected.'}, status=400)
+    
+    kite_data_fetcher = get_kite(primary_account)
+
+    success_count = 0
+    error_messages = []
 
     for trade in trades_to_close:
         kite = get_kite(trade.account)
-        if not kite: continue
+        if not kite:
+            error_messages.append(f"Account '{trade.account.account_name}' for symbol {trade.symbol} is not connected.")
+            continue
 
         try:
             exit_transaction_type = kite.TRANSACTION_TYPE_SELL if trade.transaction_type == kite.TRANSACTION_TYPE_BUY else kite.TRANSACTION_TYPE_BUY
-            exchange = kite.EXCHANGE_NFO if trade.trade_type == 'OPTION' else kite.EXCHANGE_NSE
-            ltp_data = kite.ltp(f"{exchange}:{trade.symbol}")
-            ltp = ltp_data[f"{exchange}:{trade.symbol}"]["last_price"]
-
-            if trade.trade_type == 'OPTION':
-                limit_price = round_to_tick(ltp * 0.95)
-                order_type = kite.ORDER_TYPE_LIMIT
-            else:
-                limit_price = None
+            order_type = None
+            price = None
+            
+            if trade.trade_type == 'CASH':
+                exchange = kite.EXCHANGE_NSE
                 order_type = kite.ORDER_TYPE_MARKET
-
+            elif trade.trade_type == 'OPTION':
+                exchange = kite.EXCHANGE_NFO
+                order_type = kite.ORDER_TYPE_LIMIT
+                instrument = f"{exchange}:{trade.symbol}"
+                quote = kite_data_fetcher.quote(instrument)
+                market_depth = quote[instrument]['depth']
+                
+                if exit_transaction_type == kite.TRANSACTION_TYPE_SELL and market_depth['buy']:
+                    bid_price = market_depth['buy'][0]['price']
+                    price = round_to_tick(bid_price * 0.99)
+                elif exit_transaction_type == kite.TRANSACTION_TYPE_BUY and market_depth['sell']:
+                    ask_price = market_depth['sell'][0]['price']
+                    price = round_to_tick(ask_price * 1.01)
+                else:
+                    order_type = kite.ORDER_TYPE_MARKET
+                    order_logger.warning(f"SQUARE OFF: No market depth for {trade.symbol}, falling back to MARKET.")
+            
             order_id = kite.place_order(
-                variety=kite.VARIETY_REGULAR, exchange=exchange,
-                tradingsymbol=trade.symbol, transaction_type=exit_transaction_type,
-                quantity=trade.quantity, product=kite.PRODUCT_MIS,
-                order_type=order_type, price=limit_price
+                variety=kite.VARIETY_REGULAR,
+                exchange=exchange,
+                tradingsymbol=trade.symbol,
+                transaction_type=exit_transaction_type,
+                quantity=trade.quantity,
+                product=kite.PRODUCT_MIS,
+                order_type=order_type,
+                price=price if order_type == kite.ORDER_TYPE_LIMIT else None
             )
 
             trade.status = 'PENDING_EXIT'
             trade.exit_order_id = order_id
             trade.save()
-            order_logger.info(
-                f"PLACED [SQUARE OFF] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Exit Order ID: {order_id}")
+            order_logger.info(f"SQUARE OFF: Placed exit for {trade.symbol}, Order ID: {order_id}")
+            success_count += 1
         except Exception as e:
-            order_logger.error(
-                f"FAILED [SQUARE OFF] - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Reason: {e}")
+            error_msg = f"Failed to square off {trade.symbol}: {e}"
+            error_messages.append(error_msg)
+            order_logger.error(f"SQUARE OFF FAILED - Account: {trade.account.account_name}, Symbol: {trade.symbol}, Reason: {e}")
 
-    send_telegram_message(f"✅ SQUARE OFF: Trade for <b>{symbol_to_report}</b> has been exited.")
+    if not error_messages:
+        message = f"Successfully initiated square off for {success_count} trade(s)."
+        return JsonResponse({'status': 'ok', 'message': message})
+    else:
+        message = f"Completed with errors. Initiated square off for {success_count} trade(s)."
+        return JsonResponse({'status': 'error', 'message': message, 'errors': error_messages}, status=207)
 
-    return redirect('dashboard')
+@login_required
+@require_POST
+def square_off_all_trades(request):
+    """
+    Squares off all open cash and option trades for the user via AJAX.
+    """
+    trades_to_close = Trade.objects.filter(account__user=request.user, status='OPEN')
+    if not trades_to_close.exists():
+        return JsonResponse({'status': 'ok', 'message': 'No open positions to square off.'})
 
+    primary_account = Account.objects.filter(user=request.user, is_master=True).first() or Account.objects.filter(user=request.user).first()
+    if not primary_account or not primary_account.access_token:
+        return JsonResponse({'status': 'error', 'message': 'Primary trading account not connected.'}, status=400)
+    
+    kite_data_fetcher = get_kite(primary_account)
+    success_count = 0
+    error_messages = []
 
-    return JsonResponse(data)
+    for trade in trades_to_close:
+        kite = get_kite(trade.account)
+        if not kite:
+            error_messages.append(f"Account '{trade.account.account_name}' for {trade.symbol} not connected.")
+            continue
 
+        try:
+            exit_transaction_type = kite.TRANSACTION_TYPE_SELL if trade.transaction_type == kite.TRANSACTION_TYPE_BUY else kite.TRANSACTION_TYPE_BUY
+            
+            order_type, price, exchange = None, None, None
+            
+            if trade.trade_type == 'CASH':
+                exchange = kite.EXCHANGE_NSE
+                order_type = kite.ORDER_TYPE_MARKET
+            elif trade.trade_type == 'OPTION':
+                exchange = kite.EXCHANGE_NFO
+                order_type = kite.ORDER_TYPE_LIMIT
+                instrument = f"{exchange}:{trade.symbol}"
+                quote = kite_data_fetcher.quote(instrument)
+                market_depth = quote[instrument]['depth']
+                
+                if exit_transaction_type == kite.TRANSACTION_TYPE_SELL and market_depth['buy']:
+                    price = round_to_tick(market_depth['buy'][0]['price'] * 0.99)
+                elif exit_transaction_type == kite.TRANSACTION_TYPE_BUY and market_depth['sell']:
+                    price = round_to_tick(market_depth['sell'][0]['price'] * 1.01)
+                else:
+                    order_type = kite.ORDER_TYPE_MARKET
+                    order_logger.warning(f"SQUARE OFF ALL: No depth for {trade.symbol}, using MARKET.")
+            
+            order_id = kite.place_order(
+                variety=kite.VARIETY_REGULAR, exchange=exchange, tradingsymbol=trade.symbol,
+                transaction_type=exit_transaction_type, quantity=trade.quantity,
+                product=kite.PRODUCT_MIS, order_type=order_type,
+                price=price if order_type == kite.ORDER_TYPE_LIMIT else None
+            )
+
+            trade.status = 'PENDING_EXIT'
+            trade.exit_order_id = order_id
+            trade.save()
+            order_logger.info(f"SQUARE OFF ALL: Placed exit for {trade.symbol}, ID: {order_id}")
+            success_count += 1
+
+        except Exception as e:
+            error_msg = f"Failed for {trade.symbol}: {e}"
+            error_messages.append(error_msg)
+            order_logger.error(f"SQUARE OFF ALL FAILED: Account {trade.account.account_name}, Symbol {trade.symbol}, Reason: {e}")
+
+    if not error_messages:
+        return JsonResponse({'status': 'ok', 'message': f"Successfully initiated square off for all {success_count} open position(s)."})
+    else:
+        return JsonResponse({'status': 'error', 'message': f"Completed with errors. Initiated for {success_count} position(s).", 'errors': error_messages}, status=207)
+
+@login_required
+def get_overall_pnl(request):
+    """
+    API endpoint to calculate and return the total real-time P&L for all open trades.
+    """
+    total_pnl = 0
+    open_trades_qs = Trade.objects.filter(account__user=request.user, status='OPEN')
+    
+    if not open_trades_qs.exists():
+        return JsonResponse({'overall_pnl': 0})
+
+    try:
+        instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
+        live_data = json.loads(redis_client.get('live_data') or '{}')
+
+        for trade in open_trades_qs:
+            token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
+            ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
+            
+            if ltp and trade.entry_price:
+                pnl = (ltp - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - ltp) * trade.quantity
+                total_pnl += pnl
+                
+    except Exception as e:
+        logger.error(f"Error calculating overall P&L for user {request.user.username}: {e}")
+        return JsonResponse({'error': 'Could not calculate P&L.'}, status=500)
+
+    return JsonResponse({'overall_pnl': total_pnl})
 @login_required
 def send_telegram_view(request):
     if request.method == 'POST':

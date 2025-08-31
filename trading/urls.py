@@ -73,6 +73,8 @@ urlpatterns = [
     path('api/toggle_algo_status/<int:account_id>/<str:engine_type>/', views.toggle_algo_status, name='toggle_algo_status'), # <-- THIS LINE IS THE FIX
 
 # --- NEW: Analysis Hub & Backtester URLs ---
+    path('api/get_overall_pnl/', views.get_overall_pnl, name='get_overall_pnl'),
+    path('api/square_off_all/', views.square_off_all_trades, name='square_off_all_trades'),
 
     # Main page for the Analysis Hub
     path('backtester/', views.backtester_view, name='backtester'),

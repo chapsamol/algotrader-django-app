@@ -3,7 +3,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Make sure the feather icons are replaced on load
     feather.replace();
 
-    // --- F&O Stock List ---
+    // --- F&O Stock List (Example, should be managed server-side ideally) ---
     const FNO_STOCKS = [
         "360ONE", "ABB", "APLAPOLLO", "AUBANK", "ADANIENSOL", "ADANIENT", "ADANIGREEN",
         "ADANIPORTS", "ATGL", "ABCAPITAL", "ABFRL", "ALKEM", "AMBER", "AMBUJACEM",
@@ -41,6 +41,16 @@ document.addEventListener('DOMContentLoaded', function() {
     const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
     let soundEnabled = true;
 
+    const bellIcon = document.getElementById('notification-bell');
+    if (bellIcon) {
+        bellIcon.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            bellIcon.classList.toggle('active', soundEnabled);
+            bellIcon.classList.toggle('muted', !soundEnabled);
+            playSound(soundEnabled ? highSynth : lowSynth, 'C4');
+        });
+    }
+
     document.body.addEventListener('click', () => Tone.start(), { once: true });
 
     function playSound(synth, note, duration = '8n') {
@@ -54,17 +64,16 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- Dashboard Data Update Logic ---
     let isUserInteracting = false;
     async function updateDashboardData() {
-        if (isUserInteracting) return; // Pause refresh on hover
+        if (isUserInteracting) return;
         try {
-            // Use the global variable defined in the HTML
             const response = await fetch(dashboardDataUrl);
             if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
             const data = await response.json();
 
             renderStockList('top-gaining-stocks', data.top_gainers, 'gainer');
             renderStockList('top-losing-stocks', data.top_losers, 'loser');
-            renderSectorList('top-gaining-sectors', data.top_sectors, 'gainer');
-            renderSectorList('top-falling-sectors', data.bottom_sectors, 'loser');
+            renderSectorList('top-gaining-sectors', data.top_sectors);
+            renderSectorList('top-falling-sectors', data.bottom_sectors);
             renderOpenPositions(data.grouped_trades);
             
             if (data.simulation_trades) {
@@ -79,13 +88,14 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function checkAlerts(stocks, type) {
-        if (!stocks) return;
+        if (!stocks || !bellIcon) return;
         let anyAlerts = false;
         stocks.forEach(stock => {
             const key = `alerted_${stock.symbol}_${type}`;
             let shouldAlert = false;
+            const ltp = stock.ltp;
 
-             if (type === 'gainer' && stock.day_high > 0) {
+            if (type === 'gainer' && stock.day_high > 0) {
                 if (ltp >= stock.day_high * 0.998) shouldAlert = true;
             } else if (type === 'loser' && stock.day_low > 0) {
                 if (ltp <= stock.day_low * 1.002) shouldAlert = true;
@@ -94,7 +104,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (shouldAlert) {
                 anyAlerts = true;
                 if (!sessionStorage.getItem(key)) {
-                    play(type === 'gainer' ? 'C5' : 'C3');
+                    playSound(type === 'gainer' ? highSynth : lowSynth, 'C5');
                     sessionStorage.setItem(key, 'true');
                 }
             } else {
@@ -102,16 +112,13 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
         
-        // Toggle the main bell icon's vibrating class based on any active alerts
         if (anyAlerts) {
             bellIcon.classList.add('vibrating');
         } else {
             bellIcon.classList.remove('vibrating');
         }
     }
-    // --- END OF FIX ---
 
-    
     function renderStockList(containerId, items, type) {
         const container = document.getElementById(containerId);
         if (!container) return;
@@ -172,7 +179,6 @@ document.addEventListener('DOMContentLoaded', function() {
         let content = '';
         if (items && items.length > 0) {
             items.forEach(sector => {
-                // BUG FIX: Determine color and prefix based on the actual value
                 const isPositive = sector.change >= 0;
                 const changeColor = isPositive ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
                 const changePrefix = isPositive ? '+' : '';
@@ -188,7 +194,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         container.innerHTML = content;
     }
-
 
     function renderOpenPositions(grouped_trades) {
         const container = document.getElementById('open-positions-container');
@@ -219,9 +224,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         <td>${trades.map(t => `<div>₹${t.entry_price.toFixed(2)}</div>`).join('')}</td>
                         <td class="${pnlClass}" style="font-weight: 600;">₹${totalPnl.toFixed(2)}</td>
                         <td>
-                            <a href="/square_off/${groupId}/" class="btn btn-square-off">
+                            <button class="btn btn-square-off btn-square-off-ajax" data-group-id="${groupId}">
                                 <i data-feather="x-circle" class="icon"></i> Square Off
-                            </a>
+                            </button>
                         </td>
                     </tr>
                 `;
@@ -234,7 +239,6 @@ document.addEventListener('DOMContentLoaded', function() {
         container.innerHTML = content;
         feather.replace();
     }
-    
 
     function renderSimulationTrades(trades) {
         const container = document.getElementById('simulation-trades-container');
@@ -244,17 +248,9 @@ document.addEventListener('DOMContentLoaded', function() {
             <table>
                 <thead>
                     <tr>
-                        <th>Symbol</th>
-                        <th>Type</th>
-                        <th>Entry</th>
-                        <th>Exit</th>
-                        <th>Target</th>
-                        <th>Stop Loss</th>
-                        <th>P&L</th>
-                        <th>Status</th>
-                        <th>Entry Time (IST)</th>
-                        <th>Exit Time (IST)</th>
-                        <th>Exit Reason</th>
+                        <th>Symbol</th><th>Type</th><th>Entry</th><th>Exit</th><th>Target</th>
+                        <th>Stop Loss</th><th>P&L</th><th>Status</th><th>Entry Time (IST)</th>
+                        <th>Exit Time (IST)</th><th>Exit Reason</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -268,162 +264,117 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 content += `
                     <tr>
-                        <td>${trade.symbol}</td>
-                        <td>${trade.option_type}</td>
-                        <td>₹${trade.entry_price.toFixed(2)}</td>
-                        <td>${exitPrice}</td>
-                        <td>₹${trade.target_price.toFixed(2)}</td>
-                        <td>₹${trade.stop_loss_price.toFixed(2)}</td>
-                        <td class="${pnlClass}">${pnl}</td>
-                        <td>${trade.status}</td>
-                        <td>${trade.entry_time || 'N/A'}</td>
-                        <td>${trade.exit_time || 'N/A'}</td>
+                        <td>${trade.symbol}</td><td>${trade.option_type}</td>
+                        <td>₹${trade.entry_price.toFixed(2)}</td><td>${exitPrice}</td>
+                        <td>₹${trade.target_price.toFixed(2)}</td><td>₹${trade.stop_loss_price.toFixed(2)}</td>
+                        <td class="${pnlClass}">${pnl}</td><td>${trade.status}</td>
+                        <td>${trade.entry_time || 'N/A'}</td><td>${trade.exit_time || 'N/A'}</td>
                         <td>${trade.exit_reason || 'N/A'}</td>
                     </tr>
                 `;
             });
         } else {
-            content += '<tr><td colspan="9" class="empty-state">No simulation trades for today.</td></tr>';
+            content += '<tr><td colspan="11" class="empty-state">No simulation trades for today.</td></tr>';
         }
 
         content += '</tbody></table>';
         container.innerHTML = content;
     }
 
-    // --- Sequential Modal Logic ---
+    async function updateOverallPnl() {
+        try {
+            const response = await fetch(getOverallPnlUrl);
+            if (!response.ok) throw new Error(`Server responded with status: ${response.status}`);
+            const data = await response.json();
+            const pnlValueEl = document.getElementById('overall-pnl-value');
+            
+            if (pnlValueEl) {
+                const pnl = parseFloat(data.overall_pnl);
+                pnlValueEl.classList.remove('loading');
+                pnlValueEl.textContent = `₹${pnl.toFixed(2)}`;
+                pnlValueEl.className = 'pnl-value';
+                if (pnl > 0) pnlValueEl.classList.add('positive-pnl');
+                else if (pnl < 0) pnlValueEl.classList.add('negative-pnl');
+            }
+        } catch (error) {
+            console.error("Failed to fetch overall P&L:", error);
+            const pnlValueEl = document.getElementById('overall-pnl-value');
+            if (pnlValueEl) {
+                pnlValueEl.textContent = 'Error';
+                pnlValueEl.className = 'pnl-value error';
+            }
+        }
+    }
+
+    document.getElementById('square-off-all-btn')?.addEventListener('click', async function() {
+        if (!confirm('Are you sure you want to square off ALL open positions? This action cannot be undone.')) return;
+
+        this.disabled = true;
+        this.innerHTML = '<i data-feather="loader" class="icon spin"></i> Squaring Off...';
+        feather.replace();
+
+        try {
+            const response = await fetch(squareOffAllUrl, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' }
+            });
+            const result = await response.json();
+            alert(result.message || 'An unknown error occurred.');
+        } catch (error) {
+            console.error('Error during square off all:', error);
+            alert('A network error occurred. Please check your connection and open positions manually.');
+        } finally {
+            setTimeout(() => {
+                this.disabled = false;
+                this.innerHTML = '<i data-feather="zap" class="icon"></i> Square Off All';
+                feather.replace();
+                updateDashboardData();
+                updateOverallPnl();
+            }, 1000);
+        }
+    });
+
+    document.getElementById('open-positions-container')?.addEventListener('click', async function(event) {
+        const button = event.target.closest('.btn-square-off-ajax');
+        if (!button) return;
+
+        const groupId = button.dataset.groupId;
+        if (!confirm(`Are you sure you want to square off this position?`)) return;
+
+        button.disabled = true;
+        button.innerHTML = '<i data-feather="loader" class="icon spin"></i> Exiting...';
+        feather.replace();
+
+        try {
+            const url = squareOffTradeUrl.replace('0', groupId);
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' }
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.message || 'Server error');
+        } catch (error) {
+            console.error('Error during individual square off:', error);
+            alert(`Failed to square off trade: ${error.message}`);
+        } finally {
+            updateDashboardData();
+            updateOverallPnl();
+        }
+    });
+
     const disclaimerModal = document.getElementById('disclaimer-modal');
-    const closeDisclaimerBtn = document.getElementById('close-disclaimer-btn');
-    const twoFAPromptModal = document.getElementById('2fa-prompt-modal');
-    const remindLaterBtn = document.getElementById('remind-later-btn');
-    const twoFASuccessModal = document.getElementById('2fa-success-modal');
-    const closeSuccessBtn = document.getElementById('close-success-btn');
-
-    function showPromptModal() {
-        if (twoFAPromptModal) {
-            twoFAPromptModal.classList.add('active');
-        }
-    }
-
-    function showSuccessModal() {
-        if (twoFASuccessModal) {
-            twoFASuccessModal.classList.add('active');
-        } else {
-            showPromptModal();
-        }
-    }
-
     if (disclaimerModal && !sessionStorage.getItem('disclaimerShown')) {
         disclaimerModal.classList.add('active');
-        
-        const closeDisclaimer = () => {
+        disclaimerModal.addEventListener('click', () => {
             disclaimerModal.classList.remove('active');
             sessionStorage.setItem('disclaimerShown', 'true');
-            showSuccessModal(); 
-        };
-
-        closeDisclaimerBtn.addEventListener('click', closeDisclaimer);
-        disclaimerModal.addEventListener('click', (e) => {
-            if (e.target === disclaimerModal) {
-                closeDisclaimer();
-            }
-        });
-    } else {
-        showSuccessModal();
+        }, { once: true });
     }
-
-    if (twoFASuccessModal && closeSuccessBtn) {
-        const closeSuccess = () => {
-            twoFASuccessModal.classList.remove('active');
-            // This URL needs to be passed from the template if it's dynamic
-            // For now, assuming it's a fixed URL or handled elsewhere
-            fetch("/clear_2fa_success_flag/"); 
-        };
-        closeSuccessBtn.addEventListener('click', closeSuccess);
-    }
-
-    if (twoFAPromptModal && remindLaterBtn) {
-        const closePrompt = () => {
-            twoFAPromptModal.classList.remove('active');
-        };
-        remindLaterBtn.addEventListener('click', closePrompt);
-        twoFAPromptModal.addEventListener('click', (e) => {
-            if (e.target === twoFAPromptModal) {
-                closePrompt();
-            }
-        });
-    }
-    
-    // This logic relies on a variable from the template. It's better to handle this check
-    // by adding a data-attribute to the body or a specific element.
-    const morningPromptEl = document.getElementById('morning-token-prompt');
-    if (morningPromptEl && morningPromptEl.dataset.show === 'true') {
-        const todayStr = new Date().toISOString().split('T')[0];
-        const promptKey = `morningPromptCount_${todayStr}`;
-        let promptCount = parseInt(sessionStorage.getItem(promptKey) || '0');
-
-        if (promptCount < 2) {
-            morningPromptEl.classList.add('active');
-            sessionStorage.setItem(promptKey, promptCount + 1);
-        }
-    }
-    
-    const closeTokenBtn = document.getElementById('close-token-prompt-btn');
-    if(closeTokenBtn) {
-        closeTokenBtn.addEventListener('click', () => {
-            document.getElementById('morning-token-prompt').classList.remove('active');
-        });
-    }
-
-
-    // --- AJAX Form Submission ---
-    document.querySelectorAll('.ajax-form').forEach(form => {
-        form.addEventListener('submit', function(event) {
-            event.preventDefault();
-
-            const saveButton = this.querySelector('button[type="submit"]');
-            const originalButtonText = saveButton.innerHTML;
-            saveButton.innerHTML = '<i data-feather="loader" class="icon"></i> Saving...';
-            feather.replace();
-            saveButton.disabled = true;
-
-            const formData = new FormData(this);
-            const url = this.action;
-
-            fetch(url, {
-                method: 'POST',
-                body: formData,
-                headers: {
-                    'X-CSRFToken': csrfToken // Use the global CSRF token
-                }
-            })
-            .then(response => {
-                if (response.ok) {
-                    saveButton.innerHTML = '<i data-feather="check" class="icon"></i> Saved!';
-                    saveButton.style.backgroundColor = 'var(--md-sys-color-positive)';
-                } else {
-                    saveButton.innerHTML = '<i data-feather="x" class="icon"></i> Error!';
-                    saveButton.style.backgroundColor = 'var(--md-sys-color-negative)';
-                }
-                feather.replace();
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                saveButton.innerHTML = '<i data-feather="x" class="icon"></i> Error!';
-                saveButton.style.backgroundColor = 'var(--md-sys-color-negative)';
-                feather.replace();
-            })
-            .finally(() => {
-                setTimeout(() => {
-                    saveButton.innerHTML = originalButtonText;
-                    saveButton.style.backgroundColor = '';
-                    saveButton.disabled = false;
-                    feather.replace();
-                }, 2000);
-            });
-        });
-    });
     
     // --- Initial load and interval ---
-    updateDashboardData(); // Load data immediately
-    setInterval(updateDashboardData, 5000); // Refresh every 5 seconds
+    updateDashboardData();
+    updateOverallPnl();
+    setInterval(updateDashboardData, 3000);
+    setInterval(updateOverallPnl, 1500);
 });
+
