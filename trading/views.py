@@ -1930,88 +1930,164 @@ def get_overall_pnl(request):
 def live_tracker_view(request):
     """Renders the live trade tracker page."""
     return render(request, 'trading/live_tracker.html')
+    
+def find_nearest_monthly_expiry(today, available_expiries):
+    """
+    Finds the nearest valid monthly expiry date from a set of available dates.
+    Monthly expiries are typically the last Thursday of the month.
+
+    :param today: The current date (datetime.date object).
+    :param available_expiries: A set of actual expiry dates (datetime.date objects) from the broker.
+    :return: The nearest monthly expiry date (datetime.date object) or None if not found.
+    """
+    # Check the next 4 months for a valid expiry.
+    for i in range(4):
+        year, month = today.year, today.month
+        
+        # Correctly increment month and year
+        month += i
+        if month > 12:
+            year += (month - 1) // 12
+            month = (month - 1) % 12 + 1
+
+        # Find the last Thursday of that month
+        last_day = calendar.monthrange(year, month)[1]
+        last_date_of_month = date(year, month, last_day)
+        offset = (last_date_of_month.weekday() - 3 + 7) % 7  # 3 is Thursday
+        last_thursday = last_date_of_month - timedelta(days=offset)
+
+        # If this calculated expiry is on or after today AND it exists in the broker's list, we've found our target.
+        if last_thursday >= today and last_thursday in available_expiries:
+            return last_thursday
+            
+    return None # Return None if no suitable monthly expiry is found in the next few months
+
+
+def get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data):
+    """
+    Fetches LTP for an option symbol.
+    First checks the Redis cache, then falls back to the Kite API.
+    If fetched from API, it also subscribes to the websocket for live updates.
+    """
+    # 1. Check for live data in cache
+    option_live_data = live_ohlc_data.get(trade_symbol)
+    if option_live_data and option_live_data.get('ltp'):
+        return option_live_data['ltp']
+
+    # 2. Fallback to API call if not in cache
+    try:
+        kite = get_kite(primary_account)
+        ltp_data = kite.ltp(f"NFO:{trade_symbol}")
+        last_price = ltp_data[f"NFO:{trade_symbol}"]['last_price']
+
+        # 3. Subscribe to the token for future updates
+        instrument_token = next(
+            (token for token, inst in instrument_map.items() 
+             if inst.get('tradingsymbol') == trade_symbol and inst.get('exchange') == 'NFO'), 
+            None
+        )
+        if instrument_token:
+            # The key for the map is instrument_token, not symbol
+            redis_client.publish('subscribe_tokens', json.dumps([int(instrument_token)]))
+            logger.info(f"Subscribing to token {instrument_token} for {trade_symbol}")
+
+        return last_price
+    except Exception as e:
+        logger.error(f"Failed to fetch LTP for {trade_symbol} via API: {e}")
+        return None
+
 
 @login_required
 @user_passes_test(is_superuser)
 @require_POST
 def place_tracker_trade(request):
     """
-    Places a simulated trade for the live tracker. Now finds the CLOSEST
-    available option strike instead of an exact match.
+    Places a simulated trade for the live tracker.
+    IMPROVEMENT: Finds the closest available option strike for the NEAREST MONTHLY expiry date.
     """
     trade_type = request.POST.get('trade_type')
     symbol = request.POST.get('symbol')
     transaction_type = request.POST.get('transaction_type')
     option_type = request.POST.get('option_type', '')
     IST = pytz.timezone('Asia/Kolkata')
+    today_ist = datetime.now(IST).date()
 
     try:
         primary_account = Account.objects.get(user=request.user, is_master=True)
         
+        # --- 1. Fetch and Validate Prerequisite Data ---
         instrument_map_json = redis_client.get('instrument_map')
         live_ohlc_data_json = redis_client.get('live_ohlc_data')
 
         if not instrument_map_json or not live_ohlc_data_json:
-            raise Exception("Live market data is not available in the cache. Please ensure the websocket is running.")
+            raise Exception("Live market data not available in cache. Ensure websocket is running.")
 
         instrument_map = json.loads(instrument_map_json)
         live_ohlc_data = json.loads(live_ohlc_data_json)
         
-        trade_symbol = symbol
-        ltp = 0
-        
         stock_live_data = live_ohlc_data.get(symbol)
-        if not stock_live_data:
-            raise Exception(f"Live price for {symbol} not found in cache.")
+        if not stock_live_data or not stock_live_data.get('ltp'):
+            raise Exception(f"Live LTP for underlying '{symbol}' not found in cache.")
         
-        if trade_type == 'CASH':
-            ltp = stock_live_data.get('ltp')
-        
-        elif trade_type == 'OPTION':
-            stock_ltp = stock_live_data.get('ltp')
-            step = get_strike_step(stock_ltp)
+        stock_ltp = stock_live_data['ltp']
+        trade_symbol = symbol
+        ltp = stock_ltp
+
+        # --- 2. Handle Option Trade Logic ---
+        if trade_type == 'OPTION':
+            # --- 2a. Calculate Ideal Strike Price ---
             percentage = primary_account.manual_option_strike_percentage / 100.0
             target_strike_price = stock_ltp * (1 + percentage if option_type == 'CE' else 1 - percentage)
+            step = get_strike_step(stock_ltp)
             ideal_strike = round(target_strike_price / step) * step
-            
-            today_ist = datetime.now(IST).date()
 
-            # --- FIX START: Find the CLOSEST available strike ---
-            
-            # 1. Get all valid, non-expired contracts for the symbol and option type
-            all_valid_contracts = [
-                inst for inst in instrument_map.values()
+            # --- 2b. Find NEAREST MONTHLY Expiry Date (REFINED LOGIC) ---
+            # First, get all possible future expiry dates for the symbol from the instrument map.
+            all_available_expiries = {
+                datetime.strptime(inst['expiry'], '%Y-%m-%d').date()
+                for inst in instrument_map.values()
                 if inst.get('name') == symbol and 
+                   inst.get('instrument_type') in ['CE', 'PE'] and 
+                   inst.get('exchange') == 'NFO' and 
+                   inst.get('expiry') and 
+                   datetime.strptime(inst['expiry'], '%Y-%m-%d').date() >= today_ist
+            }
+
+            if not all_available_expiries:
+                raise Exception(f"No future option expiries found for {symbol}. It may not be an F&O stock.")
+            
+            # Now, find the nearest *monthly* expiry from the available dates.
+            nearest_monthly_expiry = find_nearest_monthly_expiry(today_ist, all_available_expiries)
+
+            if not nearest_monthly_expiry:
+                raise Exception(f"Could not determine a valid monthly expiry for {symbol} from available contracts.")
+
+            # --- 2c. Find Best Contract for that Expiry ---
+            # IMPROVEMENT: Now we only search within the contracts of the nearest monthly expiry.
+            contracts_for_expiry = [
+                inst for inst in instrument_map.values()
+                if inst.get('name') == symbol and
                    inst.get('instrument_type') == option_type and
-                   inst.get('exchange') == 'NFO' and
-                   inst.get('expiry') and datetime.strptime(inst.get('expiry'), '%Y-%m-%d').date() >= today_ist
+                   inst.get('expiry') and
+                   datetime.strptime(inst.get('expiry'), '%Y-%m-%d').date() == nearest_monthly_expiry
             ]
 
-            if not all_valid_contracts:
-                raise Exception(f"No valid {option_type} contracts found for {symbol} in cache. It may not be an F&O stock.")
+            if not contracts_for_expiry:
+                 raise Exception(f"No valid {option_type} contracts found for {symbol} for expiry {nearest_monthly_expiry}.")
 
-            # 2. Find the single best match by calculating the minimum absolute difference from our ideal strike
             best_match_instrument = min(
-                all_valid_contracts,
+                contracts_for_expiry,
                 key=lambda inst: abs(inst.get('strike', float('inf')) - ideal_strike)
             )
-            # --- FIX END ---
             
-            trade_symbol = best_match_instrument['symbol']
+            trade_symbol = best_match_instrument['tradingsymbol']
             
-            option_live_data = live_ohlc_data.get(trade_symbol)
-            if not option_live_data:
-                kite = get_kite(primary_account)
-                option_ltp_data = kite.ltp(f"NFO:{trade_symbol}")
-                ltp = option_ltp_data[f"NFO:{trade_symbol}"]['last_price']
-                instrument_token = next((token for token, inst in instrument_map.items() if inst['symbol'] == trade_symbol), None)
-                if instrument_token:
-                    redis_client.publish('subscribe_tokens', json.dumps([int(instrument_token)]))
-            else:
-                ltp = option_live_data.get('ltp')
+            # --- 2d. Get LTP for the selected option contract ---
+            ltp = get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data)
 
+        # --- 3. Final Validation and Database Create ---
         if not ltp or ltp <= 0:
-            raise Exception(f"Could not determine a valid price for {trade_symbol}.")
+            raise Exception(f"Could not determine a valid trade price for {trade_symbol}.")
 
         LiveTrackedTrade.objects.create(
             user=request.user,
@@ -2027,6 +2103,7 @@ def place_tracker_trade(request):
     except Exception as e:
         logger.error(f"Error placing tracker trade: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': f"Failed to start tracker trade: {e}"}, status=500)
+
 
 @login_required
 @user_passes_test(is_superuser)
