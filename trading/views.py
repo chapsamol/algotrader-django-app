@@ -47,7 +47,7 @@ from .forms import (
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording ,LiveTrackedTrade
 from .utils import (
     is_market_open, get_kite, get_strike_step, send_telegram_message, 
-    round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection
+    round_to_tick, get_last_thursday_of_month, implied_volatility, get_redis_connection,get_option_ltp
 )
 from . import simulation
 from django_otp import login as otp_login
