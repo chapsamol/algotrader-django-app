@@ -824,7 +824,6 @@ def terms_and_conditions_view(request):
     """Renders the terms and conditions page."""
     return render(request, 'trading/terms_and_conditions.html')
 
-
 def get_dashboard_data(request):
     """API endpoint to fetch all live dashboard data from Redis and the database."""
     data = {
@@ -834,7 +833,7 @@ def get_dashboard_data(request):
         'grouped_trades': {},
         'simulation_summary': {'total_pnl': 0, 'wins': 0, 'losses': 0},
         'algotrades': [],
-        'simulation_trades': [] # <-- NEW: Add a key for detailed sim trades
+        'simulation_trades': []
     }
     
     instrument_map = {}
@@ -848,9 +847,9 @@ def get_dashboard_data(request):
             instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
             live_data = json.loads(redis_client.get('live_data') or '{}')
             
-            # --- FIX: Fetch F&O symbols ---
-            fno_symbols = redis_client.smembers('fno_tradable_symbols')
-            
+            fno_symbols_raw = redis_client.smembers('fno_tradable_symbols')
+            fno_symbols = {s.decode('utf-8') for s in fno_symbols_raw}
+
             top_gainers_raw = redis_client.get('top_gainers')
             top_losers_raw = redis_client.get('top_losers')
             top_sectors_raw = redis_client.get('top_sectors')
@@ -859,7 +858,6 @@ def get_dashboard_data(request):
             top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
             top_losers = json.loads(top_losers_raw) if top_losers_raw else []
 
-            # --- FIX: Add is_fno flag to each stock ---
             for stock in top_gainers:
                 stock['is_fno'] = stock['symbol'] in fno_symbols
             for stock in top_losers:
@@ -882,13 +880,14 @@ def get_dashboard_data(request):
                 grouped_trades[group_id] = {'trades': [], 'pnl': 0}
             
             token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
-            ltp = live_data.get(token, {}).get('ltp', trade.entry_price)
+            ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
             
             pnl = 0
             if ltp and trade.entry_price:
+                # --- FIX: Correctly calculate P&L for SELL (short) trades ---
                 if trade.transaction_type == 'BUY':
                     pnl = (ltp - trade.entry_price) * trade.quantity
-                else:
+                else: # For SELL trades, the formula is inverted.
                     pnl = (trade.entry_price - ltp) * trade.quantity
             
             grouped_trades[group_id]['trades'].append({
@@ -908,7 +907,6 @@ def get_dashboard_data(request):
             }
             algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
             data['algotrades'] = list(algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
-            # --- NEW: Fetch and serialize detailed simulation trades ---
             ist = pytz.timezone('Asia/Kolkata')
             sim_trades_qs = SimulationTrade.objects.filter(user=request.user).order_by('-entry_time')
             data['simulation_trades'] = [{
@@ -925,6 +923,106 @@ def get_dashboard_data(request):
                 'exit_time': trade.exit_time.astimezone(ist).strftime('%Y-%m-%d %H:%M:%S %Z') if trade.exit_time else None,
             } for trade in sim_trades_qs]
     return JsonResponse(data)
+# def get_dashboard_data(request):
+#     """API endpoint to fetch all live dashboard data from Redis and the database."""
+#     data = {
+#         'top_gainers': [], 'top_losers': [],
+#         'top_sectors': [], 'bottom_sectors': [],
+#         'is_ws_running': False,
+#         'grouped_trades': {},
+#         'simulation_summary': {'total_pnl': 0, 'wins': 0, 'losses': 0},
+#         'algotrades': [],
+#         'simulation_trades': [] # <-- NEW: Add a key for detailed sim trades
+#     }
+    
+#     instrument_map = {}
+#     live_data = {}
+#     fno_symbols = set()
+
+#     if redis_client:
+#         try:
+#             data['is_ws_running'] = redis_client.get('websocket_status') == b'running'
+            
+#             instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
+#             live_data = json.loads(redis_client.get('live_data') or '{}')
+            
+#             # --- FIX: Fetch F&O symbols ---
+#             fno_symbols = redis_client.smembers('fno_tradable_symbols')
+            
+#             top_gainers_raw = redis_client.get('top_gainers')
+#             top_losers_raw = redis_client.get('top_losers')
+#             top_sectors_raw = redis_client.get('top_sectors')
+#             bottom_sectors_raw = redis_client.get('bottom_sectors')
+
+#             top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
+#             top_losers = json.loads(top_losers_raw) if top_losers_raw else []
+
+#             # --- FIX: Add is_fno flag to each stock ---
+#             for stock in top_gainers:
+#                 stock['is_fno'] = stock['symbol'] in fno_symbols
+#             for stock in top_losers:
+#                 stock['is_fno'] = stock['symbol'] in fno_symbols
+
+#             data['top_gainers'] = top_gainers
+#             data['top_losers'] = top_losers
+#             data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
+#             data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+
+#         except Exception as e:
+#             logger.error(f"API Error fetching Redis data: {e}")
+
+#     if request.user.is_authenticated:
+#         open_trades_qs = Trade.objects.filter(account__user=request.user, status='OPEN')
+#         grouped_trades = {}
+#         for trade in open_trades_qs:
+#             group_id = trade.trade_group_id
+#             if group_id not in grouped_trades:
+#                 grouped_trades[group_id] = {'trades': [], 'pnl': 0}
+            
+#             token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
+#             ltp = live_data.get(token, {}).get('ltp', trade.entry_price)
+            
+#             pnl = 0
+#             if ltp and trade.entry_price:
+#                 if trade.transaction_type == 'BUY':
+#                     pnl = (ltp - trade.entry_price) * trade.quantity
+#                 else:
+#                     pnl = (trade.entry_price - ltp) * trade.quantity
+            
+#             grouped_trades[group_id]['trades'].append({
+#                 'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
+#                 'quantity': trade.quantity, 'entry_price': trade.entry_price
+#             })
+#             grouped_trades[group_id]['pnl'] += pnl
+
+#         data['grouped_trades'] = grouped_trades
+
+#         if request.user.is_superuser:
+#             sim_trades = SimulationTrade.objects.filter(user=request.user)
+#             data['simulation_summary'] = {
+#                 'total_pnl': sum(t.pnl for t in sim_trades.filter(status='CLOSED')),
+#                 'wins': sim_trades.filter(status='CLOSED', pnl__gt=0).count(),
+#                 'losses': sim_trades.filter(status='CLOSED', pnl__lte=0).count()
+#             }
+#             algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
+#             data['algotrades'] = list(algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
+#             # --- NEW: Fetch and serialize detailed simulation trades ---
+#             ist = pytz.timezone('Asia/Kolkata')
+#             sim_trades_qs = SimulationTrade.objects.filter(user=request.user).order_by('-entry_time')
+#             data['simulation_trades'] = [{
+#                 'symbol': trade.symbol,
+#                 'option_type': trade.option_type,
+#                 'entry_price': trade.entry_price,
+#                 'exit_price': trade.exit_price,
+#                 'pnl': trade.pnl,
+#                 'status': trade.status,
+#                 'target_price': trade.target_price,
+#                 'stop_loss_price': trade.stop_loss_price,
+#                 'exit_reason': trade.exit_reason,
+#                 'entry_time': trade.entry_time.astimezone(ist).strftime('%Y-%m-%d %H:%M:%S %Z') if trade.entry_time else None,
+#                 'exit_time': trade.exit_time.astimezone(ist).strftime('%Y-%m-%d %H:%M:%S %Z') if trade.exit_time else None,
+#             } for trade in sim_trades_qs]
+#     return JsonResponse(data)
 
 
 @login_required
@@ -1638,7 +1736,12 @@ def get_overall_pnl(request):
             ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
             
             if ltp and trade.entry_price:
-                pnl = (ltp - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - ltp) * trade.quantity
+                pnl = 0
+                # --- FIX: Correctly calculate P&L for SELL (short) trades ---
+                if trade.transaction_type == 'BUY':
+                    pnl = (ltp - trade.entry_price) * trade.quantity
+                else: # For SELL trades, the formula is inverted.
+                    pnl = (trade.entry_price - ltp) * trade.quantity
                 total_pnl += pnl
                 
     except Exception as e:
@@ -1646,6 +1749,7 @@ def get_overall_pnl(request):
         return JsonResponse({'error': 'Could not calculate P&L.'}, status=500)
 
     return JsonResponse({'overall_pnl': total_pnl})
+
 @login_required
 @user_passes_test(is_superuser)
 def live_tracker_view(request):
@@ -1729,16 +1833,20 @@ def get_live_tracker_data(request):
             token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
             ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
             
-            # Simplified P&L for demonstration (quantity=1)
-            pnl = (ltp - trade.entry_price)
-            if trade.trade_type == 'OPTION' and trade.option_type == 'PE':
-                pnl = (trade.entry_price - ltp) # Invert for Puts if needed
-
+            # --- P&L CALCULATION FIX ---
+            if trade.transaction_type == 'BUY':
+                pnl = (ltp - trade.entry_price)
+            else: # SELL
+                pnl = (trade.entry_price - ltp)
+            
             total_pnl += pnl
 
             data.append({
                 'id': trade.id,
                 'symbol': trade.symbol,
+                'transaction_type': trade.transaction_type,
+                'trade_type': trade.trade_type,
+                'option_type': trade.option_type,
                 'entry_price': trade.entry_price,
                 'ltp': ltp,
                 'pnl': pnl,
@@ -1763,9 +1871,13 @@ def square_off_tracker_trade(request, trade_id):
         ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
         
         trade.exit_price = ltp
-        trade.pnl = (trade.exit_price - trade.entry_price)
-        if trade.trade_type == 'OPTION' and trade.option_type == 'PE':
+        
+        # --- P&L CALCULATION FIX ---
+        if trade.transaction_type == 'BUY':
+            trade.pnl = (trade.exit_price - trade.entry_price)
+        else: # SELL
              trade.pnl = (trade.entry_price - trade.exit_price)
+
         trade.exit_time = timezone.now()
         trade.status = 'CLOSED'
         trade.exit_reason = 'Manual Square Off'
@@ -1793,9 +1905,13 @@ def square_off_all_tracker_trades(request):
             ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
             
             trade.exit_price = ltp
-            trade.pnl = (trade.exit_price - trade.entry_price)
-            if trade.trade_type == 'OPTION' and trade.option_type == 'PE':
+
+            # --- P&L CALCULATION FIX ---
+            if trade.transaction_type == 'BUY':
+                trade.pnl = (trade.exit_price - trade.entry_price)
+            else: # SELL
                 trade.pnl = (trade.entry_price - trade.exit_price)
+                
             trade.exit_time = timezone.now()
             trade.status = 'CLOSED'
             trade.exit_reason = 'Square Off All'
@@ -1804,7 +1920,6 @@ def square_off_all_tracker_trades(request):
         return JsonResponse({'status': 'ok', 'message': f'Squared off all {len(trades_to_close)} tracked trades.'})
     except Exception as e:
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-@login_required
 def send_telegram_view(request):
     if request.method == 'POST':
         symbol = request.POST.get('symbol')

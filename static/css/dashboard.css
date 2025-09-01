@@ -61,12 +61,6 @@ body {
     margin: 0 auto;
 }
 
-.grid-container {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: 1.5rem;
-}
-
 .four-column-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -166,57 +160,23 @@ body {
 .btn-telegram { background-color: #24A1DE; color: #fff; }
 .btn-square-off { background-color: var(--md-sys-color-warning); color: var(--md-sys-color-background); }
 .btn-purple { background-color: #8a2be2; color: #fff; }
-.btn-danger { background-color: var(--md-sys-color-negative); color: var(--md-sys-color-on-primary); padding: 0.75rem 1.5rem; font-size: 1rem; }
-.btn-danger:hover { background-color: #D32F2F; }
-
-/* --- Component: Forms --- */
-.form-group {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.form-group label {
-    font-size: 0.875rem;
-    color: var(--md-sys-color-on-surface-variant);
-    font-weight: 500;
-}
-
-.form-group input, .form-group select {
-    background-color: var(--md-sys-color-background);
-    border: 1px solid var(--md-sys-color-surface-variant);
-    color: var(--md-sys-color-on-surface);
-    padding: 0.75rem;
-    border-radius: 8px;
-    font-size: 0.95rem;
-    font-family: var(--font-secondary);
-    transition: all var(--transition-speed) ease;
-}
-
-.form-group input:focus, .form-group select:focus {
-    outline: none;
-    border-color: var(--md-sys-color-primary);
-    box-shadow: 0 0 0 3px rgba(58, 124, 253, 0.25);
-}
-
-.account-settings-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; align-items: end; }
-.algo-settings-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
-.algo-settings-fieldset { border: 1px solid var(--md-sys-color-surface-variant); border-radius: 12px; padding: 1.5rem; }
-.algo-settings-fieldset legend { padding: 0 0.5rem; font-weight: 500; color: var(--md-sys-color-primary); font-family: var(--font-primary); }
-
-/* --- Component: Switch Toggle --- */
-.switch { position: relative; display: inline-block; width: 50px; height: 28px; }
-.switch input { opacity: 0; width: 0; height: 0; }
-.switch .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--md-sys-color-surface-variant); transition: .4s; border-radius: 28px; }
-.switch .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
-input:checked + .slider { background-color: var(--md-sys-color-primary); }
-input:checked + .slider:before { transform: translateX(22px); }
 
 /* --- Stock & Sector List Styling --- */
 .stock-title { display: flex; justify-content: space-between; align-items: center; font-size: 1rem; font-weight: 500; margin-bottom: 0.5rem; }
 .stock-title .symbol { font-family: var(--font-primary); font-weight: 600; font-size: 1rem; display: flex; align-items: center; gap: 0.5rem; }
 .stock-title .symbol-hover { cursor: pointer; color: var(--md-sys-color-on-surface); transition: color var(--transition-speed) ease; }
 .stock-title .symbol-hover:hover { color: var(--md-sys-color-primary); }
+
+/* --- FIX: Styles for individual bell icons --- */
+.stock-alert-bell {
+    transition: color var(--transition-speed) ease;
+    color: var(--md-sys-color-on-surface-variant); /* Default muted color */
+}
+
+.stock-alert-bell.vibrating {
+    color: var(--md-sys-color-warning); /* Use warning color for vibrating bells */
+}
+/* --- End Fix --- */
 
 .fno-badge, .signal-badge {
     font-size: 0.7rem;
@@ -231,6 +191,7 @@ input:checked + .slider:before { transform: translateX(22px); }
 }
 .signal-badge.gainer { background-color: var(--md-sys-color-positive); color: var(--md-sys-color-on-primary); border: none; }
 .signal-badge.loser { background-color: var(--md-sys-color-negative); color: var(--md-sys-color-on-primary); border: none; }
+
 
 .stock-info { color: var(--md-sys-color-on-surface-variant); font-size: 0.8rem; margin-bottom: 0.75rem; }
 .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
@@ -248,38 +209,17 @@ th { background-color: var(--md-sys-color-surface); font-weight: 500; color: var
 tbody tr { transition: background-color var(--transition-speed) ease; }
 tbody tr:hover { background-color: var(--md-sys-color-background); }
 
-/* --- Modal Styling --- */
-.modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-color: rgba(0, 0, 0, 0.85); display: flex; justify-content: center; align-items: center; z-index: 2000; opacity: 0; visibility: hidden; transition: opacity var(--transition-speed) ease, visibility var(--transition-speed) ease; }
-.modal-overlay.active { opacity: 1; visibility: visible; }
-.modal-content { background-color: var(--md-sys-color-surface); padding: 2rem; border-radius: 16px; width: 90%; max-width: 600px; box-shadow: var(--shadow-elevation-2); transform: scale(0.95); transition: transform var(--transition-speed) ease; position: relative; border: 1px solid var(--md-sys-color-surface-variant); }
-.modal-overlay.active .modal-content { transform: scale(1); }
-.modal-close-btn { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: var(--md-sys-color-on-surface-variant); cursor: pointer; transition: color var(--transition-speed); }
-.modal-close-btn:hover { color: var(--md-sys-color-on-surface); }
-.modal-title { font-family: var(--font-primary); font-size: 1.5rem; font-weight: 600; margin: 0 0 1rem 0; color: var(--md-sys-color-on-surface); display: flex; align-items: center; gap: 0.75rem; }
-.modal-body p { color: var(--md-sys-color-on-surface-variant); line-height: 1.7; margin-bottom: 1rem; }
-
 /* --- Miscellaneous --- */
 .positive-pnl { color: var(--md-sys-color-positive); }
 .negative-pnl { color: var(--md-sys-color-negative); }
 .empty-state { text-align: center; padding: 2.5rem; color: var(--md-sys-color-on-surface-variant); }
 .header .user-info { display: flex; align-items: center; gap: 0.75rem; }
 .header .user-info .username { font-weight: 500; color: var(--md-sys-color-on-surface-variant); }
-.dropdown { position: relative; display: inline-block; }
-.dropdown-content { display: none; position: absolute; right: 0; background-color: var(--md-sys-color-surface); min-width: 200px; box-shadow: var(--shadow-elevation-2); z-index: 1; border-radius: 12px; border: 1px solid var(--md-sys-color-surface-variant); overflow: hidden; padding: 0.5rem 0; }
-.dropdown-content a { color: var(--md-sys-color-on-surface-variant); padding: 0.75rem 1.25rem; text-decoration: none; display: block; transition: all var(--transition-speed); }
-.dropdown-content a:hover { background-color: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); }
-.dropdown:hover .dropdown-content { display: block; }
 
-details > summary { cursor: pointer; font-weight: 500; padding: 0.75rem; border-radius: 8px; transition: background-color var(--transition-speed); list-style: none; position: relative; padding-left: 2rem;}
-details > summary::-webkit-details-marker { display: none; }
-details > summary::before { content: '+'; position: absolute; left: 0.75rem; transition: transform var(--transition-speed); font-family: monospace; font-size: 1.5rem; line-height: 1; }
-details[open] > summary::before { transform: rotate(45deg); }
-details > summary:hover { background-color: var(--md-sys-color-surface-variant); }
-
-/* --- NEW: Notification Bell Styles --- */
+/* --- Notification Bell Styles in Header --- */
 #notification-bell.active { color: var(--md-sys-color-positive); }
 #notification-bell.muted { color: var(--md-sys-color-on-surface-variant); }
-#notification-bell.vibrating {
+#notification-bell.vibrating, .stock-alert-bell.vibrating {
     animation: vibrate 0.5s linear infinite;
     color: var(--md-sys-color-warning);
 }
@@ -304,26 +244,6 @@ details > summary:hover { background-color: var(--md-sys-color-surface-variant);
 .pnl-title { font-size: 0.9rem; font-weight: 500; color: var(--md-sys-color-on-surface-variant); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.25rem; }
 .pnl-value { font-family: var(--font-primary); font-size: 2.25rem; font-weight: 700; line-height: 1.2; }
 .pnl-value.loading { color: var(--md-sys-color-on-surface-variant); }
-
-/* --- NEW: Live Tracker Mode Toggle --- */
-#superuser-mode-selector {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: var(--md-sys-color-surface-variant);
-    border-color: var(--md-sys-color-warning);
-}
-.mode-toggle-container {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-}
-.toggle-label {
-    font-family: var(--font-primary);
-    font-weight: 500;
-    font-size: 1rem;
-    color: var(--md-sys-color-on-surface-variant);
-}
 
 /* --- Spinner Animation for AJAX buttons --- */
 @keyframes spin {

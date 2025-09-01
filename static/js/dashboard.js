@@ -60,7 +60,7 @@ document.addEventListener('DOMContentLoaded', function() {
             window.navigator.vibrate(200);
         }
     }
-    
+
     // --- Live Tracker Mode Toggle (Superuser only) ---
     const tradeModeToggle = document.getElementById('trade-mode-toggle');
     const viewTrackerLink = document.getElementById('view-tracker-link');
@@ -68,14 +68,11 @@ document.addEventListener('DOMContentLoaded', function() {
     if (tradeModeToggle && viewTrackerLink) {
         tradeModeToggle.addEventListener('change', function() {
             if (this.checked) {
-                // Live Tracker Mode
                 viewTrackerLink.style.display = 'inline-flex';
             } else {
-                // Demat Mode
                 viewTrackerLink.style.display = 'none';
             }
-            // Re-render stock lists to update form actions
-            updateDashboardData();
+            updateDashboardData(); // Re-render to update form actions
         });
     }
 
@@ -107,35 +104,42 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function checkAlerts(stocks, type) {
-        if (!stocks || !bellIcon) return;
-        let anyAlerts = false;
-        stocks.forEach(stock => {
-            const key = `alerted_${stock.symbol}_${type}`;
-            let shouldAlert = false;
-            const ltp = stock.ltp;
+        if (!stocks) return;
 
-            if (type === 'gainer' && stock.day_high > 0) {
-                if (ltp >= stock.day_high * 0.998) shouldAlert = true;
-            } else if (type === 'loser' && stock.day_low > 0) {
-                if (ltp <= stock.day_low * 1.002) shouldAlert = true;
+        const containerId = type === 'gainer' ? 'top-gaining-stocks' : 'top-losing-stocks';
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        
+        const stockCards = container.querySelectorAll('.stock-card');
+
+        stockCards.forEach(card => {
+            const symbol = card.dataset.symbol;
+            const stockData = stocks.find(s => s.symbol === symbol);
+            const bell = card.querySelector('.stock-alert-bell');
+
+            if (!stockData || !bell) return;
+
+            const key = `alerted_${symbol}_${type}`;
+            let shouldAlert = false;
+            const ltp = stockData.ltp;
+
+            if (type === 'gainer' && stockData.day_high > 0) {
+                if (ltp >= stockData.day_high * 0.998) shouldAlert = true;
+            } else if (type === 'loser' && stockData.day_low > 0) {
+                if (ltp <= stockData.day_low * 1.002) shouldAlert = true;
             }
 
             if (shouldAlert) {
-                anyAlerts = true;
+                bell.classList.add('vibrating');
                 if (!sessionStorage.getItem(key)) {
                     playSound(type === 'gainer' ? highSynth : lowSynth, 'C5');
                     sessionStorage.setItem(key, 'true');
                 }
             } else {
+                bell.classList.remove('vibrating');
                 sessionStorage.removeItem(key);
             }
         });
-        
-        if (anyAlerts) {
-            bellIcon.classList.add('vibrating');
-        } else {
-            bellIcon.classList.remove('vibrating');
-        }
     }
     
     function renderStockList(containerId, items, type) {
@@ -165,6 +169,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div class="stock-card" data-symbol="${stock.symbol}">
                         <div class="stock-title">
                             <div class="symbol">
+                                <i data-feather="bell" class="icon stock-alert-bell"></i>
                                 <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>${fnoIndicator}${signalIndicator}
                             </div>
                             <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
@@ -348,10 +353,10 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // Initial load and interval
+    // --- Initial load and interval ---
     updateDashboardData();
     updateOverallPnl();
-    setInterval(updateDashboardData, 3000);
-    setInterval(updateOverallPnl, 1500);
+    setInterval(updateDashboardData, 5000);
+    setInterval(updateOverallPnl, 2000);
 });
 
