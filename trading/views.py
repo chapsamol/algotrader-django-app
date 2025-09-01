@@ -1936,111 +1936,81 @@ def find_best_option_contract(primary_account, underlying_symbol, ltp, option_ty
     This function encapsulates the logic to find the best option contract.
     It now includes a fallback to fetch the full instrument list if the
     primary Redis cache is incomplete.
-
-    Returns:
-        (tradingsymbol, strike_price, lot_size) or (None, None, None)
+    FIXED: Uses startswith for symbol matching and finds the nearest actual expiry.
     """
     ist = pytz.timezone('Asia/Kolkata')
     today = datetime.now(ist).date()
     
-    # --- Primary Method: Use the fast, potentially incomplete Redis cache ---
+    # --- Data Fetching: Try primary cache, then fallback to full list ---
     instrument_map_json = redis_client.get('instrument_map')
     instrument_map = json.loads(instrument_map_json) if instrument_map_json else {}
 
+    # FIX 1: Use `startswith` for more reliable symbol matching.
     relevant_contracts = [
         inst for inst in instrument_map.values()
-        if inst.get('name') == underlying_symbol and 
+        if inst.get('tradingsymbol', '').startswith(underlying_symbol) and
            inst.get('instrument_type') == option_type and
            inst.get('exchange') == 'NFO' and
            inst.get('expiry')
     ]
 
-    # --- Fallback Method: If primary cache fails, get the complete list ---
     if not relevant_contracts:
         logger.warning(f"'{underlying_symbol}' not found in primary instrument map. Attempting fallback.")
-        
-        # Check for a cached version of the full list first.
         full_map_json = redis_client.get('instrument_map_full_nfo')
         if full_map_json:
             logger.info("Found full NFO instrument map in fallback cache.")
             instrument_list = json.loads(full_map_json)
         else:
-            # If not cached, fetch from API and store for the rest of the day.
             logger.info("Fetching full NFO instrument list from API.")
             try:
                 kite = get_kite(primary_account)
                 instrument_list = kite.instruments("NFO")
-                
-                # Set TTL to expire at midnight IST.
                 now = datetime.now(ist)
                 midnight = now.replace(hour=23, minute=59, second=59, microsecond=59)
                 ttl = int((midnight - now).total_seconds())
-                
-                # FIX: Add `default=str` to handle date objects during JSON serialization.
                 redis_client.set('instrument_map_full_nfo', json.dumps(instrument_list, default=str), ex=ttl)
             except Exception as e:
                 logger.error(f"FATAL: Could not fetch full instrument list from API: {e}")
-                return None, None, None # Hard fail if the API call fails
+                return None, None, None
 
-        # Re-run the filter on the complete list of instruments.
-        # Note: kite.instruments() returns a LIST, not a dict like the primary map.
         relevant_contracts = [
             inst for inst in instrument_list
-            if inst.get('name') == underlying_symbol and 
+            if inst.get('tradingsymbol', '').startswith(underlying_symbol) and
                inst.get('instrument_type') == option_type and
                inst.get('exchange') == 'NFO' and
                inst.get('expiry')
         ]
 
-    # --- Continue with selection logic on the (now populated) relevant_contracts ---
     if not relevant_contracts:
         logger.warning(f"No contracts found for {underlying_symbol} {option_type} even after fallback.")
         return None, None, None
 
-    # 2. Find the nearest valid monthly expiry from the available contracts.
-    # The expiry value could be a string 'YYYY-MM-DD' or a date object, so handle both.
-    available_expiries = {
-        datetime.strptime(c['expiry'], '%Y-%m-%d').date() if isinstance(c['expiry'], str) else c['expiry']
-        for c in relevant_contracts 
-        if c.get('expiry') and (datetime.strptime(c['expiry'], '%Y-%m-%d').date() if isinstance(c['expiry'], str) else c['expiry']) >= today
-    }
+    # --- Expiry Selection Logic ---
+    # FIX 2: Find the nearest available expiry date directly from the data.
+    # This is more robust than calculating theoretical dates.
+    all_future_expiries = sorted(list(set(
+        datetime.strptime(c['expiry'], '%Y-%m-%d').date()
+        for c in relevant_contracts
+        if c.get('expiry') and datetime.strptime(c['expiry'], '%Y-%m-%d').date() >= today
+    )))
 
-    if not available_expiries:
+    if not all_future_expiries:
         logger.warning(f"No future expiries found for {underlying_symbol} in the instrument map.")
         return None, None, None
+    
+    nearest_expiry = all_future_expiries[0]
+    logger.info(f"Found nearest expiry for {underlying_symbol} as {nearest_expiry}")
 
-    nearest_monthly_expiry = None
-    for i in range(4): # Check next 4 months
-        year, month = today.year, today.month
-        month += i
-        if month > 12:
-            year += (month - 1) // 12
-            month = (month - 1) % 12 + 1
-        
-        last_day = calendar.monthrange(year, month)[1]
-        last_thursday = date(year, month, last_day)
-        offset = (last_thursday.weekday() - 3 + 7) % 7
-        last_thursday -= timedelta(days=offset)
-
-        if last_thursday in available_expiries:
-            nearest_monthly_expiry = last_thursday
-            break
-            
-    if not nearest_monthly_expiry:
-        logger.warning(f"Could not find a matching monthly expiry for {underlying_symbol}.")
-        return None, None, None
-
-    # 3. Filter contracts by the chosen expiry date.
+    # --- Strike Selection Logic ---
     contracts_for_expiry = [
-        c for c in relevant_contracts 
-        if (datetime.strptime(c['expiry'], '%Y-%m-%d').date() if isinstance(c['expiry'], str) else c['expiry']) == nearest_monthly_expiry
+        c for c in relevant_contracts
+        if datetime.strptime(c['expiry'], '%Y-%m-%d').date() == nearest_expiry
     ]
 
     if not contracts_for_expiry:
-        logger.warning(f"No contracts found for expiry {nearest_monthly_expiry}, though the date was identified.")
+        logger.warning(f"No contracts found for selected expiry {nearest_expiry}, though the date was identified.")
         return None, None, None
 
-    # 4. Calculate the target strike and find the closest match.
     strike_step = get_strike_step(ltp)
     target_strike = ltp * (1 + (target_percentage / 100.0) if option_type == 'CE' else 1 - (target_percentage / 100.0))
     ideal_strike = round(target_strike / strike_step) * strike_step
@@ -2124,6 +2094,7 @@ def place_tracker_trade(request):
     except Exception as e:
         logger.error(f"Error placing tracker trade: {e}", exc_info=False)
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+
 
 @login_required
 @user_passes_test(is_superuser)
