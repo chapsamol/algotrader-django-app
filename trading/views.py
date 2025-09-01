@@ -1975,7 +1975,9 @@ def find_best_option_contract(primary_account, underlying_symbol, ltp, option_ty
                 now = datetime.now(ist)
                 midnight = now.replace(hour=23, minute=59, second=59, microsecond=59)
                 ttl = int((midnight - now).total_seconds())
-                redis_client.set('instrument_map_full_nfo', json.dumps(instrument_list), ex=ttl)
+                
+                # FIX: Add `default=str` to handle date objects during JSON serialization.
+                redis_client.set('instrument_map_full_nfo', json.dumps(instrument_list, default=str), ex=ttl)
             except Exception as e:
                 logger.error(f"FATAL: Could not fetch full instrument list from API: {e}")
                 return None, None, None # Hard fail if the API call fails
@@ -1996,7 +1998,13 @@ def find_best_option_contract(primary_account, underlying_symbol, ltp, option_ty
         return None, None, None
 
     # 2. Find the nearest valid monthly expiry from the available contracts.
-    available_expiries = {datetime.strptime(c['expiry'], '%Y-%m-%d').date() for c in relevant_contracts if datetime.strptime(c['expiry'], '%Y-%m-%d').date() >= today}
+    # The expiry value could be a string 'YYYY-MM-DD' or a date object, so handle both.
+    available_expiries = {
+        datetime.strptime(c['expiry'], '%Y-%m-%d').date() if isinstance(c['expiry'], str) else c['expiry']
+        for c in relevant_contracts 
+        if c.get('expiry') and (datetime.strptime(c['expiry'], '%Y-%m-%d').date() if isinstance(c['expiry'], str) else c['expiry']) >= today
+    }
+
     if not available_expiries:
         logger.warning(f"No future expiries found for {underlying_symbol} in the instrument map.")
         return None, None, None
@@ -2024,7 +2032,8 @@ def find_best_option_contract(primary_account, underlying_symbol, ltp, option_ty
 
     # 3. Filter contracts by the chosen expiry date.
     contracts_for_expiry = [
-        c for c in relevant_contracts if datetime.strptime(c['expiry'], '%Y-%m-%d').date() == nearest_monthly_expiry
+        c for c in relevant_contracts 
+        if (datetime.strptime(c['expiry'], '%Y-%m-%d').date() if isinstance(c['expiry'], str) else c['expiry']) == nearest_monthly_expiry
     ]
 
     if not contracts_for_expiry:
