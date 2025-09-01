@@ -640,30 +640,11 @@ class TradingClient:
                     trade.status = 'CLOSED'
                     trade.exit_price = last_order['average_price']
                     trade.exit_time = timezone.now()
-                    trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - trade.exit_price) * trade.quantity
-                    trade.save()
-                    
-                    self.open_trades.pop(trade.id, None)
-                    pipe = redis_client.pipeline()
-                    pipe.srem(self.exiting_trades_key, trade.id)
-                    pipe.delete(f"exit_lock_{trade.id}")
-                    pipe.execute()
-                    logger.info(f"ALGO ({self.account.user.username}): EXIT RECONCILED for {trade.symbol} to CLOSED. PnL: {trade.pnl:.2f}")# Reconcile PENDING_EXIT trades
-        pending_exits = AlgoTrade.objects.select_for_update().filter(account=self.account, status='PENDING_EXIT')
-        for trade in pending_exits:
-            try:
-                order_history = self.kite.order_history(trade.exit_order_id)
-                last_order = order_history[-1] if order_history else {}
-
-                if last_order.get('status') == 'COMPLETE':
-                    trade.status = 'CLOSED'
-                    trade.exit_price = last_order['average_price']
-                    trade.exit_time = timezone.now()
                     pnl = (trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - trade.exit_price) * trade.quantity
                     trade.pnl = pnl
                     trade.save()
                     
-                    # NEW: Atomically update the daily P&L in Redis
+                    # Atomically update the daily P&L in Redis
                     redis_client.incrbyfloat(self.daily_pnl_key, pnl)
                     
                     self.open_trades.pop(trade.id, None)
@@ -672,7 +653,6 @@ class TradingClient:
                     pipe.delete(f"exit_lock_{trade.id}")
                     pipe.execute()
                     logger.info(f"ALGO ({self.account.user.username}): EXIT RECONCILED for {trade.symbol} to CLOSED. PnL: {trade.pnl:.2f}")
-
                 elif last_order.get('status') in ['REJECTED', 'CANCELLED']:
                     trade.status = 'OPEN' # Revert to OPEN
                     trade.exit_order_id = None
@@ -682,7 +662,6 @@ class TradingClient:
                     logger.warning(f"ALGO ({self.account.user.username}): Exit for {trade.symbol} FAILED. Reverting to OPEN.")
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Reconcile error for exit {trade.symbol}: {e}")
-
     def _batch_update_watermarks(self):
         """Efficiently saves all watermark updates to the database in a single batch."""
         if self.open_trades:
