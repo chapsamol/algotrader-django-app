@@ -205,6 +205,28 @@ document.addEventListener('DOMContentLoaded', function() {
         feather.replace();
     }
 
+    function renderSectorList(containerId, items) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        let content = '';
+        if (items && items.length > 0) {
+            items.forEach(sector => {
+                const isPositive = sector.change >= 0;
+                const changeColor = isPositive ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+                const changePrefix = isPositive ? '+' : '';
+                content += `
+                    <div class="list-item">
+                        <span class="name">${sector.symbol}</span>
+                        <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
+                    </div>
+                `;
+            });
+        } else {
+            content = '<p class="empty-state">Market Closed or No Data.</p>';
+        }
+        container.innerHTML = content;
+    }
+
     document.querySelector('.main-content').addEventListener('submit', async function(event) {
         if (event.target.matches('.trade-form')) {
             event.preventDefault();
@@ -249,27 +271,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
     });
-    function renderSectorList(containerId, items) {
-        const container = document.getElementById(containerId);
-        if (!container) return;
-        let content = '';
-        if (items && items.length > 0) {
-            items.forEach(sector => {
-                const isPositive = sector.change >= 0;
-                const changeColor = isPositive ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
-                const changePrefix = isPositive ? '+' : '';
-                content += `
-                    <div class="list-item">
-                        <span class="name">${sector.symbol}</span>
-                        <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
-                    </div>
-                `;
-            });
-        } else {
-            content = '<p class="empty-state">Market Closed or No Data.</p>';
-        }
-        container.innerHTML = content;
-    }
+
     function renderOpenPositions(grouped_trades) {
         const container = document.getElementById('open-positions-container');
         if (!container) return;
@@ -313,6 +315,47 @@ document.addEventListener('DOMContentLoaded', function() {
         content += '</tbody></table>';
         container.innerHTML = content;
         feather.replace();
+    }
+
+    function renderSimulationTrades(trades) {
+        const container = document.getElementById('simulation-trades-container');
+        if (!container) return;
+
+        let content = `
+            <table>
+                <thead>
+                    <tr>
+                        <th>Symbol</th><th>Type</th><th>Entry</th><th>Exit</th><th>Target</th>
+                        <th>Stop Loss</th><th>P&L</th><th>Status</th><th>Entry Time (IST)</th>
+                        <th>Exit Time (IST)</th><th>Exit Reason</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+
+        if (trades && trades.length > 0) {
+            trades.forEach(trade => {
+                const pnlClass = trade.pnl >= 0 ? 'positive-pnl' : 'negative-pnl';
+                const exitPrice = trade.exit_price ? `₹${trade.exit_price.toFixed(2)}` : 'N/A';
+                const pnl = trade.pnl ? `₹${trade.pnl.toFixed(2)}` : 'N/A';
+
+                content += `
+                    <tr>
+                        <td>${trade.symbol}</td><td>${trade.option_type}</td>
+                        <td>₹${trade.entry_price.toFixed(2)}</td><td>${exitPrice}</td>
+                        <td>₹${trade.target_price.toFixed(2)}</td><td>₹${trade.stop_loss_price.toFixed(2)}</td>
+                        <td class="${pnlClass}">${pnl}</td><td>${trade.status}</td>
+                        <td>${trade.entry_time || 'N/A'}</td><td>${trade.exit_time || 'N/A'}</td>
+                        <td>${trade.exit_reason || 'N/A'}</td>
+                    </tr>
+                `;
+            });
+        } else {
+            content += '<tr><td colspan="11" class="empty-state">No simulation trades for today.</td></tr>';
+        }
+
+        content += '</tbody></table>';
+        container.innerHTML = content;
     }
     
     async function updateOverallPnl() {

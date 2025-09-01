@@ -1881,7 +1881,8 @@ def live_tracker_view(request):
 @require_POST
 def place_tracker_trade(request):
     """
-    Places a simulated trade for the live tracker. Now handles AJAX requests.
+    Places a simulated trade for the live tracker. Now handles AJAX requests
+    and reads exclusively from the Redis cache for high performance.
     """
     trade_type = request.POST.get('trade_type')
     symbol = request.POST.get('symbol')
@@ -1890,36 +1891,55 @@ def place_tracker_trade(request):
 
     try:
         primary_account = Account.objects.get(user=request.user, is_master=True)
-        kite = get_kite(primary_account)
+        
+        # --- FIX: Read data from Redis cache, not from live Kite API calls ---
+        instrument_map_json = redis_client.get('instrument_map')
+        live_ohlc_data_json = redis_client.get('live_ohlc_data')
+
+        if not instrument_map_json or not live_ohlc_data_json:
+            raise Exception("Live market data is not available in the cache. Please ensure the websocket is running.")
+
+        instrument_map = json.loads(instrument_map_json)
+        live_ohlc_data = json.loads(live_ohlc_data_json)
         
         trade_symbol = symbol
         ltp = 0
         
+        stock_live_data = live_ohlc_data.get(symbol)
+        if not stock_live_data:
+            raise Exception(f"Live price for {symbol} not found in cache.")
+        
         if trade_type == 'CASH':
-            ltp_data = kite.ltp(f"NSE:{symbol}")
-            ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+            ltp = stock_live_data.get('ltp')
         
         elif trade_type == 'OPTION':
-            instruments = kite.instruments("NFO")
-            ltp_data = kite.ltp(f"NSE:{symbol}")
-            stock_ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+            stock_ltp = stock_live_data.get('ltp')
             step = get_strike_step(stock_ltp)
             percentage = primary_account.manual_option_strike_percentage / 100.0
             target_price_strike = stock_ltp * (1 + percentage if option_type == 'CE' else 1 - percentage)
             strike_price = round(target_price_strike / step) * step
 
+            # Find the option instrument from the cached instrument map
             potential_options = [
-                inst for inst in instruments
-                if inst['name'] == symbol and inst['strike'] == strike_price and inst['instrument_type'] == option_type and
-                inst['expiry'] > datetime.now().date()
+                inst for inst in instrument_map.values()
+                if inst.get('name') == symbol and inst.get('strike') == strike_price and 
+                   inst.get('instrument_type') == option_type and
+                   inst.get('expiry') and datetime.strptime(inst.get('expiry'), '%Y-%m-%d').date() > datetime.now().date()
             ]
-            if not potential_options: raise Exception(f"No options found for {symbol}")
+            if not potential_options: raise Exception(f"No valid options contract found for {symbol} at strike {strike_price} in cache.")
+            
             potential_options.sort(key=lambda x: x['expiry'])
             option_instrument = potential_options[0]
+            trade_symbol = option_instrument['symbol']
             
-            option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
-            ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
-            trade_symbol = option_instrument['tradingsymbol']
+            # Get the LTP for the option symbol from the live cache
+            option_live_data = live_ohlc_data.get(trade_symbol)
+            if not option_live_data:
+                raise Exception(f"Live price for option {trade_symbol} not found in cache.")
+            ltp = option_live_data.get('ltp')
+
+        if not ltp or ltp <= 0:
+            raise Exception(f"Could not determine a valid price for {trade_symbol}.")
 
         LiveTrackedTrade.objects.create(
             user=request.user,
@@ -1930,17 +1950,11 @@ def place_tracker_trade(request):
             entry_price=ltp,
             status='LIVE_TRACKING',
         )
-        # --- FIX: Return a JSON response for AJAX calls ---
         return JsonResponse({'status': 'ok', 'message': f"Started tracking live trade for {trade_symbol}."})
         
     except Exception as e:
         logger.error(f"Error placing tracker trade: {e}", exc_info=True)
-        # --- FIX: Return a JSON error response ---
         return JsonResponse({'status': 'error', 'message': f"Failed to start tracker trade: {e}"}, status=500)
-
-
-
-
 @login_required
 @user_passes_test(is_superuser)
 def get_live_tracker_data(request):
