@@ -306,56 +306,60 @@ redis_client = get_redis_connection()
 # This function should be run as a separate, scheduled task (e.g., a cron job or a daily management command)
 # at around 8:30 AM IST every trading day. It replaces the slow, on-the-fly initialization.
 
+# --- MODIFIED: Unified Caching Function ---
 def cache_instruments_for_day():
     """
-    Fetches all tradable instruments, gets the latest quote data to pre-populate
-    OHLC values and circuit limits, then stores the result in Redis. This function
-    acts as a "pre-warmer" for the WebSocket cache.
+    Fetches ALL tradable instruments (NSE and NFO) and creates a unified
+    instrument map in Redis for the WebSocket to use.
     """
-    logger.info("WEBSOCKET_CACHE: Starting daily instrument caching process...")
+    logger.info("WEBSOCKET_CACHE: Starting daily unified instrument caching process...")
     try:
         master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
         if not master_account:
-            logger.error("WEBSOCKET_CACHE: No master account found to fetch instruments.")
+            logger.error("WEBSOCKET_CACHE: No master account found.")
             return
 
         kite = get_kite(master_account)
         
-        # Fetch all instruments for the 'NSE' exchange
-        instruments = kite.instruments("NSE")
+        # --- FIX: Fetch both NSE and NFO instruments ---
+        logger.info("WEBSOCKET_CACHE: Fetching NSE instruments...")
+        nse_instruments = kite.instruments("NSE")
+        logger.info(f"WEBSOCKET_CACHE: Fetched {len(nse_instruments)} NSE instruments.")
         
-        # Define the symbols we are interested in for pre-fetching quotes
+        logger.info("WEBSOCKET_CACHE: Fetching NFO instruments...")
+        nfo_instruments = kite.instruments("NFO")
+        logger.info(f"WEBSOCKET_CACHE: Fetched {len(nfo_instruments)} NFO instruments.")
+
+        # Combine both lists into one for processing
+        all_instruments = nse_instruments + nfo_instruments
+        
         symbols_to_fetch = list(settings.STOCK_INDEX_MAPPING.keys()) + settings.INDEX_SYMBOLS
         full_instrument_symbols = [f"NSE:{s}" for s in symbols_to_fetch]
 
-        logger.info(f"WEBSOCKET_CACHE: Pre-fetching initial quote data for {len(full_instrument_symbols)} symbols...")
-        # Fetch initial quote data in a single batch call for efficiency
+        logger.info(f"WEBSOCKET_CACHE: Pre-fetching initial quote data for {len(full_instrument_symbols)} main symbols...")
         initial_quotes = kite.quote(full_instrument_symbols)
         
         instrument_map = {}
         circuit_limits = {}
 
-        # Process the fetched instruments into a structured map
-        for inst in instruments:
+        for inst in all_instruments:
             token_str = str(inst['instrument_token'])
             symbol = inst['tradingsymbol']
-            full_symbol = f"NSE:{symbol}"
+            exchange = inst['exchange']
+            full_symbol = f"{exchange}:{symbol}"
             
-            # Base structure for each instrument
             instrument_data = {
-                'symbol': symbol, 'exchange': inst['exchange'],
+                'symbol': symbol, 'exchange': exchange,
                 'lot_size': inst.get('lot_size', 1), 'tick_size': inst.get('tick_size', 0.05),
                 'open': 0, 'high': 0, 'low': 0, 'close': 0, 'ltp': 0, 'change': 0
             }
 
-            # Store circuit limits for equity instruments
             if inst['instrument_type'] == 'EQ':
                 circuit_limits[symbol] = {
                     'upper': inst.get('upper_circuit_limit', float('inf')),
                     'lower': inst.get('lower_circuit_limit', 0)
                 }
 
-            # If we have pre-fetched quote data, populate OHLC values
             if full_symbol in initial_quotes:
                 quote = initial_quotes[full_symbol]
                 ohlc = quote.get('ohlc', {})
@@ -373,16 +377,15 @@ def cache_instruments_for_day():
             
             instrument_map[token_str] = instrument_data
 
-        # Use a Redis pipeline to set all values in a single atomic operation
         pipe = redis_client.pipeline()
         pipe.set('instrument_map', json.dumps(instrument_map))
         pipe.set('circuit_limits', json.dumps(circuit_limits))
         pipe.execute()
 
-        logger.info(f"WEBSOCKET_CACHE: Successfully cached {len(instrument_map)} instruments and {len(circuit_limits)} circuit limits.")
+        logger.info(f"WEBSOCKET_CACHE: Successfully cached {len(instrument_map)} total instruments.")
         
     except Exception as e:
-        logger.error(f"WEBSOCKET_CACHE: Failed to initialize and cache instruments: {e}", exc_info=True)
+        logger.error(f"WEBSOCKET_CACHE: Failed to cache instruments: {e}", exc_info=True)
 
 
 class LiveTickerManager:
