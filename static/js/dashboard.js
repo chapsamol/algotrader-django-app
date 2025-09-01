@@ -60,7 +60,7 @@ document.addEventListener('DOMContentLoaded', function() {
             window.navigator.vibrate(200);
         }
     }
-
+    
     // --- Live Tracker Mode Toggle (Superuser only) ---
     const tradeModeToggle = document.getElementById('trade-mode-toggle');
     const viewTrackerLink = document.getElementById('view-tracker-link');
@@ -72,7 +72,7 @@ document.addEventListener('DOMContentLoaded', function() {
             } else {
                 viewTrackerLink.style.display = 'none';
             }
-            updateDashboardData(); // Re-render to update form actions
+            updateDashboardData();
         });
     }
 
@@ -178,18 +178,19 @@ document.addEventListener('DOMContentLoaded', function() {
                             <span class="sector">${stock.sector}</span> | LTP: ₹${stock.ltp} | ${highLowText}
                         </p>
                         <div class="actions">
-                            <form action="${cashFormAction}" method="post" style="display: inline;">
+                            <form class="trade-form" action="${cashFormAction}" method="post" style="display: inline;">
                                 <input type="hidden" name="csrfmiddlewaretoken" value="${csrfToken}">
                                 <input type="hidden" name="symbol" value="${stock.symbol}">
                                 <input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
-                                ${isTrackerMode ? '<input type="hidden" name="trade_type" value="CASH">' : ''}
+                                <input type="hidden" name="trade_type" value="CASH">
                                 <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}"><i data-feather="dollar-sign" class="icon"></i>Cash</button>
                             </form>
-                            <form action="${optionFormAction}" method="post" style="display: inline;">
+                            <form class="trade-form" action="${optionFormAction}" method="post" style="display: inline;">
                                 <input type="hidden" name="csrfmiddlewaretoken" value="${csrfToken}">
                                 <input type="hidden" name="symbol" value="${stock.symbol}">
                                 <input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                ${isTrackerMode ? '<input type="hidden" name="trade_type" value="OPTION">' : ''}
+                                <input type="hidden" name="transaction_type" value="BUY">
+                                <input type="hidden" name="trade_type" value="OPTION">
                                 <button type="submit" class="btn btn-purple"><i data-feather="file-text" class="icon"></i>${type === 'gainer' ? 'Call' : 'Put'}</button>
                             </form>
                             <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
@@ -204,28 +205,50 @@ document.addEventListener('DOMContentLoaded', function() {
         feather.replace();
     }
 
-    function renderSectorList(containerId, items) {
-        const container = document.getElementById(containerId);
-        if (!container) return;
-        let content = '';
-        if (items && items.length > 0) {
-            items.forEach(sector => {
-                const isPositive = sector.change >= 0;
-                const changeColor = isPositive ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
-                const changePrefix = isPositive ? '+' : '';
-                content += `
-                    <div class="list-item">
-                        <span class="name">${sector.symbol}</span>
-                        <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
-                    </div>
-                `;
-            });
-        } else {
-            content = '<p class="empty-state">Market Closed or No Data.</p>';
-        }
-        container.innerHTML = content;
-    }
+    document.querySelector('.main-content').addEventListener('submit', async function(event) {
+        if (event.target.matches('.trade-form')) {
+            event.preventDefault();
 
+            const form = event.target;
+            const submitButton = form.querySelector('button[type="submit"]');
+            const originalButtonHTML = submitButton.innerHTML;
+
+            submitButton.disabled = true;
+            submitButton.innerHTML = `<i data-feather="loader" class="icon spin"></i> Placing...`;
+            feather.replace();
+
+            try {
+                const response = await fetch(form.action, {
+                    method: 'POST',
+                    body: new FormData(form),
+                    headers: { 'X-CSRFToken': csrfToken }
+                });
+
+                const result = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(result.message || 'An unknown server error occurred.');
+                }
+                
+                alert(`Success: ${result.message}`);
+                
+                if (form.action.includes('place_tracker_trade')) {
+                    window.location.href = liveTrackerUrl;
+                }
+
+            } catch (error) {
+                console.error('Trade placement error:', error);
+                alert(`Error placing trade: ${error.message}`);
+            } finally {
+                submitButton.disabled = false;
+                submitButton.innerHTML = originalButtonHTML;
+                feather.replace();
+                
+                updateDashboardData();
+                updateOverallPnl();
+            }
+        }
+    });
 
     function renderOpenPositions(grouped_trades) {
         const container = document.getElementById('open-positions-container');
@@ -353,10 +376,10 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // --- Initial load and interval ---
+    // Initial load and interval
     updateDashboardData();
     updateOverallPnl();
     setInterval(updateDashboardData, 5000);
-    setInterval(updateOverallPnl, 2000);
+    setInterval(updateOverallPnl, 3000);
 });
 
