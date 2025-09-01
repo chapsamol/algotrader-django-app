@@ -162,8 +162,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     signalIndicator = `<span class="signal-badge loser">O=H</span>`;
                 }
 
-                const cashFormAction = isTrackerMode ? placeTrackerTradeUrl : placeOrderCashUrl;
-                const optionFormAction = isTrackerMode ? placeTrackerTradeUrl : placeOrderOptionUrl;
+               // --- FIX: Check for tracker mode AND valid URL before changing action ---
+                const cashFormAction = (isTrackerMode && placeTrackerTradeUrl !== 'null') ? placeTrackerTradeUrl : placeOrderCashUrl;
+                const optionFormAction = (isTrackerMode && placeTrackerTradeUrl !== 'null') ? placeTrackerTradeUrl : placeOrderOptionUrl;
+
 
                 content += `
                     <div class="stock-card" data-symbol="${stock.symbol}">
