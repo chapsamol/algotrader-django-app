@@ -1467,7 +1467,7 @@ def place_order_option(request):
     return redirect('dashboard')
 
 @login_required
-@require_http_methods(["POST"]) # Use POST for individual square off
+@require_POST
 def square_off_trade(request, trade_group_id):
     """
     Squares off all trades within a specific group for the user via an AJAX request.
