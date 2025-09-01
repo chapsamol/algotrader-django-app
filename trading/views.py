@@ -1977,17 +1977,20 @@ def place_tracker_trade(request):
             today_ist = datetime.now(IST).date()
 
             # --- FIX START: Find the CLOSEST available strike ---
+            
+            # 1. Get all valid, non-expired contracts for the symbol and option type
             all_valid_contracts = [
                 inst for inst in instrument_map.values()
                 if inst.get('name') == symbol and 
                    inst.get('instrument_type') == option_type and
-                   inst.get('exchange') == 'NFO' and # Ensure it's an F&O instrument
+                   inst.get('exchange') == 'NFO' and
                    inst.get('expiry') and datetime.strptime(inst.get('expiry'), '%Y-%m-%d').date() >= today_ist
             ]
 
             if not all_valid_contracts:
                 raise Exception(f"No valid {option_type} contracts found for {symbol} in cache. It may not be an F&O stock.")
 
+            # 2. Find the single best match by calculating the minimum absolute difference from our ideal strike
             best_match_instrument = min(
                 all_valid_contracts,
                 key=lambda inst: abs(inst.get('strike', float('inf')) - ideal_strike)
@@ -2024,8 +2027,6 @@ def place_tracker_trade(request):
     except Exception as e:
         logger.error(f"Error placing tracker trade: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': f"Failed to start tracker trade: {e}"}, status=500)
-
-
 
 @login_required
 @user_passes_test(is_superuser)
