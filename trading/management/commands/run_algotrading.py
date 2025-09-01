@@ -8,7 +8,7 @@ import math
 import pytz
 from datetime import date, datetime, time as dt_time, timedelta
 from concurrent.futures import ThreadPoolExecutor
-
+import signal
 from django.core.management.base import BaseCommand
 from django.db import transaction, OperationalError
 from trading.models import Account, AlgoTrade
