@@ -1931,10 +1931,11 @@ def live_tracker_view(request):
     """Renders the live trade tracker page."""
     return render(request, 'trading/live_tracker.html')
     
-def find_best_option_contract(instrument_map, underlying_symbol, ltp, option_type, target_percentage):
+def find_best_option_contract(primary_account, underlying_symbol, ltp, option_type, target_percentage):
     """
-    This function encapsulates the logic to find the best option contract,
-    making it robust and easy to debug, similar to the simulation's approach.
+    This function encapsulates the logic to find the best option contract.
+    It now includes a fallback to fetch the full instrument list if the
+    primary Redis cache is incomplete.
 
     Returns:
         (tradingsymbol, strike_price, lot_size) or (None, None, None)
@@ -1942,8 +1943,10 @@ def find_best_option_contract(instrument_map, underlying_symbol, ltp, option_typ
     ist = pytz.timezone('Asia/Kolkata')
     today = datetime.now(ist).date()
     
-    # 1. Filter all instruments for the underlying stock and option type (CE/PE).
-    # This is equivalent to the first step in the simulation.
+    # --- Primary Method: Use the fast, potentially incomplete Redis cache ---
+    instrument_map_json = redis_client.get('instrument_map')
+    instrument_map = json.loads(instrument_map_json) if instrument_map_json else {}
+
     relevant_contracts = [
         inst for inst in instrument_map.values()
         if inst.get('name') == underlying_symbol and 
@@ -1952,12 +1955,47 @@ def find_best_option_contract(instrument_map, underlying_symbol, ltp, option_typ
            inst.get('expiry')
     ]
 
+    # --- Fallback Method: If primary cache fails, get the complete list ---
     if not relevant_contracts:
-        logger.warning(f"No contracts found for {underlying_symbol} {option_type} in the instrument map.")
+        logger.warning(f"'{underlying_symbol}' not found in primary instrument map. Attempting fallback.")
+        
+        # Check for a cached version of the full list first.
+        full_map_json = redis_client.get('instrument_map_full_nfo')
+        if full_map_json:
+            logger.info("Found full NFO instrument map in fallback cache.")
+            instrument_list = json.loads(full_map_json)
+        else:
+            # If not cached, fetch from API and store for the rest of the day.
+            logger.info("Fetching full NFO instrument list from API.")
+            try:
+                kite = get_kite(primary_account)
+                instrument_list = kite.instruments("NFO")
+                
+                # Set TTL to expire at midnight IST.
+                now = datetime.now(ist)
+                midnight = now.replace(hour=23, minute=59, second=59, microsecond=59)
+                ttl = int((midnight - now).total_seconds())
+                redis_client.set('instrument_map_full_nfo', json.dumps(instrument_list), ex=ttl)
+            except Exception as e:
+                logger.error(f"FATAL: Could not fetch full instrument list from API: {e}")
+                return None, None, None # Hard fail if the API call fails
+
+        # Re-run the filter on the complete list of instruments.
+        # Note: kite.instruments() returns a LIST, not a dict like the primary map.
+        relevant_contracts = [
+            inst for inst in instrument_list
+            if inst.get('name') == underlying_symbol and 
+               inst.get('instrument_type') == option_type and
+               inst.get('exchange') == 'NFO' and
+               inst.get('expiry')
+        ]
+
+    # --- Continue with selection logic on the (now populated) relevant_contracts ---
+    if not relevant_contracts:
+        logger.warning(f"No contracts found for {underlying_symbol} {option_type} even after fallback.")
         return None, None, None
 
     # 2. Find the nearest valid monthly expiry from the available contracts.
-    # We use a set for efficient lookup.
     available_expiries = {datetime.strptime(c['expiry'], '%Y-%m-%d').date() for c in relevant_contracts if datetime.strptime(c['expiry'], '%Y-%m-%d').date() >= today}
     if not available_expiries:
         logger.warning(f"No future expiries found for {underlying_symbol} in the instrument map.")
@@ -1993,7 +2031,7 @@ def find_best_option_contract(instrument_map, underlying_symbol, ltp, option_typ
         logger.warning(f"No contracts found for expiry {nearest_monthly_expiry}, though the date was identified.")
         return None, None, None
 
-    # 4. Calculate the target strike and find the closest match (the tracker's flexible logic).
+    # 4. Calculate the target strike and find the closest match.
     strike_step = get_strike_step(ltp)
     target_strike = ltp * (1 + (target_percentage / 100.0) if option_type == 'CE' else 1 - (target_percentage / 100.0))
     ideal_strike = round(target_strike / strike_step) * strike_step
@@ -2025,13 +2063,10 @@ def place_tracker_trade(request):
         primary_account = Account.objects.get(user=request.user, is_master=True)
 
         # --- 2. Fetch and Validate Prerequisite Data from Cache ---
-        instrument_map_json = redis_client.get('instrument_map')
         live_ohlc_data_json = redis_client.get('live_ohlc_data')
+        if not live_ohlc_data_json:
+            raise Exception("Live market data not available in cache.")
 
-        if not instrument_map_json or not live_ohlc_data_json:
-            raise Exception("Market data or instrument map not available in cache.")
-
-        instrument_map = json.loads(instrument_map_json)
         live_ohlc_data = json.loads(live_ohlc_data_json)
         
         stock_live_data = live_ohlc_data.get(symbol)
@@ -2045,8 +2080,9 @@ def place_tracker_trade(request):
 
         # --- 3. Handle Option Trade Logic ---
         if trade_type == 'OPTION':
+            # Pass the primary_account for the potential API fallback call
             trade_symbol, strike, lot_size = find_best_option_contract(
-                instrument_map,
+                primary_account,
                 symbol,
                 stock_ltp,
                 option_type,
@@ -2054,11 +2090,11 @@ def place_tracker_trade(request):
             )
             
             if not trade_symbol:
-                # FIX: Provide a more descriptive error message based on the logs.
-                # The logs indicate the instrument map lacks data for certain symbols.
                 raise Exception(f"No option contracts found for '{symbol}'. The stock may not be part of the F&O segment.")
 
             # Fetch LTP for the chosen contract symbol
+            instrument_map_json = redis_client.get('instrument_map') # Fetch for get_option_ltp
+            instrument_map = json.loads(instrument_map_json) if instrument_map_json else {}
             entry_price = get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data)
 
         # --- 4. Final Validation and Database Create ---
@@ -2077,10 +2113,8 @@ def place_tracker_trade(request):
         return JsonResponse({'status': 'ok', 'message': f"Started tracking live trade for {trade_symbol}."})
         
     except Exception as e:
-        # FIX: Pass the clearer exception message to the JsonResponse and reduce log noise.
         logger.error(f"Error placing tracker trade: {e}", exc_info=False)
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
-
 
 @login_required
 @user_passes_test(is_superuser)
