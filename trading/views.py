@@ -836,16 +836,15 @@ def get_dashboard_data(request):
         'simulation_trades': []
     }
     
-    instrument_map = {}
-    live_data = {}
+    # --- FIX: Use the more direct 'live_ohlc_data' cache for LTP lookups ---
+    live_ohlc_data = {}
     fno_symbols = set()
 
     if redis_client:
         try:
             data['is_ws_running'] = redis_client.get('websocket_status') == b'running'
             
-            instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
-            live_data = json.loads(redis_client.get('live_data') or '{}')
+            live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
             
             fno_symbols_raw = redis_client.smembers('fno_tradable_symbols')
             fno_symbols = {s.decode('utf-8') for s in fno_symbols_raw}
@@ -879,15 +878,15 @@ def get_dashboard_data(request):
             if group_id not in grouped_trades:
                 grouped_trades[group_id] = {'trades': [], 'pnl': 0}
             
-            token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
-            ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
+            # --- FIX: Simplified and more reliable LTP lookup ---
+            ltp = live_ohlc_data.get(trade.symbol, {}).get('ltp', trade.entry_price)
             
             pnl = 0
             if ltp and trade.entry_price:
-                # --- FIX: Correctly calculate P&L for SELL (short) trades ---
+                # Correctly calculate P&L for both BUY and SELL trades
                 if trade.transaction_type == 'BUY':
                     pnl = (ltp - trade.entry_price) * trade.quantity
-                else: # For SELL trades, the formula is inverted.
+                else: 
                     pnl = (trade.entry_price - ltp) * trade.quantity
             
             grouped_trades[group_id]['trades'].append({
@@ -897,6 +896,7 @@ def get_dashboard_data(request):
             grouped_trades[group_id]['pnl'] += pnl
 
         data['grouped_trades'] = grouped_trades
+
 
         if request.user.is_superuser:
             sim_trades = SimulationTrade.objects.filter(user=request.user)
@@ -1728,19 +1728,18 @@ def get_overall_pnl(request):
         return JsonResponse({'overall_pnl': 0})
 
     try:
-        instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
-        live_data = json.loads(redis_client.get('live_data') or '{}')
+        # --- FIX: Use the more direct 'live_ohlc_data' cache ---
+        live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
 
         for trade in open_trades_qs:
-            token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
-            ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
+            # Directly look up the LTP using the trade's symbol
+            ltp = live_ohlc_data.get(trade.symbol, {}).get('ltp', trade.entry_price)
             
             if ltp and trade.entry_price:
-                pnl = 0
-                # --- FIX: Correctly calculate P&L for SELL (short) trades ---
+                # Correctly calculate P&L for both BUY and SELL trades
                 if trade.transaction_type == 'BUY':
                     pnl = (ltp - trade.entry_price) * trade.quantity
-                else: # For SELL trades, the formula is inverted.
+                else: 
                     pnl = (trade.entry_price - ltp) * trade.quantity
                 total_pnl += pnl
                 
@@ -1826,14 +1825,13 @@ def get_live_tracker_data(request):
         return JsonResponse({'trades': [], 'total_pnl': 0})
 
     try:
-        instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
-        live_data = json.loads(redis_client.get('live_data') or '{}')
+        # --- FIX: Use the more direct 'live_ohlc_data' cache ---
+        live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
 
         for trade in live_trades:
-            token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
-            ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
+            # Directly look up the LTP using the trade's symbol
+            ltp = live_ohlc_data.get(trade.symbol, {}).get('ltp', trade.entry_price)
             
-            # --- P&L CALCULATION FIX ---
             if trade.transaction_type == 'BUY':
                 pnl = (ltp - trade.entry_price)
             else: # SELL
@@ -1856,7 +1854,6 @@ def get_live_tracker_data(request):
         return JsonResponse({'error': 'Could not fetch live data'}, status=500)
 
     return JsonResponse({'trades': data, 'total_pnl': total_pnl})
-
 
 @login_required
 @user_passes_test(is_superuser)
