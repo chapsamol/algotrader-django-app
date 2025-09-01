@@ -2054,11 +2054,11 @@ def place_tracker_trade(request):
             )
             
             if not trade_symbol:
-                raise Exception(f"Could not find a suitable {option_type} contract for {symbol}. Check logs for details.")
+                # FIX: Provide a more descriptive error message based on the logs.
+                # The logs indicate the instrument map lacks data for certain symbols.
+                raise Exception(f"No option contracts found for '{symbol}'. The stock may not be part of the F&O segment.")
 
             # Fetch LTP for the chosen contract symbol
-            # (Assuming get_option_ltp is defined elsewhere as before)
-            from .utils import get_option_ltp # Placeholder for your utility function
             entry_price = get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data)
 
         # --- 4. Final Validation and Database Create ---
@@ -2077,8 +2077,10 @@ def place_tracker_trade(request):
         return JsonResponse({'status': 'ok', 'message': f"Started tracking live trade for {trade_symbol}."})
         
     except Exception as e:
-        logger.error(f"Error placing tracker trade: {e}", exc_info=True)
-        return JsonResponse({'status': 'error', 'message': f"Failed to start tracker trade: {e}"}, status=500)
+        # FIX: Pass the clearer exception message to the JsonResponse and reduce log noise.
+        logger.error(f"Error placing tracker trade: {e}", exc_info=False)
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+
 
 @login_required
 @user_passes_test(is_superuser)
