@@ -249,7 +249,27 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
     });
-
+    function renderSectorList(containerId, items) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        let content = '';
+        if (items && items.length > 0) {
+            items.forEach(sector => {
+                const isPositive = sector.change >= 0;
+                const changeColor = isPositive ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+                const changePrefix = isPositive ? '+' : '';
+                content += `
+                    <div class="list-item">
+                        <span class="name">${sector.symbol}</span>
+                        <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
+                    </div>
+                `;
+            });
+        } else {
+            content = '<p class="empty-state">Market Closed or No Data.</p>';
+        }
+        container.innerHTML = content;
+    }
     function renderOpenPositions(grouped_trades) {
         const container = document.getElementById('open-positions-container');
         if (!container) return;

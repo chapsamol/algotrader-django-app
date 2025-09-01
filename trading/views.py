@@ -1880,6 +1880,9 @@ def live_tracker_view(request):
 @user_passes_test(is_superuser)
 @require_POST
 def place_tracker_trade(request):
+    """
+    Places a simulated trade for the live tracker. Now handles AJAX requests.
+    """
     trade_type = request.POST.get('trade_type')
     symbol = request.POST.get('symbol')
     transaction_type = request.POST.get('transaction_type')
@@ -1923,17 +1926,19 @@ def place_tracker_trade(request):
             symbol=trade_symbol,
             trade_type=trade_type,
             option_type=option_type,
-            # This was the missing field that caused the bug
-            transaction_type=transaction_type, 
+            transaction_type=transaction_type,
             entry_price=ltp,
             status='LIVE_TRACKING',
         )
-        messages.success(request, f"Started tracking live trade for {trade_symbol}.")
+        # --- FIX: Return a JSON response for AJAX calls ---
+        return JsonResponse({'status': 'ok', 'message': f"Started tracking live trade for {trade_symbol}."})
         
     except Exception as e:
-        messages.error(request, f"Failed to start tracker trade: {e}")
+        logger.error(f"Error placing tracker trade: {e}", exc_info=True)
+        # --- FIX: Return a JSON error response ---
+        return JsonResponse({'status': 'error', 'message': f"Failed to start tracker trade: {e}"}, status=500)
 
-    return redirect('live_tracker')
+
 
 
 @login_required
