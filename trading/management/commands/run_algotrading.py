@@ -741,7 +741,11 @@ class Command(BaseCommand):
                 try:
                     # Cash Algo Clients
                     with master_lock:
-                        active_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False).exclude(access_token__exact='')
+                        # --- FIX START: Changed query to avoid FieldError on encrypted field ---
+                        potential_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False)
+                        active_accounts = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
+                        # --- FIX END ---
+                        
                         active_account_ids = {acc.id for acc in active_accounts}
 
                         for account_id, client_data in list(running_client_threads.items()):
@@ -760,7 +764,11 @@ class Command(BaseCommand):
 
                     # Options Algo Clients
                     with master_option_lock:
-                        active_option_accounts = Account.objects.filter(is_option_trading_active=True, access_token__isnull=False).exclude(access_token__exact='')
+                        # --- FIX START: Changed query for options algo as well ---
+                        potential_option_accounts = Account.objects.filter(is_option_trading_active=True, access_token__isnull=False)
+                        active_option_accounts = [acc for acc in potential_option_accounts if acc.access_token and acc.access_token.strip()]
+                        # --- FIX END ---
+                        
                         active_option_ids = {acc.id for acc in active_option_accounts}
 
                         for account_id, client_data in list(running_option_client_threads.items()):
@@ -782,7 +790,6 @@ class Command(BaseCommand):
                 except Exception as e:
                     logger.error(f"ALGO: Error in main client management loop: {e}", exc_info=True)
                 
-                 # Use event.wait for a non-blocking sleep
                 shutdown_event.wait(timeout=getattr(settings, 'CLIENT_CHECK_INTERVAL', 60))
 
             self.stdout.write(self.style.SUCCESS("Main loop exited. Shutting down all client threads..."))
@@ -791,8 +798,5 @@ class Command(BaseCommand):
             for client_data in running_option_client_threads.values():
                 client_data['instance'].is_running = False
             
-            # The ThreadPoolExecutor's context manager (`with ... as executor`)
-            # will automatically call `executor.shutdown(wait=True)` on exit,
-            # ensuring all threads complete their final loop.
-
         self.stdout.write(self.style.SUCCESS("All threads have been shut down. Exiting."))
+
