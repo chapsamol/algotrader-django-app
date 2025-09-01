@@ -247,6 +247,7 @@ class LiveTrackedTrade(models.Model):
     symbol = models.CharField(max_length=100)
     trade_type = models.CharField(max_length=10) # 'CASH' or 'OPTION'
     option_type = models.CharField(max_length=2, blank=True, null=True) # 'CE' or 'PE'
+    transaction_type = models.CharField(max_length=4, default='BUY') # 'BUY' or 'SELL'
     entry_price = models.FloatField()
     exit_price = models.FloatField(null=True, blank=True)
     status = models.CharField(max_length=20, default='LIVE_TRACKING') # LIVE_TRACKING, CLOSED

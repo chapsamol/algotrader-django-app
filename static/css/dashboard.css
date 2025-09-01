@@ -161,22 +161,72 @@ body {
 .btn-square-off { background-color: var(--md-sys-color-warning); color: var(--md-sys-color-background); }
 .btn-purple { background-color: #8a2be2; color: #fff; }
 
+/* --- Component: Forms --- */
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.form-group label {
+    font-size: 0.875rem;
+    color: var(--md-sys-color-on-surface-variant);
+    font-weight: 500;
+}
+
+.form-group input, .form-group select {
+    background-color: var(--md-sys-color-background);
+    border: 1px solid var(--md-sys-color-surface-variant);
+    color: var(--md-sys-color-on-surface);
+    padding: 0.75rem;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-family: var(--font-secondary);
+    transition: all var(--transition-speed) ease;
+}
+
+.form-group input:focus, .form-group select:focus {
+    outline: none;
+    border-color: var(--md-sys-color-primary);
+    box-shadow: 0 0 0 3px rgba(58, 124, 253, 0.25);
+}
+
+.account-settings-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1.5rem; align-items: end; }
+
+.algo-settings-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; }
+.algo-settings-fieldset {
+    border: 1px solid var(--md-sys-color-surface-variant);
+    border-radius: 12px;
+    padding: 1.5rem;
+    /* --- FIX: Restored grid layout to align form elements within each section --- */
+    display: grid;
+    gap: 1rem;
+    align-content: start; /* Prevents items from stretching vertically */
+}
+.algo-settings-fieldset legend { padding: 0 0.5rem; font-weight: 500; color: var(--md-sys-color-primary); font-family: var(--font-primary); }
+
+
+/* --- Component: Switch Toggle --- */
+.switch { position: relative; display: inline-block; width: 50px; height: 28px; }
+.switch .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--md-sys-color-surface-variant); transition: .4s; border-radius: 28px; }
+.switch .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+input:checked + .slider { background-color: var(--md-sys-color-primary); }
+input:checked + .slider:before { transform: translateX(22px); }
+
 /* --- Stock & Sector List Styling --- */
 .stock-title { display: flex; justify-content: space-between; align-items: center; font-size: 1rem; font-weight: 500; margin-bottom: 0.5rem; }
 .stock-title .symbol { font-family: var(--font-primary); font-weight: 600; font-size: 1rem; display: flex; align-items: center; gap: 0.5rem; }
 .stock-title .symbol-hover { cursor: pointer; color: var(--md-sys-color-on-surface); transition: color var(--transition-speed) ease; }
 .stock-title .symbol-hover:hover { color: var(--md-sys-color-primary); }
 
-/* --- FIX: Styles for individual bell icons --- */
 .stock-alert-bell {
     transition: color var(--transition-speed) ease;
-    color: var(--md-sys-color-on-surface-variant); /* Default muted color */
+    color: var(--md-sys-color-on-surface-variant);
 }
 
 .stock-alert-bell.vibrating {
-    color: var(--md-sys-color-warning); /* Use warning color for vibrating bells */
+    color: var(--md-sys-color-warning);
 }
-/* --- End Fix --- */
 
 .fno-badge, .signal-badge {
     font-size: 0.7rem;
