@@ -1384,12 +1384,11 @@ def place_order_cash(request):
 
     symbol = request.POST.get('symbol')
     transaction_type = request.POST.get('transaction_type')
-    
+  
     # --- FIX START: Changed query to avoid FieldError on encrypted field ---
     potential_accounts = Account.objects.filter(user=request.user, access_token__isnull=False)
     accounts_to_trade = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
     # --- FIX END ---
-
     if not accounts_to_trade:
         return JsonResponse({'status': 'error', 'message': "No connected accounts to trade with."}, status=400)
 
@@ -1404,10 +1403,10 @@ def place_order_cash(request):
         try:
             ltp_data = kite.ltp(f"NSE:{symbol}")
             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-            if ltp == 0: raise Exception("LTP is 0, cannot place order.")
+            if ltp == 0: raise Exception("LTP is 0")
 
             quantity = math.floor(account.trade_capital / ltp)
-            if quantity == 0: raise Exception("Insufficient capital for 1 share.")
+            if quantity == 0: raise Exception("Insufficient capital for 1 share")
 
             order_id = kite.place_order(
                 variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
@@ -1415,13 +1414,35 @@ def place_order_cash(request):
                 quantity=quantity, product=kite.PRODUCT_MIS,
                 order_type=kite.ORDER_TYPE_MARKET,
             )
+
+            # --- Immediate Reconciliation Loop ---
+            is_reconciled = False
+            for _ in range(5): # Try to confirm for ~2.5 seconds
+                time.sleep(0.5)
+                order_history = kite.order_history(order_id)
+                if order_history and order_history[-1]['status'] == 'COMPLETE':
+                    Trade.objects.create(
+                        account=account, symbol=symbol, transaction_type=transaction_type,
+                        trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+                        status='OPEN', entry_price=order_history[-1]['average_price'], trade_group_id=trade_group_id
+                    )
+                    successes.append(f"Trade for {symbol} executed successfully for {account.account_name}.")
+                    is_reconciled = True
+                    break
+                elif order_history and order_history[-1]['status'] in ['REJECTED', 'CANCELLED']:
+                    errors.append(f"Trade for {symbol} failed for {account.account_name}: {order_history[-1].get('status_message', 'Unknown reason')}")
+                    is_reconciled = True
+                    break
             
-            Trade.objects.create(
-                account=account, symbol=symbol, transaction_type=transaction_type,
-                trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-                status='PENDING_ENTRY', trade_group_id=trade_group_id
-            )
-            successes.append(f"Trade for {symbol} placed successfully for account {account.account_name}.")
+            if not is_reconciled:
+                Trade.objects.create(
+                    account=account, symbol=symbol, transaction_type=transaction_type,
+                    trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+                    status='PENDING_ENTRY', trade_group_id=trade_group_id
+                )
+                successes.append(f"Trade for {symbol} placed for {account.account_name}. Confirmation pending.")
+            # --- END Reconciliation Loop ---
+
         except Exception as e:
             errors.append(f"Failed for {account.account_name}: {e}")
 
@@ -1444,12 +1465,11 @@ def place_order_option(request):
     potential_accounts = Account.objects.filter(user=request.user, access_token__isnull=False)
     accounts_to_trade = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
     # --- FIX END ---
-    
     if not accounts_to_trade:
         return JsonResponse({'status': 'error', 'message': "No connected accounts to trade with."}, status=400)
 
     trade_group_id = uuid.uuid4().hex
-    primary_account = accounts_to_trade[0] # Use the first valid account
+    primary_account = accounts_to_trade[0]
     kite = get_kite(primary_account)
 
     try:
@@ -1493,12 +1513,36 @@ def place_order_option(request):
                 quantity=quantity, product=kite_instance.PRODUCT_MIS,
                 order_type=kite_instance.ORDER_TYPE_LIMIT, price=limit_price
             )
-            Trade.objects.create(
-                account=account, symbol=option_instrument['tradingsymbol'],
-                transaction_type='BUY', trade_type='OPTION', quantity=quantity,
-                entry_order_id=order_id, status='PENDING_ENTRY', trade_group_id=trade_group_id
-            )
-            successes.append(f"Option trade for {option_instrument['tradingsymbol']} placed for {account.account_name}.")
+            
+            # --- Immediate Reconciliation Loop ---
+            is_reconciled = False
+            for _ in range(5):
+                time.sleep(0.5)
+                order_history = kite_instance.order_history(order_id)
+                if order_history and order_history[-1]['status'] == 'COMPLETE':
+                    Trade.objects.create(
+                        account=account, symbol=option_instrument['tradingsymbol'],
+                        transaction_type='BUY', trade_type='OPTION', quantity=quantity,
+                        entry_order_id=order_id, status='OPEN', entry_price=order_history[-1]['average_price'],
+                        trade_group_id=trade_group_id
+                    )
+                    successes.append(f"Option trade for {option_instrument['tradingsymbol']} executed for {account.account_name}.")
+                    is_reconciled = True
+                    break
+                elif order_history and order_history[-1]['status'] in ['REJECTED', 'CANCELLED']:
+                    errors.append(f"Option trade for {option_instrument['tradingsymbol']} failed for {account.account_name}: {order_history[-1].get('status_message', 'Unknown reason')}")
+                    is_reconciled = True
+                    break
+            
+            if not is_reconciled:
+                 Trade.objects.create(
+                    account=account, symbol=option_instrument['tradingsymbol'],
+                    transaction_type='BUY', trade_type='OPTION', quantity=quantity,
+                    entry_order_id=order_id, status='PENDING_ENTRY', trade_group_id=trade_group_id
+                )
+                 successes.append(f"Option trade for {option_instrument['tradingsymbol']} placed for {account.account_name}. Confirmation pending.")
+            # --- END Reconciliation Loop ---
+            
         except Exception as e:
             errors.append(f"Failed for {account.account_name}: {e}")
 
