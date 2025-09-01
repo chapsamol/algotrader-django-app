@@ -66,7 +66,22 @@
             </p>
         </div>
         {% endif %}
-
+         <!-- --- Live Trade Tracker Toggle (Superuser Only) --- -->
+        {% if user.is_superuser %}
+        <div class="card" id="superuser-mode-selector">
+            <div class="mode-toggle-container">
+                <span class="toggle-label">Demat Mode</span>
+                <label class="switch">
+                    <input type="checkbox" id="trade-mode-toggle">
+                    <span class="slider"></span>
+                </label>
+                <span class="toggle-label">Live Tracker Mode</span>
+            </div>
+            <a href="{% url 'live_tracker' %}" id="view-tracker-link" class="btn btn-primary" style="display: none;">
+                <i data-feather="eye" class="icon"></i> View Live Tracker
+            </a>
+        </div>
+        {% endif %}
         <div class="four-column-grid">
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="trending-up"></i>Top Gainers</h3>
@@ -345,6 +360,8 @@
         const getOverallPnlUrl = "{% url 'get_overall_pnl' %}";
         const squareOffAllUrl = "{% url 'square_off_all_trades' %}";
         const squareOffTradeUrl = "{% url 'square_off_trade' '0' %}"; // Placeholder for AJAX
+        // URLs for Live Tracker (Superuser only)
+        const placeTrackerTradeUrl = "{% if user.is_superuser %}{% url 'place_tracker_trade' %}{% else %}null{% endif %}";
     </script>
     <script src="{% static 'js/dashboard.js' %}"></script>
 </body>

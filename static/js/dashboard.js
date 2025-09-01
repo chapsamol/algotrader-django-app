@@ -61,6 +61,24 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
     
+    // --- Live Tracker Mode Toggle (Superuser only) ---
+    const tradeModeToggle = document.getElementById('trade-mode-toggle');
+    const viewTrackerLink = document.getElementById('view-tracker-link');
+
+    if (tradeModeToggle && viewTrackerLink) {
+        tradeModeToggle.addEventListener('change', function() {
+            if (this.checked) {
+                // Live Tracker Mode
+                viewTrackerLink.style.display = 'inline-flex';
+            } else {
+                // Demat Mode
+                viewTrackerLink.style.display = 'none';
+            }
+            // Re-render stock lists to update form actions
+            updateDashboardData();
+        });
+    }
+
     // --- Dashboard Data Update Logic ---
     let isUserInteracting = false;
     async function updateDashboardData() {
@@ -79,9 +97,10 @@ document.addEventListener('DOMContentLoaded', function() {
             if (data.simulation_trades) {
                 renderSimulationTrades(data.simulation_trades);
             }
-            
+
             checkAlerts(data.top_gainers, 'gainer');
             checkAlerts(data.top_losers, 'loser');
+
         } catch (error) {
             console.error("Failed to fetch dashboard data:", error);
         }
@@ -118,10 +137,13 @@ document.addEventListener('DOMContentLoaded', function() {
             bellIcon.classList.remove('vibrating');
         }
     }
-
+    
     function renderStockList(containerId, items, type) {
         const container = document.getElementById(containerId);
         if (!container) return;
+
+        const isTrackerMode = tradeModeToggle ? tradeModeToggle.checked : false;
+        
         let content = '';
         if (items && items.length > 0) {
             items.forEach(stock => {
@@ -136,11 +158,13 @@ document.addEventListener('DOMContentLoaded', function() {
                     signalIndicator = `<span class="signal-badge loser">O=H</span>`;
                 }
 
+                const cashFormAction = isTrackerMode ? placeTrackerTradeUrl : placeOrderCashUrl;
+                const optionFormAction = isTrackerMode ? placeTrackerTradeUrl : placeOrderOptionUrl;
+
                 content += `
                     <div class="stock-card" data-symbol="${stock.symbol}">
                         <div class="stock-title">
                             <div class="symbol">
-                                <i data-feather="bell" class="icon"></i>
                                 <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>${fnoIndicator}${signalIndicator}
                             </div>
                             <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
@@ -149,16 +173,18 @@ document.addEventListener('DOMContentLoaded', function() {
                             <span class="sector">${stock.sector}</span> | LTP: ₹${stock.ltp} | ${highLowText}
                         </p>
                         <div class="actions">
-                            <form action="${placeOrderCashUrl}" method="post" style="display: inline;">
+                            <form action="${cashFormAction}" method="post" style="display: inline;">
                                 <input type="hidden" name="csrfmiddlewaretoken" value="${csrfToken}">
                                 <input type="hidden" name="symbol" value="${stock.symbol}">
                                 <input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
+                                ${isTrackerMode ? '<input type="hidden" name="trade_type" value="CASH">' : ''}
                                 <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}"><i data-feather="dollar-sign" class="icon"></i>Cash</button>
                             </form>
-                            <form action="${placeOrderOptionUrl}" method="post" style="display: inline;">
+                            <form action="${optionFormAction}" method="post" style="display: inline;">
                                 <input type="hidden" name="csrfmiddlewaretoken" value="${csrfToken}">
                                 <input type="hidden" name="symbol" value="${stock.symbol}">
                                 <input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
+                                ${isTrackerMode ? '<input type="hidden" name="trade_type" value="OPTION">' : ''}
                                 <button type="submit" class="btn btn-purple"><i data-feather="file-text" class="icon"></i>${type === 'gainer' ? 'Call' : 'Put'}</button>
                             </form>
                             <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
@@ -194,6 +220,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         container.innerHTML = content;
     }
+
 
     function renderOpenPositions(grouped_trades) {
         const container = document.getElementById('open-positions-container');
@@ -239,48 +266,7 @@ document.addEventListener('DOMContentLoaded', function() {
         container.innerHTML = content;
         feather.replace();
     }
-
-    function renderSimulationTrades(trades) {
-        const container = document.getElementById('simulation-trades-container');
-        if (!container) return;
-
-        let content = `
-            <table>
-                <thead>
-                    <tr>
-                        <th>Symbol</th><th>Type</th><th>Entry</th><th>Exit</th><th>Target</th>
-                        <th>Stop Loss</th><th>P&L</th><th>Status</th><th>Entry Time (IST)</th>
-                        <th>Exit Time (IST)</th><th>Exit Reason</th>
-                    </tr>
-                </thead>
-                <tbody>
-        `;
-
-        if (trades && trades.length > 0) {
-            trades.forEach(trade => {
-                const pnlClass = trade.pnl >= 0 ? 'positive-pnl' : 'negative-pnl';
-                const exitPrice = trade.exit_price ? `₹${trade.exit_price.toFixed(2)}` : 'N/A';
-                const pnl = trade.pnl ? `₹${trade.pnl.toFixed(2)}` : 'N/A';
-
-                content += `
-                    <tr>
-                        <td>${trade.symbol}</td><td>${trade.option_type}</td>
-                        <td>₹${trade.entry_price.toFixed(2)}</td><td>${exitPrice}</td>
-                        <td>₹${trade.target_price.toFixed(2)}</td><td>₹${trade.stop_loss_price.toFixed(2)}</td>
-                        <td class="${pnlClass}">${pnl}</td><td>${trade.status}</td>
-                        <td>${trade.entry_time || 'N/A'}</td><td>${trade.exit_time || 'N/A'}</td>
-                        <td>${trade.exit_reason || 'N/A'}</td>
-                    </tr>
-                `;
-            });
-        } else {
-            content += '<tr><td colspan="11" class="empty-state">No simulation trades for today.</td></tr>';
-        }
-
-        content += '</tbody></table>';
-        container.innerHTML = content;
-    }
-
+    
     async function updateOverallPnl() {
         try {
             const response = await fetch(getOverallPnlUrl);
@@ -362,16 +348,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    const disclaimerModal = document.getElementById('disclaimer-modal');
-    if (disclaimerModal && !sessionStorage.getItem('disclaimerShown')) {
-        disclaimerModal.classList.add('active');
-        disclaimerModal.addEventListener('click', () => {
-            disclaimerModal.classList.remove('active');
-            sessionStorage.setItem('disclaimerShown', 'true');
-        }, { once: true });
-    }
-    
-    // --- Initial load and interval ---
+    // Initial load and interval
     updateDashboardData();
     updateOverallPnl();
     setInterval(updateDashboardData, 3000);

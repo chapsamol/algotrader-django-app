@@ -206,6 +206,7 @@ body {
 
 /* --- Component: Switch Toggle --- */
 .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
+.switch input { opacity: 0; width: 0; height: 0; }
 .switch .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--md-sys-color-surface-variant); transition: .4s; border-radius: 28px; }
 .switch .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
 input:checked + .slider { background-color: var(--md-sys-color-primary); }
@@ -303,6 +304,26 @@ details > summary:hover { background-color: var(--md-sys-color-surface-variant);
 .pnl-title { font-size: 0.9rem; font-weight: 500; color: var(--md-sys-color-on-surface-variant); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.25rem; }
 .pnl-value { font-family: var(--font-primary); font-size: 2.25rem; font-weight: 700; line-height: 1.2; }
 .pnl-value.loading { color: var(--md-sys-color-on-surface-variant); }
+
+/* --- NEW: Live Tracker Mode Toggle --- */
+#superuser-mode-selector {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--md-sys-color-surface-variant);
+    border-color: var(--md-sys-color-warning);
+}
+.mode-toggle-container {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+.toggle-label {
+    font-family: var(--font-primary);
+    font-weight: 500;
+    font-size: 1rem;
+    color: var(--md-sys-color-on-surface-variant);
+}
 
 /* --- Spinner Animation for AJAX buttons --- */
 @keyframes spin {

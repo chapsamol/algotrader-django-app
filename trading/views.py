@@ -1647,6 +1647,164 @@ def get_overall_pnl(request):
 
     return JsonResponse({'overall_pnl': total_pnl})
 @login_required
+@user_passes_test(is_superuser)
+def live_tracker_view(request):
+    """Renders the live trade tracker page."""
+    return render(request, 'trading/live_tracker.html')
+
+@login_required
+@user_passes_test(is_superuser)
+@require_POST
+def place_tracker_trade(request):
+    """Places a simulated trade for the live tracker."""
+    trade_type = request.POST.get('trade_type')
+    symbol = request.POST.get('symbol')
+    transaction_type = request.POST.get('transaction_type')
+    option_type = request.POST.get('option_type', '')
+
+    try:
+        primary_account = Account.objects.get(user=request.user, is_master=True)
+        kite = get_kite(primary_account)
+        
+        trade_symbol = symbol
+        ltp = 0
+        
+        if trade_type == 'CASH':
+            ltp_data = kite.ltp(f"NSE:{symbol}")
+            ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+        
+        elif trade_type == 'OPTION':
+            instruments = kite.instruments("NFO")
+            ltp_data = kite.ltp(f"NSE:{symbol}")
+            stock_ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+            step = get_strike_step(stock_ltp)
+            percentage = primary_account.manual_option_strike_percentage / 100.0
+            target_price_strike = stock_ltp * (1 + percentage if option_type == 'CE' else 1 - percentage)
+            strike_price = round(target_price_strike / step) * step
+
+            potential_options = [
+                inst for inst in instruments
+                if inst['name'] == symbol and inst['strike'] == strike_price and inst['instrument_type'] == option_type and
+                inst['expiry'] > datetime.now().date()
+            ]
+            if not potential_options: raise Exception(f"No options found for {symbol}")
+            potential_options.sort(key=lambda x: x['expiry'])
+            option_instrument = potential_options[0]
+            
+            option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
+            ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
+            trade_symbol = option_instrument['tradingsymbol']
+
+        LiveTrackedTrade.objects.create(
+            user=request.user,
+            symbol=trade_symbol,
+            trade_type=trade_type,
+            option_type=option_type,
+            entry_price=ltp,
+            status='LIVE_TRACKING',
+        )
+        messages.success(request, f"Started tracking live trade for {trade_symbol}.")
+        
+    except Exception as e:
+        messages.error(request, f"Failed to start tracker trade: {e}")
+
+    return redirect('live_tracker')
+
+
+@login_required
+@user_passes_test(is_superuser)
+def get_live_tracker_data(request):
+    live_trades = LiveTrackedTrade.objects.filter(user=request.user, status='LIVE_TRACKING')
+    data = []
+    total_pnl = 0
+
+    if not live_trades.exists():
+        return JsonResponse({'trades': [], 'total_pnl': 0})
+
+    try:
+        instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
+        live_data = json.loads(redis_client.get('live_data') or '{}')
+
+        for trade in live_trades:
+            token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
+            ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
+            
+            # Simplified P&L for demonstration (quantity=1)
+            pnl = (ltp - trade.entry_price)
+            if trade.trade_type == 'OPTION' and trade.option_type == 'PE':
+                pnl = (trade.entry_price - ltp) # Invert for Puts if needed
+
+            total_pnl += pnl
+
+            data.append({
+                'id': trade.id,
+                'symbol': trade.symbol,
+                'entry_price': trade.entry_price,
+                'ltp': ltp,
+                'pnl': pnl,
+            })
+    except Exception as e:
+        logger.error(f"Error fetching live tracker data: {e}")
+        return JsonResponse({'error': 'Could not fetch live data'}, status=500)
+
+    return JsonResponse({'trades': data, 'total_pnl': total_pnl})
+
+
+@login_required
+@user_passes_test(is_superuser)
+@require_POST
+def square_off_tracker_trade(request, trade_id):
+    try:
+        trade = get_object_or_404(LiveTrackedTrade, id=trade_id, user=request.user, status='LIVE_TRACKING')
+        
+        instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
+        live_data = json.loads(redis_client.get('live_data') or '{}')
+        token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
+        ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
+        
+        trade.exit_price = ltp
+        trade.pnl = (trade.exit_price - trade.entry_price)
+        if trade.trade_type == 'OPTION' and trade.option_type == 'PE':
+             trade.pnl = (trade.entry_price - trade.exit_price)
+        trade.exit_time = timezone.now()
+        trade.status = 'CLOSED'
+        trade.exit_reason = 'Manual Square Off'
+        trade.save()
+        
+        return JsonResponse({'status': 'ok', 'message': f'{trade.symbol} squared off.'})
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+
+
+@login_required
+@user_passes_test(is_superuser)
+@require_POST
+def square_off_all_tracker_trades(request):
+    trades_to_close = LiveTrackedTrade.objects.filter(user=request.user, status='LIVE_TRACKING')
+    if not trades_to_close.exists():
+        return JsonResponse({'status': 'ok', 'message': 'No live tracked trades to square off.'})
+        
+    try:
+        instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
+        live_data = json.loads(redis_client.get('live_data') or '{}')
+
+        for trade in trades_to_close:
+            token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
+            ltp = live_data.get(str(token), {}).get('ltp', trade.entry_price)
+            
+            trade.exit_price = ltp
+            trade.pnl = (trade.exit_price - trade.entry_price)
+            if trade.trade_type == 'OPTION' and trade.option_type == 'PE':
+                trade.pnl = (trade.entry_price - trade.exit_price)
+            trade.exit_time = timezone.now()
+            trade.status = 'CLOSED'
+            trade.exit_reason = 'Square Off All'
+            trade.save()
+        
+        return JsonResponse({'status': 'ok', 'message': f'Squared off all {len(trades_to_close)} tracked trades.'})
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+@login_required
 def send_telegram_view(request):
     if request.method == 'POST':
         symbol = request.POST.get('symbol')
