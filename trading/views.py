@@ -1384,9 +1384,13 @@ def place_order_cash(request):
 
     symbol = request.POST.get('symbol')
     transaction_type = request.POST.get('transaction_type')
-    accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False).exclude(access_token='')
+    
+    # --- FIX START: Changed query to avoid FieldError on encrypted field ---
+    potential_accounts = Account.objects.filter(user=request.user, access_token__isnull=False)
+    accounts_to_trade = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
+    # --- FIX END ---
 
-    if not accounts_to_trade.exists():
+    if not accounts_to_trade:
         return JsonResponse({'status': 'error', 'message': "No connected accounts to trade with."}, status=400)
 
     trade_group_id = uuid.uuid4().hex
@@ -1412,7 +1416,6 @@ def place_order_cash(request):
                 order_type=kite.ORDER_TYPE_MARKET,
             )
             
-            # Create a pending record immediately. The reconcile job will confirm it.
             Trade.objects.create(
                 account=account, symbol=symbol, transaction_type=transaction_type,
                 trade_type='CASH', quantity=quantity, entry_order_id=order_id,
@@ -1425,7 +1428,6 @@ def place_order_cash(request):
     if not errors:
         return JsonResponse({'status': 'ok', 'message': "\n".join(successes)})
     else:
-        # Combine success and error messages for a full report
         full_message = "Completed with issues:\n" + "\n".join(successes) + "\n" + "\n".join(errors)
         return JsonResponse({'status': 'error', 'message': full_message}, status=400)
 
@@ -1437,17 +1439,20 @@ def place_order_option(request):
 
     symbol = request.POST.get('symbol')
     option_type = request.POST.get('option_type')
-    accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False).exclude(access_token='')
     
-    if not accounts_to_trade.exists():
+    # --- FIX START: Changed query to avoid FieldError on encrypted field ---
+    potential_accounts = Account.objects.filter(user=request.user, access_token__isnull=False)
+    accounts_to_trade = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
+    # --- FIX END ---
+    
+    if not accounts_to_trade:
         return JsonResponse({'status': 'error', 'message': "No connected accounts to trade with."}, status=400)
 
     trade_group_id = uuid.uuid4().hex
-    primary_account = accounts_to_trade.first()
+    primary_account = accounts_to_trade[0] # Use the first valid account
     kite = get_kite(primary_account)
 
     try:
-        # This block is for finding the correct instrument and can fail, so it needs robust error handling.
         instruments = kite.instruments("NFO")
         ltp_data = kite.ltp(f"NSE:{symbol}")
         ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
@@ -1928,19 +1933,17 @@ def place_tracker_trade(request):
             today_ist = datetime.now(IST).date()
 
             # --- FIX START: Find the CLOSEST available strike ---
-            
-            # 1. Get all valid, non-expired contracts for the symbol and option type
             all_valid_contracts = [
                 inst for inst in instrument_map.values()
                 if inst.get('name') == symbol and 
                    inst.get('instrument_type') == option_type and
+                   inst.get('exchange') == 'NFO' and # Ensure it's an F&O instrument
                    inst.get('expiry') and datetime.strptime(inst.get('expiry'), '%Y-%m-%d').date() >= today_ist
             ]
 
             if not all_valid_contracts:
-                raise Exception(f"No valid {option_type} contracts found for {symbol} in cache.")
+                raise Exception(f"No valid {option_type} contracts found for {symbol} in cache. It may not be an F&O stock.")
 
-            # 2. Find the single best match by calculating the minimum absolute difference from our ideal strike
             best_match_instrument = min(
                 all_valid_contracts,
                 key=lambda inst: abs(inst.get('strike', float('inf')) - ideal_strike)
@@ -1977,6 +1980,7 @@ def place_tracker_trade(request):
     except Exception as e:
         logger.error(f"Error placing tracker trade: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': f"Failed to start tracker trade: {e}"}, status=500)
+
 
 
 @login_required
