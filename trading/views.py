@@ -1888,6 +1888,7 @@ def place_tracker_trade(request):
     symbol = request.POST.get('symbol')
     transaction_type = request.POST.get('transaction_type')
     option_type = request.POST.get('option_type', '')
+    IST = pytz.timezone('Asia/Kolkata')
 
     try:
         primary_account = Account.objects.get(user=request.user, is_master=True)
@@ -1918,13 +1919,15 @@ def place_tracker_trade(request):
             percentage = primary_account.manual_option_strike_percentage / 100.0
             target_price_strike = stock_ltp * (1 + percentage if option_type == 'CE' else 1 - percentage)
             strike_price = round(target_price_strike / step) * step
+            
+            today_ist = datetime.now(IST).date()
 
             # Find the option instrument from the cached instrument map
             potential_options = [
                 inst for inst in instrument_map.values()
                 if inst.get('name') == symbol and inst.get('strike') == strike_price and 
                    inst.get('instrument_type') == option_type and
-                   inst.get('expiry') and datetime.strptime(inst.get('expiry'), '%Y-%m-%d').date() > datetime.now().date()
+                   inst.get('expiry') and datetime.strptime(inst.get('expiry'), '%Y-%m-%d').date() >= today_ist
             ]
             if not potential_options: raise Exception(f"No valid options contract found for {symbol} at strike {strike_price} in cache.")
             
@@ -1935,8 +1938,17 @@ def place_tracker_trade(request):
             # Get the LTP for the option symbol from the live cache
             option_live_data = live_ohlc_data.get(trade_symbol)
             if not option_live_data:
-                raise Exception(f"Live price for option {trade_symbol} not found in cache.")
-            ltp = option_live_data.get('ltp')
+                # Fallback: If not in cache, fetch via API and request websocket subscription
+                kite = get_kite(primary_account)
+                option_ltp_data = kite.ltp(f"NFO:{trade_symbol}")
+                ltp = option_ltp_data[f"NFO:{trade_symbol}"]['last_price']
+                # Find the instrument token to request a subscription
+                instrument_token = next((token for token, inst in instrument_map.items() if inst['symbol'] == trade_symbol), None)
+                if instrument_token:
+                    # Tell the websocket to start listening to this contract
+                    redis_client.publish('subscribe_tokens', json.dumps([int(instrument_token)]))
+            else:
+                ltp = option_live_data.get('ltp')
 
         if not ltp or ltp <= 0:
             raise Exception(f"Could not determine a valid price for {trade_symbol}.")
@@ -1955,6 +1967,7 @@ def place_tracker_trade(request):
     except Exception as e:
         logger.error(f"Error placing tracker trade: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': f"Failed to start tracker trade: {e}"}, status=500)
+
 @login_required
 @user_passes_test(is_superuser)
 def get_live_tracker_data(request):
