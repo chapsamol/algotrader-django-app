@@ -57,8 +57,8 @@ urlpatterns = [
     # --- NEW: URL for updating options settings ---
     path('update_options_trading_settings/<int:account_id>/', views.update_options_trading_settings, name='update_options_trading_settings'),
 
-    path('place_order/cash/', views.place_order_cash, name='place_order_cash'),
-    path('place_order/option/', views.place_order_option, name='place_order_option'),
+    # path('place_order/cash/', views.place_order_cash, name='place_order_cash'),
+    # path('place_order/option/', views.place_order_option, name='place_order_option'),
     path('place_order/single_option/', views.place_single_option_sell, name='place_single_option_sell'),
     path('place_basket_order/', views.place_basket_order, name='place_basket_order'),
     path('square_off/<str:trade_group_id>/', views.square_off_trade, name='square_off_trade'),
