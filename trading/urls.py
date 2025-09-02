@@ -123,6 +123,10 @@ urlpatterns = [
     path('live_tracker/', views.live_tracker_view, name='live_tracker'),
     path('api/place_manual_trade/', views.place_manual_trade, name='place_manual_trade'),
     path('api/get_tracked_ltp/', views.get_tracked_trades_ltp, name='get_tracked_ltp'),
+# --- FIX: Add the missing URL for squaring off all trades ---
+    path('api/square_off_all/', views.square_off_all_trades, name='square_off_all_trades'),
+    path('api/get_overall_pnl/', views.get_overall_pnl, name='get_overall_pnl'),
+
 
     # path('place_tracker_trade/', views.place_tracker_trade, name='place_tracker_trade'),
     # path('api/get_live_tracker_data/', views.get_live_tracker_data, name='get_live_tracker_data'),

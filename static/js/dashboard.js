@@ -1,11 +1,4 @@
 // This function ensures that all the HTML is loaded before the script runs.
-// Ensure required global variables are defined to avoid ReferenceErrors
-window.placeManualTradeUrl = window.placeManualTradeUrl || '/api/place_manual_trade/';
-window.csrfToken = window.csrfToken || document.querySelector('input[name="csrfmiddlewaretoken"]')?.value || '';
-window.getTrackedLtpUrl = window.getTrackedLtpUrl || '/api/get_tracked_ltp/';
-window.dashboardDataUrl = window.dashboardDataUrl || '/api/dashboard_data/';
-window.getOverallPnlUrl = window.getOverallPnlUrl || '/api/get_overall_pnl/';
-
 document.addEventListener('DOMContentLoaded', function() {
     // Make sure the feather icons are replaced on load
     feather.replace();
@@ -43,7 +36,7 @@ document.addEventListener('DOMContentLoaded', function() {
         "IDEA", "VOLTAS", "WIPRO", "YESBANK", "ZYDUSLIFE"
     ];
 
-    // --- Sound and Notification Logic (Intact from original code) ---
+    // --- Sound and Notification Logic ---
     const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
     const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
     let soundEnabled = true;
@@ -67,7 +60,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
     
-    // --- FIX #1: AJAX Form Submission Handling ---
+    // --- AJAX Form Submission Handling ---
     document.querySelectorAll('form.ajax-form').forEach(form => {
         form.addEventListener('submit', function(event) {
             event.preventDefault();
@@ -106,7 +99,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // --- FIX #2 & #3: Superuser Mode Toggle and Unified Manual Trading Logic ---
+    // --- Superuser Mode Toggle and Unified Manual Trading Logic ---
     const trackingModeSwitch = document.getElementById('tracking-mode-switch');
     const dematContainer = document.getElementById('demat-positions-container');
     const trackingContainer = document.getElementById('live-tracking-table-container');
@@ -123,13 +116,37 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Event Delegation for all manual trade buttons
+    // --- Event Delegation for all action buttons ---
     document.querySelector('.main-content').addEventListener('click', function(event) {
-        const button = event.target.closest('.btn-buy, .btn-sell, .btn-purple');
-        if (!button || !button.closest('.actions')) return;
+        const button = event.target.closest('button');
+        if (!button) return;
 
-        event.preventDefault();
-        
+        // Manual Trade Buttons
+        if (button.matches('.btn-buy, .btn-sell, .btn-purple') && button.closest('.actions')) {
+            event.preventDefault();
+            handleManualTrade(button);
+        }
+
+        // Square Off All Button
+        if (button.id === 'square-off-all-btn') {
+            event.preventDefault();
+            handleSquareOffAll(button);
+        }
+
+        // Individual Square Off Button (Demat)
+        if (button.matches('.square-off-demat-btn')) {
+            event.preventDefault();
+            handleSquareOffIndividual(button);
+        }
+
+        // Individual Square Off Button (Tracker)
+        if (button.matches('.square-off-tracker-btn')) {
+            event.preventDefault();
+            handleSquareOffTracker(button);
+        }
+    });
+
+    function handleManualTrade(button) {
         const form = button.closest('form');
         const payload = {
             symbol: form.querySelector('input[name="symbol"]').value,
@@ -149,12 +166,58 @@ document.addEventListener('DOMContentLoaded', function() {
             alert(data.message);
             if (data.status === 'ok' && payload.is_tracking_mode) {
                 updateTrackedPrices();
+            } else if (data.status === 'ok') {
+                updateDashboardData();
+                updateOverallPnl();
             }
         })
         .catch(error => console.error('Error placing manual trade:', error));
-    });
+    }
 
-    // --- FIX #3: Real-time Price Polling for Tracking Mode ---
+    function handleSquareOffAll(button) {
+        if (!confirm('Are you sure you want to square off ALL open positions? This action cannot be undone.')) return;
+        fetchWithButtonState(button, squareOffAllUrl, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
+    }
+
+    function handleSquareOffIndividual(button) {
+        const groupId = button.dataset.groupId;
+        if (!confirm(`Are you sure you want to square off this position group?`)) return;
+        const url = squareOffTradeUrl.replace('0', groupId);
+        fetchWithButtonState(button, url, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
+    }
+    
+    function handleSquareOffTracker(button) {
+        const tradeId = button.dataset.id;
+        if (!confirm(`Are you sure you want to square off this tracked position?`)) return;
+        const url = squareOffTrackerUrl.replace('0', tradeId);
+        fetchWithButtonState(button, url, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
+    }
+
+    async function fetchWithButtonState(button, url, options) {
+        const originalHtml = button.innerHTML;
+        button.disabled = true;
+        button.innerHTML = '<i data-feather="loader" class="icon spin"></i> Please wait...';
+        feather.replace();
+        
+        try {
+            const response = await fetch(url, options);
+            const result = await response.json();
+            alert(result.message || 'An unknown error occurred.');
+        } catch (error) {
+            console.error('Fetch error:', error);
+            alert('A network error occurred. Please try again.');
+        } finally {
+            button.disabled = false;
+            button.innerHTML = originalHtml;
+            feather.replace();
+            // Refresh relevant data after action
+            updateDashboardData();
+            updateOverallPnl();
+            if(trackingModeSwitch && trackingModeSwitch.checked) updateTrackedPrices();
+        }
+    }
+
+    // --- Real-time Price Polling for Tracking Mode ---
     function updateTrackedPrices() {
         if (!trackingModeSwitch || !trackingModeSwitch.checked || !trackingContainer) return;
 
@@ -163,7 +226,6 @@ document.addEventListener('DOMContentLoaded', function() {
             .then(data => {
                 if (!trackingTableBody) return;
                 trackingTableBody.innerHTML = '';
-
                 if (data.trades && data.trades.length > 0) {
                     data.trades.forEach(trade => {
                         const pnlColor = trade.pnl > 0 ? 'positive-pnl' : (trade.pnl < 0 ? 'negative-pnl' : '');
@@ -184,13 +246,11 @@ document.addEventListener('DOMContentLoaded', function() {
             })
             .catch(error => {
                 console.error('Error fetching tracked prices:', error);
-                if (trackingTableBody) {
-                    trackingTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">Error loading live data.</td></tr>';
-                }
+                if (trackingTableBody) trackingTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">Error loading live data.</td></tr>';
             });
     }
 
-    // --- Original Dashboard Data Logic (Restored) ---
+    // --- Main Dashboard Data Update Logic (Original functionality preserved) ---
     async function updateDashboardData() {
         try {
             const response = await fetch(dashboardDataUrl);
@@ -205,7 +265,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    // --- ALL ORIGINAL RENDER FUNCTIONS ARE NOW INCLUDED ---
     function renderStockList(containerId, items, type) {
         const container = document.getElementById(containerId);
         if (!container) return;
@@ -223,10 +282,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     signalIndicator = `<span class="signal-badge loser">O=H</span>`;
                 }
 
+                // --- FIX: The Bell Icon is now restored ---
                 content += `
                     <div class="stock-card" data-symbol="${stock.symbol}">
                         <div class="stock-title">
                             <div class="symbol">
+                                <i data-feather="bell" class="icon stock-alert-bell"></i>
                                 <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>${fnoIndicator}${signalIndicator}
                             </div>
                             <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
@@ -307,7 +368,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <td>${trades.map(t => `<div>₹${t.entry_price.toFixed(2)}</div>`).join('')}</td>
                         <td class="${pnlClass}" style="font-weight: 600;">₹${totalPnl.toFixed(2)}</td>
                         <td>
-                            <button class="btn btn-square-off" data-group-id="${groupId}">
+                            <button class="btn btn-square-off square-off-demat-btn" data-group-id="${groupId}">
                                 <i data-feather="x-circle" class="icon"></i> Square Off
                             </button>
                         </td>
