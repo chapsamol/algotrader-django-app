@@ -1105,7 +1105,14 @@ class OptionsTradingClient:
             option_symbol, lot_size = self._find_best_option_contract(stock_data, option_type)
             if not option_symbol:
                 raise Exception("Could not find a suitable option contract.")
-
+             # --- NEW FEATURE: Lot Size Restriction Check ---
+            if self.account.option_max_lot_size_limit > 0 and lot_size > self.account.option_max_lot_size_limit:
+                ot_logger.warning(f"OPTIONS ({self.account.user.username}): Trade for {underlying_symbol} ignored. Lot size ({lot_size}) exceeds user limit ({self.account.option_max_lot_size_limit}).")
+                # Must release the reservation before exiting
+                self._release_reservation(reservation_id, option_type, underlying_symbol)
+                reservation_id = None # Nullify so it's not released again in 'finally'
+                return # Stop the trade
+            # --- END OF NEW FEATURE ---
             limit_price, required_capital = self._calculate_order_details(option_symbol, lot_size)
             if not self._has_sufficient_capital(required_capital, option_symbol):
                 raise Exception("Insufficient capital for the trade.")

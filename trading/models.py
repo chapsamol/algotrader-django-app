@@ -65,6 +65,7 @@ class Account(models.Model):
     option_max_total_trades = models.PositiveIntegerField(default=10, verbose_name="Max Total Option Trades/Day")
     option_max_call_trades = models.PositiveIntegerField(default=5, verbose_name="Max Call Trades/Day")
     option_max_put_trades = models.PositiveIntegerField(default=5, verbose_name="Max Put Trades/Day")
+    option_max_lot_size_limit = models.PositiveIntegerField(default=5000, verbose_name="Max Lot Size Limit", help_text="Ignore trades if the option lot size is greater than this value.")
     option_target_percentage = models.FloatField(default=50.0, verbose_name="Target (%)", help_text="Target profit in percentage of the premium.")
     option_sl_percentage = models.FloatField(default=11.0, verbose_name="Stop Loss (%)", help_text="Stop loss in percentage of the premium.")
     option_trailing_sl_percentage = models.FloatField(default=5.0, verbose_name="Trailing SL (%)", help_text="Trailing stop loss in percentage from the high.")

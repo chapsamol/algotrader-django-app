@@ -230,6 +230,7 @@ class OptionsTradingSettingsForm(forms.ModelForm):
             'option_strike_percentage',
             'option_max_total_trades',
             'option_max_call_trades',
+            'option_max_lot_size_limit', # --- NEW FIELD ADDED HERE ---
             'option_max_put_trades',
             'option_target_percentage',
             'option_sl_percentage',
