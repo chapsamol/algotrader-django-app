@@ -57,7 +57,8 @@ def cache_nfo_instruments_for_day():
                 structured_instruments[underlying].append(inst)
 
         if structured_instruments:
-            redis_client.set('nfo_instrument_cache', json.dumps(structured_instruments, default=str), ex=86400)
+            # FIX: Use the explicit date converter for robustness instead of default=str
+            redis_client.set('nfo_instrument_cache', json.dumps(structured_instruments, default=json_date_converter), ex=86400)
             ot_logger.info(f"NFO_CACHE: Successfully cached NFO instruments for {len(structured_instruments)} underlyings.")
         else:
             ot_logger.error("NFO_CACHE: No NFO instruments were fetched or structured.")
@@ -89,17 +90,30 @@ class OptionsTradingClient:
         self.squared_off_key = f"option_squared_off:{self.account.id}:{today_str}"
         self.daily_pnl_key = f"option_pnl:{self.account.id}:{today_str}"
 
+        # --- MAJOR REFACTOR: Perform all initialization in the constructor for fail-fast behavior ---
+        try:
+            ot_logger.info(f"OPTIONS ({self.account.user.username}): Initializing engine...")
+            if not redis_client:
+                raise ConnectionError("Redis client unavailable.")
+            
+            if not all([
+                self.account.option_wallet and self.account.option_wallet > 0,
+                self.account.option_lots and self.account.option_lots > 0,
+                self.account.option_max_total_trades and self.account.option_max_total_trades > 0
+            ]):
+                raise ValueError("Account has invalid trading configuration.")
 
-        if not redis_client:
-            ot_logger.error(f"OPTIONS ({self.account.user.username}): Redis client unavailable. Disabling thread.")
-            self.is_running = False
-        elif not all([
-            self.account.option_wallet and self.account.option_wallet > 0,
-            self.account.option_lots and self.account.option_lots > 0,
-            self.account.option_max_total_trades and self.account.option_max_total_trades > 0
-        ]):
-            ot_logger.error(f"OPTIONS ({self.account.user.username}): Account has invalid trading configuration. Disabling thread.")
-            self.is_running = False
+            if not self._load_nfo_instruments_from_cache():
+                raise FileNotFoundError("NFO instrument cache not found in Redis.")
+            
+            self._sync_option_trade_and_pnl_from_db()
+            self.load_open_trades()
+            
+            ot_logger.info(f"OPTIONS ({self.account.user.username}): Initialization complete. Engine is ready.")
+
+        except Exception as e:
+            ot_logger.error(f"OPTIONS ({self.account.user.username}): CRITICAL INITIALIZATION FAILURE. Disabling thread. Error: {e}", exc_info=False)
+            self.is_running = False # This flag now correctly reflects the client's state.
 
     def _load_nfo_instruments_from_cache(self):
         """Loads the structured NFO instrument data and builds a fast lookup map."""
@@ -115,32 +129,20 @@ class OptionsTradingClient:
                 ot_logger.info(f"OPTIONS ({self.account.user.username}): Successfully loaded and mapped {len(self.nfo_lookup_map)} NFO instruments from cache.")
                 return True
             else:
-                ot_logger.error(f"OPTIONS ({self.account.user.username}): NFO instrument cache not found in Redis.")
+                ot_logger.error(f"OPTIONS ({self.account.user.username}): NFO instrument cache key not found in Redis.")
                 return False
         except Exception as e:
-            ot_logger.exception(f"OPTIONS ({self.account.user.username}): Failed to load NFO instruments from cache: {e}")
+            ot_logger.exception(f"OPTIONS ({self.account.user.username}): Failed to load/parse NFO instruments from cache: {e}")
             return False
-
-    def initialize(self):
-        """Prepares the client for trading by loading all data from Redis."""
-        ot_logger.info(f"OPTIONS ({self.account.user.username}): Initializing engine...")
-        if not self._load_nfo_instruments_from_cache():
-            return False
-        
-        self._sync_option_trade_and_pnl_from_db()
-        self.load_open_trades()
-        ot_logger.info(f"OPTIONS ({self.account.user.username}): Initialization complete.")
-        return True
 
     def run(self):
         """Main run loop for the client."""
-        ot_logger.info(f"OPTIONS ({self.account.user.username}): Starting thread.")
-        
-        if not self.initialize():
-            self.is_running = False
-            ot_logger.error(f"OPTIONS ({self.account.user.username}): Halting thread due to initialization failure.")
+        # REFACTOR: Initialization is now done in __init__. This check prevents a failed client from running.
+        if not self.is_running:
+            ot_logger.error(f"OPTIONS ({self.account.user.username}): Halting thread due to initialization failure during construction.")
             return
 
+        ot_logger.info(f"OPTIONS ({self.account.user.username}): Starting thread.")
         while self.is_running:
             try:
                 self.refresh_settings_periodically()
@@ -208,6 +210,8 @@ class OptionsTradingClient:
                     
                     if data['open'] == data['low'] and data['ltp'] >= data['high']:
                         ot_logger.info(f"OPTIONS ({self.account.user.username}): Found CALL candidate: {symbol}")
+                        # --- BUG FIX: Add the symbol to the data dictionary before passing it ---
+                        data['symbol'] = symbol
                         self.initiate_trade(data, 'CE')
 
         if now_time >= self.account.option_put_start_time:
@@ -223,6 +227,8 @@ class OptionsTradingClient:
                         
                     if data['open'] == data['high'] and data['ltp'] <= data['low']:
                         ot_logger.info(f"OPTIONS ({self.account.user.username}): Found PUT candidate: {symbol}")
+                        # --- BUG FIX: Add the symbol to the data dictionary before passing it ---
+                        data['symbol'] = symbol
                         self.initiate_trade(data, 'PE')
 
     def initiate_trade(self, stock_data, option_type):
@@ -556,9 +562,15 @@ class OptionsTradingClient:
         for trade in list(self.open_trades_cache.values()):
             if trade.status == 'OPEN':
                 instrument = self.nfo_lookup_map.get(trade.symbol)
-                if instrument and date.fromisoformat(instrument['expiry']) == today:
-                    ot_logger.warning(f"EXPIRY DAY ({self.account.user.username}): Exiting {trade.symbol}.")
-                    self.exit_trade(trade, "Expiry Day Exit", use_market_order=True)
+                # FIX: Handle case where instrument expiry is already a date object or a string
+                try:
+                    expiry_date = date.fromisoformat(instrument['expiry']) if isinstance(instrument['expiry'], str) else instrument['expiry']
+                    if instrument and expiry_date == today:
+                        ot_logger.warning(f"EXPIRY DAY ({self.account.user.username}): Exiting {trade.symbol}.")
+                        self.exit_trade(trade, "Expiry Day Exit", use_market_order=True)
+                except (TypeError, KeyError, ValueError):
+                    # Gracefully handle if instrument or expiry is missing/malformed
+                    continue
 
 
     def check_exit_conditions(self, trade, current_ltp):
@@ -677,7 +689,6 @@ class OptionsTradingClient:
         limit_flags = self._get_redis_set(self.limit_reached_key)
         if 'PNL_EXIT' in limit_flags: return False
 
-        # --- CRITICAL FIX: Use timezone-aware date ---
         today_iso = datetime.now(IST).date().isoformat()
         call_count = int(redis_client.get(f"option_trade_count:{self.account.id}:{today_iso}:CE") or 0)
         put_count = int(redis_client.get(f"option_trade_count:{self.account.id}:{today_iso}:PE") or 0)
@@ -699,7 +710,6 @@ class OptionsTradingClient:
     
     def _check_and_increment_trade_count(self, option_type):
         """Atomically checks and increments trade count in Redis."""
-        # --- CRITICAL FIX: Use timezone-aware date ---
         key = f"option_trade_count:{self.account.id}:{datetime.now(IST).date().isoformat()}:{option_type}"
         max_trades = self.account.option_max_call_trades if option_type == 'CE' else self.account.option_max_put_trades
         if max_trades <= 0: return False
@@ -714,7 +724,6 @@ class OptionsTradingClient:
 
     def _safe_decr_trade_count(self, option_type):
         """Atomically decrements trade count, ensuring it doesn't go below zero."""
-        # --- CRITICAL FIX: Use timezone-aware date ---
         key = f"option_trade_count:{self.account.id}:{datetime.now(IST).date().isoformat()}:{option_type}"
         redis_client.eval("if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then redis.call('DECR', KEYS[1]) end", 1, key)
 
@@ -794,3 +803,4 @@ class OptionsTradingClient:
     def place_order_with_retry(self, **kwargs):
         """Places a broker order with retry logic."""
         return self.kite.place_order(**kwargs)
+
