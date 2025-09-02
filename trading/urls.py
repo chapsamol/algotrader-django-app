@@ -121,8 +121,11 @@ urlpatterns = [
     path('class-recordings/delete/<int:recording_id>/', views.delete_recording, name='delete_recording'),
     # --- Live Trade Tracker URLs (Superuser Only) ---
     path('live_tracker/', views.live_tracker_view, name='live_tracker'),
-    path('place_tracker_trade/', views.place_tracker_trade, name='place_tracker_trade'),
-    path('api/get_live_tracker_data/', views.get_live_tracker_data, name='get_live_tracker_data'),
+    path('api/place_manual_trade/', views.place_manual_trade, name='place_manual_trade'),
+    path('api/get_tracked_ltp/', views.get_tracked_trades_ltp, name='get_tracked_ltp'),
+
+    # path('place_tracker_trade/', views.place_tracker_trade, name='place_tracker_trade'),
+    # path('api/get_live_tracker_data/', views.get_live_tracker_data, name='get_live_tracker_data'),
     path('api/square_off_tracker_trade/<int:trade_id>/', views.square_off_tracker_trade, name='square_off_tracker_trade'),
     path('api/square_off_all_tracker_trades/', views.square_off_all_tracker_trades, name='square_off_all_tracker_trades'),
 ]

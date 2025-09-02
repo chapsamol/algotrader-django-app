@@ -72,7 +72,7 @@
             <div class="mode-toggle-container">
                 <span class="toggle-label">Demat Mode</span>
                 <label class="switch">
-                    <input type="checkbox" id="trade-mode-toggle">
+                    <input type="checkbox" id="tracking-mode-switch">
                     <span class="slider"></span>
                 </label>
                 <span class="toggle-label">Live Tracker Mode</span>
@@ -111,12 +111,37 @@
             </button>
         </div>
 
-        <div class="card">
-            <h3 class="card-header"><i data-feather="briefcase"></i> Open Positions</h3>
+        <!-- FIX: This container now explicitly holds the Demat positions table -->
+        <div class="card" id="demat-positions-container">
+            <h3 class="card-header"><i data-feather="briefcase"></i> Open Positions (Demat)</h3>
             <div class="table-container" id="open-positions-container">
                 <p class="empty-state">Loading open positions...</p>
             </div>
         </div>
+
+        <!-- --- FIX: NEW Live Tracking Table for Superuser (initially hidden) --- -->
+        {% if user.is_superuser %}
+        <div id="live-tracking-table-container" class="card" style="display: none;">
+             <h3 class="card-header"><i data-feather="crosshair"></i> Open Positions (Tracking Mode)</h3>
+             <div class="table-container">
+                <table id="superuser-tracking-table">
+                    <thead>
+                        <tr>
+                            <th>Symbol</th>
+                            <th>Type</th>
+                            <th>Entry Price</th>
+                            <th>LTP</th>
+                            <th>P&L</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Rows will be dynamically added by dashboard.js -->
+                    </tbody>
+                </table>
+             </div>
+        </div>
+        {% endif %}
 
         <div class="card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
@@ -135,7 +160,8 @@
                     </span>
                 </div>
                 
-                <form class="ajax-form" action="{% url 'update_trading_settings' account.id %}" method="POST" class="account-settings-form">
+                <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
+                <form class="ajax-form" action="{% url 'update_trading_settings' account.id %}" method="POST" data-feedback-id="feedback-manual-{{ account.id }}">
                     {% csrf_token %}
                     <div class="form-group"><label>Manual Cash Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
                     <div class="form-group"><label>Manual Option Lots</label><input type="number" name="manual_option_lots" value="{{ account.manual_option_lots }}" min="1"></div>
@@ -152,11 +178,13 @@
                         <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit" class="icon"></i> Edit</a>
                         {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn btn-sell"><i data-feather="trash" class="icon"></i> Delete</a>{% endif %}
                     </div>
+                    <div id="feedback-manual-{{ account.id }}" class="feedback-message"></div>
                 </form>
                 
                 <details style="margin-top: 1.5rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Cash Algotrading Settings</summary>
-                    <form class="ajax-form" action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
+                    <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
+                    <form class="ajax-form" action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" data-feedback-id="feedback-algo-{{ account.id }}" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_algo_forms|get_item:account.id %}
                         <div class="algo-settings-form">
@@ -207,13 +235,15 @@
                         <div style="margin-top: 1.5rem; text-align: right;">
                             <button type="submit" class="btn btn-primary">Save Algo Settings</button>
                         </div>
+                        <div id="feedback-algo-{{ account.id }}" class="feedback-message"></div>
                         {% endwith %}
                     </form>
                 </details>
 
                 <details style="margin-top: 1rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Options Trading Settings</summary>
-                    <form class="ajax-form" action="{% url 'update_options_trading_settings' account.id %}" method="POST" style="margin-top: 1rem;">
+                     <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
+                    <form class="ajax-form" action="{% url 'update_options_trading_settings' account.id %}" method="POST" data-feedback-id="feedback-options-{{ account.id }}" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_options_forms|get_item:account.id %}
                         <div class="algo-settings-form">
@@ -262,6 +292,7 @@
                         <div style="margin-top: 1.5rem; text-align: right;">
                             <button type="submit" class="btn btn-primary">Save Options Settings</button>
                         </div>
+                        <div id="feedback-options-{{ account.id }}" class="feedback-message"></div>
                         {% endwith %}
                     </form>
                 </details>
@@ -353,17 +384,13 @@
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
     <script>
+        // --- FIX: Updated URLs for the new JS ---
         const dashboardDataUrl = "{% url 'get_dashboard_data' %}";
-        const placeOrderCashUrl = "{% url 'place_order_cash' %}";
-        const placeOrderOptionUrl = "{% url 'place_order_option' %}";
-        const csrfToken = "{{ csrf_token }}";
-        const getOverallPnlUrl = "{% url 'get_overall_pnl' %}";
+        const placeManualTradeUrl = "{% url 'place_manual_trade' %}";
+        const getTrackedLtpUrl = "{% if user.is_superuser %}{% url 'get_tracked_ltp' %}{% else %}null{% endif %}";
         const squareOffAllUrl = "{% url 'square_off_all_trades' %}";
         const squareOffTradeUrl = "{% url 'square_off_trade' '0' %}"; // Placeholder for AJAX
-
-         // --- FIX: Conditionally render URLs only for superuser to prevent errors ---
-        const placeTrackerTradeUrl = "{% if user.is_superuser %}{% url 'place_tracker_trade' %}{% else %}null{% endif %}";
-        const liveTrackerUrl = "{% if user.is_superuser %}{% url 'live_tracker' %}{% else %}null{% endif %}";
+        const csrfToken = "{{ csrf_token }}";
     </script>
     <script src="{% static 'js/dashboard.js' %}"></script>
 </body>

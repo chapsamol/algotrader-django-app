@@ -541,75 +541,7 @@ def admin_secret_phrase_verify_view(request):
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
 
-# @login_required
-# def dashboard(request):
-#     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
-#         logger.info(f"Admin {request.user.username} not OTP verified, redirecting")
-#         return redirect('login')
-    
-#     # Device Detection
-#     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
-#     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
-    
-#     # Fetch Core Data
-#     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
-#     primary_account = accounts.first()
-    
-#     # Prepare User-Specific Algotrading Forms
-#     account_algo_forms = {
-#         account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}")
-#         for account in accounts
-#     }
-#     account_options_forms = {
-#         account.id: OptionsTradingSettingsForm(instance=account, prefix=f"options-{account.id}")
-#         for account in accounts
-#     }
-    
-#     # Determine Subscription Status
-#     is_on_trial = False
-#     has_active_subscription = False
-#     if primary_account and not request.user.is_superuser:
-#         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
-#         if not has_used_key and primary_account.is_subscription_active:
-#             is_on_trial = True
-#         elif has_used_key and primary_account.is_subscription_active:
-#             has_active_subscription = True
-#     # --- NEW: Server-side check for morning token prompt ---
-#     show_morning_prompt = False
-#     if primary_account:
-#         ist = pytz.timezone('Asia/Kolkata')
-#         now_ist = datetime.now(ist)
-#         prompt_start_time = dt_time(7, 45)
-#         prompt_end_time = dt_time(9, 0)
-        
-#         # Check if it's a weekday, within the time window, AND the token is missing
-#         if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
-#             show_morning_prompt = True
-    
-#     show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
-#     show_2fa_popup = request.session.pop('show_2fa_popup', False)
-#     # Assemble the Final Context Dictionary
-#     context = {
-#         'accounts': accounts,
-#         'account_algo_forms': account_algo_forms,
-#         'account_options_forms': account_options_forms, # <-- Add new forms to context
-#         'show_morning_prompt': show_morning_prompt,
-#         'primary_account': primary_account,
-#         'market_open': is_market_open(),
-#         'is_on_trial': is_on_trial,
-#         'has_active_subscription': has_active_subscription,
-# 	    'show_2fa_success_popup': show_2fa_success_popup,
-#         'show_2fa_popup': show_2fa_popup,
-    
-#     }
-    
-#     # Render the Correct Template
-#     if is_mobile:
-#         logger.info(f"Mobile device detected for user {request.user.username}. Serving mobile dashboard.")
-#         return render(request, 'trading/dashboard_mobile.html', context)
-#     else:
-#         logger.info(f"Desktop device detected for user {request.user.username}. Serving desktop dashboard.")
-#         return render(request, 'trading/dashboard.html', context)
+
 @login_required
 def dashboard(request):
     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
@@ -923,137 +855,32 @@ def get_dashboard_data(request):
                 'exit_time': trade.exit_time.astimezone(ist).strftime('%Y-%m-%d %H:%M:%S %Z') if trade.exit_time else None,
             } for trade in sim_trades_qs]
     return JsonResponse(data)
-# def get_dashboard_data(request):
-#     """API endpoint to fetch all live dashboard data from Redis and the database."""
-#     data = {
-#         'top_gainers': [], 'top_losers': [],
-#         'top_sectors': [], 'bottom_sectors': [],
-#         'is_ws_running': False,
-#         'grouped_trades': {},
-#         'simulation_summary': {'total_pnl': 0, 'wins': 0, 'losses': 0},
-#         'algotrades': [],
-#         'simulation_trades': [] # <-- NEW: Add a key for detailed sim trades
-#     }
-    
-#     instrument_map = {}
-#     live_data = {}
-#     fno_symbols = set()
-
-#     if redis_client:
-#         try:
-#             data['is_ws_running'] = redis_client.get('websocket_status') == b'running'
-            
-#             instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
-#             live_data = json.loads(redis_client.get('live_data') or '{}')
-            
-#             # --- FIX: Fetch F&O symbols ---
-#             fno_symbols = redis_client.smembers('fno_tradable_symbols')
-            
-#             top_gainers_raw = redis_client.get('top_gainers')
-#             top_losers_raw = redis_client.get('top_losers')
-#             top_sectors_raw = redis_client.get('top_sectors')
-#             bottom_sectors_raw = redis_client.get('bottom_sectors')
-
-#             top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
-#             top_losers = json.loads(top_losers_raw) if top_losers_raw else []
-
-#             # --- FIX: Add is_fno flag to each stock ---
-#             for stock in top_gainers:
-#                 stock['is_fno'] = stock['symbol'] in fno_symbols
-#             for stock in top_losers:
-#                 stock['is_fno'] = stock['symbol'] in fno_symbols
-
-#             data['top_gainers'] = top_gainers
-#             data['top_losers'] = top_losers
-#             data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
-#             data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
-
-#         except Exception as e:
-#             logger.error(f"API Error fetching Redis data: {e}")
-
-#     if request.user.is_authenticated:
-#         open_trades_qs = Trade.objects.filter(account__user=request.user, status='OPEN')
-#         grouped_trades = {}
-#         for trade in open_trades_qs:
-#             group_id = trade.trade_group_id
-#             if group_id not in grouped_trades:
-#                 grouped_trades[group_id] = {'trades': [], 'pnl': 0}
-            
-#             token = next((t for t, d in instrument_map.items() if d['symbol'] == trade.symbol), None)
-#             ltp = live_data.get(token, {}).get('ltp', trade.entry_price)
-            
-#             pnl = 0
-#             if ltp and trade.entry_price:
-#                 if trade.transaction_type == 'BUY':
-#                     pnl = (ltp - trade.entry_price) * trade.quantity
-#                 else:
-#                     pnl = (trade.entry_price - ltp) * trade.quantity
-            
-#             grouped_trades[group_id]['trades'].append({
-#                 'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
-#                 'quantity': trade.quantity, 'entry_price': trade.entry_price
-#             })
-#             grouped_trades[group_id]['pnl'] += pnl
-
-#         data['grouped_trades'] = grouped_trades
-
-#         if request.user.is_superuser:
-#             sim_trades = SimulationTrade.objects.filter(user=request.user)
-#             data['simulation_summary'] = {
-#                 'total_pnl': sum(t.pnl for t in sim_trades.filter(status='CLOSED')),
-#                 'wins': sim_trades.filter(status='CLOSED', pnl__gt=0).count(),
-#                 'losses': sim_trades.filter(status='CLOSED', pnl__lte=0).count()
-#             }
-#             algotrades_qs = AlgoTrade.objects.all().order_by('-entry_time')[:10]
-#             data['algotrades'] = list(algotrades_qs.values('symbol', 'transaction_type', 'entry_price', 'status', 'pnl'))
-#             # --- NEW: Fetch and serialize detailed simulation trades ---
-#             ist = pytz.timezone('Asia/Kolkata')
-#             sim_trades_qs = SimulationTrade.objects.filter(user=request.user).order_by('-entry_time')
-#             data['simulation_trades'] = [{
-#                 'symbol': trade.symbol,
-#                 'option_type': trade.option_type,
-#                 'entry_price': trade.entry_price,
-#                 'exit_price': trade.exit_price,
-#                 'pnl': trade.pnl,
-#                 'status': trade.status,
-#                 'target_price': trade.target_price,
-#                 'stop_loss_price': trade.stop_loss_price,
-#                 'exit_reason': trade.exit_reason,
-#                 'entry_time': trade.entry_time.astimezone(ist).strftime('%Y-%m-%d %H:%M:%S %Z') if trade.entry_time else None,
-#                 'exit_time': trade.exit_time.astimezone(ist).strftime('%Y-%m-%d %H:%M:%S %Z') if trade.exit_time else None,
-#             } for trade in sim_trades_qs]
-#     return JsonResponse(data)
 
 
 @login_required
+@require_POST
 def update_options_trading_settings(request, account_id):
     account = get_object_or_404(Account, id=account_id, user=request.user)
-    if request.method == 'POST':
-        form = OptionsTradingSettingsForm(request.POST, instance=account, prefix=f"options-{account.id}")
-        if form.is_valid():
-            form.save()
-            messages.success(request, f"Options trading settings for '{account.account_name}' updated.")
-        else:
-            for field, errors in form.errors.items():
-                for error in errors:
-                    messages.error(request, f"{field.replace('_', ' ').title()}: {error}")
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return _handle_ajax_form(request, OptionsTradingSettingsForm, account, f"options-{account.id}")
+    # Fallback for non-AJAX
+    form = OptionsTradingSettingsForm(request.POST, instance=account, prefix=f"options-{account.id}")
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Settings updated.")
     return redirect('dashboard')
 
 @login_required
+@require_POST
 def update_user_algotrading_settings(request, account_id):
-    """Handles the form submission for user-specific algo settings."""
     account = get_object_or_404(Account, id=account_id, user=request.user)
-    if request.method == 'POST':
-        form = AlgoTradingSettingsForm(request.POST, instance=account, prefix=f"algo-{account.id}")
-        if form.is_valid():
-            form.save()
-            messages.success(request, f"Algotrading settings for '{account.account_name}' have been updated.")
-        else:
-            # FIX: Log the specific errors and show them to the user
-            logger.error(f"Form validation failed for user {request.user.username}, account {account_id}: {form.errors.as_json()}")
-            for field, errors in form.errors.items():
-                for error in errors:
-                    messages.error(request, f"{field.replace('_', ' ').title()}: {error}")
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return _handle_ajax_form(request, AlgoTradingSettingsForm, account, f"algo-{account.id}")
+    # Fallback for non-AJAX
+    form = AlgoTradingSettingsForm(request.POST, instance=account, prefix=f"algo-{account.id}")
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Settings updated.")
     return redirect('dashboard')
 
 @login_required
@@ -1362,12 +1189,20 @@ def callback(request):
 
 
 @login_required
+@require_POST
 def update_trading_settings(request, account_id):
     account = get_object_or_404(Account, id=account_id, user=request.user)
-    if request.method == 'POST':
-        form = TradingSettingsForm(request.POST, instance=account)
-        if form.is_valid():
-            form.save()
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        # This form doesn't use a prefix, so we pass None to the helper.
+        return _handle_ajax_form(request, TradingSettingsForm, account, prefix=None)
+    
+    # Fallback for non-AJAX (though the frontend is now AJAX-only)
+    form = TradingSettingsForm(request.POST, instance=account)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Manual trade settings updated.")
+    else:
+        messages.error(request, "Invalid data submitted.")
     return redirect('dashboard')
 
 
@@ -1375,103 +1210,140 @@ def check_ws_status(request):
     is_running = redis_client.get('websocket_status') == b'running'
     initial_data_loaded = redis_client.get('initial_data_loaded') == b'true'
     return JsonResponse({'ready': is_running and initial_data_loaded})
-
+# --- FIX: New View for Live Tracker Price Updates ---
 @login_required
-@require_POST
-@transaction.atomic
-def place_order_cash(request):
-    """
-    Places live cash (equity) trades and attempts immediate reconciliation.
-    """
-    if not is_market_open():
-        return JsonResponse({'status': 'error', 'message': "Market is closed."}, status=400)
+def get_tracked_trades_ltp(request):
+    if not request.user.is_superuser:
+        return JsonResponse({'status': 'error', 'message': 'Unauthorized'}, status=403)
 
-    symbol = request.POST.get('symbol')
-    transaction_type = request.POST.get('transaction_type')
-    
-    potential_accounts = Account.objects.filter(user=request.user, access_token__isnull=False)
-    accounts_to_trade = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
-    
-    if not accounts_to_trade:
-        return JsonResponse({'status': 'error', 'message': "No connected accounts to trade with."}, status=400)
+    try:
+        open_live_trades = LiveTrackedTrade.objects.filter(user=request.user, status='LIVE_TRACKING')
+        if not open_live_trades.exists():
+            return JsonResponse({'trades': []})
 
-    trade_group_id = uuid.uuid4().hex
-    errors = []
-    successes = []
+        instrument_list = [
+            f"NFO:{trade.symbol}" if trade.trade_type == 'OPTION' else f"NSE:{trade.symbol}"
+            for trade in open_live_trades
+        ]
+        
+        master_account = Account.objects.get(user=request.user, is_master=True)
+        kite = get_kite(master_account)
+        ltp_data = kite.ltp(instrument_list)
 
-    for account in accounts_to_trade:
-        try:
-            kite = get_kite(account)
+        live_trades_data = []
+        for trade in open_live_trades:
+            instrument = f"NFO:{trade.symbol}" if trade.trade_type == 'OPTION' else f"NSE:{trade.symbol}"
+            ltp = ltp_data.get(instrument, {}).get('last_price', trade.entry_price)
             
-            ltp_data = kite.ltp(f"NSE:{symbol}")
-            ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-            if not ltp or ltp <= 0:
-                raise Exception("Could not fetch a valid price.")
+            pnl = (ltp - trade.entry_price) if trade.transaction_type == 'BUY' else (trade.entry_price - ltp)
+            
+            live_trades_data.append({
+                'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
+                'trade_type': trade.trade_type, 'option_type': trade.option_type,
+                'entry_price': trade.entry_price, 'ltp': ltp, 'pnl': pnl,
+            })
+            
+        return JsonResponse({'trades': live_trades_data})
 
-            quantity = math.floor(account.trade_capital / ltp)
-            if quantity == 0:
-                raise Exception("Insufficient capital for 1 share.")
+    except Exception as e:
+        logger.error(f"Error fetching tracked LTPs for superuser: {e}")
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+# @login_required
+# @require_POST
+# @transaction.atomic
+# def place_order_cash(request):
+#     """
+#     Places live cash (equity) trades and attempts immediate reconciliation.
+#     """
+#     if not is_market_open():
+#         return JsonResponse({'status': 'error', 'message': "Market is closed."}, status=400)
 
-            order_id = kite.place_order(
-                variety=kite.VARIETY_REGULAR,
-                exchange=kite.EXCHANGE_NSE,
-                tradingsymbol=symbol,
-                transaction_type=transaction_type,
-                quantity=quantity,
-                product=kite.PRODUCT_MIS,
-                order_type=kite.ORDER_TYPE_MARKET
-            )
+#     symbol = request.POST.get('symbol')
+#     transaction_type = request.POST.get('transaction_type')
+    
+#     potential_accounts = Account.objects.filter(user=request.user, access_token__isnull=False)
+#     accounts_to_trade = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
+    
+#     if not accounts_to_trade:
+#         return JsonResponse({'status': 'error', 'message': "No connected accounts to trade with."}, status=400)
 
-            # --- Immediate Reconciliation Loop ---
-            is_reconciled = False
-            for _ in range(5):  # Try for ~2.5 seconds
-                time.sleep(0.5)
-                try:
-                    order_history = kite.order_history(order_id)
-                    if not order_history: continue
+#     trade_group_id = uuid.uuid4().hex
+#     errors = []
+#     successes = []
 
-                    final_order = order_history[-1]
-                    if final_order['status'] == 'COMPLETE':
-                        Trade.objects.create(
-                            account=account, symbol=symbol, transaction_type=transaction_type,
-                            trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-                            status='OPEN', entry_price=final_order['average_price'],
-                            trade_group_id=trade_group_id
-                        )
-                        successes.append(f"Trade for {symbol} EXECUTED for {account.account_name}.")
-                        is_reconciled = True
-                        break
+#     for account in accounts_to_trade:
+#         try:
+#             kite = get_kite(account)
+            
+#             ltp_data = kite.ltp(f"NSE:{symbol}")
+#             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+#             if not ltp or ltp <= 0:
+#                 raise Exception("Could not fetch a valid price.")
+
+#             quantity = math.floor(account.trade_capital / ltp)
+#             if quantity == 0:
+#                 raise Exception("Insufficient capital for 1 share.")
+
+#             order_id = kite.place_order(
+#                 variety=kite.VARIETY_REGULAR,
+#                 exchange=kite.EXCHANGE_NSE,
+#                 tradingsymbol=symbol,
+#                 transaction_type=transaction_type,
+#                 quantity=quantity,
+#                 product=kite.PRODUCT_MIS,
+#                 order_type=kite.ORDER_TYPE_MARKET
+#             )
+
+#             # --- Immediate Reconciliation Loop ---
+#             is_reconciled = False
+#             for _ in range(5):  # Try for ~2.5 seconds
+#                 time.sleep(0.5)
+#                 try:
+#                     order_history = kite.order_history(order_id)
+#                     if not order_history: continue
+
+#                     final_order = order_history[-1]
+#                     if final_order['status'] == 'COMPLETE':
+#                         Trade.objects.create(
+#                             account=account, symbol=symbol, transaction_type=transaction_type,
+#                             trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+#                             status='OPEN', entry_price=final_order['average_price'],
+#                             trade_group_id=trade_group_id
+#                         )
+#                         successes.append(f"Trade for {symbol} EXECUTED for {account.account_name}.")
+#                         is_reconciled = True
+#                         break
                     
-                    elif final_order['status'] in ['REJECTED', 'CANCELLED']:
-                        error_msg = final_order.get('status_message', 'Order failed without a specific reason.')
-                        errors.append(f"Trade for {symbol} FAILED for {account.account_name}: {error_msg}")
-                        is_reconciled = True
-                        break
+#                     elif final_order['status'] in ['REJECTED', 'CANCELLED']:
+#                         error_msg = final_order.get('status_message', 'Order failed without a specific reason.')
+#                         errors.append(f"Trade for {symbol} FAILED for {account.account_name}: {error_msg}")
+#                         is_reconciled = True
+#                         break
                 
-                except Exception as e:
-                    logger.warning(f"Minor error during cash order reconciliation for {order_id}: {e}")
+#                 except Exception as e:
+#                     logger.warning(f"Minor error during cash order reconciliation for {order_id}: {e}")
             
-            if not is_reconciled:
-                Trade.objects.create(
-                    account=account, symbol=symbol, transaction_type=transaction_type,
-                    trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-                    status='PENDING_ENTRY', trade_group_id=trade_group_id
-                )
-                successes.append(f"Trade for {symbol} placed for {account.account_name}. Confirmation pending.")
-            # --- End Reconciliation Loop ---
+#             if not is_reconciled:
+#                 Trade.objects.create(
+#                     account=account, symbol=symbol, transaction_type=transaction_type,
+#                     trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+#                     status='PENDING_ENTRY', trade_group_id=trade_group_id
+#                 )
+#                 successes.append(f"Trade for {symbol} placed for {account.account_name}. Confirmation pending.")
+#             # --- End Reconciliation Loop ---
 
-        except Exception as e:
-            logger.error(f"Failed to place cash order for {account.account_name}: {e}", exc_info=True)
-            errors.append(f"Failed for {account.account_name}: {e}")
+#         except Exception as e:
+#             logger.error(f"Failed to place cash order for {account.account_name}: {e}", exc_info=True)
+#             errors.append(f"Failed for {account.account_name}: {e}")
 
-    if not errors:
-        return JsonResponse({'status': 'ok', 'message': "\n".join(successes)})
-    else:
-        full_message = "Completed with issues:\n" + "\n".join(successes) + "\n" + "\n".join(errors)
-        return JsonResponse({'status': 'error', 'message': full_message}, status=400)
+#     if not errors:
+#         return JsonResponse({'status': 'ok', 'message': "\n".join(successes)})
+#     else:
+#         full_message = "Completed with issues:\n" + "\n".join(successes) + "\n" + "\n".join(errors)
+#         return JsonResponse({'status': 'error', 'message': full_message}, status=400)
 
 
-# --- LIVE OPTION ORDERS (REFACTORED) ---
+# # --- LIVE OPTION ORDERS (REFACTORED) ---
 
 def place_option_order_with_retry(kite, tradingsymbol, quantity, transaction_type, product_type):
     """
@@ -1539,268 +1411,207 @@ def place_option_order_with_retry(kite, tradingsymbol, quantity, transaction_typ
     return None, 'FAILED', 0, "Order failed to execute after all retries."
 
 
+# @login_required
+# @require_POST
+# @transaction.atomic
+# def place_order_option(request):
+#     """
+#     Finds the best option contract and places live LIMIT orders with a retry mechanism.
+#     """
+#     if not is_market_open():
+#         return JsonResponse({'status': 'error', 'message': "Market is closed."}, status=400)
+
+#     symbol = request.POST.get('symbol')
+#     option_type = request.POST.get('option_type')
+    
+#     potential_accounts = Account.objects.filter(user=request.user, access_token__isnull=False)
+#     accounts_to_trade = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
+#     if not accounts_to_trade:
+#         return JsonResponse({'status': 'error', 'message': "No connected accounts to trade with."}, status=400)
+
+#     # --- 1. Find the Best Option Contract ---
+#     primary_account = accounts_to_trade[0]
+#     try:
+#         live_ohlc_data_json = redis_client.get('live_ohlc_data')
+#         live_ohlc_data = json.loads(live_ohlc_data_json) if live_ohlc_data_json else {}
+#         stock_live_data = live_ohlc_data.get(symbol)
+        
+#         if not stock_live_data or not stock_live_data.get('ltp'):
+#             raise Exception(f"Live price for {symbol} not found in cache.")
+#         stock_ltp = stock_live_data['ltp']
+
+#         option_symbol, strike, lot_size = find_best_option_contract(
+#             primary_account, symbol, stock_ltp, option_type, primary_account.manual_option_strike_percentage
+#         )
+#         if not option_symbol:
+#             raise Exception("Could not find a suitable contract. The stock may not be in the F&O segment or have liquidity.")
+#     except Exception as e:
+#         logger.error(f"Failed during option contract selection for {symbol}: {e}", exc_info=True)
+#         return JsonResponse({'status': 'error', 'message': f"Option selection failed: {e}"}, status=400)
+
+#     # --- 2. Place Orders for All Accounts using the Retry Helper ---
+#     trade_group_id = uuid.uuid4().hex
+#     errors = []
+#     successes = []
+
+#     for account in accounts_to_trade:
+#         try:
+#             kite = get_kite(account)
+#             quantity = account.manual_option_lots * lot_size
+            
+#             order_id, final_status, avg_price, msg = place_option_order_with_retry(
+#                 kite,
+#                 tradingsymbol=option_symbol,
+#                 quantity=quantity,
+#                 transaction_type=kite.TRANSACTION_TYPE_BUY,
+#                 product_type=kite.PRODUCT_MIS
+#             )
+            
+#             if final_status == 'COMPLETE':
+#                 Trade.objects.create(
+#                     account=account, symbol=option_symbol, transaction_type='BUY',
+#                     trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
+#                     status='OPEN', entry_price=avg_price, trade_group_id=trade_group_id
+#                 )
+#                 successes.append(f"Trade for {option_symbol} EXECUTED for {account.account_name} at avg price {avg_price}.")
+#             else:
+#                 raise Exception(f"Order failed for {option_symbol}: {msg}")
+
+#         except Exception as e:
+#             logger.error(f"Failed to place option order for {account.account_name}: {e}", exc_info=True)
+#             errors.append(f"Failed for {account.account_name}: {e}")
+
+#     # --- 3. Consolidate and return response ---
+#     if not errors:
+#         return JsonResponse({'status': 'ok', 'message': "\n".join(successes)})
+#     else:
+#         full_message = "Completed with issues:\n" + "\n".join(successes) + "\n" + "\n".join(errors)
+#         return JsonResponse({'status': 'error', 'message': full_message}, status=400)
+# --- FIX: New Unified Manual Trade View ---
+
 @login_required
 @require_POST
 @transaction.atomic
-def place_order_option(request):
+def place_manual_trade(request):
     """
-    Finds the best option contract and places live LIMIT orders with a retry mechanism.
+    A single, intelligent view to handle all manual "Live Trade" button clicks.
+    Routes the trade to the correct model based on user role and mode.
     """
-    if not is_market_open():
-        return JsonResponse({'status': 'error', 'message': "Market is closed."}, status=400)
-
-    symbol = request.POST.get('symbol')
-    option_type = request.POST.get('option_type')
-    
-    potential_accounts = Account.objects.filter(user=request.user, access_token__isnull=False)
-    accounts_to_trade = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
-    if not accounts_to_trade:
-        return JsonResponse({'status': 'error', 'message': "No connected accounts to trade with."}, status=400)
-
-    # --- 1. Find the Best Option Contract ---
-    primary_account = accounts_to_trade[0]
     try:
-        live_ohlc_data_json = redis_client.get('live_ohlc_data')
-        live_ohlc_data = json.loads(live_ohlc_data_json) if live_ohlc_data_json else {}
-        stock_live_data = live_ohlc_data.get(symbol)
-        
-        if not stock_live_data or not stock_live_data.get('ltp'):
-            raise Exception(f"Live price for {symbol} not found in cache.")
-        stock_ltp = stock_live_data['ltp']
+        data = json.loads(request.body)
+        symbol = data.get('symbol')
+        trade_type = data.get('trade_type')
+        option_type = data.get('option_type', '')
+        transaction_type = data.get('transaction_type')
+        is_tracking_mode = data.get('is_tracking_mode', False)
+        user = request.user
 
-        option_symbol, strike, lot_size = find_best_option_contract(
-            primary_account, symbol, stock_ltp, option_type, primary_account.manual_option_strike_percentage
-        )
-        if not option_symbol:
-            raise Exception("Could not find a suitable contract. The stock may not be in the F&O segment or have liquidity.")
-    except Exception as e:
-        logger.error(f"Failed during option contract selection for {symbol}: {e}", exc_info=True)
-        return JsonResponse({'status': 'error', 'message': f"Option selection failed: {e}"}, status=400)
-
-    # --- 2. Place Orders for All Accounts using the Retry Helper ---
-    trade_group_id = uuid.uuid4().hex
-    errors = []
-    successes = []
-
-    for account in accounts_to_trade:
-        try:
-            kite = get_kite(account)
-            quantity = account.manual_option_lots * lot_size
+        # --- SCENARIO 1: SUPERUSER IN TRACKING MODE ---
+        if user.is_superuser and is_tracking_mode:
+            primary_account = Account.objects.get(user=user, is_master=True)
+            live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
+            stock_live_data = live_ohlc_data.get(symbol)
+            if not stock_live_data or not stock_live_data.get('ltp'):
+                raise Exception(f"Live LTP for '{symbol}' not found.")
             
-            order_id, final_status, avg_price, msg = place_option_order_with_retry(
-                kite,
-                tradingsymbol=option_symbol,
-                quantity=quantity,
-                transaction_type=kite.TRANSACTION_TYPE_BUY,
-                product_type=kite.PRODUCT_MIS
+            stock_ltp = stock_live_data['ltp']
+            trade_symbol, entry_price = symbol, stock_ltp
+
+            if trade_type == 'OPTION':
+                trade_symbol, _, _ = find_best_option_contract(primary_account, symbol, stock_ltp, option_type, primary_account.manual_option_strike_percentage)
+                if not trade_symbol:
+                    raise Exception(f"No valid option contracts found for '{symbol}'.")
+                
+                entry_price = get_option_ltp(primary_account, trade_symbol)
+
+            if not entry_price or entry_price <= 0:
+                raise Exception(f"Could not get a valid entry price for {trade_symbol}.")
+
+            LiveTrackedTrade.objects.create(
+                user=user, symbol=trade_symbol, trade_type=trade_type,
+                option_type=option_type, transaction_type=transaction_type,
+                entry_price=entry_price, status='LIVE_TRACKING'
             )
-            
-            if final_status == 'COMPLETE':
-                Trade.objects.create(
-                    account=account, symbol=option_symbol, transaction_type='BUY',
-                    trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
-                    status='OPEN', entry_price=avg_price, trade_group_id=trade_group_id
-                )
-                successes.append(f"Trade for {option_symbol} EXECUTED for {account.account_name} at avg price {avg_price}.")
+            return JsonResponse({'status': 'ok', 'message': f"Started tracking live trade for {trade_symbol}."})
+
+        # --- SCENARIO 2: DEMAT TRADING (Regular User or Superuser in Demat Mode) ---
+        else:
+            if not is_market_open():
+                return JsonResponse({'status': 'error', 'message': "Market is closed."}, status=400)
+
+            accounts_to_trade = [acc for acc in Account.objects.filter(user=user) if acc.access_token]
+            if not accounts_to_trade:
+                return JsonResponse({'status': 'error', 'message': "No connected accounts found."}, status=400)
+
+            errors = []
+            successes = []
+            trade_group_id = uuid.uuid4().hex
+
+            if trade_type == 'CASH':
+                for account in accounts_to_trade:
+                    try:
+                        kite = get_kite(account)
+                        ltp_data = kite.ltp(f"NSE:{symbol}")
+                        ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
+                        if not ltp or ltp <= 0: raise Exception("Could not fetch a valid price.")
+                        quantity = math.floor(account.trade_capital / ltp)
+                        if quantity == 0: raise Exception("Insufficient capital for 1 share.")
+
+                        order_id = kite.place_order(variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE, tradingsymbol=symbol, transaction_type=transaction_type, quantity=quantity, product=kite.PRODUCT_MIS, order_type=kite.ORDER_TYPE_MARKET)
+                        
+                        # Simplified Reconciliation (for speed in manual trades)
+                        time.sleep(1) # Wait a moment for order to reflect
+                        order_history = kite.order_history(order_id)
+                        final_order = order_history[-1] if order_history else {}
+
+                        if final_order.get('status') == 'COMPLETE':
+                             Trade.objects.create(account=account, symbol=symbol, transaction_type=transaction_type, trade_type='CASH', quantity=quantity, entry_order_id=order_id, status='OPEN', entry_price=final_order['average_price'], trade_group_id=trade_group_id)
+                             successes.append(f"Trade for {symbol} EXECUTED for {account.account_name}.")
+                        else:
+                             Trade.objects.create(account=account, symbol=symbol, transaction_type=transaction_type, trade_type='CASH', quantity=quantity, entry_order_id=order_id, status='PENDING_ENTRY', trade_group_id=trade_group_id)
+                             successes.append(f"Trade for {symbol} placed for {account.account_name}. Confirmation pending.")
+
+                    except Exception as e:
+                        errors.append(f"Failed for {account.account_name}: {e}")
+
+            elif trade_type == 'OPTION':
+                primary_account = accounts_to_trade[0]
+                live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
+                stock_live_data = live_ohlc_data.get(symbol)
+                if not stock_live_data or not stock_live_data.get('ltp'):
+                     raise Exception(f"Live price for {symbol} not found.")
+                stock_ltp = stock_live_data['ltp']
+                
+                option_symbol, _, lot_size = find_best_option_contract(primary_account, symbol, stock_ltp, option_type, primary_account.manual_option_strike_percentage)
+                if not option_symbol:
+                    raise Exception("Could not find a suitable contract.")
+
+                for account in accounts_to_trade:
+                    try:
+                        kite = get_kite(account)
+                        quantity = account.manual_option_lots * lot_size
+                        
+                        # Using the robust retry logic for options
+                        order_id, final_status, avg_price, msg = place_option_order_with_retry(kite, tradingsymbol=option_symbol, quantity=quantity, transaction_type=kite.TRANSACTION_TYPE_BUY, product_type=kite.PRODUCT_MIS)
+                        
+                        if final_status == 'COMPLETE':
+                            Trade.objects.create(account=account, symbol=option_symbol, transaction_type='BUY', trade_type='OPTION', quantity=quantity, entry_order_id=order_id, status='OPEN', entry_price=avg_price, trade_group_id=trade_group_id)
+                            successes.append(f"Trade for {option_symbol} EXECUTED for {account.account_name}.")
+                        else:
+                            raise Exception(f"Order failed for {option_symbol}: {msg}")
+                    except Exception as e:
+                        errors.append(f"Failed for {account.account_name}: {e}")
+
+            if not errors:
+                return JsonResponse({'status': 'ok', 'message': "\n".join(successes)})
             else:
-                raise Exception(f"Order failed for {option_symbol}: {msg}")
+                full_message = "Completed with issues:\n" + "\n".join(successes) + "\n" + "\n".join(errors)
+                return JsonResponse({'status': 'error', 'message': full_message}, status=400)
 
-        except Exception as e:
-            logger.error(f"Failed to place option order for {account.account_name}: {e}", exc_info=True)
-            errors.append(f"Failed for {account.account_name}: {e}")
+    except Exception as e:
+        logger.error(f"Error in place_manual_trade: {e}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
-    # --- 3. Consolidate and return response ---
-    if not errors:
-        return JsonResponse({'status': 'ok', 'message': "\n".join(successes)})
-    else:
-        full_message = "Completed with issues:\n" + "\n".join(successes) + "\n" + "\n".join(errors)
-        return JsonResponse({'status': 'error', 'message': full_message}, status=400)
-# @login_required
-# def place_order_cash(request):
-#     if not is_market_open():
-#         messages.error(request, "Market is closed.")
-#         return redirect('dashboard')
-
-#     if request.method == 'POST':
-#         symbol = request.POST.get('symbol')
-#         transaction_type = request.POST.get('transaction_type')
-
-#         accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
-#         if not accounts_to_trade:
-#             messages.error(request, "No connected accounts to trade with.")
-#             return redirect('dashboard')
-
-#         trade_group_id = uuid.uuid4().hex
-
-#         for account in accounts_to_trade:
-#             kite = get_kite(account)
-#             if not kite: continue
-
-#             try:
-#                 ltp_data = kite.ltp(f"NSE:{symbol}")
-#                 ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-#                 if ltp == 0: raise Exception("LTP is 0")
-
-#                 quantity = math.floor(account.trade_capital / ltp)
-#                 if quantity == 0: raise Exception("Insufficient capital for 1 share")
-
-#                 order_id = kite.place_order(
-#                     variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
-#                     tradingsymbol=symbol, transaction_type=transaction_type,
-#                     quantity=quantity, product=kite.PRODUCT_MIS,
-#                     order_type=kite.ORDER_TYPE_MARKET,
-#                 )
-#                 order_logger.info(
-#                     f"PLACED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Order ID: {order_id}")
-
-#                 is_reconciled = False
-#                 for _ in range(5):
-#                     time.sleep(1)
-#                     order_history = kite.order_history(order_id)
-#                     if order_history:
-#                         last_order = order_history[-1]
-#                         if last_order['status'] == 'COMPLETE':
-#                             Trade.objects.create(
-#                                 account=account, symbol=symbol, transaction_type=transaction_type,
-#                                 trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-#                                 status='OPEN', entry_price=last_order['average_price'], trade_group_id=trade_group_id
-#                             )
-#                             messages.success(request, f"Trade for {symbol} executed successfully.")
-#                             is_reconciled = True
-#                             break
-#                         elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-#                             messages.error(request,
-#                                            f"Trade for {symbol} failed: {last_order.get('status_message', 'Unknown reason')}")
-#                             is_reconciled = True
-#                             break
-
-#                 if not is_reconciled:
-#                     Trade.objects.create(
-#                         account=account, symbol=symbol, transaction_type=transaction_type,
-#                         trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-#                         status='PENDING_ENTRY', trade_group_id=trade_group_id
-#                     )
-#                     messages.info(request, f"Trade for {symbol} placed but confirmation is pending. Please reconcile.")
-
-#             except Exception as e:
-#                 messages.error(request, f"Failed to place trade for {symbol}: {e}")
-#                 order_logger.error(
-#                     f"FAILED [CASH ENTRY] - Account: {account.account_name}, Symbol: {symbol}, Reason: {e}")
-
-#     return redirect('dashboard')
-
-
-# @login_required
-# def place_order_option(request):
-#     if not is_market_open():
-#         return HttpResponse("Market is closed. Cannot place intraday orders.", status=400)
-
-#     if request.method == 'POST':
-#         symbol = request.POST.get('symbol')
-#         option_type = request.POST.get('option_type')
-
-#         accounts_to_trade = Account.objects.filter(user=request.user, access_token__isnull=False)
-#         if not accounts_to_trade:
-#             messages.error(request, "No connected accounts to trade with.")
-#             return redirect('dashboard')
-
-#         trade_group_id = uuid.uuid4().hex
-#         primary_account = accounts_to_trade.first()
-#         kite = get_kite(primary_account)
-#         if not kite:
-#             messages.error(request, "Primary account is not connected.")
-#             return redirect('dashboard')
-
-#         try:
-#             instruments = kite.instruments("NFO")
-#             if not any(inst['name'] == symbol for inst in instruments):
-#                 messages.error(request, f"{symbol} is not tradable in the F&O segment.")
-#                 return redirect('dashboard')
-
-#             ltp_data = kite.ltp(f"NSE:{symbol}")
-#             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-#             step = get_strike_step(ltp)
-#             percentage = primary_account.manual_option_strike_percentage / 100.0
-#             target_price = ltp * (1 + percentage if option_type == 'CE' else 1 - percentage)
-#             strike_price = round(target_price / step) * step
-
-#             potential_options = [
-#                 inst for inst in instruments
-#                 if inst['name'] == symbol and inst['strike'] == strike_price and inst['instrument_type'] == option_type and
-#                 inst['expiry'] > datetime.now().date()
-#             ]
-#             if not potential_options: raise Exception(f"No options found for {symbol} at strike {strike_price}")
-
-#             potential_options.sort(key=lambda x: x['expiry'])
-#             option_instrument = potential_options[0]
-
-#             option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
-#             option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
-#             if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
-
-#             limit_price = round_to_tick(option_ltp * 1.05)
-#         except Exception as e:
-#             order_logger.error(f"FAILED [OPTION LOOKUP] - Symbol: {symbol}, Reason: {e}")
-#             messages.error(request, f"Could not find a suitable option for {symbol}. Reason: {e}")
-#             return redirect('dashboard')
-
-#         for account in accounts_to_trade:
-#             kite_instance = get_kite(account)
-#             if not kite_instance: continue
-
-#             try:
-#                 lot_size = option_instrument['lot_size']
-#                 quantity = account.manual_option_lots * lot_size
-
-#                 order_id = kite_instance.place_order(
-#                     variety=kite_instance.VARIETY_REGULAR, exchange=kite_instance.EXCHANGE_NFO,
-#                     tradingsymbol=option_instrument['tradingsymbol'],
-#                     transaction_type=kite_instance.TRANSACTION_TYPE_BUY,
-#                     quantity=quantity, product=kite_instance.PRODUCT_MIS,
-#                     order_type=kite_instance.ORDER_TYPE_LIMIT, price=limit_price
-#                 )
-                
-#                 order_logger.info(
-#                     f"PLACED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Order ID: {order_id}")
-
-#                 # --- FIX: Added immediate reconciliation loop, same as cash trades ---
-#                 is_reconciled = False
-#                 for _ in range(5): # Try to confirm for 5 seconds
-#                     time.sleep(1)
-#                     order_history = kite_instance.order_history(order_id)
-#                     if order_history:
-#                         last_order = order_history[-1]
-#                         if last_order['status'] == 'COMPLETE':
-#                             Trade.objects.create(
-#                                 account=account, symbol=option_instrument['tradingsymbol'],
-#                                 transaction_type=kite_instance.TRANSACTION_TYPE_BUY,
-#                                 trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
-#                                 status='OPEN', entry_price=last_order['average_price'],
-#                                 trade_group_id=trade_group_id
-#                             )
-#                             messages.success(request, f"Option trade for {option_instrument['tradingsymbol']} executed successfully.")
-#                             is_reconciled = True
-#                             break
-#                         elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-#                             messages.error(request, f"Option trade for {option_instrument['tradingsymbol']} failed: {last_order.get('status_message', 'Unknown reason')}")
-#                             is_reconciled = True
-#                             break
-                
-#                 if not is_reconciled:
-#                     Trade.objects.create(
-#                         account=account, symbol=option_instrument['tradingsymbol'],
-#                         transaction_type=kite_instance.TRANSACTION_TYPE_BUY,
-#                         trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
-#                         status='PENDING_ENTRY', trade_group_id=trade_group_id
-#                     )
-#                     messages.info(request, f"Option trade for {option_instrument['tradingsymbol']} placed but confirmation is pending. Please reconcile.")
-
-#             except Exception as e:
-#                 order_logger.error(
-#                     f"FAILED [OPTION ENTRY] - Account: {account.account_name}, Symbol: {option_instrument['tradingsymbol']}, Reason: {e}")
-#                 messages.error(request, f"Failed to place option trade for {account.account_name}: {e}")
-
-#     return redirect('dashboard')
 
 @login_required
 @require_POST
@@ -1883,7 +1694,24 @@ def square_off_trade(request, trade_group_id):
     else:
         message = f"Completed with errors. Initiated square off for {success_count} trade(s)."
         return JsonResponse({'status': 'error', 'message': message, 'errors': error_messages}, status=207)
+# --- FIX: All settings views now handle AJAX requests correctly ---
+def _handle_ajax_form(request, form_class, account, prefix):
+    """Helper function to process AJAX form submissions."""
+    form = form_class(request.POST, instance=account, prefix=prefix)
+    if form.is_valid():
+        form.save()
+        messages.success(request, f"Settings for '{account.account_name}' updated successfully.")
+    else:
+        # Combine all form errors into a single message
+        error_str = "; ".join([f"{field}: {', '.join(errors)}" for field, errors in form.errors.items()])
+        messages.error(request, f"Update failed: {error_str}")
 
+    # Prepare messages for the response header
+    storage = get_messages(request)
+    response_messages = [{'message': m.message, 'tags': m.tags} for m in storage]
+    response = JsonResponse({'status': 'ok' if form.is_valid() else 'error'})
+    response['X-Messages'] = json.dumps(response_messages)
+    return response
 @login_required
 @require_POST
 def square_off_all_trades(request):
@@ -2086,76 +1914,76 @@ def find_best_option_contract(primary_account, underlying_symbol, ltp, option_ty
     return best_match.get('tradingsymbol'), best_match.get('strike'), best_match.get('lot_size')
 
 
-@login_required
-@user_passes_test(is_superuser)
-@require_POST
-def place_tracker_trade(request):
-    """
-    Places a simulated trade for the live tracker.
-    REFACTORED: Uses a robust helper function to find the option contract,
-    addressing potential data gaps in the Redis cache.
-    """
-    try:
-        # --- 1. Get Request Data and User Account ---
-        trade_type = request.POST.get('trade_type')
-        symbol = request.POST.get('symbol')
-        transaction_type = request.POST.get('transaction_type')
-        option_type = request.POST.get('option_type', '')
-        primary_account = Account.objects.get(user=request.user, is_master=True)
+# @login_required
+# @user_passes_test(is_superuser)
+# @require_POST
+# def place_tracker_trade(request):
+#     """
+#     Places a simulated trade for the live tracker.
+#     REFACTORED: Uses a robust helper function to find the option contract,
+#     addressing potential data gaps in the Redis cache.
+#     """
+#     try:
+#         # --- 1. Get Request Data and User Account ---
+#         trade_type = request.POST.get('trade_type')
+#         symbol = request.POST.get('symbol')
+#         transaction_type = request.POST.get('transaction_type')
+#         option_type = request.POST.get('option_type', '')
+#         primary_account = Account.objects.get(user=request.user, is_master=True)
 
-        # --- 2. Fetch and Validate Prerequisite Data from Cache ---
-        live_ohlc_data_json = redis_client.get('live_ohlc_data')
-        if not live_ohlc_data_json:
-            raise Exception("Live market data not available in cache.")
+#         # --- 2. Fetch and Validate Prerequisite Data from Cache ---
+#         live_ohlc_data_json = redis_client.get('live_ohlc_data')
+#         if not live_ohlc_data_json:
+#             raise Exception("Live market data not available in cache.")
 
-        live_ohlc_data = json.loads(live_ohlc_data_json)
+#         live_ohlc_data = json.loads(live_ohlc_data_json)
         
-        stock_live_data = live_ohlc_data.get(symbol)
-        if not stock_live_data or not stock_live_data.get('ltp'):
-            raise Exception(f"Live LTP for underlying '{symbol}' not found in cache.")
+#         stock_live_data = live_ohlc_data.get(symbol)
+#         if not stock_live_data or not stock_live_data.get('ltp'):
+#             raise Exception(f"Live LTP for underlying '{symbol}' not found in cache.")
         
-        stock_ltp = stock_live_data['ltp']
+#         stock_ltp = stock_live_data['ltp']
         
-        trade_symbol = symbol
-        entry_price = stock_ltp
+#         trade_symbol = symbol
+#         entry_price = stock_ltp
 
-        # --- 3. Handle Option Trade Logic ---
-        if trade_type == 'OPTION':
-            # Pass the primary_account for the potential API fallback call
-            trade_symbol, strike, lot_size = find_best_option_contract(
-                primary_account,
-                symbol,
-                stock_ltp,
-                option_type,
-                primary_account.manual_option_strike_percentage
-            )
+#         # --- 3. Handle Option Trade Logic ---
+#         if trade_type == 'OPTION':
+#             # Pass the primary_account for the potential API fallback call
+#             trade_symbol, strike, lot_size = find_best_option_contract(
+#                 primary_account,
+#                 symbol,
+#                 stock_ltp,
+#                 option_type,
+#                 primary_account.manual_option_strike_percentage
+#             )
             
-            if not trade_symbol:
-                raise Exception(f"No option contracts found for '{symbol}'. The stock may not be part of the F&O segment.")
+#             if not trade_symbol:
+#                 raise Exception(f"No option contracts found for '{symbol}'. The stock may not be part of the F&O segment.")
 
-            # Fetch LTP for the chosen contract symbol
-            instrument_map_json = redis_client.get('instrument_map') # Fetch for get_option_ltp
-            instrument_map = json.loads(instrument_map_json) if instrument_map_json else {}
-            entry_price = get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data)
+#             # Fetch LTP for the chosen contract symbol
+#             instrument_map_json = redis_client.get('instrument_map') # Fetch for get_option_ltp
+#             instrument_map = json.loads(instrument_map_json) if instrument_map_json else {}
+#             entry_price = get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data)
 
-        # --- 4. Final Validation and Database Create ---
-        if not entry_price or entry_price <= 0:
-            raise Exception(f"Could not determine a valid trade price for {trade_symbol}.")
+#         # --- 4. Final Validation and Database Create ---
+#         if not entry_price or entry_price <= 0:
+#             raise Exception(f"Could not determine a valid trade price for {trade_symbol}.")
 
-        LiveTrackedTrade.objects.create(
-            user=request.user,
-            symbol=trade_symbol,
-            trade_type=trade_type,
-            option_type=option_type,
-            transaction_type=transaction_type,
-            entry_price=entry_price,
-            status='LIVE_TRACKING',
-        )
-        return JsonResponse({'status': 'ok', 'message': f"Started tracking live trade for {trade_symbol}."})
+#         LiveTrackedTrade.objects.create(
+#             user=request.user,
+#             symbol=trade_symbol,
+#             trade_type=trade_type,
+#             option_type=option_type,
+#             transaction_type=transaction_type,
+#             entry_price=entry_price,
+#             status='LIVE_TRACKING',
+#         )
+#         return JsonResponse({'status': 'ok', 'message': f"Started tracking live trade for {trade_symbol}."})
         
-    except Exception as e:
-        logger.error(f"Error placing tracker trade: {e}", exc_info=False)
-        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+#     except Exception as e:
+#         logger.error(f"Error placing tracker trade: {e}", exc_info=False)
+#         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
 @login_required

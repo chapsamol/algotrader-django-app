@@ -173,9 +173,14 @@ class OptionsTradingClient:
                     self.monitor_and_manage_trades(live_quotes)
 
                     if now_ist.time() <= self.account.option_trading_end_time:
+                        # live_ohlc_data = self._get_redis_json('live_ohlc_data')
+                        # if live_ohlc_data:
+                        #     self.scan_for_new_trade_signals(live_ohlc_data)
                         live_ohlc_data = self._get_redis_json('live_ohlc_data')
+                        # --- FIX: Fetch circuit limits to pass to the scanning function ---
+                        circuit_limits = self._get_redis_json('circuit_limits', {})
                         if live_ohlc_data:
-                            self.scan_for_new_trade_signals(live_ohlc_data)
+                            self.scan_for_new_trade_signals(live_ohlc_data, circuit_limits)
 
                 time.sleep(getattr(settings, 'OPTION_LOOP_INTERVAL', 0.5))
 
@@ -188,7 +193,7 @@ class OptionsTradingClient:
         
         ot_logger.info(f"OPTIONS ({self.account.user.username}): Thread stopped.")
 
-    def scan_for_new_trade_signals(self, live_ohlc_data):
+    def scan_for_new_trade_signals(self, live_ohlc_data,circuit_limits):
         """Scans market data from Redis and triggers trade placement."""
         gainers = self._get_redis_json('top_gainers', [])
         losers = self._get_redis_json('top_losers', [])
@@ -209,6 +214,11 @@ class OptionsTradingClient:
                         continue
                     
                     if data['open'] == data['low'] and data['ltp'] >= data['high']:
+                         # --- FIX: Added circuit limit check for CALLS ---
+                        limits = circuit_limits.get(symbol, {})
+                        if data['ltp'] >= limits.get('upper', float('inf')):
+                            ot_logger.warning(f"OPTIONS ({self.account.user.username}): CALL for {symbol} blocked. Underlying at upper circuit.")
+                            continue # Skip this symbol
                         ot_logger.info(f"OPTIONS ({self.account.user.username}): Found CALL candidate: {symbol}")
                         # --- BUG FIX: Add the symbol to the data dictionary before passing it ---
                         data['symbol'] = symbol
@@ -226,6 +236,12 @@ class OptionsTradingClient:
                         continue
                         
                     if data['open'] == data['high'] and data['ltp'] <= data['low']:
+                         # --- FIX: Added circuit limit check for PUTS ---
+                        limits = circuit_limits.get(symbol, {})
+                        if data['ltp'] <= limits.get('lower', -float('inf')):
+                            ot_logger.warning(f"OPTIONS ({self.account.user.username}): PUT for {symbol} blocked. Underlying at lower circuit.")
+                            continue # Skip this symbol
+                            
                         ot_logger.info(f"OPTIONS ({self.account.user.username}): Found PUT candidate: {symbol}")
                         # --- BUG FIX: Add the symbol to the data dictionary before passing it ---
                         data['symbol'] = symbol
