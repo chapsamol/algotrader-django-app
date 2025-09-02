@@ -110,6 +110,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const isTracking = this.checked;
             if (dematContainer) dematContainer.style.display = isTracking ? 'none' : 'block';
             if (trackingContainer) trackingContainer.style.display = isTracking ? 'block' : 'none';
+            // Update PNL immediately on switch
+            updateOverallPnl(); 
             if (isTracking) {
                 updateTrackedPrices();
             }
@@ -121,25 +123,18 @@ document.addEventListener('DOMContentLoaded', function() {
         const button = event.target.closest('button');
         if (!button) return;
 
-        // Manual Trade Buttons
         if (button.matches('.btn-buy, .btn-sell, .btn-purple') && button.closest('.actions')) {
             event.preventDefault();
             handleManualTrade(button);
         }
-
-        // Square Off All Button
         if (button.id === 'square-off-all-btn') {
             event.preventDefault();
             handleSquareOffAll(button);
         }
-
-        // Individual Square Off Button (Demat)
         if (button.matches('.square-off-demat-btn')) {
             event.preventDefault();
             handleSquareOffIndividual(button);
         }
-
-        // Individual Square Off Button (Tracker)
         if (button.matches('.square-off-tracker-btn')) {
             event.preventDefault();
             handleSquareOffTracker(button);
@@ -210,10 +205,12 @@ document.addEventListener('DOMContentLoaded', function() {
             button.disabled = false;
             button.innerHTML = originalHtml;
             feather.replace();
-            // Refresh relevant data after action
+            // --- FIX: This block now correctly refreshes ALL relevant data after ANY action ---
             updateDashboardData();
-            updateOverallPnl();
-            if(trackingModeSwitch && trackingModeSwitch.checked) updateTrackedPrices();
+            updateOverallPnl(); // This will now fetch from the correct endpoint based on mode
+            if(trackingModeSwitch && trackingModeSwitch.checked) {
+                updateTrackedPrices(); // Explicitly refresh the tracker table
+            }
         }
     }
 
@@ -243,6 +240,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else {
                     trackingTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">No active tracked positions.</td></tr>';
                 }
+                feather.replace(); // Refresh icons in the newly created buttons
             })
             .catch(error => {
                 console.error('Error fetching tracked prices:', error);
@@ -250,7 +248,7 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     }
 
-    // --- Main Dashboard Data Update Logic (Original functionality preserved) ---
+    // --- Main Dashboard Data Update Logic (for Demat mode) ---
     async function updateDashboardData() {
         try {
             const response = await fetch(dashboardDataUrl);
@@ -265,6 +263,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    // --- ALL ORIGINAL RENDER FUNCTIONS ---
     function renderStockList(containerId, items, type) {
         const container = document.getElementById(containerId);
         if (!container) return;
@@ -282,7 +281,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     signalIndicator = `<span class="signal-badge loser">O=H</span>`;
                 }
 
-                // --- FIX: The Bell Icon is now restored ---
                 content += `
                     <div class="stock-card" data-symbol="${stock.symbol}">
                         <div class="stock-title">
@@ -384,19 +382,27 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     async function updateOverallPnl() {
+        const pnlValueEl = document.getElementById('overall-pnl-value');
+        if (!pnlValueEl) return;
+
+        // --- FIX: This function is now "mode-aware" ---
+        const isTracking = trackingModeSwitch ? trackingModeSwitch.checked : false;
+        const url = isTracking ? getTrackedLtpUrl : getOverallPnlUrl;
+        
         try {
-            const response = await fetch(getOverallPnlUrl);
+            const response = await fetch(url);
             const data = await response.json();
-            const pnlValueEl = document.getElementById('overall-pnl-value');
-            if (pnlValueEl) {
-                const pnl = parseFloat(data.overall_pnl);
-                pnlValueEl.textContent = `₹${pnl.toFixed(2)}`;
-                pnlValueEl.className = 'pnl-value';
-                if (pnl > 0) pnlValueEl.classList.add('positive-pnl');
-                else if (pnl < 0) pnlValueEl.classList.add('negative-pnl');
-            }
+            
+            // The key for P&L is different in the two API responses
+            const pnl = parseFloat(isTracking ? data.total_pnl : data.overall_pnl);
+            
+            pnlValueEl.textContent = `₹${pnl.toFixed(2)}`;
+            pnlValueEl.className = 'pnl-value'; // Reset classes
+            if (pnl > 0) pnlValueEl.classList.add('positive-pnl');
+            else if (pnl < 0) pnlValueEl.classList.add('negative-pnl');
         } catch (error) {
             console.error("Failed to fetch overall P&L:", error);
+            pnlValueEl.textContent = 'Error';
         }
     }
 
