@@ -391,6 +391,9 @@
         const squareOffAllUrl = "{% url 'square_off_all_trades' %}";
         const squareOffTradeUrl = "{% url 'square_off_trade' '0' %}"; // Placeholder for AJAX
         const csrfToken = "{{ csrf_token }}";
+
+        const squareOffTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_tracker_trade' '0' %}{% else %}null{% endif %}";
+        const squareOffAllTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_all_tracker_trades' %}{% else %}null{% endif %}";
     </script>
     <script src="{% static 'js/dashboard.js' %}"></script>
 </body>

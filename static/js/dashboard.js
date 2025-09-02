@@ -110,7 +110,6 @@ document.addEventListener('DOMContentLoaded', function() {
             const isTracking = this.checked;
             if (dematContainer) dematContainer.style.display = isTracking ? 'none' : 'block';
             if (trackingContainer) trackingContainer.style.display = isTracking ? 'block' : 'none';
-            // Update PNL immediately on switch
             updateOverallPnl(); 
             if (isTracking) {
                 updateTrackedPrices();
@@ -171,7 +170,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function handleSquareOffAll(button) {
         if (!confirm('Are you sure you want to square off ALL open positions? This action cannot be undone.')) return;
-        fetchWithButtonState(button, squareOffAllUrl, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
+        
+        // --- FIX: This function is now mode-aware ---
+        const isTracking = trackingModeSwitch ? trackingModeSwitch.checked : false;
+        const url = isTracking ? squareOffAllTrackerUrl : squareOffAllUrl;
+        
+        fetchWithButtonState(button, url, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
     }
 
     function handleSquareOffIndividual(button) {
@@ -205,11 +209,11 @@ document.addEventListener('DOMContentLoaded', function() {
             button.disabled = false;
             button.innerHTML = originalHtml;
             feather.replace();
-            // --- FIX: This block now correctly refreshes ALL relevant data after ANY action ---
+            // This block correctly refreshes all relevant data after any action
             updateDashboardData();
-            updateOverallPnl(); // This will now fetch from the correct endpoint based on mode
+            updateOverallPnl(); 
             if(trackingModeSwitch && trackingModeSwitch.checked) {
-                updateTrackedPrices(); // Explicitly refresh the tracker table
+                updateTrackedPrices();
             }
         }
     }
@@ -240,7 +244,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else {
                     trackingTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">No active tracked positions.</td></tr>';
                 }
-                feather.replace(); // Refresh icons in the newly created buttons
+                feather.replace();
             })
             .catch(error => {
                 console.error('Error fetching tracked prices:', error);
@@ -263,7 +267,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    // --- ALL ORIGINAL RENDER FUNCTIONS ---
     function renderStockList(containerId, items, type) {
         const container = document.getElementById(containerId);
         if (!container) return;
@@ -385,7 +388,6 @@ document.addEventListener('DOMContentLoaded', function() {
         const pnlValueEl = document.getElementById('overall-pnl-value');
         if (!pnlValueEl) return;
 
-        // --- FIX: This function is now "mode-aware" ---
         const isTracking = trackingModeSwitch ? trackingModeSwitch.checked : false;
         const url = isTracking ? getTrackedLtpUrl : getOverallPnlUrl;
         
@@ -393,11 +395,10 @@ document.addEventListener('DOMContentLoaded', function() {
             const response = await fetch(url);
             const data = await response.json();
             
-            // The key for P&L is different in the two API responses
             const pnl = parseFloat(isTracking ? data.total_pnl : data.overall_pnl);
             
             pnlValueEl.textContent = `₹${pnl.toFixed(2)}`;
-            pnlValueEl.className = 'pnl-value'; // Reset classes
+            pnlValueEl.className = 'pnl-value';
             if (pnl > 0) pnlValueEl.classList.add('positive-pnl');
             else if (pnl < 0) pnlValueEl.classList.add('negative-pnl');
         } catch (error) {
