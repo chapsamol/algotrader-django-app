@@ -720,8 +720,6 @@ class TradingClient:
                 self.is_running = False
 
         logger.info(f"ALGO: Stopping trading thread for user {self.account.user.username}")
-
-
 class Command(BaseCommand):
     help = 'Starts the Multi-Tenant, Multi-Strategy Algotrading Engine'
 
@@ -756,11 +754,21 @@ class Command(BaseCommand):
 
                         for account in active_accounts:
                             if account.id not in running_client_threads:
-                                self.stdout.write(f"Submitting new thread for account {account.id} ({account.user.username})...")
-                                client_instance = TradingClient(account)
-                                if client_instance.is_running:
-                                    future = executor.submit(client_instance.run)
-                                    running_client_threads[account.id] = {'future': future, 'instance': client_instance}
+                                # --- BUG FIX START: Isolate client initialization ---
+                                try:
+                                    self.stdout.write(f"Submitting new thread for account {account.id} ({account.user.username})...")
+                                    client_instance = TradingClient(account)
+                                    if client_instance.is_running:
+                                        future = executor.submit(client_instance.run)
+                                        running_client_threads[account.id] = {'future': future, 'instance': client_instance}
+                                    else:
+                                        self.stdout.write(self.style.WARNING(f"Skipping thread for {account.user.username} due to initialization issue."))
+                                except Exception as e:
+                                    logger.error(f"Failed to initialize and start thread for account {account.id}: {e}", exc_info=True)
+                                
+                                # FIX: Stagger connections to prevent API rate-limiting at market open
+                                time.sleep(0.5)
+                                # --- BUG FIX END ---
 
                     # Options Algo Clients
                     with master_option_lock:
@@ -779,12 +787,22 @@ class Command(BaseCommand):
 
                         for account in active_option_accounts:
                             if account.id not in running_option_client_threads:
-                                self.stdout.write(f"Submitting new OPTIONS thread for account {account.id} ({account.user.username})...")
-                                client_instance = OptionsTradingClient(account)
-                                if client_instance.is_running:
-                                    future = executor.submit(client_instance.run)
-                                    running_option_client_threads[account.id] = {'future': future, 'instance': client_instance}
-                    
+                                # --- BUG FIX START: Isolate client initialization ---
+                                try:
+                                    self.stdout.write(f"Submitting new OPTIONS thread for account {account.id} ({account.user.username})...")
+                                    client_instance = OptionsTradingClient(account)
+                                    if client_instance.is_running:
+                                        future = executor.submit(client_instance.run)
+                                        running_option_client_threads[account.id] = {'future': future, 'instance': client_instance}
+                                    else:
+                                         self.stdout.write(self.style.WARNING(f"Skipping OPTIONS thread for {account.user.username} due to initialization issue."))
+                                except Exception as e:
+                                    logger.error(f"Failed to initialize and start OPTIONS thread for account {account.id}: {e}", exc_info=True)
+                                
+                                # FIX: Stagger connections to prevent API rate-limiting at market open
+                                time.sleep(0.5)
+                                # --- BUG FIX END ---
+                        
                     self.stdout.write(f"Currently managing {len(running_client_threads)} cash clients and {len(running_option_client_threads)} option clients.")
 
                 except Exception as e:
@@ -799,4 +817,83 @@ class Command(BaseCommand):
                 client_data['instance'].is_running = False
             
         self.stdout.write(self.style.SUCCESS("All threads have been shut down. Exiting."))
+
+
+# class Command(BaseCommand):
+#     help = 'Starts the Multi-Tenant, Multi-Strategy Algotrading Engine'
+
+#     def handle(self, *args, **options):
+#         self.stdout.write(self.style.SUCCESS("Starting Multi-Strategy Algotrading Engine..."))
+
+#         def signal_handler(sig, frame):
+#             self.stdout.write(self.style.WARNING('Shutdown signal received. Stopping threads gracefully...'))
+#             shutdown_event.set()
+
+#         signal.signal(signal.SIGINT, signal_handler)
+#         signal.signal(signal.SIGTERM, signal_handler)
+
+#         with ThreadPoolExecutor(max_workers=100) as executor:
+#             while not shutdown_event.is_set():
+#                 self.stdout.write("Checking for active algo clients...")
+#                 try:
+#                     # Cash Algo Clients
+#                     with master_lock:
+#                         # --- FIX START: Changed query to avoid FieldError on encrypted field ---
+#                         potential_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False)
+#                         active_accounts = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
+#                         # --- FIX END ---
+                        
+#                         active_account_ids = {acc.id for acc in active_accounts}
+
+#                         for account_id, client_data in list(running_client_threads.items()):
+#                             if account_id not in active_account_ids or not client_data['instance'].is_running:
+#                                 self.stdout.write(f"Stopping thread for deactivated account {account_id}...")
+#                                 client_data['instance'].is_running = False
+#                                 del running_client_threads[account_id]
+
+#                         for account in active_accounts:
+#                             if account.id not in running_client_threads:
+#                                 self.stdout.write(f"Submitting new thread for account {account.id} ({account.user.username})...")
+#                                 client_instance = TradingClient(account)
+#                                 if client_instance.is_running:
+#                                     future = executor.submit(client_instance.run)
+#                                     running_client_threads[account.id] = {'future': future, 'instance': client_instance}
+
+#                     # Options Algo Clients
+#                     with master_option_lock:
+#                         # --- FIX START: Changed query for options algo as well ---
+#                         potential_option_accounts = Account.objects.filter(is_option_trading_active=True, access_token__isnull=False)
+#                         active_option_accounts = [acc for acc in potential_option_accounts if acc.access_token and acc.access_token.strip()]
+#                         # --- FIX END ---
+                        
+#                         active_option_ids = {acc.id for acc in active_option_accounts}
+
+#                         for account_id, client_data in list(running_option_client_threads.items()):
+#                             if account_id not in active_option_ids or not client_data['instance'].is_running:
+#                                 self.stdout.write(f"Stopping OPTIONS thread for deactivated account {account_id}...")
+#                                 client_data['instance'].is_running = False
+#                                 del running_option_client_threads[account_id]
+
+#                         for account in active_option_accounts:
+#                             if account.id not in running_option_client_threads:
+#                                 self.stdout.write(f"Submitting new OPTIONS thread for account {account.id} ({account.user.username})...")
+#                                 client_instance = OptionsTradingClient(account)
+#                                 if client_instance.is_running:
+#                                     future = executor.submit(client_instance.run)
+#                                     running_option_client_threads[account.id] = {'future': future, 'instance': client_instance}
+                    
+#                     self.stdout.write(f"Currently managing {len(running_client_threads)} cash clients and {len(running_option_client_threads)} option clients.")
+
+#                 except Exception as e:
+#                     logger.error(f"ALGO: Error in main client management loop: {e}", exc_info=True)
+                
+#                 shutdown_event.wait(timeout=getattr(settings, 'CLIENT_CHECK_INTERVAL', 60))
+
+#             self.stdout.write(self.style.SUCCESS("Main loop exited. Shutting down all client threads..."))
+#             for client_data in running_client_threads.values():
+#                 client_data['instance'].is_running = False
+#             for client_data in running_option_client_threads.values():
+#                 client_data['instance'].is_running = False
+            
+#         self.stdout.write(self.style.SUCCESS("All threads have been shut down. Exiting."))
 
