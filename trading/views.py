@@ -1378,17 +1378,20 @@ def check_ws_status(request):
 
 @login_required
 @require_POST
+@transaction.atomic
 def place_order_cash(request):
+    """
+    Places live cash (equity) trades and attempts immediate reconciliation.
+    """
     if not is_market_open():
         return JsonResponse({'status': 'error', 'message': "Market is closed."}, status=400)
 
     symbol = request.POST.get('symbol')
     transaction_type = request.POST.get('transaction_type')
-  
-    # --- FIX START: Changed query to avoid FieldError on encrypted field ---
+    
     potential_accounts = Account.objects.filter(user=request.user, access_token__isnull=False)
     accounts_to_trade = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
-    # --- FIX END ---
+    
     if not accounts_to_trade:
         return JsonResponse({'status': 'error', 'message': "No connected accounts to trade with."}, status=400)
 
@@ -1397,42 +1400,56 @@ def place_order_cash(request):
     successes = []
 
     for account in accounts_to_trade:
-        kite = get_kite(account)
-        if not kite: continue
-
         try:
+            kite = get_kite(account)
+            
             ltp_data = kite.ltp(f"NSE:{symbol}")
             ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-            if ltp == 0: raise Exception("LTP is 0")
+            if not ltp or ltp <= 0:
+                raise Exception("Could not fetch a valid price.")
 
             quantity = math.floor(account.trade_capital / ltp)
-            if quantity == 0: raise Exception("Insufficient capital for 1 share")
+            if quantity == 0:
+                raise Exception("Insufficient capital for 1 share.")
 
             order_id = kite.place_order(
-                variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
-                tradingsymbol=symbol, transaction_type=transaction_type,
-                quantity=quantity, product=kite.PRODUCT_MIS,
-                order_type=kite.ORDER_TYPE_MARKET,
+                variety=kite.VARIETY_REGULAR,
+                exchange=kite.EXCHANGE_NSE,
+                tradingsymbol=symbol,
+                transaction_type=transaction_type,
+                quantity=quantity,
+                product=kite.PRODUCT_MIS,
+                order_type=kite.ORDER_TYPE_MARKET
             )
 
             # --- Immediate Reconciliation Loop ---
             is_reconciled = False
-            for _ in range(5): # Try to confirm for ~2.5 seconds
+            for _ in range(5):  # Try for ~2.5 seconds
                 time.sleep(0.5)
-                order_history = kite.order_history(order_id)
-                if order_history and order_history[-1]['status'] == 'COMPLETE':
-                    Trade.objects.create(
-                        account=account, symbol=symbol, transaction_type=transaction_type,
-                        trade_type='CASH', quantity=quantity, entry_order_id=order_id,
-                        status='OPEN', entry_price=order_history[-1]['average_price'], trade_group_id=trade_group_id
-                    )
-                    successes.append(f"Trade for {symbol} executed successfully for {account.account_name}.")
-                    is_reconciled = True
-                    break
-                elif order_history and order_history[-1]['status'] in ['REJECTED', 'CANCELLED']:
-                    errors.append(f"Trade for {symbol} failed for {account.account_name}: {order_history[-1].get('status_message', 'Unknown reason')}")
-                    is_reconciled = True
-                    break
+                try:
+                    order_history = kite.order_history(order_id)
+                    if not order_history: continue
+
+                    final_order = order_history[-1]
+                    if final_order['status'] == 'COMPLETE':
+                        Trade.objects.create(
+                            account=account, symbol=symbol, transaction_type=transaction_type,
+                            trade_type='CASH', quantity=quantity, entry_order_id=order_id,
+                            status='OPEN', entry_price=final_order['average_price'],
+                            trade_group_id=trade_group_id
+                        )
+                        successes.append(f"Trade for {symbol} EXECUTED for {account.account_name}.")
+                        is_reconciled = True
+                        break
+                    
+                    elif final_order['status'] in ['REJECTED', 'CANCELLED']:
+                        error_msg = final_order.get('status_message', 'Order failed without a specific reason.')
+                        errors.append(f"Trade for {symbol} FAILED for {account.account_name}: {error_msg}")
+                        is_reconciled = True
+                        break
+                
+                except Exception as e:
+                    logger.warning(f"Minor error during cash order reconciliation for {order_id}: {e}")
             
             if not is_reconciled:
                 Trade.objects.create(
@@ -1441,9 +1458,10 @@ def place_order_cash(request):
                     status='PENDING_ENTRY', trade_group_id=trade_group_id
                 )
                 successes.append(f"Trade for {symbol} placed for {account.account_name}. Confirmation pending.")
-            # --- END Reconciliation Loop ---
+            # --- End Reconciliation Loop ---
 
         except Exception as e:
+            logger.error(f"Failed to place cash order for {account.account_name}: {e}", exc_info=True)
             errors.append(f"Failed for {account.account_name}: {e}")
 
     if not errors:
@@ -1452,107 +1470,151 @@ def place_order_cash(request):
         full_message = "Completed with issues:\n" + "\n".join(successes) + "\n" + "\n".join(errors)
         return JsonResponse({'status': 'error', 'message': full_message}, status=400)
 
+
+# --- LIVE OPTION ORDERS (REFACTORED) ---
+
+def place_option_order_with_retry(kite, tradingsymbol, quantity, transaction_type, product_type):
+    """
+    Places a LIMIT order for an option and retries if not filled quickly.
+    This handles rapid market moves by canceling and replacing the order at a new price.
+    """
+    max_retries = 3
+    for attempt in range(max_retries):
+        try:
+            # 1. Fetch the latest price to determine the limit price
+            api_instrument = f"NFO:{tradingsymbol}"
+            ltp_data = kite.ltp(api_instrument)
+            latest_ltp = ltp_data[api_instrument]['last_price']
+            if not latest_ltp > 0:
+                raise Exception("Cannot place order, option price is 0 (illiquid).")
+
+            # 2. Calculate a competitive limit price (e.g., 2% above LTP for a BUY)
+            price_buffer = 1.02 if transaction_type == kite.TRANSACTION_TYPE_BUY else 0.98
+            limit_price = round_to_tick(latest_ltp * price_buffer)
+            
+            logger.info(f"Attempt {attempt + 1}: Placing LIMIT order for {tradingsymbol} at {limit_price}")
+
+            # 3. Place the LIMIT order
+            order_id = kite.place_order(
+                variety=kite.VARIETY_REGULAR,
+                exchange=kite.EXCHANGE_NFO,
+                tradingsymbol=tradingsymbol,
+                transaction_type=transaction_type,
+                quantity=quantity,
+                product=product_type,
+                order_type=kite.ORDER_TYPE_LIMIT,
+                price=limit_price
+            )
+
+            # 4. Wait briefly for the order to fill
+            time.sleep(2) # Wait 2 seconds
+
+            # 5. Check order status
+            order_history = kite.order_history(order_id)
+            final_order = order_history[-1] if order_history else None
+
+            if final_order:
+                if final_order['status'] == 'COMPLETE':
+                    logger.info(f"Order {order_id} COMPLETE on attempt {attempt + 1}.")
+                    return order_id, 'COMPLETE', final_order.get('average_price'), "Order executed successfully."
+                
+                elif final_order['status'] in ['REJECTED', 'CANCELLED']:
+                    status_message = final_order.get('status_message', 'No reason provided.')
+                    logger.error(f"Order {order_id} FAILED with status {final_order['status']}: {status_message}")
+                    return order_id, final_order['status'], 0, status_message
+                
+                else: # Order is still 'OPEN', 'PENDING', etc.
+                    logger.warning(f"Order {order_id} not filled on attempt {attempt + 1}. Cancelling and retrying...")
+                    kite.cancel_order(kite.VARIETY_REGULAR, order_id)
+                    # Loop will continue to the next attempt
+            else:
+                raise Exception("Could not retrieve order history after placement.")
+
+        except Exception as e:
+            logger.error(f"Exception on attempt {attempt + 1} for {tradingsymbol}: {e}", exc_info=True)
+            if attempt == max_retries - 1: # If it's the last attempt, return the error
+                return None, 'FAILED', 0, str(e)
+            time.sleep(1) # Wait before next retry
+    
+    return None, 'FAILED', 0, "Order failed to execute after all retries."
+
+
 @login_required
 @require_POST
+@transaction.atomic
 def place_order_option(request):
+    """
+    Finds the best option contract and places live LIMIT orders with a retry mechanism.
+    """
     if not is_market_open():
         return JsonResponse({'status': 'error', 'message': "Market is closed."}, status=400)
 
     symbol = request.POST.get('symbol')
     option_type = request.POST.get('option_type')
     
-    # --- FIX START: Changed query to avoid FieldError on encrypted field ---
     potential_accounts = Account.objects.filter(user=request.user, access_token__isnull=False)
     accounts_to_trade = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
-    # --- FIX END ---
     if not accounts_to_trade:
         return JsonResponse({'status': 'error', 'message': "No connected accounts to trade with."}, status=400)
 
-    trade_group_id = uuid.uuid4().hex
+    # --- 1. Find the Best Option Contract ---
     primary_account = accounts_to_trade[0]
-    kite = get_kite(primary_account)
-
     try:
-        instruments = kite.instruments("NFO")
-        ltp_data = kite.ltp(f"NSE:{symbol}")
-        ltp = ltp_data[f"NSE:{symbol}"]["last_price"]
-        step = get_strike_step(ltp)
-        percentage = primary_account.manual_option_strike_percentage / 100.0
-        target_price = ltp * (1 + percentage if option_type == 'CE' else 1 - percentage)
-        strike_price = round(target_price / step) * step
+        live_ohlc_data_json = redis_client.get('live_ohlc_data')
+        live_ohlc_data = json.loads(live_ohlc_data_json) if live_ohlc_data_json else {}
+        stock_live_data = live_ohlc_data.get(symbol)
+        
+        if not stock_live_data or not stock_live_data.get('ltp'):
+            raise Exception(f"Live price for {symbol} not found in cache.")
+        stock_ltp = stock_live_data['ltp']
 
-        potential_options = [
-            inst for inst in instruments
-            if inst.get('name') == symbol and inst.get('strike') == strike_price and 
-               inst.get('instrument_type') == option_type and
-               inst.get('expiry') and inst['expiry'] > datetime.now().date()
-        ]
-        if not potential_options: raise Exception(f"No valid options contract found for {symbol} at strike {strike_price}.")
-
-        potential_options.sort(key=lambda x: x['expiry'])
-        option_instrument = potential_options[0]
-        option_ltp_data = kite.ltp(f"NFO:{option_instrument['tradingsymbol']}")
-        option_ltp = option_ltp_data[f"NFO:{option_instrument['tradingsymbol']}"]['last_price']
-        if option_ltp == 0: raise Exception(f"Option {option_instrument['tradingsymbol']} is illiquid")
-        limit_price = round_to_tick(option_ltp * 1.05)
+        option_symbol, strike, lot_size = find_best_option_contract(
+            primary_account, symbol, stock_ltp, option_type, primary_account.manual_option_strike_percentage
+        )
+        if not option_symbol:
+            raise Exception("Could not find a suitable contract. The stock may not be in the F&O segment or have liquidity.")
     except Exception as e:
-        return JsonResponse({'status': 'error', 'message': f"Could not find a suitable option: {e}"}, status=400)
+        logger.error(f"Failed during option contract selection for {symbol}: {e}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': f"Option selection failed: {e}"}, status=400)
 
+    # --- 2. Place Orders for All Accounts using the Retry Helper ---
+    trade_group_id = uuid.uuid4().hex
     errors = []
     successes = []
-    for account in accounts_to_trade:
-        kite_instance = get_kite(account)
-        if not kite_instance: continue
 
+    for account in accounts_to_trade:
         try:
-            quantity = account.manual_option_lots * option_instrument['lot_size']
-            order_id = kite_instance.place_order(
-                variety=kite_instance.VARIETY_REGULAR, exchange=kite_instance.EXCHANGE_NFO,
-                tradingsymbol=option_instrument['tradingsymbol'],
-                transaction_type=kite_instance.TRANSACTION_TYPE_BUY,
-                quantity=quantity, product=kite_instance.PRODUCT_MIS,
-                order_type=kite_instance.ORDER_TYPE_LIMIT, price=limit_price
+            kite = get_kite(account)
+            quantity = account.manual_option_lots * lot_size
+            
+            order_id, final_status, avg_price, msg = place_option_order_with_retry(
+                kite,
+                tradingsymbol=option_symbol,
+                quantity=quantity,
+                transaction_type=kite.TRANSACTION_TYPE_BUY,
+                product_type=kite.PRODUCT_MIS
             )
             
-            # --- Immediate Reconciliation Loop ---
-            is_reconciled = False
-            for _ in range(5):
-                time.sleep(0.5)
-                order_history = kite_instance.order_history(order_id)
-                if order_history and order_history[-1]['status'] == 'COMPLETE':
-                    Trade.objects.create(
-                        account=account, symbol=option_instrument['tradingsymbol'],
-                        transaction_type='BUY', trade_type='OPTION', quantity=quantity,
-                        entry_order_id=order_id, status='OPEN', entry_price=order_history[-1]['average_price'],
-                        trade_group_id=trade_group_id
-                    )
-                    successes.append(f"Option trade for {option_instrument['tradingsymbol']} executed for {account.account_name}.")
-                    is_reconciled = True
-                    break
-                elif order_history and order_history[-1]['status'] in ['REJECTED', 'CANCELLED']:
-                    errors.append(f"Option trade for {option_instrument['tradingsymbol']} failed for {account.account_name}: {order_history[-1].get('status_message', 'Unknown reason')}")
-                    is_reconciled = True
-                    break
-            
-            if not is_reconciled:
-                 Trade.objects.create(
-                    account=account, symbol=option_instrument['tradingsymbol'],
-                    transaction_type='BUY', trade_type='OPTION', quantity=quantity,
-                    entry_order_id=order_id, status='PENDING_ENTRY', trade_group_id=trade_group_id
+            if final_status == 'COMPLETE':
+                Trade.objects.create(
+                    account=account, symbol=option_symbol, transaction_type='BUY',
+                    trade_type='OPTION', quantity=quantity, entry_order_id=order_id,
+                    status='OPEN', entry_price=avg_price, trade_group_id=trade_group_id
                 )
-                 successes.append(f"Option trade for {option_instrument['tradingsymbol']} placed for {account.account_name}. Confirmation pending.")
-            # --- END Reconciliation Loop ---
-            
+                successes.append(f"Trade for {option_symbol} EXECUTED for {account.account_name} at avg price {avg_price}.")
+            else:
+                raise Exception(f"Order failed for {option_symbol}: {msg}")
+
         except Exception as e:
+            logger.error(f"Failed to place option order for {account.account_name}: {e}", exc_info=True)
             errors.append(f"Failed for {account.account_name}: {e}")
 
+    # --- 3. Consolidate and return response ---
     if not errors:
         return JsonResponse({'status': 'ok', 'message': "\n".join(successes)})
     else:
         full_message = "Completed with issues:\n" + "\n".join(successes) + "\n" + "\n".join(errors)
         return JsonResponse({'status': 'error', 'message': full_message}, status=400)
-
-
 # @login_required
 # def place_order_cash(request):
 #     if not is_market_open():
