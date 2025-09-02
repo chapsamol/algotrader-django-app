@@ -1320,7 +1320,12 @@ def place_manual_trade(request):
             if trade_type == 'OPTION':
                 trade_symbol, _, _ = find_best_option_contract(primary_account, symbol, stock_ltp, option_type, primary_account.manual_option_strike_percentage)
                 if not trade_symbol: raise Exception(f"No valid option contracts for '{symbol}'.")
-                entry_price = get_option_ltp(primary_account, trade_symbol)
+                 
+                # --- FIX START: Fetch required data and pass all arguments to get_option_ltp ---
+                instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
+                entry_price = get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data)
+                # --- FIX END ---
+                # entry_price = get_option_ltp(primary_account, trade_symbol)
             if not entry_price or entry_price <= 0: raise Exception(f"Could not get a valid entry price for {trade_symbol}.")
             LiveTrackedTrade.objects.create(user=user, symbol=trade_symbol, trade_type=trade_type, option_type=option_type, transaction_type=transaction_type, entry_price=entry_price, status='LIVE_TRACKING')
             return JsonResponse({'status': 'ok', 'message': f"Started tracking {trade_symbol}."})
