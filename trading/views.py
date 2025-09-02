@@ -1785,8 +1785,7 @@ def square_off_all_trades(request):
 @login_required
 def get_overall_pnl(request):
     """
-    FIX: API endpoint to calculate and return the total real-time P&L.
-    Now correctly handles BOTH cash and option trades.
+    API endpoint to calculate and return the total real-time P&L for all open trades.
     """
     total_pnl = 0
     open_trades_qs = Trade.objects.filter(account__user=request.user, status='OPEN')
@@ -1795,27 +1794,19 @@ def get_overall_pnl(request):
         return JsonResponse({'overall_pnl': 0})
 
     try:
-        # Get the primary account for a single Kite connection
-        primary_account = Account.objects.filter(user=request.user, access_token__isnull=False).first()
-        if not primary_account:
-            # Fallback to cached data if no account is connected
-            live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
-            ltp_source = {f"NSE:{k}": {"last_price": v.get('ltp')} for k, v in live_ohlc_data.items()}
-        else:
-            kite = get_kite(primary_account)
-            # Create a list of all unique instruments needed for the API call
-            instrument_list = list(set(
-                f"NFO:{trade.symbol}" if trade.trade_type == 'OPTION' else f"NSE:{trade.symbol}"
-                for trade in open_trades_qs
-            ))
-            ltp_source = kite.ltp(instrument_list) if instrument_list else {}
+        # --- FIX: Use the more direct 'live_ohlc_data' cache ---
+        live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
 
         for trade in open_trades_qs:
-            instrument = f"NFO:{trade.symbol}" if trade.trade_type == 'OPTION' else f"NSE:{trade.symbol}"
-            ltp = ltp_source.get(instrument, {}).get('last_price', trade.entry_price)
+            # Directly look up the LTP using the trade's symbol
+            ltp = live_ohlc_data.get(trade.symbol, {}).get('ltp', trade.entry_price)
             
             if ltp and trade.entry_price:
-                pnl = (ltp - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - ltp) * trade.quantity
+                # Correctly calculate P&L for both BUY and SELL trades
+                if trade.transaction_type == 'BUY':
+                    pnl = (ltp - trade.entry_price) * trade.quantity
+                else: 
+                    pnl = (trade.entry_price - ltp) * trade.quantity
                 total_pnl += pnl
                 
     except Exception as e:
@@ -1823,7 +1814,6 @@ def get_overall_pnl(request):
         return JsonResponse({'error': 'Could not calculate P&L.'}, status=500)
 
     return JsonResponse({'overall_pnl': total_pnl})
-
 
 @login_required
 @user_passes_test(is_superuser)
