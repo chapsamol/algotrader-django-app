@@ -170,11 +170,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function handleSquareOffAll(button) {
         if (!confirm('Are you sure you want to square off ALL open positions? This action cannot be undone.')) return;
-        
-        // --- FIX: This function is now mode-aware ---
         const isTracking = trackingModeSwitch ? trackingModeSwitch.checked : false;
         const url = isTracking ? squareOffAllTrackerUrl : squareOffAllUrl;
-        
         fetchWithButtonState(button, url, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
     }
 
@@ -209,16 +206,14 @@ document.addEventListener('DOMContentLoaded', function() {
             button.disabled = false;
             button.innerHTML = originalHtml;
             feather.replace();
-            // This block correctly refreshes all relevant data after any action
             updateDashboardData();
-            updateOverallPnl(); 
+            updateOverallPnl();
             if(trackingModeSwitch && trackingModeSwitch.checked) {
                 updateTrackedPrices();
             }
         }
     }
 
-    // --- Real-time Price Polling for Tracking Mode ---
     function updateTrackedPrices() {
         if (!trackingModeSwitch || !trackingModeSwitch.checked || !trackingContainer) return;
 
@@ -252,7 +247,6 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     }
 
-    // --- Main Dashboard Data Update Logic (for Demat mode) ---
     async function updateDashboardData() {
         try {
             const response = await fetch(dashboardDataUrl);
@@ -262,6 +256,12 @@ document.addEventListener('DOMContentLoaded', function() {
             renderSectorList('top-gaining-sectors', data.top_sectors);
             renderSectorList('top-falling-sectors', data.bottom_sectors);
             renderOpenPositions(data.grouped_trades);
+
+            // --- FIX: Add calls to render the superuser-specific tables ---
+            if (data.algotrades) renderAlgoTrades(data.algotrades);
+            if (data.simulation_trades) renderSimulationTrades(data.simulation_trades);
+            if (data.simulation_summary) updateSimulationSummary(data.simulation_summary);
+
         } catch (error) {
             console.error("Failed to fetch dashboard data:", error);
         }
@@ -275,12 +275,14 @@ document.addEventListener('DOMContentLoaded', function() {
             items.forEach(stock => {
                 const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
                 const changePrefix = type === 'gainer' ? '+' : '';
-                const highLowText = type === 'gainer' ? `H: ${stock.day_high}` : `L: ${stock.day_low}`;
+                // --- FIX: Use the correct keys 'high' and 'low' ---
+                const highLowText = type === 'gainer' ? `H: ${stock.high}` : `L: ${stock.low}`;
                 const fnoIndicator = FNO_STOCKS.includes(stock.symbol) ? `<span class="fno-badge">F&O</span>` : '';
                 let signalIndicator = '';
-                if (type === 'gainer' && stock.day_open > 0 && stock.day_open === stock.day_low) {
+                // --- FIX: Use the correct keys 'open', 'low', and 'high' ---
+                if (type === 'gainer' && stock.open > 0 && stock.open === stock.low) {
                     signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
-                } else if (type === 'loser' && stock.day_open > 0 && stock.day_open === stock.day_high) {
+                } else if (type === 'loser' && stock.open > 0 && stock.open === stock.high) {
                     signalIndicator = `<span class="signal-badge loser">O=H</span>`;
                 }
 
@@ -322,6 +324,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function renderSectorList(containerId, items) {
+        // ... (This function is correct and preserved) ...
         const container = document.getElementById(containerId);
         if (!container) return;
         let content = '';
@@ -343,6 +346,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     function renderOpenPositions(grouped_trades) {
+        // ... (This function is correct and preserved) ...
         const container = document.getElementById('open-positions-container');
         if (!container) return;
         let content = `
@@ -383,18 +387,83 @@ document.addEventListener('DOMContentLoaded', function() {
         container.innerHTML = content;
         feather.replace();
     }
+    
+    // --- FIX: NEW rendering functions for superuser tables ---
+    function renderAlgoTrades(trades) {
+        const container = document.getElementById('algotrades-table-container');
+        if (!container) return;
+        let content = `
+            <table>
+                <thead><tr><th>Symbol</th><th>Type</th><th>Entry</th><th>Status</th><th>P&L</th></tr></thead>
+                <tbody>`;
+        if (trades && trades.length > 0) {
+            trades.forEach(trade => {
+                const pnlClass = trade.pnl >= 0 ? 'positive-pnl' : 'negative-pnl';
+                content += `
+                    <tr>
+                        <td>${trade.symbol}</td>
+                        <td>${trade.transaction_type}</td>
+                        <td>${trade.entry_price.toFixed(2)}</td>
+                        <td>${trade.status}</td>
+                        <td class="${pnlClass}">${trade.pnl.toFixed(2)}</td>
+                    </tr>`;
+            });
+        } else {
+            content += '<tr><td colspan="5" class="empty-state">No algorithmic trades found.</td></tr>';
+        }
+        content += '</tbody></table>';
+        container.innerHTML = content;
+    }
 
+    function renderSimulationTrades(trades) {
+        const container = document.getElementById('simulation-trades-container');
+        if (!container) return;
+        let content = `
+            <table>
+                <thead><tr><th>Symbol</th><th>Type</th><th>Entry</th><th>Exit</th><th>P&L</th><th>Status</th><th>Reason</th></tr></thead>
+                <tbody>`;
+        if (trades && trades.length > 0) {
+            trades.forEach(trade => {
+                const pnlClass = trade.pnl >= 0 ? 'positive-pnl' : 'negative-pnl';
+                content += `
+                    <tr>
+                        <td>${trade.symbol}</td>
+                        <td>${trade.option_type}</td>
+                        <td>${trade.entry_price.toFixed(2)}</td>
+                        <td>${trade.exit_price ? trade.exit_price.toFixed(2) : 'N/A'}</td>
+                        <td class="${pnlClass}">${trade.pnl.toFixed(2)}</td>
+                        <td>${trade.status}</td>
+                        <td>${trade.exit_reason || 'N/A'}</td>
+                    </tr>`;
+            });
+        } else {
+            content += '<tr><td colspan="7" class="empty-state">No simulation trades found.</td></tr>';
+        }
+        content += '</tbody></table>';
+        container.innerHTML = content;
+    }
+
+    function updateSimulationSummary(summary) {
+        const container = document.getElementById('simulation-summary-card');
+        if (!container) return;
+        const pnlClass = summary.total_pnl >= 0 ? 'positive-pnl' : 'negative-pnl';
+        container.innerHTML = `
+            <div class="stat-grid">
+                <div class="stat-item"><h4>Total P&L</h4><p class="${pnlClass}">₹${summary.total_pnl.toFixed(2)}</p></div>
+                <div class="stat-item"><h4>Wins</h4><p class="positive-pnl">${summary.wins}</p></div>
+                <div class="stat-item"><h4>Losses</h4><p class="negative-pnl">${summary.losses}</p></div>
+            </div>`;
+    }
+    
     async function updateOverallPnl() {
         const pnlValueEl = document.getElementById('overall-pnl-value');
         if (!pnlValueEl) return;
-
         const isTracking = trackingModeSwitch ? trackingModeSwitch.checked : false;
         const url = isTracking ? getTrackedLtpUrl : getOverallPnlUrl;
         
         try {
             const response = await fetch(url);
             const data = await response.json();
-            
             const pnl = parseFloat(isTracking ? data.total_pnl : data.overall_pnl);
             
             pnlValueEl.textContent = `₹${pnl.toFixed(2)}`;
