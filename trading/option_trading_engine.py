@@ -2621,24 +2621,42 @@ class OptionsTradingClient:
 
     def _filter_candidates(self, candidates, option_type):
         """Applies user-defined filters to a list of potential trade candidates."""
-        if not candidates: return []
+        if not candidates:
+            return []
         ot_logger.debug(f"FILTER ({self.username}): Initial {option_type} candidates: {len(candidates)}")
 
+        # 1. Sector filter (if enabled)
         if self.account.option_use_sector_filter:
             key = 'top_sectors' if option_type == 'CE' else 'bottom_sectors'
             sectors = self._get_redis_json(key, [])
             allowed_sectors = {s.get('symbol') for s in sectors[:self.account.option_top_n_sectors]}
             original_count = len(candidates)
             candidates = [c for c in candidates if c.get('sector') in allowed_sectors]
-            ot_logger.debug(f"FILTER ({self.username}): After sector filter ({allowed_sectors}), {len(candidates)} of {original_count} remain.")
+            ot_logger.debug(
+                f"FILTER ({self.username}): After sector filter ({allowed_sectors}), "
+                f"{len(candidates)} of {original_count} remain."
+            )
 
-        threshold = self.account.option_gainer_change_threshold if option_type == 'CE' else self.account.option_loser_change_threshold
-        op = float.__gt__ if option_type == 'CE' else float.__lt__
-        original_count = len(candidates)
-        candidates = [c for c in candidates if 'change' in c and op(c['change'], threshold)]
-        ot_logger.info(f"FILTER ({self.username}): After change % filter (>{threshold if op == float.__gt__ else f'<{threshold}'}%), {len(candidates)} of {original_count} remain.")
-        
+        # 2. Percentage change filter
+        if option_type == 'CE':
+            threshold = self.account.option_gainer_change_threshold  # e.g. 5
+            original_count = len(candidates)
+            candidates = [c for c in candidates if 'change' in c and c['change'] < threshold]
+            ot_logger.info(
+                f"FILTER ({self.username}): After CE change % filter (<{threshold}%), "
+                f"{len(candidates)} of {original_count} remain."
+            )
+        else:  # PE
+            threshold = self.account.option_loser_change_threshold  # e.g. -5
+            original_count = len(candidates)
+            candidates = [c for c in candidates if 'change' in c and c['change'] > threshold]
+            ot_logger.info(
+                f"FILTER ({self.username}): After PE change % filter (>{threshold}%), "
+                f"{len(candidates)} of {original_count} remain."
+            )
+
         return candidates
+
 
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2), retry=retry_if_not_exception_type(TokenException))
     def place_order_with_retry(self, **kwargs):
