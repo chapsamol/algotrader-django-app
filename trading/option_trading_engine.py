@@ -2383,6 +2383,29 @@ class OptionsTradingClient:
                 except (KeyError, TypeError):
                     continue
 
+    def check_exit_conditions(self, trade, current_ltp):
+        """Checks target, stop-loss, and trailing stop-loss for a single trade."""
+        ot_logger.debug(f"CHECK_EXIT ({self.username}): Checking {trade.symbol} at LTP {current_ltp}. Entry: {trade.entry_price}, HWM: {trade.high_water_mark}")
+        trade.high_water_mark = max(trade.high_water_mark or current_ltp, current_ltp)
+        
+        target = trade.entry_price * (1 + self.account.option_target_percentage / 100)
+        stop_loss = trade.entry_price * (1 - self.account.option_sl_percentage / 100)
+        trailing_sl = trade.high_water_mark * (1 - self.account.option_trailing_sl_percentage / 100)
+
+        should_exit, reason = False, ""
+        if current_ltp >= target:
+            should_exit, reason = True, f"Target Hit (LTP: {current_ltp} >= Target: {target:.2f})"
+        elif current_ltp <= stop_loss:
+            should_exit, reason = True, f"Stop Loss Hit (LTP: {current_ltp} <= SL: {stop_loss:.2f})"
+        elif current_ltp <= trailing_sl:
+            should_exit, reason = True, f"Trailing SL Hit (LTP: {current_ltp} <= TSL: {trailing_sl:.2f})"
+        
+        if should_exit:
+            ot_logger.info(f"CHECK_EXIT ({self.username}): Exit condition MET for {trade.symbol}. {reason}")
+            self.exit_trade(trade, reason)
+        else:
+            ot_logger.debug(f"CHECK_EXIT ({self.username}): No exit conditions met for {trade.symbol}.")
+
     def exit_all_positions(self, reason, use_market_order=False):
         ot_logger.info(f"EXIT_ALL ({self.username}): Exiting all positions due to: {reason}")
         for trade in list(self.open_trades_cache.values()):
@@ -2595,4 +2618,38 @@ class OptionsTradingClient:
         except redis.RedisError as e:
             ot_logger.error(f"REDIS_SET_ERROR ({self.username}): Failed to fetch set {key}: {e}")
             return set()
+
+    def _filter_candidates(self, candidates, option_type):
+        """Applies user-defined filters to a list of potential trade candidates."""
+        if not candidates: return []
+        ot_logger.debug(f"FILTER ({self.username}): Initial {option_type} candidates: {len(candidates)}")
+
+        if self.account.option_use_sector_filter:
+            key = 'top_sectors' if option_type == 'CE' else 'bottom_sectors'
+            sectors = self._get_redis_json(key, [])
+            allowed_sectors = {s.get('symbol') for s in sectors[:self.account.option_top_n_sectors]}
+            original_count = len(candidates)
+            candidates = [c for c in candidates if c.get('sector') in allowed_sectors]
+            ot_logger.debug(f"FILTER ({self.username}): After sector filter ({allowed_sectors}), {len(candidates)} of {original_count} remain.")
+
+        threshold = self.account.option_gainer_change_threshold if option_type == 'CE' else self.account.option_loser_change_threshold
+        op = float.__gt__ if option_type == 'CE' else float.__lt__
+        original_count = len(candidates)
+        candidates = [c for c in candidates if 'change' in c and op(c['change'], threshold)]
+        ot_logger.info(f"FILTER ({self.username}): After change % filter (>{threshold if op == float.__gt__ else f'<{threshold}'}%), {len(candidates)} of {original_count} remain.")
+        
+        return candidates
+
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, min=0.5, max=2), retry=retry_if_not_exception_type(TokenException))
+    def place_order_with_retry(self, **kwargs):
+        """Places a broker order with tenacity retry logic."""
+        log_kwargs = kwargs.copy()
+        ot_logger.info(f"PLACE_ORDER ({self.username}): Placing order with params: {log_kwargs}")
+        try:
+            order_id = self.kite.place_order(variety=self.kite.VARIETY_REGULAR, **kwargs)
+            ot_logger.info(f"PLACE_ORDER ({self.username}): Order placed successfully. Order ID: {order_id}")
+            return order_id
+        except Exception as e:
+            ot_logger.error(f"PLACE_ORDER ({self.username}): Failed to place order. Retrying... Error: {e}")
+            raise
 
