@@ -788,14 +788,32 @@ def get_dashboard_data(request):
 
             top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
             top_losers = json.loads(top_losers_raw) if top_losers_raw else []
-
+            # --- FIX START: Enrich the top movers lists with OHLC data ---
+            enriched_gainers = []
             for stock in top_gainers:
-                stock['is_fno'] = stock['symbol'] in fno_symbols
+                symbol = stock.get('symbol')
+                if symbol in live_ohlc_data:
+                    # Merge the simple gainer data with the full OHLC data
+                    stock.update(live_ohlc_data[symbol])
+                    enriched_gainers.append(stock)
+            
+            enriched_losers = []
             for stock in top_losers:
-                stock['is_fno'] = stock['symbol'] in fno_symbols
+                symbol = stock.get('symbol')
+                if symbol in live_ohlc_data:
+                    stock.update(live_ohlc_data[symbol])
+                    enriched_losers.append(stock)
 
-            data['top_gainers'] = top_gainers
-            data['top_losers'] = top_losers
+            data['top_gainers'] = enriched_gainers
+            data['top_losers'] = enriched_losers
+            # --- FIX END ---
+            # for stock in top_gainers:
+            #     stock['is_fno'] = stock['symbol'] in fno_symbols
+            # for stock in top_losers:
+            #     stock['is_fno'] = stock['symbol'] in fno_symbols
+
+            # data['top_gainers'] = top_gainers
+            # data['top_losers'] = top_losers
             data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
             data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
 
