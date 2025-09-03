@@ -714,9 +714,8 @@ def cache_instruments_for_day():
                 'symbol': symbol, 'exchange': exchange,
                 'lot_size': inst.get('lot_size', 1), 'tick_size': inst.get('tick_size', 0.05),
                 'open': 0, 'high': 0, 'low': 0, 'close': 0, 'ltp': 0, 'change': 0,
-                # --- FIX: Add a flag to identify the first tick of the day ---
-                # This is the key change to solve the stale data problem.
-                'first_tick_received': False
+                # --- FIX: The 'first_tick_received' flag has been removed. ---
+                # We will now use the OHLC data from every tick directly.
             }
 
             if inst['instrument_type'] == 'EQ':
@@ -787,33 +786,30 @@ class LiveTickerManager:
 
     def on_ticks(self, ws, ticks):
         """
-        Primary tick handler. Updates the in-memory map with live data, with
-        special logic to handle the first tick of the day correctly.
+        Primary tick handler. It now uses the complete OHLC data from each 'full mode'
+        tick to ensure data is always accurate, even if the script starts mid-day.
         """
         for tick in ticks:
             token_str = str(tick['instrument_token'])
             if token_str in self.instrument_map:
                 instrument = self.instrument_map[token_str]
+                
+                # Always update the Last Traded Price
                 ltp = tick['last_price']
-                
-                # --- FIX: Logic to correctly set OHLC on the first tick of the day ---
-                # This logic is borrowed from Code 2 and integrated here.
-                if not instrument.get('first_tick_received', False):
-                    # This is the first price update for this stock today.
-                    # Set the day's Open, High, and Low to this first price.
-                    instrument['open'] = ltp
-                    instrument['high'] = ltp
-                    instrument['low'] = ltp
-                    instrument['first_tick_received'] = True # Set the flag for subsequent ticks
-                else:
-                    # For all other ticks, update high and low normally.
-                    instrument['high'] = max(instrument['high'], ltp)
-                    instrument['low'] = min(instrument['low'], ltp)
-                
-                # Update LTP and change percentage on every tick
                 instrument['ltp'] = ltp
                 
-                # 'close' is the previous day's close from the cache, which is what we need.
+                # --- NEW LOGIC: Use the authoritative OHLC data from the WebSocket tick ---
+                # This ensures that even if the script starts mid-day, it immediately gets
+                # the correct, accumulated OHLC values for the entire day from the broker.
+                if 'ohlc' in tick:
+                    ohlc_data = tick['ohlc']
+                    instrument['open'] = ohlc_data['open']
+                    instrument['high'] = ohlc_data['high']
+                    instrument['low'] = ohlc_data['low']
+                    # The 'close' from the tick is the official previous day's close.
+                    instrument['close'] = ohlc_data['close']
+                
+                # Recalculate change based on the authoritative previous day's close
                 if instrument['close'] > 0:
                     instrument['change'] = ((ltp - instrument['close']) / instrument['close']) * 100
         
@@ -973,3 +969,4 @@ def start_websocket_thread(master_account):
     thread.start()
     
     logger.info("WEBSOCKET: LiveTickerManager thread has been started.")
+
