@@ -502,8 +502,8 @@ class LiveTickerManager:
             stocks_to_publish.sort(key=lambda x: x['change'], reverse=True)
             indices.sort(key=lambda x: x['change'], reverse=True)
 
-            pipe.set('top_gainers', json.dumps(stocks_to_publish[:10]))
-            pipe.set('top_losers', json.dumps(stocks_to_publish[-10:][::-1]))
+            pipe.set('top_gainers', json.dumps(stocks_to_publish[:20]))
+            pipe.set('top_losers', json.dumps(stocks_to_publish[-20:][::-1]))
             pipe.set('top_sectors', json.dumps(indices[:10]))
             pipe.set('bottom_sectors', json.dumps(indices[-10:][::-1]))
             
