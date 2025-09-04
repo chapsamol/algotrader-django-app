@@ -1175,31 +1175,96 @@ def toggle_algo_status(request, account_id, engine_type):
     
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=400)
 
+# def callback(request):
+#     request_token = request.GET.get('request_token')
+#     account_id = request.session.get('kite_login_account_id')
+
+#     if not request_token or not account_id:
+#         return redirect('login')
+
+#     try:
+#         account = Account.objects.get(id=account_id)
+#     except Account.DoesNotExist:
+#         return redirect('login')
+
+#     kite = KiteConnect(api_key=account.api_key)
+#     try:
+#         data = kite.generate_session(request_token, api_secret=account.api_secret)
+#         account.access_token = data['access_token']
+#         account.save()
+#         if 'kite_login_account_id' in request.session:
+#             del request.session['kite_login_account_id']
+#     except Exception as e:
+#         print(f"Error generating session for account {account_id}: {e}")
+
+#     return redirect('dashboard')
+
 def callback(request):
     request_token = request.GET.get('request_token')
+    # We still try to get the account_id from the session as a primary method.
     account_id = request.session.get('kite_login_account_id')
 
-    if not request_token or not account_id:
-        return redirect('login')
+    if not request_token:
+        messages.error(request, "Kite login failed: No request token received.")
+        return redirect('dashboard')
 
     try:
-        account = Account.objects.get(id=account_id)
-    except Account.DoesNotExist:
-        return redirect('login')
+        # --- FIX START: ROBUST TOKEN GENERATION LOGIC ---
+        # This new logic makes the callback stateless and resilient to session timeouts.
 
-    kite = KiteConnect(api_key=account.api_key)
-    try:
-        data = kite.generate_session(request_token, api_secret=account.api_secret)
-        account.access_token = data['access_token']
-        account.save()
+        # Step 1: Attempt to get the account using the session ID first.
+        account = None
+        if account_id:
+            try:
+                account = Account.objects.get(id=account_id)
+            except Account.DoesNotExist:
+                account = None # Session account_id is invalid, proceed to fallback.
+        
+        # If we have a valid account, we still need its api_secret to generate the session.
+        if account:
+            kite = KiteConnect(api_key=account.api_key)
+            data = kite.generate_session(request_token, api_secret=account.api_secret)
+            
+            # Security check: Ensure the logged-in user owns this account.
+            if account.user == request.user:
+                account.access_token = data['access_token']
+                account.save()
+                if 'kite_login_account_id' in request.session:
+                    del request.session['kite_login_account_id']
+                messages.success(request, f"Successfully connected account: {account.account_name}")
+                return redirect('dashboard')
+            else:
+                # This is an edge case, but good to handle.
+                logger.warning(f"User {request.user.username} tried to authorize account {account_id} which they do not own.")
+        
+        # Step 2: Fallback logic if session lookup fails. This is the key fix.
+        # We find the *first* account owned by the logged-in user that is missing a token.
+        # This is the most likely candidate for the token generation attempt.
+        target_account = Account.objects.filter(user=request.user, access_token__isnull=True).first()
+
+        if not target_account:
+            messages.error(request, "Could not find an unconnected account to link this token to. Please try logging in to Kite again.")
+            return redirect('dashboard')
+            
+        kite = KiteConnect(api_key=target_account.api_key)
+        data = kite.generate_session(request_token, api_secret=target_account.api_secret)
+        
+        # The data from Kite includes the actual user_id (client_id) associated with the API key.
+        # We can use this for an even more robust check if needed, but for now, this is sufficient.
+        target_account.access_token = data['access_token']
+        target_account.save()
+        
         if 'kite_login_account_id' in request.session:
             del request.session['kite_login_account_id']
+        
+        messages.success(request, f"Successfully connected account: {target_account.account_name}")
+        # --- FIX END ---
+
     except Exception as e:
-        print(f"Error generating session for account {account_id}: {e}")
+        logger.error(f"Error during Kite callback for user {request.user.username}: {e}", exc_info=True)
+        messages.error(request, f"An error occurred while generating the session: {e}")
 
     return redirect('dashboard')
-
-
 @login_required
 @require_POST
 def update_trading_settings(request, account_id):

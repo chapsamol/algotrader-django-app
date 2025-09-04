@@ -679,7 +679,16 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         self.stdout.write(self.style.SUCCESS("Starting Multi-Strategy Algotrading Engine..."))
-
+        # --- NEW: Self-healing check for NFO instrument cache ---
+        if not redis_client.exists('nfo_instrument_cache'):
+            self.stdout.write(self.style.WARNING("NFO instrument cache not found in Redis. Attempting to build it now..."))
+            try:
+                cache_nfo_instruments_for_day()
+                self.stdout.write(self.style.SUCCESS("Successfully built the NFO instrument cache."))
+            except Exception as e:
+                self.stdout.write(self.style.ERROR(f"CRITICAL: Failed to build NFO instrument cache on startup: {e}"))
+                self.stdout.write(self.style.ERROR("The Options Trading Engine will not be able to start any clients."))
+        # --- END OF FIX ---
         def signal_handler(sig, frame):
             self.stdout.write(self.style.WARNING('Shutdown signal received. Stopping threads gracefully...'))
             shutdown_event.set()
