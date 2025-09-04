@@ -226,7 +226,7 @@ class TradingClient:
 
     def check_for_breakouts(self, live_ohlc_data, today_traded_symbols, limit_flags, circuit_limits):
         """
-        Checks for breakout conditions, strictly enforcing separate long and short start times.
+        Checks for breakout conditions, with a double-check mechanism before placing an order.
         """
         try:
             if 'TOTAL' in limit_flags:
@@ -243,18 +243,30 @@ class TradingClient:
                         if symbol in today_traded_symbols: continue
                         stock_data = live_ohlc_data.get(symbol)
                         if not stock_data: continue
-                        
+                        logger.info(f"{symbol} , ltp :{stock_data['ltp']}, high:{stock_data['high']},low:{stock_data['high']}")
                         is_breakout = stock_data['ltp'] >= stock_data['high']
                         is_open_low = stock_data['open'] == stock_data['low'] and stock_data['open'] > 0
                         
                         if is_breakout and is_open_low:
-                            if self.check_and_increment_trade_count('BUY'):
-                                self.place_algo_trade(symbol, stock_data['ltp'], 'BUY')
-                                redis_client.hdel(self.gainer_watchlist_key, symbol)
+                            # <<< --- NEW: DOUBLE-CHECK LOGIC --- >>>
+                            # Re-fetch the absolute latest data from Redis before placing the order
+                            fresh_ohlc_data = self._get_redis_json('live_ohlc_data', {})
+                            fresh_stock_data = fresh_ohlc_data.get(symbol)
+                            logger.info(f"{symbol} , ltp :{fresh_stock_data['ltp']}, high:{fresh_stock_data['high']},low:{fresh_stock_data['high']}")
+
+                            # If the condition STILL holds true, then proceed
+                            if fresh_stock_data and fresh_stock_data['open'] == fresh_stock_data['low']:
+                                if self.check_and_increment_trade_count('BUY'):
+                                    self.place_algo_trade(symbol, stock_data['ltp'], 'BUY')
+                                    redis_client.hdel(self.gainer_watchlist_key, symbol)
+                                else:
+                                    logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit reached.")
+                                    redis_client.sadd(self.limit_reached_key, 'BUY')
+                                    self._check_total_limit()
                             else:
-                                logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit reached.")
-                                redis_client.sadd(self.limit_reached_key, 'BUY')
-                                self._check_total_limit()
+                                logger.info(f"ALGO ({self.account.user.username}): {symbol} failed Open=Low double-check. Aborting trade.")
+                            # <<< --- END OF DOUBLE-CHECK LOGIC --- >>>
+
 
             # --- Enforce Short Entry Start Time ---
             if now_time >= self.account.short_entry_start_time:
@@ -265,20 +277,31 @@ class TradingClient:
                         if symbol in today_traded_symbols: continue
                         stock_data = live_ohlc_data.get(symbol)
                         if not stock_data: continue
-                        
+                        logger.info(f"{symbol} , ltp :{stock_data['ltp']}, high:{stock_data['high']},low:{stock_data['high']}")
                         is_breakdown = stock_data['ltp'] <= stock_data['low']
                         is_open_high = stock_data['open'] == stock_data['high'] and stock_data['open'] > 0
 
                         if is_breakdown and is_open_high:
-                            if self.check_and_increment_trade_count('SELL'):
-                                self.place_algo_trade(symbol, stock_data['ltp'], 'SELL')
-                                redis_client.hdel(self.loser_watchlist_key, symbol)
+                            # <<< --- NEW: DOUBLE-CHECK LOGIC --- >>>
+                            fresh_ohlc_data = self._get_redis_json('live_ohlc_data', {})
+                            fresh_stock_data = fresh_ohlc_data.get(symbol)
+                            logger.info(f"{symbol} , ltp :{fresh_stock_data['ltp']}, high:{fresh_stock_data['high']},low:{fresh_stock_data['high']}")
+
+                            if fresh_stock_data and fresh_stock_data['open'] == fresh_stock_data['high']:
+                                if self.check_and_increment_trade_count('SELL'):
+                                    self.place_algo_trade(symbol, stock_data['ltp'], 'SELL')
+                                    redis_client.hdel(self.loser_watchlist_key, symbol)
+                                else:
+                                    logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit reached.")
+                                    redis_client.sadd(self.limit_reached_key, 'SELL')
+                                    self._check_total_limit()
                             else:
-                                logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit reached.")
-                                redis_client.sadd(self.limit_reached_key, 'SELL')
-                                self._check_total_limit()
+                                logger.info(f"ALGO ({self.account.user.username}): {symbol} failed Open=High double-check. Aborting trade.")
+                            # <<< --- END OF DOUBLE-CHECK LOGIC --- >>>
+
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
+
 
     def _check_total_limit(self):
         """Helper to check if the total trade limit has been breached."""

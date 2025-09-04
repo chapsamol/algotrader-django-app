@@ -28,8 +28,8 @@ def is_simulation_window_open():
     ist = pytz.timezone('Asia/Kolkata')
     now = datetime.now(ist)
     # --- FIX: Changed the simulation window to 9:15 AM - 9:17 AM ---
-    sim_open = dt_time(9, 15)
-    sim_close = dt_time(15, 30)
+    sim_open = dt_time(9, 15, 10)
+    sim_close = dt_time(9, 17)
     return now.weekday() < 5 and sim_open <= now.time() <= sim_close
 
 def calculate_total_pnl(open_trades, kite):
