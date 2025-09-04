@@ -243,7 +243,7 @@ class TradingClient:
                         if symbol in today_traded_symbols: continue
                         stock_data = live_ohlc_data.get(symbol)
                         if not stock_data: continue
-                        logger.info(f"{symbol} , ltp :{stock_data['ltp']}, high:{stock_data['high']},low:{stock_data['low']}")
+                        logger.info(f"time:{now_time},{symbol} ,open :{stock_data['open']}, ltp :{stock_data['ltp']}, high:{stock_data['high']},low:{stock_data['low']}")
                         is_breakout = stock_data['ltp'] >= stock_data['high']
                         is_open_low = stock_data['open'] == stock_data['low'] and stock_data['open'] > 0
                         
@@ -252,7 +252,7 @@ class TradingClient:
                             # Re-fetch the absolute latest data from Redis before placing the order
                             fresh_ohlc_data = self._get_redis_json('live_ohlc_data', {})
                             fresh_stock_data = fresh_ohlc_data.get(symbol)
-                            logger.info(f"{symbol} , ltp :{fresh_stock_data['ltp']}, high:{fresh_stock_data['high']},low:{fresh_stock_data['low']}")
+                            logger.info(f" time:{now_time},{symbol} , ltp :{fresh_stock_data['ltp']},open:{fresh_stock_data['open']}, high:{fresh_stock_data['high']},low:{fresh_stock_data['low']}")
 
                             # If the condition STILL holds true, then proceed
                             if fresh_stock_data and fresh_stock_data['open'] == fresh_stock_data['low']:
@@ -277,7 +277,7 @@ class TradingClient:
                         if symbol in today_traded_symbols: continue
                         stock_data = live_ohlc_data.get(symbol)
                         if not stock_data: continue
-                        logger.info(f"{symbol} , ltp :{stock_data['ltp']}, high:{stock_data['high']},low:{stock_data['low']}")
+                        logger.info(f"time:{now_time},{symbol} ,open :{stock_data['open']}, ltp :{stock_data['ltp']}, high:{stock_data['high']},low:{stock_data['low']}")
                         is_breakdown = stock_data['ltp'] <= stock_data['low']
                         is_open_high = stock_data['open'] == stock_data['high'] and stock_data['open'] > 0
 
@@ -285,7 +285,7 @@ class TradingClient:
                             # <<< --- NEW: DOUBLE-CHECK LOGIC --- >>>
                             fresh_ohlc_data = self._get_redis_json('live_ohlc_data', {})
                             fresh_stock_data = fresh_ohlc_data.get(symbol)
-                            logger.info(f"{symbol} , ltp :{fresh_stock_data['ltp']}, high:{fresh_stock_data['high']},low:{fresh_stock_data['low']}")
+                            logger.info(f" time:{now_time},{symbol} , ltp :{fresh_stock_data['ltp']},open:{fresh_stock_data['open']}, high:{fresh_stock_data['high']},low:{fresh_stock_data['low']}")
 
                             if fresh_stock_data and fresh_stock_data['open'] == fresh_stock_data['high']:
                                 if self.check_and_increment_trade_count('SELL'):
