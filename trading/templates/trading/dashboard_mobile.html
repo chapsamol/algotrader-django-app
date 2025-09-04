@@ -195,12 +195,17 @@
       <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
   </footer>
 <script>
-    // Pass Django URLs to JavaScript
-    const dashboardDataUrl = "{% url 'get_dashboard_data' %}";
-    const placeOrderCashUrl = "{% url 'place_order_cash' %}";
-    const placeOrderOptionUrl = "{% url 'place_order_option' %}";
-    const csrfToken = "{{ csrf_token }}";
-  </script>
+        // --- FIX: Updated URLs for the new JS ---
+        const dashboardDataUrl = "{% url 'get_dashboard_data' %}";
+        const placeManualTradeUrl = "{% url 'place_manual_trade' %}";
+        const getTrackedLtpUrl = "{% if user.is_superuser %}{% url 'get_tracked_ltp' %}{% else %}null{% endif %}";
+        const squareOffAllUrl = "{% url 'square_off_all_trades' %}";
+        const squareOffTradeUrl = "{% url 'square_off_trade' '0' %}"; // Placeholder for AJAX
+        const csrfToken = "{{ csrf_token }}";
+
+        const squareOffTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_tracker_trade' '0' %}{% else %}null{% endif %}";
+        const squareOffAllTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_all_tracker_trades' %}{% else %}null{% endif %}";
+    </script>
   <script src="{% static 'js/dashboard_mobile.js' %}"></script>
 
 </body>
