@@ -76,7 +76,15 @@ body {
     cursor: pointer;
     color: var(--md-sys-color-on-surface);
 }
+/* FIX: Added styles for notification bell on/off states */
+#notification-bell {
+    color: var(--md-sys-color-on-surface-variant); /* Default/muted color */
+    transition: color 0.3s ease;
+}
 
+#notification-bell.active {
+    color: var(--md-sys-color-primary); /* Active/on color */
+}
 /* Slide-out Navigation Panel */
 .mobile-nav {
     position: fixed;

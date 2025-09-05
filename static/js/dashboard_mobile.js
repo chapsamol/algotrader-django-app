@@ -86,11 +86,11 @@ document.addEventListener('DOMContentLoaded', function() {
         let soundEnabled = true;
 
         const bellIcon = document.getElementById('notification-bell');
-        if (bellIcon) {
+       if (bellIcon) {
             bellIcon.addEventListener('click', (event) => {
                 soundEnabled = !soundEnabled;
+                // FIX: Simplified class toggle for sound on/off state
                 event.currentTarget.classList.toggle('active', soundEnabled);
-                event.currentTarget.classList.toggle('muted', !soundEnabled);
                 playSound(soundEnabled ? highSynth : lowSynth, 'C4');
             });
         }
