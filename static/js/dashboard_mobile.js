@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (navClose) navClose.addEventListener('click', closeNav);
     if (navOverlay) navOverlay.addEventListener('click', closeNav);
 
-    // --- NEW: Swipe-to-close functionality ---
+    // --- Swipe-to-close functionality ---
     let touchStartX = 0;
     let touchEndX = 0;
     const swipeThreshold = 50; // Minimum distance for a swipe
@@ -40,9 +40,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }, { passive: true });
     }
 
-    // --- ALL EXISTING DASHBOARD LOGIC FROM dashboard.js GOES HERE ---
-    // This function ensures that all the HTML is loaded before the script runs.
-    // Make sure the feather icons are replaced on load
+    // --- Feather Icons Initialization ---
     feather.replace();
 
     // --- F&O Stock List (Hardcoded for frontend convenience) ---
@@ -497,7 +495,6 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!pnlValueEl) return;
         const isTracking = trackingModeSwitch ? trackingModeSwitch.checked : false;
         
-        // Use getTrackedLtpUrl for PNL in tracking mode, otherwise getOverallPnlUrl
         const url = isTracking ? getTrackedLtpUrl : (typeof getOverallPnlUrl !== 'undefined' ? getOverallPnlUrl : null);
         if (!url) return;
         
@@ -517,27 +514,32 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     // --- Modal Logic ---
-    const disclaimerModal = document.getElementById('disclaimer-modal');
-    if (disclaimerModal) {
-        // Show disclaimer on first visit (logic can be enhanced with localStorage)
-        disclaimerModal.classList.add('active');
-        const closeDisclaimerBtn = document.getElementById('close-disclaimer-btn');
-        if(closeDisclaimerBtn) closeDisclaimerBtn.addEventListener('click', () => disclaimerModal.classList.remove('active'));
-    }
-
     const modals = document.querySelectorAll('.modal-overlay');
+
     modals.forEach(modal => {
-        // Automatically show modals that are flagged to be shown
-        if (modal.dataset.show === 'true' || (modal.id.startsWith('2fa-') && modal.id.includes(sessionStorage.getItem('show_modal')))) {
-            modal.classList.add('active');
-            sessionStorage.removeItem('show_modal'); // Clear flag after showing
+        const modalId = modal.id;
+
+        // Function to close the modal and set the session flag
+        const closeModal = () => {
+            modal.classList.remove('active');
+            sessionStorage.setItem(`${modalId}_shown`, 'true');
+        };
+
+        // Attach the close function to all relevant buttons inside this modal
+        const closeButtons = modal.querySelectorAll('.modal-close-btn, #remind-later-btn');
+        closeButtons.forEach(btn => {
+            btn.addEventListener('click', closeModal);
+        });
+
+        // Check if the modal should be displayed
+        const hasBeenShown = sessionStorage.getItem(`${modalId}_shown`) === 'true';
+        if (!hasBeenShown) {
+            // Show if it's the disclaimer OR if it's another modal flagged by the server
+            if (modalId === 'disclaimer-modal' || modal.dataset.show === 'true') {
+                modal.classList.add('active');
+            }
         }
     });
-
-    document.getElementById('close-success-btn')?.addEventListener('click', () => document.getElementById('2fa-success-modal')?.classList.remove('active'));
-    document.getElementById('remind-later-btn')?.addEventListener('click', () => document.getElementById('2fa-prompt-modal')?.classList.remove('active'));
-    document.getElementById('close-token-prompt-btn')?.addEventListener('click', () => document.getElementById('morning-token-prompt')?.classList.remove('active'));
-
 
     // --- Start all polling loops ---
     updateDashboardData();
