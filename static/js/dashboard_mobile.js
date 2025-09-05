@@ -1,37 +1,49 @@
-// This function ensures that all the HTML is loaded before the script runs.
 document.addEventListener('DOMContentLoaded', function() {
-    // Initialize Feather Icons
-    feather.replace();
-
-    // --- Mobile Navigation Menu Logic ---
+    // --- Mobile Navigation Logic ---
     const menuToggle = document.getElementById('menu-toggle');
-    const closeMenu = document.getElementById('close-menu');
+    const navClose = document.getElementById('nav-close');
     const mobileNav = document.getElementById('mobile-nav');
     const navOverlay = document.getElementById('nav-overlay');
 
     const openNav = () => {
-        if (mobileNav && navOverlay) {
-            mobileNav.classList.add('open');
-            navOverlay.classList.add('open');
-        }
+        if (mobileNav) mobileNav.classList.add('open');
+        if (navOverlay) navOverlay.classList.add('open');
+        document.body.style.overflow = 'hidden'; // Prevent background scroll
     };
 
     const closeNav = () => {
-        if (mobileNav && navOverlay) {
-            mobileNav.classList.remove('open');
-            navOverlay.classList.remove('open');
-        }
+        if (mobileNav) mobileNav.classList.remove('open');
+        if (navOverlay) navOverlay.classList.remove('open');
+        document.body.style.overflow = ''; // Restore scroll
     };
 
-    if (menuToggle) {
-        menuToggle.addEventListener('click', openNav);
+    if (menuToggle) menuToggle.addEventListener('click', openNav);
+    if (navClose) navClose.addEventListener('click', closeNav);
+    if (navOverlay) navOverlay.addEventListener('click', closeNav);
+
+    // --- NEW: Swipe-to-close functionality ---
+    let touchStartX = 0;
+    let touchEndX = 0;
+    const swipeThreshold = 50; // Minimum distance for a swipe
+
+    if (mobileNav) {
+        mobileNav.addEventListener('touchstart', (e) => {
+            touchStartX = e.changedTouches[0].screenX;
+        }, { passive: true });
+
+        mobileNav.addEventListener('touchend', (e) => {
+            touchEndX = e.changedTouches[0].screenX;
+            // Check if the user swiped right
+            if (touchEndX > touchStartX + swipeThreshold) {
+                closeNav();
+            }
+        }, { passive: true });
     }
-    if (closeMenu) {
-        closeMenu.addEventListener('click', closeNav);
-    }
-    if (navOverlay) {
-        navOverlay.addEventListener('click', closeNav);
-    }
+
+    // --- ALL EXISTING DASHBOARD LOGIC FROM dashboard.js GOES HERE ---
+    // This function ensures that all the HTML is loaded before the script runs.
+    // Make sure the feather icons are replaced on load
+    feather.replace();
 
     // --- F&O Stock List (Hardcoded for frontend convenience) ---
     const FNO_STOCKS = [
@@ -133,7 +145,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const trackingModeSwitch = document.getElementById('tracking-mode-switch');
     const dematContainer = document.getElementById('demat-positions-container');
     const trackingContainer = document.getElementById('live-tracking-table-container');
-    const trackingTableBody = document.querySelector('#superuser-tracking-table-body'); // Corrected selector
+    const trackingTableBody = document.querySelector('#superuser-tracking-table tbody');
 
     if (trackingModeSwitch) {
         trackingModeSwitch.addEventListener('change', function() {
@@ -148,27 +160,30 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- Event Delegation for all action buttons ---
-    document.querySelector('.main-content').addEventListener('click', function(event) {
-        const button = event.target.closest('button');
-        if (!button) return;
+    const mainContent = document.querySelector('.main-content');
+    if (mainContent) {
+        mainContent.addEventListener('click', function(event) {
+            const button = event.target.closest('button');
+            if (!button) return;
 
-        if (button.matches('.btn-buy, .btn-sell, .btn-purple') && button.closest('.actions')) {
-            event.preventDefault();
-            handleManualTrade(button);
-        }
-        if (button.id === 'square-off-all-btn') {
-            event.preventDefault();
-            handleSquareOffAll(button);
-        }
-        if (button.matches('.square-off-demat-btn')) {
-            event.preventDefault();
-            handleSquareOffIndividual(button);
-        }
-        if (button.matches('.square-off-tracker-btn')) {
-            event.preventDefault();
-            handleSquareOffTracker(button);
-        }
-    });
+            if (button.matches('.btn-buy, .btn-sell, .btn-purple') && button.closest('.actions')) {
+                event.preventDefault();
+                handleManualTrade(button);
+            }
+            if (button.id === 'square-off-all-btn') {
+                event.preventDefault();
+                handleSquareOffAll(button);
+            }
+            if (button.matches('.square-off-demat-btn')) {
+                event.preventDefault();
+                handleSquareOffIndividual(button);
+            }
+            if (button.matches('.square-off-tracker-btn')) {
+                event.preventDefault();
+                handleSquareOffTracker(button);
+            }
+        });
+    }
 
     function handleManualTrade(button) {
         const form = button.closest('form');
@@ -286,7 +301,6 @@ document.addEventListener('DOMContentLoaded', function() {
             renderSectorList('top-gaining-sectors', data.top_sectors);
             renderSectorList('top-falling-sectors', data.bottom_sectors);
             renderOpenPositions(data.grouped_trades);
-
             if (data.algotrades) renderAlgoTrades(data.algotrades);
             if (data.simulation_trades) renderSimulationTrades(data.simulation_trades);
             if (data.simulation_summary) updateSimulationSummary(data.simulation_summary);
@@ -307,7 +321,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 const highLowText = type === 'gainer' ? `H: ${stock.high}` : `L: ${stock.low}`;
                 const fnoIndicator = FNO_STOCKS.includes(stock.symbol) ? `<span class="fno-badge">F&O</span>` : '';
                 let signalIndicator = '';
-
                 if (type === 'gainer' && stock.open > 0 && stock.open === stock.low) {
                     signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
                 } else if (type === 'loser' && stock.open > 0 && stock.open === stock.high) {
@@ -318,7 +331,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div class="stock-card" data-symbol="${stock.symbol}">
                         <div class="stock-title">
                             <div class="symbol">
-                                <i data-feather="bell" class="icon stock-alert-bell"></i>
                                 <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>${fnoIndicator}${signalIndicator}
                             </div>
                             <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
@@ -399,7 +411,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <td>${trades.map(t => `<div>₹${t.entry_price.toFixed(2)}</div>`).join('')}</td>
                         <td class="${pnlClass}" style="font-weight: 600;">₹${totalPnl.toFixed(2)}</td>
                         <td>
-                            <button class="btn btn-square-off square-off-demat-btn" data-group-id="${groupId}">
+                            <button class="btn btn-sell square-off-demat-btn" data-group-id="${groupId}">
                                 <i data-feather="x-circle" class="icon"></i> Square Off
                             </button>
                         </td>
@@ -473,7 +485,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!container) return;
         const pnlClass = summary.total_pnl >= 0 ? 'positive-pnl' : 'negative-pnl';
         container.innerHTML = `
-            <div class="stat-grid">
+            <div class="stats-grid">
                 <div class="stat-item"><h4>Total P&L</h4><p class="${pnlClass}">₹${summary.total_pnl.toFixed(2)}</p></div>
                 <div class="stat-item"><h4>Wins</h4><p class="positive-pnl">${summary.wins}</p></div>
                 <div class="stat-item"><h4>Losses</h4><p class="negative-pnl">${summary.losses}</p></div>
@@ -484,8 +496,10 @@ document.addEventListener('DOMContentLoaded', function() {
         const pnlValueEl = document.getElementById('overall-pnl-value');
         if (!pnlValueEl) return;
         const isTracking = trackingModeSwitch ? trackingModeSwitch.checked : false;
-        // This relies on getOverallPnlUrl being defined in the HTML script tag
-        const url = isTracking ? getTrackedLtpUrl : getOverallPnlUrl; 
+        
+        // Use getTrackedLtpUrl for PNL in tracking mode, otherwise getOverallPnlUrl
+        const url = isTracking ? getTrackedLtpUrl : (typeof getOverallPnlUrl !== 'undefined' ? getOverallPnlUrl : null);
+        if (!url) return;
         
         try {
             const response = await fetch(url);
@@ -501,6 +515,29 @@ document.addEventListener('DOMContentLoaded', function() {
             pnlValueEl.textContent = 'Error';
         }
     }
+    
+    // --- Modal Logic ---
+    const disclaimerModal = document.getElementById('disclaimer-modal');
+    if (disclaimerModal) {
+        // Show disclaimer on first visit (logic can be enhanced with localStorage)
+        disclaimerModal.classList.add('active');
+        const closeDisclaimerBtn = document.getElementById('close-disclaimer-btn');
+        if(closeDisclaimerBtn) closeDisclaimerBtn.addEventListener('click', () => disclaimerModal.classList.remove('active'));
+    }
+
+    const modals = document.querySelectorAll('.modal-overlay');
+    modals.forEach(modal => {
+        // Automatically show modals that are flagged to be shown
+        if (modal.dataset.show === 'true' || (modal.id.startsWith('2fa-') && modal.id.includes(sessionStorage.getItem('show_modal')))) {
+            modal.classList.add('active');
+            sessionStorage.removeItem('show_modal'); // Clear flag after showing
+        }
+    });
+
+    document.getElementById('close-success-btn')?.addEventListener('click', () => document.getElementById('2fa-success-modal')?.classList.remove('active'));
+    document.getElementById('remind-later-btn')?.addEventListener('click', () => document.getElementById('2fa-prompt-modal')?.classList.remove('active'));
+    document.getElementById('close-token-prompt-btn')?.addEventListener('click', () => document.getElementById('morning-token-prompt')?.classList.remove('active'));
+
 
     // --- Start all polling loops ---
     updateDashboardData();
