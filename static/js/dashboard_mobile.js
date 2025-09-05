@@ -17,8 +17,9 @@ document.addEventListener('DOMContentLoaded', function() {
         document.body.style.overflow = ''; // Restore scroll
     };
 
+    // Event listeners to open and close the navigation
     if (menuToggle) menuToggle.addEventListener('click', openNav);
-    if (navClose) navClose.addEventListener('click', closeNav);
+    if (navClose) navClose.addEventListener('click', closeNav); // This handles the 'X' button
     if (navOverlay) navOverlay.addEventListener('click', closeNav);
 
     // --- Swipe-to-close functionality ---

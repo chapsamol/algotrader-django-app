@@ -184,6 +184,30 @@ body {
     gap: 1.5rem;
 }
 
+/* --- Trading Account Card Specifics --- */
+.stock-card .stock-title {
+    margin-bottom: 1.5rem; /* Increased space below the title/status */
+}
+
+/* --- NEW: Professional Form Sections (Fieldset) --- */
+.algo-settings-fieldset {
+    border: 1px solid var(--md-sys-color-surface-variant);
+    background-color: var(--md-sys-color-background); /* Darker background for contrast */
+    border-radius: 12px;
+    padding: 1.25rem;
+    margin-top: 1rem;
+}
+
+.algo-settings-fieldset legend {
+    padding: 0 0.75rem;
+    font-weight: 600; /* Bolder */
+    font-size: 0.95rem; /* Larger font size */
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--md-sys-color-on-surface); /* Brighter color for visibility */
+    font-family: var(--font-primary);
+}
+
 
 /* --- Fully Responsive Tables --- */
 .table-container {
@@ -208,12 +232,12 @@ th { font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
 
 /* --- Adaptive Forms & Buttons --- */
 .form-group { margin-bottom: 1rem; }
-.form-group label { margin-bottom: 0.5rem; display: block; }
+.form-group label { margin-bottom: 0.5rem; display: block; font-size: 0.85rem; }
 .form-group input, .form-group select {
     width: 100%;
     padding: 0.8rem;
     font-size: 1rem;
-    background-color: var(--md-sys-color-background);
+    background-color: var(--md-sys-color-surface); /* Lighter than fieldset for contrast */
     border: 1px solid var(--border-color);
     color: var(--md-sys-color-on-surface);
     border-radius: 8px;
