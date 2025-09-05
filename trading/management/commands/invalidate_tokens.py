@@ -28,8 +28,10 @@ class Command(BaseCommand):
         if now_ist.weekday() < 5 and invalidation_start_time <= now_ist.time() <= invalidation_end_time:
             self.stdout.write(self.style.NOTICE(f"Running token invalidation at {now_ist.strftime('%Y-%m-%d %H:%M:%S %Z')}..."))
 
-            # Find all accounts that have a non-empty access token
-            accounts_to_invalidate = Account.objects.exclude(access_token__isnull=True).exclude(access_token='')
+            # --- FIX: Removed the unsupported .exclude(access_token='') ---
+            # The django-cryptography library does not support lookups on empty strings for EncryptedTextFields.
+            # This query correctly finds all accounts where the token is not NULL, which is sufficient.
+            accounts_to_invalidate = Account.objects.exclude(access_token__isnull=True)
 
             if accounts_to_invalidate.exists():
                 count = accounts_to_invalidate.count()
