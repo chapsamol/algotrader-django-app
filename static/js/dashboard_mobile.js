@@ -19,7 +19,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Event listeners to open and close the navigation
     if (menuToggle) menuToggle.addEventListener('click', openNav);
-    if (navClose) navClose.addEventListener('click', closeNav); // This handles the 'X' button
+    if (navClose) navClose.addEventListener('click', closeNav);
     if (navOverlay) navOverlay.addEventListener('click', closeNav);
 
     // --- Swipe-to-close functionality ---
@@ -34,7 +34,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         mobileNav.addEventListener('touchend', (e) => {
             touchEndX = e.changedTouches[0].screenX;
-            // Check if the user swiped right
+            // Since the nav slides from the right, a swipe to the right should close it.
             if (touchEndX > touchStartX + swipeThreshold) {
                 closeNav();
             }
@@ -42,7 +42,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- Feather Icons Initialization ---
-    feather.replace();
+    if (typeof feather !== 'undefined') {
+        feather.replace();
+    }
 
     // --- F&O Stock List (Hardcoded for frontend convenience) ---
     const FNO_STOCKS = [
@@ -78,26 +80,28 @@ document.addEventListener('DOMContentLoaded', function() {
     ];
 
     // --- Sound and Notification Logic ---
-    const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-    const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-    let soundEnabled = true;
+    if (typeof Tone !== 'undefined') {
+        const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+        const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+        let soundEnabled = true;
 
-    const bellIcon = document.getElementById('notification-bell');
-    if (bellIcon) {
-        bellIcon.addEventListener('click', (event) => {
-            soundEnabled = !soundEnabled;
-            event.currentTarget.classList.toggle('active', soundEnabled);
-            event.currentTarget.classList.toggle('muted', !soundEnabled);
-            playSound(soundEnabled ? highSynth : lowSynth, 'C4');
-        });
-    }
-    document.body.addEventListener('click', () => Tone.start(), { once: true });
+        const bellIcon = document.getElementById('notification-bell');
+        if (bellIcon) {
+            bellIcon.addEventListener('click', (event) => {
+                soundEnabled = !soundEnabled;
+                event.currentTarget.classList.toggle('active', soundEnabled);
+                event.currentTarget.classList.toggle('muted', !soundEnabled);
+                playSound(soundEnabled ? highSynth : lowSynth, 'C4');
+            });
+        }
+        document.body.addEventListener('click', () => Tone.start(), { once: true });
 
-    function playSound(synth, note, duration = '8n') {
-        if (!soundEnabled) return;
-        synth.triggerAttackRelease(note, duration);
-        if (window.navigator && window.navigator.vibrate) {
-            window.navigator.vibrate(200);
+        function playSound(synth, note, duration = '8n') {
+            if (!soundEnabled) return;
+            synth.triggerAttackRelease(note, duration);
+            if (window.navigator && window.navigator.vibrate) {
+                window.navigator.vibrate(200);
+            }
         }
     }
     
@@ -520,22 +524,18 @@ document.addEventListener('DOMContentLoaded', function() {
     modals.forEach(modal => {
         const modalId = modal.id;
 
-        // Function to close the modal and set the session flag
         const closeModal = () => {
             modal.classList.remove('active');
             sessionStorage.setItem(`${modalId}_shown`, 'true');
         };
 
-        // Attach the close function to all relevant buttons inside this modal
         const closeButtons = modal.querySelectorAll('.modal-close-btn, #remind-later-btn');
         closeButtons.forEach(btn => {
             btn.addEventListener('click', closeModal);
         });
 
-        // Check if the modal should be displayed
         const hasBeenShown = sessionStorage.getItem(`${modalId}_shown`) === 'true';
         if (!hasBeenShown) {
-            // Show if it's the disclaimer OR if it's another modal flagged by the server
             if (modalId === 'disclaimer-modal' || modal.dataset.show === 'true') {
                 modal.classList.add('active');
             }

@@ -184,31 +184,6 @@ body {
     gap: 1.5rem;
 }
 
-/* --- Trading Account Card Specifics --- */
-.stock-card .stock-title {
-    margin-bottom: 1.5rem; /* Increased space below the title/status */
-}
-
-/* --- NEW: Professional Form Sections (Fieldset) --- */
-.algo-settings-fieldset {
-    border: 1px solid var(--md-sys-color-surface-variant);
-    background-color: var(--md-sys-color-background); /* Darker background for contrast */
-    border-radius: 12px;
-    padding: 1.25rem;
-    margin-top: 1rem;
-}
-
-.algo-settings-fieldset legend {
-    padding: 0 0.75rem;
-    font-weight: 600; /* Bolder */
-    font-size: 0.95rem; /* Larger font size */
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: var(--md-sys-color-on-surface); /* Brighter color for visibility */
-    font-family: var(--font-primary);
-}
-
-
 /* --- Fully Responsive Tables --- */
 .table-container {
     width: 100%;
@@ -270,10 +245,15 @@ th { font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
 .btn-buy { background-color: var(--md-sys-color-positive); color: var(--md-sys-color-on-primary); }
 .btn-purple { background-color: #8a2be2; color: #fff; }
 
+/* FIX 1: Make stock card buttons smaller */
 .stock-card .actions {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
     gap: 0.5rem;
+}
+.stock-card .btn {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.8rem;
 }
 
 /* --- Specific Component Adjustments --- */
@@ -341,7 +321,27 @@ th { font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
     margin-bottom: 1rem;
 }
 
+/* FIX 3: Add styling for Sector lists */
+.list-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.75rem 0.25rem;
+    border-bottom: 1px solid var(--border-color);
+}
+.list-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+.list-item .name {
+    font-weight: 500;
+}
+.list-item .change {
+    font-weight: 600;
+}
 
+
+/* FIX 2: Correct alignment for <details> summary */
 details > summary {
     cursor: pointer;
     font-weight: 500;
@@ -350,18 +350,81 @@ details > summary {
     transition: background-color var(--transition-speed);
     list-style: none; /* Hide default arrow */
     position: relative;
-    padding-left: 2rem;
+    display: flex;
+    align-items: center;
 }
 details > summary::-webkit-details-marker { display: none; }
 details > summary:hover { background-color: var(--md-sys-color-surface-variant); }
 details > summary::before {
     content: '+';
-    position: absolute;
-    left: 0.75rem;
     font-size: 1.5rem;
     transition: transform var(--transition-speed) ease;
+    margin-right: 0.75rem; /* Add space between icon and text */
+    line-height: 1;
 }
 details[open] > summary::before { transform: rotate(45deg); }
+
+/* --- Trading Accounts Card Redesign --- */
+/* FIX 6: Better separation and design for account cards */
+.account-card {
+    background-color: var(--md-sys-color-background);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 1rem;
+    margin-top: 1.5rem;
+}
+.account-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border-color);
+}
+.account-header span:first-child {
+    font-weight: 600;
+    font-size: 1.1rem;
+    font-family: var(--font-primary);
+}
+
+/* FIX 4: Add color to connection status */
+.account-header .status.positive {
+    color: var(--md-sys-color-positive);
+}
+.account-header .status.negative {
+    color: var(--md-sys-color-negative);
+}
+
+/* FIX 5: Style the Zerodha warning box */
+.warning-box {
+    background-color: rgba(255, 202, 40, 0.1);
+    border: 1px solid var(--md-sys-color-warning);
+    color: var(--md-sys-color-warning);
+    padding: 1rem;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+}
+
+.algo-settings-fieldset {
+    border: 1px solid var(--md-sys-color-surface-variant);
+    background-color: var(--md-sys-color-background);
+    border-radius: 12px;
+    padding: 1.25rem;
+    margin-top: 1rem;
+}
+.algo-settings-fieldset legend {
+    padding: 0 0.75rem;
+    font-weight: 600;
+    font-size: 0.95rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--md-sys-color-on-surface);
+    font-family: var(--font-primary);
+}
+
 
 /* --- Modal Styling --- */
 .modal-overlay {
@@ -381,14 +444,11 @@ details[open] > summary::before { transform: rotate(45deg); }
     padding: 1rem;
     pointer-events: none;
 }
-
-/* This class is toggled by JavaScript to show/hide the modal */
 .modal-overlay.active {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
 }
-
 .modal-content {
     background-color: var(--md-sys-color-surface);
     padding: 1.5rem;
@@ -400,11 +460,9 @@ details[open] > summary::before { transform: rotate(45deg); }
     transform: scale(0.9);
     transition: transform var(--transition-speed) ease;
 }
-
 .modal-overlay.active .modal-content {
     transform: scale(1);
 }
-
 .modal-close-btn {
     position: absolute;
     top: 0.5rem;
@@ -419,7 +477,6 @@ details[open] > summary::before { transform: rotate(45deg); }
 .modal-close-btn:hover {
     color: var(--md-sys-color-on-surface);
 }
-
 .modal-title {
     font-family: var(--font-primary);
     font-size: 1.2rem;
@@ -430,12 +487,10 @@ details[open] > summary::before { transform: rotate(45deg); }
     gap: 0.75rem;
     line-height: 1.4;
 }
-
 .modal-body p {
     color: var(--md-sys-color-on-surface-variant);
     margin-bottom: 1rem;
 }
-
 .modal-body .actions {
     justify-content: flex-end;
 }
