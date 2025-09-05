@@ -166,7 +166,16 @@ document.addEventListener('DOMContentLoaded', function() {
     const mainContent = document.querySelector('.main-content');
     if (mainContent) {
         mainContent.addEventListener('click', function(event) {
-            const button = event.target.closest('button');
+            const target = event.target;
+            const button = target.closest('button');
+            const deleteLink = target.closest('.delete-account-btn');
+
+            if (deleteLink) {
+                event.preventDefault();
+                handleDeleteAccount(deleteLink);
+                return;
+            }
+
             if (!button) return;
 
             if (button.matches('.btn-buy, .btn-sell, .btn-purple') && button.closest('.actions')) {
@@ -520,18 +529,24 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // --- Modal Logic ---
     const modals = document.querySelectorAll('.modal-overlay');
-
     modals.forEach(modal => {
         const modalId = modal.id;
-
         const closeModal = () => {
             modal.classList.remove('active');
-            sessionStorage.setItem(`${modalId}_shown`, 'true');
+            if (modal.id !== 'delete-account-modal') {
+                sessionStorage.setItem(`${modalId}_shown`, 'true');
+            }
         };
-
-        const closeButtons = modal.querySelectorAll('.modal-close-btn, #remind-later-btn');
+        const closeButtons = modal.querySelectorAll('.modal-close-btn, #remind-later-btn, .cancel-btn');
         closeButtons.forEach(btn => {
             btn.addEventListener('click', closeModal);
+        });
+
+        // Close modal on overlay click
+        modal.addEventListener('click', (event) => {
+            if (event.target === modal) {
+                closeModal();
+            }
         });
 
         const hasBeenShown = sessionStorage.getItem(`${modalId}_shown`) === 'true';
@@ -541,6 +556,26 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
     });
+
+    // --- Account Deletion Modal Logic ---
+    const deleteModal = document.getElementById('delete-account-modal');
+    const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+    let accountDeleteUrl = '';
+
+    function handleDeleteAccount(link) {
+        accountDeleteUrl = link.href;
+        if (deleteModal) {
+            deleteModal.classList.add('active');
+        }
+    }
+
+    if (confirmDeleteBtn) {
+        confirmDeleteBtn.addEventListener('click', () => {
+            if (accountDeleteUrl) {
+                window.location.href = accountDeleteUrl;
+            }
+        });
+    }
 
     // --- Start all polling loops ---
     updateDashboardData();
