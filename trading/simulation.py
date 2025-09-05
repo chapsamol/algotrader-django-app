@@ -27,9 +27,9 @@ def is_simulation_window_open():
     """Checks if the current time is within the simulation window."""
     ist = pytz.timezone('Asia/Kolkata')
     now = datetime.now(ist)
-    # --- FIX: Changed the simulation window to 9:15 AM - 9:17 AM ---
+    # --- FIX: Changed the simulation window to 9:15 AM - 3:30 PM ---
     sim_open = dt_time(9, 15, 10)
-    sim_close = dt_time(9, 17)
+    sim_close = dt_time(15, 30, 0)
     return now.weekday() < 5 and sim_open <= now.time() <= sim_close
 
 def calculate_total_pnl(open_trades, kite):
@@ -157,7 +157,7 @@ class SimulationBot:
         try:
             # --- FIX: Check the daily trade limit before placing a new trade ---
             current_trades = int(self.redis_client.get(self.trade_count_key) or 0)
-            if current_trades >= 4:
+            if current_trades >= 20:
                 sim_logger.info(f"SIM ({self.user.username}): Daily trade limit of 4 reached. Skipping new trade for {stock['symbol']}.")
                 return
 
