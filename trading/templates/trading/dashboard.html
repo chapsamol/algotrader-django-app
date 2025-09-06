@@ -41,7 +41,8 @@
             </button>
 
             <span class="username">{{ user.username }}</span>
-            <form action="{% url 'logout' %}" method="post">
+            <!-- FIX: Added id="logout-form" to the form -->
+            <form id="logout-form" action="{% url 'logout' %}" method="post">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-secondary" title="Logout"><i data-feather="log-out" class="icon"></i></button>
             </form>
@@ -172,7 +173,6 @@
                         <button type="submit" class="btn btn-secondary"><i data-feather="save" class="icon"></i> Save</button>
                         <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
                         <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit" class="icon"></i> Edit</a>
-                        <!-- FIX: Added 'delete-account-btn' class to target with JS -->
                         {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn btn-sell delete-account-btn"><i data-feather="trash" class="icon"></i> Delete</a>{% endif %}
                     </div>
                     <div id="feedback-manual-{{ account.id }}" class="feedback-message"></div>
@@ -323,7 +323,6 @@
         <div id="tv-tooltip"></div>
     </main>
     
-    <!-- FIX: All modals moved outside of <main> to prevent layout/z-index issues -->
     <div id="disclaimer-modal" class="modal-overlay">
         <div class="modal-content">
             <button class="modal-close-btn"><i data-feather="x" class="icon"></i></button>
@@ -336,7 +335,6 @@
         </div>
     </div>
 
-    <!-- FIX: Added Delete Confirmation Modal -->
     <div id="delete-account-modal" class="modal-overlay">
         <div class="modal-content">
             <button class="modal-close-btn cancel-btn"><i data-feather="x" class="icon"></i></button>
@@ -353,7 +351,8 @@
     </div>
 
 
-    {% if request.session.show_2fa_popup %}
+    <!-- FIX: This now checks the correct context variable from the view -->
+    {% if should_show_2fa_prompt %}
     <div id="2fa-prompt-modal" class="modal-overlay" data-show="true">
         <div class="modal-content">
             <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account</h2>
@@ -369,8 +368,9 @@
     </div>
     {% endif %}
     
-    {% if request.session.show_2fa_success_popup %}
-    <div id="2fa-success-modal" class="modal-overlay">
+    <!-- FIX: This now checks the correct context variable from the view -->
+    {% if show_2fa_success_popup %}
+    <div id="2fa-success-modal" class="modal-overlay" data-show="true">
         <div class="modal-content">
             <button class="modal-close-btn"><i data-feather="x"></i></button>
             <h2 class="modal-title" style="color: var(--md-sys-color-positive);"><i data-feather="check-circle"></i> Success!</h2>
@@ -416,4 +416,5 @@
     <script src="{% static 'js/dashboard.js' %}"></script>
 </body>
 </html>
+
 

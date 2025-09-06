@@ -517,6 +517,18 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    // --- FIX: Add Logout Logic to Clear Session Storage ---
+    const logoutForm = document.getElementById('logout-form');
+    if (logoutForm) {
+        logoutForm.addEventListener('submit', function() {
+            // Clear the session storage flags when the user logs out.
+            // This ensures the modals reappear on the next login, even in the same browser tab.
+            sessionStorage.removeItem('disclaimer-modal_shown');
+            sessionStorage.removeItem('2fa-prompt-modal_shown');
+        });
+    }
+
+
     // --- Start all polling loops ---
     updateDashboardData();
     updateOverallPnl();
@@ -527,4 +539,5 @@ document.addEventListener('DOMContentLoaded', function() {
         setInterval(updateTrackedPrices, 3000);
     }
 });
+
 
