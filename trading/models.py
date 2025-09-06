@@ -38,8 +38,9 @@ class Account(models.Model):
     ]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accounts')
     account_name = models.CharField(max_length=100, default='Unnamed Account')
-    api_key = encrypt(models.TextField(blank=True))
-    api_secret = encrypt(models.TextField(blank=True))
+    # Correctly use encrypt() with TextField for unlimited length and allow nulls
+    api_key = encrypt(models.TextField(blank=True, null=True))
+    api_secret = encrypt(models.TextField(blank=True, null=True))
     access_token = encrypt(models.TextField(blank=True, null=True))
     is_master = models.BooleanField(default=False)
     is_algotrading_active = models.BooleanField(default=False, help_text="Enable the automated trading bot for this account.")
@@ -141,11 +142,13 @@ class Account(models.Model):
 
     # New fields for Secret Question password reset
     secret_question = models.CharField(max_length=255, choices=SECRET_QUESTION_CHOICES, blank=True, null=True)
-    secret_answer = models.CharField(max_length=128, blank=True, null=True)  # Will store a hash
+    # secret_answer = models.CharField(max_length=128, blank=True, null=True)  # Will store a hash
     
-    # New field for the superuser's secret recovery phrase
-    secret_phrase = models.CharField(max_length=255, null=True, blank=True, help_text="A securely hashed version of the superuser's 15-word recovery phrase.")
-
+    # # New field for the superuser's secret recovery phrase
+    # secret_phrase = models.CharField(max_length=255, null=True, blank=True, help_text="A securely hashed version of the superuser's 15-word recovery phrase.")
+     # --- THE FIX: Use the correct field name and allow it to be null ---
+    secret_answer_hash = models.CharField(max_length=128, null=True, blank=True)
+    secret_phrase = encrypt(models.TextField(null=True, blank=True))
     def set_secret_phrase(self, raw_phrase):
         self.secret_phrase = make_password(raw_phrase)
 
