@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
     let soundEnabled = true;
 
-    // FIX: Global state to track if any alerts are currently active
+    // Global state to track if any alerts are currently active
     let hasActiveAlerts = { gainers: false, losers: false };
 
     const bellIcon = document.getElementById('notification-bell');
@@ -51,6 +51,16 @@ document.addEventListener('DOMContentLoaded', function() {
             event.currentTarget.classList.toggle('active', soundEnabled);
             event.currentTarget.classList.toggle('muted', !soundEnabled);
             playSound(soundEnabled ? highSynth : lowSynth, 'C4');
+
+            // --- START OF FIX ---
+            // If sound has just been turned OFF, remove all alert visuals immediately.
+            if (!soundEnabled) {
+                bellIcon.classList.remove('vibrating');
+                document.querySelectorAll('.stock-alert-bell.vibrating').forEach(bell => {
+                    bell.classList.remove('vibrating');
+                });
+            }
+            // --- END OF FIX ---
         });
     }
     document.body.addEventListener('click', () => Tone.start(), { once: true });
@@ -277,17 +287,10 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- START OF FIX ---
-    /**
-     * Checks a list of stocks to see if any are near their day's high or low,
-     * plays a sound, and triggers the main notification bell vibration.
-     * @param {Array} stocks - The list of stock objects to check.
-     * @param {string} type - The type of list ('gainer' or 'loser').
-     */
     function checkAlerts(stocks, type) {
         if (!stocks || !bellIcon) return;
         let listHasAlerts = false;
         
-        // A small buffer to avoid repeated alerts for the same price point
         const gainerThresholdMultiplier = 0.998;
         const loserThresholdMultiplier = 1.002;
 
@@ -295,41 +298,44 @@ document.addEventListener('DOMContentLoaded', function() {
             const key = `alerted_${stock.symbol}_${type}`;
             let shouldAlert = false;
 
-            // FIX: Used stock.ltp, stock.high, and stock.low which are available in the object.
             if (type === 'gainer' && stock.high > 0) {
-                if (stock.ltp >= stock.high * gainerThresholdMultiplier) {
-                    shouldAlert = true;
-                }
+                if (stock.ltp >= stock.high * gainerThresholdMultiplier) { shouldAlert = true; }
             } else if (type === 'loser' && stock.low > 0) {
-                if (stock.ltp <= stock.low * loserThresholdMultiplier) {
-                    shouldAlert = true;
-                }
+                if (stock.ltp <= stock.low * loserThresholdMultiplier) { shouldAlert = true; }
             }
 
-            if (shouldAlert) {
+            // Find the individual bell for this stock
+            const stockCardElement = document.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`);
+            const individualBell = stockCardElement ? stockCardElement.querySelector('.stock-alert-bell') : null;
+
+            // Condition for ANY alert (sound or visual) to happen is dependent on the master switch
+            const canAlert = soundEnabled && shouldAlert;
+
+            if (canAlert) {
                 listHasAlerts = true;
                 if (!sessionStorage.getItem(key)) {
-                    // FIX: Called the correct playSound function with appropriate synths and notes.
                     const synth = type === 'gainer' ? highSynth : lowSynth;
-                    const note = type === 'gainer' ? 'G5' : 'C4'; // Higher note for gainers, lower for losers
-                    playSound(synth, note);
+                    const note = type === 'gainer' ? 'G5' : 'C4';
+                    playSound(synth, note); // playSound already checks soundEnabled internally
                     sessionStorage.setItem(key, 'true');
                 }
             } else {
-                // Clear the flag if the price is no longer near the high/low
+                // If alerts are disabled or condition is false, clear the session flag
                 sessionStorage.removeItem(key);
+            }
+            
+            // Toggle the visual alert for the individual bell based on the canAlert condition
+            if (individualBell) {
+                individualBell.classList.toggle('vibrating', canAlert);
             }
         });
 
-        // Update the global state for this type of alert
+        // Update the global state for this type of list
         hasActiveAlerts[type === 'gainer' ? 'gainers' : 'losers'] = listHasAlerts;
 
-        // Check the global state to decide if the bell should vibrate
-        if (hasActiveAlerts.gainers || hasActiveAlerts.losers) {
-            bellIcon.classList.add('vibrating');
-        } else {
-            bellIcon.classList.remove('vibrating');
-        }
+        // The main bell should only vibrate if sound is enabled AND there are active alerts from any list
+        const mainBellShouldVibrate = soundEnabled && (hasActiveAlerts.gainers || hasActiveAlerts.losers);
+        bellIcon.classList.toggle('vibrating', mainBellShouldVibrate);
     }
     // --- END OF FIX ---
 
@@ -386,7 +392,6 @@ document.addEventListener('DOMContentLoaded', function() {
         container.innerHTML = content;
         feather.replace();
 
-        // FIX: Call the alert checking function after the list has been rendered.
         checkAlerts(items, type);
     }
 
@@ -607,7 +612,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // --- FIX: Add Logout Logic to Clear Session Storage ---
+    // --- Logout Logic ---
     const logoutForm = document.getElementById('logout-form');
     if (logoutForm) {
         logoutForm.addEventListener('submit', function() {
@@ -627,3 +632,4 @@ document.addEventListener('DOMContentLoaded', function() {
         setInterval(updateTrackedPrices, 3000);
     }
 });
+
