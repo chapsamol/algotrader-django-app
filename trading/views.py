@@ -2326,6 +2326,12 @@ def volatility_dashboard(request):
 def academy_view(request):
     """Renders the academy page."""
     return render(request, 'trading/academy.html')
+@login_required
+def contact_view(request):
+    """Renders the contact page."""
+    # This assumes your contact.html file is located in a 'trading' app's template folder.
+    return render(request, 'trading/contact.html')
+
 def user_guide_view(request):
     """Renders the user guide documentation page."""
     return render(request, 'trading/documentation/user_guide.html')

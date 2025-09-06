@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Contact Us - AlgoTrader</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+    
+    <!-- Feather Icons -->
+    <script src="https://unpkg.com/feather-icons"></script>
+    
+    <style>
+        /* Define custom theme colors and fonts to match the dashboard */
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #1C1C23; /* Deep Charcoal */
+            color: #F0F0F0; /* High-emphasis text */
+        }
+        .font-poppins {
+            font-family: 'Poppins', sans-serif;
+        }
+        .bg-surface {
+            background-color: #262630; /* Lighter Charcoal for cards */
+        }
+        .border-surface-variant {
+            border-color: #3A3A4A;
+        }
+        .text-on-surface-variant {
+            color: #A0A0B0; /* Medium-emphasis text */
+        }
+        .text-primary {
+            color: #3A7CFD;
+        }
+        .bg-primary {
+            background-color: #3A7CFD;
+        }
+        .hover\:bg-primary-hover:hover {
+            background-color: #5F95FE;
+        }
+        .icon {
+            width: 24px;
+            height: 24px;
+            stroke-width: 1.5;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- Header -->
+    <header class="bg-surface shadow-md">
+        <div class="max-w-7xl mx-auto py-4 px-4 sm:px-6 lg:px-8">
+            <h1 class="text-3xl font-bold font-poppins text-white">Get In Touch</h1>
+            <p class="text-on-surface-variant mt-1">We're here to help and answer any question you might have.</p>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="py-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-12">
+                
+                <!-- Left Column: Contact Information -->
+                <div class="bg-surface rounded-2xl p-8 border border-surface-variant">
+                    <h2 class="text-2xl font-bold font-poppins mb-6">Contact Information</h2>
+                    
+                    <div class="space-y-6">
+                        <!-- Phone Number -->
+                        <div class="flex items-start space-x-4">
+                            <div class="flex-shrink-0">
+                                <i data-feather="phone-call" class="icon text-primary"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-semibold font-poppins">Phone Number</h3>
+                                <p class="text-on-surface-variant">For direct inquiries and support.</p>
+                                <a href="tel:+917749995311" class="text-primary hover:underline mt-1 inline-block">+91 77499 95311</a>
+                            </div>
+                        </div>
+
+                        <!-- WhatsApp -->
+                        <div class="flex items-start space-x-4">
+                            <div class="flex-shrink-0">
+                                <i data-feather="message-circle" class="icon text-green-500"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-semibold font-poppins">WhatsApp</h3>
+                                <p class="text-on-surface-variant">Chat with us for a quick response.</p>
+                                <a href="https://wa.me/917749995311" target="_blank" class="text-green-500 hover:underline mt-1 inline-block">+91 77499 95311</a>
+                            </div>
+                        </div>
+
+                        <!-- Email Address -->
+                        <div class="flex items-start space-x-4">
+                            <div class="flex-shrink-0">
+                                <i data-feather="mail" class="icon text-primary"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-semibold font-poppins">Email Address</h3>
+                                <p class="text-on-surface-variant">For detailed queries and official communication.</p>
+                                <a href="mailto:sanchitsharma@ionealgo.com" class="text-primary hover:underline mt-1 inline-block">sanchitsharma@ionealgo.com</a>
+                            </div>
+                        </div>
+
+                        <!-- Physical Address -->
+                        <div class="flex items-start space-x-4">
+                            <div class="flex-shrink-0">
+                                <i data-feather="map-pin" class="icon text-red-500"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-semibold font-poppins">Our Office</h3>
+                                <p class="text-on-surface-variant">Near GK, near pumping station ravet, Pune - 412101, Maharashtra, India</p>
+                                <a href="https://www.google.com/maps/search/?api=1&query=pumping+station+ravet+pune" target="_blank" class="text-red-500 hover:underline mt-1 inline-block">View on Map</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Map -->
+                <div class="bg-surface rounded-2xl p-4 border border-surface-variant overflow-hidden">
+                     <iframe 
+                        width="100%" 
+                        height="100%" 
+                        frameborder="0" 
+                        scrolling="no" 
+                        marginheight="0" 
+                        marginwidth="0" 
+                        src="https://maps.google.com/maps?width=100%25&amp;height=600&amp;hl=en&amp;q=Ravet%20Pumping%20Station,%20Pune,%20Maharashtra+(AlgoTrader%20Office)&amp;t=&amp;z=14&amp;ie=UTF8&amp;iwloc=B&amp;output=embed"
+                        class="rounded-lg min-h-[400px]">
+                    </iframe>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="text-center py-6 mt-12 border-t border-surface-variant">
+        <p class="text-on-surface-variant text-sm">&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
+    </footer>
+
+    <script>
+        // Initialize Feather Icons
+        feather.replace();
+    </script>
+</body>
+</html>

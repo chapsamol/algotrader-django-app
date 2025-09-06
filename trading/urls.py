@@ -9,6 +9,7 @@ urlpatterns = [
     path('dashboard/', views.dashboard, name='dashboard'),
     path('subscription/', views.subscription_view, name='subscription'),
     path('academy/', views.academy_view, name='academy'),
+    path('contact/', views.contact_view, name='contact'),
     path('volatility_scanner/', views.volatility_scanner, name='volatility_scanner'),
     path('volatility/', views.volatility_dashboard, name='volatility_dashboard'),
     path('backtester/', views.backtester_view, name='backtester'),
