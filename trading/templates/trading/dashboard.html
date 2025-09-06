@@ -36,10 +36,6 @@
                 </div>
             </div>
 
-            <button id="notification-bell" class="btn btn-secondary active" title="Toggle Alert Sounds">
-                <i data-feather="bell" class="icon"></i>
-            </button>
-
             <span class="username">{{ user.username }}</span>
             <!-- FIX: Added id="logout-form" to the form -->
             <form id="logout-form" action="{% url 'logout' %}" method="post">
@@ -48,11 +44,11 @@
             </form>
         </nav>
     </header>
-    
+ 
     <main class="main-content">
-        <!-- FIX: Moved Notification Bell to its own card -->
+         <!-- FIX: Moved Notification Bell to its own card -->
         <div class="card" id="notification-card">
-            <p>ON/OFF Sound Alerts</p>
+            <p>Sound Alerts</p>
             <button id="notification-bell" class="btn btn-secondary active" title="Toggle Alert Sounds">
                 <i data-feather="bell" class="icon"></i>
             </button>
