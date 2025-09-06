@@ -80,6 +80,54 @@ def home(request):
         return redirect('dashboard')
     return render(request, 'trading/landing_page.html')
 
+# @ratelimit(key='ip', rate='5/m', block=True) 
+# def login_view(request):
+#     if request.user.is_authenticated:
+#         return redirect('dashboard')
+#     # --- FIX: Clear any old messages before rendering the login page ---
+#     storage = get_messages(request)
+#     for message in storage:
+#         pass
+#     storage.used = True
+#     if request.method == 'POST':
+#         form = CustomAuthenticationForm(request, data=request.POST)
+#         if form.is_valid():
+#             username = form.cleaned_data.get('username')
+#             password = form.cleaned_data.get('password')
+#             user = authenticate(request, username=username, password=password)
+
+#             if user is not None:
+#                 account = Account.objects.filter(user=user).first()
+                
+#                 # Case 1: Regular user with 2FA enabled
+#                 if not user.is_superuser and account and account.is_2fa_enabled:
+#                     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+#                     if device:
+#                         request.session['pre_2fa_user_id'] = user.id
+#                         return redirect('otp_verify')
+                
+#                 # Case 2: Superuser (always requires OTP)
+#                 if user.is_superuser:
+#                     device = TOTPDevice.objects.filter(user=user, confirmed=True).first()
+#                     if device:
+#                         request.session['pre_2fa_user_id'] = user.id
+#                         return redirect('otp_verify')
+
+#                 # Case 3: Regular user without 2FA
+#                 login(request, user)
+                
+#                 if not user.is_superuser:
+#                     if not TOTPDevice.objects.filter(user=user, confirmed=True).exists():
+#                         request.session['show_2fa_popup'] = True
+#                     else:
+#                         request.session.pop('show_2fa_popup', None)  # Clear if 2FA is set up
+
+#                 return redirect('dashboard')
+#             else:
+#                 messages.error(request, "Invalid username or password.")
+#     else:
+#         form = CustomAuthenticationForm()
+#     return render(request, 'registration/login.html', {'form': form})
 @ratelimit(key='ip', rate='5/m', block=True) 
 def login_view(request):
     if request.user.is_authenticated:
@@ -113,15 +161,10 @@ def login_view(request):
                         request.session['pre_2fa_user_id'] = user.id
                         return redirect('otp_verify')
 
-                # Case 3: Regular user without 2FA
+                # Case 3: Regular user without 2FA or any other case, just log them in.
+                # The dashboard view will handle prompting for 2FA setup.
                 login(request, user)
                 
-                if not user.is_superuser:
-                    if not TOTPDevice.objects.filter(user=user, confirmed=True).exists():
-                        request.session['show_2fa_popup'] = True
-                    else:
-                        request.session.pop('show_2fa_popup', None)  # Clear if 2FA is set up
-
                 return redirect('dashboard')
             else:
                 messages.error(request, "Invalid username or password.")
@@ -540,8 +583,7 @@ def admin_secret_phrase_verify_view(request):
 
 def password_reset_done(request):
     return render(request, 'registration/password_reset_done.html')
-
-
+    
 @login_required
 def dashboard(request):
     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
@@ -587,20 +629,18 @@ def dashboard(request):
         
         if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
             show_morning_prompt = True
-    # 2FA Popup Logic
-    show_2fa_popup = False
-    show_2fa_success_popup = request.session.get('show_2fa_success_popup', False)
-    
-    # Check if user needs to set up 2FA (non-superuser without confirmed 2FA)
+
+    # --- START OF FIX: Simplified and reliable 2FA Popup Logic ---
+    # The decision to show the prompt is now made here cleanly on every dashboard load.
+    # The frontend JS (sessionStorage) will handle showing it only once per browser session.
+    should_show_2fa_prompt = False
     if not request.user.is_superuser and not TOTPDevice.objects.filter(user=request.user, confirmed=True).exists():
-        show_2fa_popup = True
-        request.session['show_2fa_popup'] = True  # Persist until 2FA is set up
-    
-    # Clear success popup flag after including it in context
-    if show_2fa_success_popup:
-        request.session.pop('show_2fa_success_popup', None)
-    # show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
-    # show_2fa_popup = request.session.pop('show_2fa_popup', False)
+        should_show_2fa_prompt = True
+
+    # This handles the one-time success message after 2FA is set up.
+    # .pop() reads the value and removes it from the session, ensuring it only shows once.
+    show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
+    # --- END OF FIX ---
     
     context = {
         'accounts': accounts,
@@ -611,8 +651,9 @@ def dashboard(request):
         'market_open': is_market_open(),
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
+        # Pass the new, reliable variables to the context
         'show_2fa_success_popup': show_2fa_success_popup,
-        'show_2fa_popup': show_2fa_popup,
+        'should_show_2fa_prompt': should_show_2fa_prompt,
     }
     
     if is_mobile:
@@ -621,6 +662,86 @@ def dashboard(request):
     else:
         logger.info(f"Desktop device detected for {request.user.username}. Serving desktop dashboard.")
         return render(request, 'trading/dashboard.html', context)
+
+# @login_required
+# def dashboard(request):
+#     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
+#         logger.info(f"Admin {request.user.username} not OTP verified, redirecting")
+#         return redirect('login')
+    
+#     # Device Detection
+#     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
+#     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
+    
+#     # Fetch Core Data
+#     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
+#     primary_account = accounts.first()
+#     if primary_account:
+#         primary_account.refresh_from_db()  # Ensure latest DB state
+    
+#     # Prepare User-Specific Algotrading Forms
+#     account_algo_forms = {
+#         account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}")
+#         for account in accounts
+#     }
+#     account_options_forms = {
+#         account.id: OptionsTradingSettingsForm(instance=account, prefix=f"options-{account.id}")
+#         for account in accounts
+#     }
+    
+#     # Determine Subscription Status
+#     is_on_trial = False
+#     has_active_subscription = False
+#     if primary_account and not request.user.is_superuser:
+#         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
+#         if not has_used_key and primary_account.is_subscription_active:
+#             is_on_trial = True
+#         elif has_used_key and primary_account.is_subscription_active:
+#             has_active_subscription = True
+    
+#     show_morning_prompt = False
+#     if primary_account:
+#         ist = pytz.timezone('Asia/Kolkata')
+#         now_ist = datetime.now(ist)
+#         prompt_start_time = dt_time(7, 45)
+#         prompt_end_time = dt_time(9, 0)
+        
+#         if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
+#             show_morning_prompt = True
+#     # 2FA Popup Logic
+#     show_2fa_popup = False
+#     show_2fa_success_popup = request.session.get('show_2fa_success_popup', False)
+    
+#     # Check if user needs to set up 2FA (non-superuser without confirmed 2FA)
+#     if not request.user.is_superuser and not TOTPDevice.objects.filter(user=request.user, confirmed=True).exists():
+#         show_2fa_popup = True
+#         request.session['show_2fa_popup'] = True  # Persist until 2FA is set up
+    
+#     # Clear success popup flag after including it in context
+#     if show_2fa_success_popup:
+#         request.session.pop('show_2fa_success_popup', None)
+#     # show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
+#     # show_2fa_popup = request.session.pop('show_2fa_popup', False)
+    
+#     context = {
+#         'accounts': accounts,
+#         'account_algo_forms': account_algo_forms,
+#         'account_options_forms': account_options_forms,
+#         'show_morning_prompt': show_morning_prompt,
+#         'primary_account': primary_account,
+#         'market_open': is_market_open(),
+#         'is_on_trial': is_on_trial,
+#         'has_active_subscription': has_active_subscription,
+#         'show_2fa_success_popup': show_2fa_success_popup,
+#         'show_2fa_popup': show_2fa_popup,
+#     }
+    
+#     if is_mobile:
+#         logger.info(f"Mobile device detected for {request.user.username}. Serving mobile dashboard.")
+#         return render(request, 'trading/dashboard_mobile.html', context)
+#     else:
+#         logger.info(f"Desktop device detected for {request.user.username}. Serving desktop dashboard.")
+#         return render(request, 'trading/dashboard.html', context)
 @login_required
 def chartink_scanner_view(request, strategy_id=None):
     """

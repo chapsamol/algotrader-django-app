@@ -478,26 +478,63 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
     
-    // --- Modal Logic ---
-    const modals = document.querySelectorAll('.modal-overlay');
+    // --- Sequential Modal Logic ---
+    // This new logic ensures the disclaimer appears first, followed by the 2FA prompt if needed.
 
-    modals.forEach(modal => {
+    // Helper function to show the 2FA prompt if its conditions are met.
+    const show2faModal = () => {
+        const modal = document.getElementById('2fa-prompt-modal');
+        if (modal && modal.dataset.show === 'true' && !sessionStorage.getItem('2fa-prompt-modal_shown')) {
+            modal.classList.add('active');
+        }
+    };
+
+    // Set up close behavior for all modals.
+    document.querySelectorAll('.modal-overlay').forEach(modal => {
         const modalId = modal.id;
-        const closeModal = () => {
-            modal.classList.remove('active');
-            sessionStorage.setItem(`${modalId}_shown`, 'true');
-        };
-        modal.querySelectorAll('.modal-close-btn, #remind-later-btn, .cancel-btn').forEach(btn => btn.addEventListener('click', closeModal));
-        modal.addEventListener('click', (event) => {
-            if (event.target === modal) closeModal();
-        });
-        const hasBeenShown = sessionStorage.getItem(`${modalId}_shown`) === 'true';
-        if (!hasBeenShown) {
-            if (modalId === 'disclaimer-modal' || modal.dataset.show === 'true') {
-                modal.classList.add('active');
-            }
+
+        // The disclaimer has special close logic to trigger the next modal.
+        if (modalId === 'disclaimer-modal') {
+            const closeDisclaimerAndCheckNext = () => {
+                modal.classList.remove('active');
+                sessionStorage.setItem('disclaimer-modal_shown', 'true');
+                show2faModal(); // Trigger the next modal in the sequence.
+            };
+            modal.querySelectorAll('.modal-close-btn').forEach(btn => btn.addEventListener('click', closeDisclaimerAndCheckNext));
+            modal.addEventListener('click', (e) => { if (e.target === modal) closeDisclaimerAndCheckNext(); });
+
+        } else { 
+            // Generic close logic for all other modals (2FA prompt, success, delete, etc.).
+            const closeModal = () => {
+                modal.classList.remove('active');
+                sessionStorage.setItem(`${modalId}_shown`, 'true');
+            };
+            modal.querySelectorAll('.modal-close-btn, #remind-later-btn, .cancel-btn').forEach(btn => btn.addEventListener('click', closeModal));
+            modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
         }
     });
+
+    // --- Page Load Display Logic ---
+    // 1. Check for the disclaimer first.
+    const disclaimerModal = document.getElementById('disclaimer-modal');
+    if (disclaimerModal && !sessionStorage.getItem('disclaimer-modal_shown')) {
+        disclaimerModal.classList.add('active');
+    } else {
+        // 2. If disclaimer is already seen, check for 2FA immediately.
+        show2faModal();
+    }
+    
+    // 3. Handle other modals that are not part of the initial login sequence.
+    const successModal = document.getElementById('2fa-success-modal');
+    if (successModal && successModal.dataset.show === 'true') {
+        successModal.classList.add('active');
+    }
+
+    const morningModal = document.getElementById('morning-token-prompt');
+    if (morningModal && morningModal.dataset.show === 'true' && !sessionStorage.getItem('morning-token-prompt_shown')) {
+        morningModal.classList.add('active');
+    }
+
 
     // --- Account Deletion Modal ---
     const deleteModal = document.getElementById('delete-account-modal');
@@ -539,5 +576,4 @@ document.addEventListener('DOMContentLoaded', function() {
         setInterval(updateTrackedPrices, 3000);
     }
 });
-
 
