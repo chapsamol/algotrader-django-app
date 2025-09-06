@@ -21,8 +21,8 @@ class Command(BaseCommand):
         
         # Define a safe window to run this task (e.g., between 8:00 AM and 9:00 AM IST)
         # This prevents accidental runs outside of the intended pre-market hours.
-        invalidation_start_time = dt_time(8, 0)
-        invalidation_end_time = dt_time(9, 0)
+        invalidation_start_time = dt_time(6, 30)
+        invalidation_end_time = dt_time(7, 30)
 
         # Check if today is a weekday and if we are within the allowed time window
         if now_ist.weekday() < 5 and invalidation_start_time <= now_ist.time() <= invalidation_end_time:
