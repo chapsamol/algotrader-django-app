@@ -2326,6 +2326,7 @@ def volatility_dashboard(request):
 def academy_view(request):
     """Renders the academy page."""
     return render(request, 'trading/academy.html')
+    
 @login_required
 def contact_view(request):
     """Renders the contact page."""
