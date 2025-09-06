@@ -17,7 +17,6 @@ document.addEventListener('DOMContentLoaded', function() {
         document.body.style.overflow = ''; // Restore scroll
     };
 
-    // Event listeners to open and close the navigation
     if (menuToggle) menuToggle.addEventListener('click', openNav);
     if (navClose) navClose.addEventListener('click', closeNav);
     if (navOverlay) navOverlay.addEventListener('click', closeNav);
@@ -34,7 +33,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         mobileNav.addEventListener('touchend', (e) => {
             touchEndX = e.changedTouches[0].screenX;
-            // Since the nav slides from the right, a swipe to the right should close it.
+            // Swipe right to close (menu comes from right)
             if (touchEndX > touchStartX + swipeThreshold) {
                 closeNav();
             }
@@ -42,9 +41,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- Feather Icons Initialization ---
-    if (typeof feather !== 'undefined') {
-        feather.replace();
-    }
+    feather.replace();
 
     // --- F&O Stock List (Hardcoded for frontend convenience) ---
     const FNO_STOCKS = [
@@ -80,28 +77,26 @@ document.addEventListener('DOMContentLoaded', function() {
     ];
 
     // --- Sound and Notification Logic ---
-    if (typeof Tone !== 'undefined') {
-        const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-        const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-        let soundEnabled = true;
+    const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+    const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+    let soundEnabled = true;
 
-        const bellIcon = document.getElementById('notification-bell');
-       if (bellIcon) {
-            bellIcon.addEventListener('click', (event) => {
-                soundEnabled = !soundEnabled;
-                // FIX: Simplified class toggle for sound on/off state
-                event.currentTarget.classList.toggle('active', soundEnabled);
-                playSound(soundEnabled ? highSynth : lowSynth, 'C4');
-            });
-        }
-        document.body.addEventListener('click', () => Tone.start(), { once: true });
+    const bellIcon = document.getElementById('notification-bell');
+    if (bellIcon) {
+        bellIcon.addEventListener('click', (event) => {
+            soundEnabled = !soundEnabled;
+            event.currentTarget.classList.toggle('active', soundEnabled);
+            event.currentTarget.classList.toggle('muted', !soundEnabled);
+            playSound(soundEnabled ? highSynth : lowSynth, 'C4');
+        });
+    }
+    document.body.addEventListener('click', () => Tone.start(), { once: true });
 
-        function playSound(synth, note, duration = '8n') {
-            if (!soundEnabled) return;
-            synth.triggerAttackRelease(note, duration);
-            if (window.navigator && window.navigator.vibrate) {
-                window.navigator.vibrate(200);
-            }
+    function playSound(synth, note, duration = '8n') {
+        if (!soundEnabled) return;
+        synth.triggerAttackRelease(note, duration);
+        if (window.navigator && window.navigator.vibrate) {
+            window.navigator.vibrate(200);
         }
     }
     
@@ -148,7 +143,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const trackingModeSwitch = document.getElementById('tracking-mode-switch');
     const dematContainer = document.getElementById('demat-positions-container');
     const trackingContainer = document.getElementById('live-tracking-table-container');
-    const trackingTableBody = document.querySelector('#superuser-tracking-table tbody');
+    const trackingTableBody = document.querySelector('#superuser-tracking-table-body');
 
     if (trackingModeSwitch) {
         trackingModeSwitch.addEventListener('change', function() {
@@ -163,39 +158,35 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- Event Delegation for all action buttons ---
-    const mainContent = document.querySelector('.main-content');
-    if (mainContent) {
-        mainContent.addEventListener('click', function(event) {
-            const target = event.target;
-            const button = target.closest('button');
-            const deleteLink = target.closest('.delete-account-btn');
+    document.querySelector('.main-content').addEventListener('click', function(event) {
+        const button = event.target.closest('button');
+        const deleteLink = event.target.closest('.delete-account-btn');
 
-            if (deleteLink) {
-                event.preventDefault();
-                handleDeleteAccount(deleteLink);
-                return;
-            }
+        if(deleteLink) {
+            event.preventDefault();
+            handleDeleteAccount(deleteLink);
+            return;
+        }
 
-            if (!button) return;
+        if (!button) return;
 
-            if (button.matches('.btn-buy, .btn-sell, .btn-purple') && button.closest('.actions')) {
-                event.preventDefault();
-                handleManualTrade(button);
-            }
-            if (button.id === 'square-off-all-btn') {
-                event.preventDefault();
-                handleSquareOffAll(button);
-            }
-            if (button.matches('.square-off-demat-btn')) {
-                event.preventDefault();
-                handleSquareOffIndividual(button);
-            }
-            if (button.matches('.square-off-tracker-btn')) {
-                event.preventDefault();
-                handleSquareOffTracker(button);
-            }
-        });
-    }
+        if (button.matches('.btn-buy, .btn-sell, .btn-purple') && button.closest('.actions')) {
+            event.preventDefault();
+            handleManualTrade(button);
+        }
+        if (button.id === 'square-off-all-btn') {
+            event.preventDefault();
+            handleSquareOffAll(button);
+        }
+        if (button.matches('.square-off-demat-btn')) {
+            event.preventDefault();
+            handleSquareOffIndividual(button);
+        }
+        if (button.matches('.square-off-tracker-btn')) {
+            event.preventDefault();
+            handleSquareOffTracker(button);
+        }
+    });
 
     function handleManualTrade(button) {
         const form = button.closest('form');
@@ -215,10 +206,12 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(response => response.json())
         .then(data => {
             alert(data.message);
-            if (data.status === 'ok' && payload.is_tracking_mode) {
-                updateTrackedPrices();
-            } else if (data.status === 'ok') {
-                updateDashboardData();
+            if (data.status === 'ok') {
+                if (payload.is_tracking_mode) {
+                    updateTrackedPrices();
+                } else {
+                    updateDashboardData();
+                }
                 updateOverallPnl();
             }
         })
@@ -527,53 +520,71 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
     
-    // --- Modal Logic ---
-    const modals = document.querySelectorAll('.modal-overlay');
-    modals.forEach(modal => {
+    // --- Sequential Modal Logic ---
+    const show2faModal = () => {
+        const modal = document.getElementById('2fa-prompt-modal');
+        if (modal && modal.dataset.show === 'true' && !sessionStorage.getItem('2fa-prompt-modal_shown')) {
+            modal.classList.add('active');
+        }
+    };
+
+    document.querySelectorAll('.modal-overlay').forEach(modal => {
         const modalId = modal.id;
-        const closeModal = () => {
-            modal.classList.remove('active');
-            if (modal.id !== 'delete-account-modal') {
+
+        if (modalId === 'disclaimer-modal') {
+            const closeDisclaimerAndCheckNext = () => {
+                modal.classList.remove('active');
+                sessionStorage.setItem('disclaimer-modal_shown', 'true');
+                show2faModal();
+            };
+            modal.querySelectorAll('.modal-close-btn').forEach(btn => btn.addEventListener('click', closeDisclaimerAndCheckNext));
+            modal.addEventListener('click', (e) => { if (e.target === modal) closeDisclaimerAndCheckNext(); });
+
+        } else {
+            const closeModal = () => {
+                modal.classList.remove('active');
                 sessionStorage.setItem(`${modalId}_shown`, 'true');
-            }
-        };
-        const closeButtons = modal.querySelectorAll('.modal-close-btn, #remind-later-btn, .cancel-btn');
-        closeButtons.forEach(btn => {
-            btn.addEventListener('click', closeModal);
-        });
-
-        // Close modal on overlay click
-        modal.addEventListener('click', (event) => {
-            if (event.target === modal) {
-                closeModal();
-            }
-        });
-
-        const hasBeenShown = sessionStorage.getItem(`${modalId}_shown`) === 'true';
-        if (!hasBeenShown) {
-            if (modalId === 'disclaimer-modal' || modal.dataset.show === 'true') {
-                modal.classList.add('active');
-            }
+            };
+            modal.querySelectorAll('.modal-close-btn, #remind-later-btn, .cancel-btn').forEach(btn => btn.addEventListener('click', closeModal));
+            modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
         }
     });
 
-    // --- Account Deletion Modal Logic ---
-    const deleteModal = document.getElementById('delete-account-modal');
-    const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
-    let accountDeleteUrl = '';
+    const disclaimerModal = document.getElementById('disclaimer-modal');
+    if (disclaimerModal && !sessionStorage.getItem('disclaimer-modal_shown')) {
+        disclaimerModal.classList.add('active');
+    } else {
+        show2faModal();
+    }
+    
+    const successModal = document.getElementById('2fa-success-modal');
+    if (successModal && successModal.dataset.show === 'true') {
+        successModal.classList.add('active');
+    }
 
+    const morningModal = document.getElementById('morning-token-prompt');
+    if (morningModal && morningModal.dataset.show === 'true' && !sessionStorage.getItem('morning-token-prompt_shown')) {
+        morningModal.classList.add('active');
+    }
+
+    // --- Account Deletion Modal ---
+    const deleteModal = document.getElementById('delete-account-modal');
+    const confirmDeleteLink = document.getElementById('confirm-delete-link');
+    
     function handleDeleteAccount(link) {
-        accountDeleteUrl = link.href;
-        if (deleteModal) {
+        if (deleteModal && confirmDeleteLink) {
+            confirmDeleteLink.href = link.href;
             deleteModal.classList.add('active');
         }
     }
 
-    if (confirmDeleteBtn) {
-        confirmDeleteBtn.addEventListener('click', () => {
-            if (accountDeleteUrl) {
-                window.location.href = accountDeleteUrl;
-            }
+    // --- Logout Logic to Clear Session Storage ---
+    const logoutForm = document.getElementById('logout-form');
+    if (logoutForm) {
+        logoutForm.addEventListener('submit', function() {
+            sessionStorage.removeItem('disclaimer-modal_shown');
+            sessionStorage.removeItem('2fa-prompt-modal_shown');
+            sessionStorage.removeItem('morning-token-prompt_shown');
         });
     }
 
