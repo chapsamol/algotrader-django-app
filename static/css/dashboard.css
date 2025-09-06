@@ -295,12 +295,28 @@ details > summary::before { content: '+'; position: absolute; left: 0.75rem; tra
 details[open] > summary::before { transform: rotate(45deg); }
 details > summary:hover { background-color: var(--md-sys-color-surface-variant); }
 
-/* --- Notification Bell Styles in Header --- */
-#notification-bell.active { color: var(--md-sys-color-positive); }
-#notification-bell.muted { color: var(--md-sys-color-on-surface-variant); }
-#notification-bell.vibrating, .stock-alert-bell.vibrating {
-    animation: vibrate 0.5s linear infinite;
-    color: var(--md-sys-color-warning);
+/* --- FIX: New Styles for Notification Bell Card --- */
+#notification-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1.5rem; /* Less vertical padding */
+    margin-bottom: 2rem;
+    border-color: var(--md-sys-color-surface-variant);
+}
+#notification-card p {
+    font-family: var(--font-primary);
+    font-weight: 500;
+    color: var(--md-sys-color-on-surface-variant);
+    font-size: 1.1rem;
+}
+#notification-card #notification-bell {
+    padding: 0.75rem; /* Make the button larger */
+    border-radius: 12px;
+}
+#notification-card #notification-bell .icon {
+    width: 20px; /* Increase icon size */
+    height: 20px;
 }
 @keyframes vibrate {
     0%, 100% { transform: translateX(0); }
