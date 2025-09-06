@@ -26,8 +26,7 @@
             <a href="{% url 'custom_solutions' %}" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i> Custom AlgoTrading Service</a>
             <a href="{% url 'chartink_scanner' %}" class="btn btn-secondary"><i data-feather="trending-up" class="icon"></i> Chartink Algo</a>
             <a href="{% url 'subscription' %}" class="btn btn-secondary"><i data-feather="credit-card" class="icon"></i> Subscription</a>
-            <a href="{% url 'contact' %}" class="btn btn-secondary"><i data-feather="book-open" class="icon"></i> Contact US</a>
-
+            
             <div class="dropdown">
                 <button class="btn btn-secondary"><i data-feather="help-circle" class="icon"></i> Help</button>
                 <div class="dropdown-content">
@@ -37,7 +36,7 @@
                     <a href="{% url 'class_recordings' %}">Class Recordings</a>
                 </div>
             </div>
-
+            <a href="{% url 'contact' %}" class="btn btn-secondary"><i data-feather="phone" class="icon"></i> Contact Us</a>
             <span class="username">{{ user.username }}</span>
             <!-- FIX: Added id="logout-form" to the form -->
             <form id="logout-form" action="{% url 'logout' %}" method="post">
