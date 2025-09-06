@@ -193,8 +193,11 @@ body {
     background-color: var(--md-sys-color-surface);
     border-radius: 12px;
     padding: 1rem;
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--md-sys-color-surface-variant);
     margin-bottom: 1.5rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    transition: all 0.3s ease;
+
 }
 
 .card-header {
