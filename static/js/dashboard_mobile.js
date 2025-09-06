@@ -81,6 +81,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
     let soundEnabled = true;
 
+    // Global state to track if any alerts are currently active
+    let hasActiveAlerts = { gainers: false, losers: false };
+
     const bellIcon = document.getElementById('notification-bell');
     if (bellIcon) {
         bellIcon.addEventListener('click', (event) => {
@@ -88,6 +91,16 @@ document.addEventListener('DOMContentLoaded', function() {
             event.currentTarget.classList.toggle('active', soundEnabled);
             event.currentTarget.classList.toggle('muted', !soundEnabled);
             playSound(soundEnabled ? highSynth : lowSynth, 'C4');
+
+            // --- START OF FIX ---
+            // If sound has just been turned OFF, remove all alert visuals immediately.
+            if (!soundEnabled) {
+                bellIcon.classList.remove('vibrating');
+                document.querySelectorAll('.stock-alert-bell.vibrating').forEach(bell => {
+                    bell.classList.remove('vibrating');
+                });
+            }
+            // --- END OF FIX ---
         });
     }
     document.body.addEventListener('click', () => Tone.start(), { once: true });
@@ -139,7 +152,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // --- Superuser Mode Toggle and Unified Manual Trading Logic ---
+    // --- Superuser Mode Toggle Logic ---
     const trackingModeSwitch = document.getElementById('tracking-mode-switch');
     const dematContainer = document.getElementById('demat-positions-container');
     const trackingContainer = document.getElementById('live-tracking-table-container');
@@ -309,11 +322,57 @@ document.addEventListener('DOMContentLoaded', function() {
             if (data.algotrades) renderAlgoTrades(data.algotrades);
             if (data.simulation_trades) renderSimulationTrades(data.simulation_trades);
             if (data.simulation_summary) updateSimulationSummary(data.simulation_summary);
-
         } catch (error) {
             console.error("Failed to fetch dashboard data:", error);
         }
     }
+
+    // --- START OF FIX ---
+    function checkAlerts(stocks, type) {
+        if (!stocks || !bellIcon) return;
+        let listHasAlerts = false;
+        
+        const gainerThresholdMultiplier = 0.998;
+        const loserThresholdMultiplier = 1.002;
+
+        stocks.forEach(stock => {
+            const key = `alerted_${stock.symbol}_${type}`;
+            let shouldAlert = false;
+
+            if (type === 'gainer' && stock.high > 0) {
+                if (stock.ltp >= stock.high * gainerThresholdMultiplier) { shouldAlert = true; }
+            } else if (type === 'loser' && stock.low > 0) {
+                if (stock.ltp <= stock.low * loserThresholdMultiplier) { shouldAlert = true; }
+            }
+
+            const stockCardElement = document.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`);
+            const individualBell = stockCardElement ? stockCardElement.querySelector('.stock-alert-bell') : null;
+            
+            const canAlert = soundEnabled && shouldAlert;
+
+            if (canAlert) {
+                listHasAlerts = true;
+                if (!sessionStorage.getItem(key)) {
+                    const synth = type === 'gainer' ? highSynth : lowSynth;
+                    const note = type === 'gainer' ? 'G5' : 'C4';
+                    playSound(synth, note);
+                    sessionStorage.setItem(key, 'true');
+                }
+            } else {
+                sessionStorage.removeItem(key);
+            }
+            
+            if (individualBell) {
+                individualBell.classList.toggle('vibrating', canAlert);
+            }
+        });
+
+        hasActiveAlerts[type === 'gainer' ? 'gainers' : 'losers'] = listHasAlerts;
+        
+        const mainBellShouldVibrate = soundEnabled && (hasActiveAlerts.gainers || hasActiveAlerts.losers);
+        bellIcon.classList.toggle('vibrating', mainBellShouldVibrate);
+    }
+    // --- END OF FIX ---
 
     function renderStockList(containerId, items, type) {
         const container = document.getElementById(containerId);
@@ -332,10 +391,13 @@ document.addEventListener('DOMContentLoaded', function() {
                     signalIndicator = `<span class="signal-badge loser">O=H</span>`;
                 }
 
+                // --- START OF FIX ---
+                // Added the individual bell icon to the stock card's HTML template
                 content += `
                     <div class="stock-card" data-symbol="${stock.symbol}">
                         <div class="stock-title">
                             <div class="symbol">
+                                <i data-feather="bell" class="icon stock-alert-bell"></i>
                                 <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>${fnoIndicator}${signalIndicator}
                             </div>
                             <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
@@ -360,12 +422,18 @@ document.addEventListener('DOMContentLoaded', function() {
                             <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
                         </div>
                     </div>`;
+                // --- END OF FIX ---
             });
         } else {
             content = '<p class="empty-state">Market Closed or No Data.</p>';
         }
         container.innerHTML = content;
         feather.replace();
+        
+        // --- START OF FIX ---
+        // Call the alert checking function after rendering the list
+        checkAlerts(items, type);
+        // --- END OF FIX ---
     }
 
     function renderSectorList(containerId, items) {

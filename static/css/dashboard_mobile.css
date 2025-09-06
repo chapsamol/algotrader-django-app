@@ -76,7 +76,7 @@ body {
     cursor: pointer;
     color: var(--md-sys-color-on-surface);
 }
-/* FIX: Added styles for notification bell on/off states */
+
 #notification-bell {
     color: var(--md-sys-color-on-surface-variant); /* Default/muted color */
     transition: color 0.3s ease;
@@ -85,6 +85,29 @@ body {
 #notification-bell.active {
     color: var(--md-sys-color-primary); /* Active/on color */
 }
+
+/* --- START OF FIX: Bell Animation and Styles --- */
+@keyframes vibrate-bell {
+    0%, 100% { transform: translateX(0) rotate(0); }
+    10% { transform: translateX(-2px) rotate(-3deg); }
+    20% { transform: translateX(2px) rotate(3deg); }
+    30% { transform: translateX(-2px) rotate(-3deg); }
+    40% { transform: translateX(2px) rotate(3deg); }
+    50% { transform: translateX(0) rotate(0); }
+}
+
+#notification-bell.vibrating,
+.stock-alert-bell.vibrating {
+    color: var(--md-sys-color-warning) !important;
+    animation: vibrate-bell 0.7s ease-in-out infinite;
+}
+
+.stock-alert-bell {
+    color: var(--md-sys-color-on-surface-variant);
+    transition: color var(--transition-speed) ease;
+}
+/* --- END OF FIX --- */
+
 /* Slide-out Navigation Panel */
 .mobile-nav {
     position: fixed;
@@ -253,7 +276,6 @@ th { font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
 .btn-buy { background-color: var(--md-sys-color-positive); color: var(--md-sys-color-on-primary); }
 .btn-purple { background-color: #8a2be2; color: #fff; }
 
-/* FIX 1: Make stock card buttons smaller */
 .stock-card .actions {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
@@ -329,7 +351,6 @@ th { font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
     margin-bottom: 1rem;
 }
 
-/* FIX 3: Add styling for Sector lists */
 .list-item {
     display: flex;
     justify-content: space-between;
@@ -349,7 +370,6 @@ th { font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
 }
 
 
-/* FIX 2: Correct alignment for <details> summary */
 details > summary {
     cursor: pointer;
     font-weight: 500;
@@ -373,7 +393,6 @@ details > summary::before {
 details[open] > summary::before { transform: rotate(45deg); }
 
 /* --- Trading Accounts Card Redesign --- */
-/* FIX 6: Better separation and design for account cards */
 .account-card {
     background-color: var(--md-sys-color-background);
     border: 1px solid var(--border-color);
@@ -395,7 +414,6 @@ details[open] > summary::before { transform: rotate(45deg); }
     font-family: var(--font-primary);
 }
 
-/* FIX 4: Add color to connection status */
 .account-header .status.positive {
     color: var(--md-sys-color-positive);
 }
@@ -403,7 +421,6 @@ details[open] > summary::before { transform: rotate(45deg); }
     color: var(--md-sys-color-negative);
 }
 
-/* FIX 5: Style the Zerodha warning box */
 .warning-box {
     background-color: rgba(255, 202, 40, 0.1);
     border: 1px solid var(--md-sys-color-warning);
@@ -524,4 +541,3 @@ details[open] > summary::before { transform: rotate(45deg); }
     .modal-content { padding: 1rem; }
     .modal-title { font-size: 1.1rem; }
 }
-
