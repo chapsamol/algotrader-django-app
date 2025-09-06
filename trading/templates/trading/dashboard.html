@@ -34,9 +34,10 @@
                     <a href="{% url 'api_setup_guide' %}">API Setup</a>
                     <a href="{% url 'volatility_dashboard' %}">Volatility Dashboard</a>
                     <a href="{% url 'class_recordings' %}">Class Recordings</a>
+                    <a href="{% url 'contact' %}">Contact Us</a>
+
                 </div>
             </div>
-            <a href="{% url 'contact' %}" class="btn btn-secondary"><i data-feather="phone" class="icon"></i> Contact Us</a>
             <span class="username">{{ user.username }}</span>
             <!-- FIX: Added id="logout-form" to the form -->
             <form id="logout-form" action="{% url 'logout' %}" method="post">
