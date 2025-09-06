@@ -41,6 +41,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
     let soundEnabled = true;
 
+    // FIX: Global state to track if any alerts are currently active
+    let hasActiveAlerts = { gainers: false, losers: false };
+
     const bellIcon = document.getElementById('notification-bell');
     if (bellIcon) {
         bellIcon.addEventListener('click', (event) => {
@@ -116,7 +119,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
-
+    
     // --- Event Delegation for all action buttons ---
     document.body.addEventListener('click', function(event) {
         const target = event.target;
@@ -273,6 +276,63 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    // --- START OF FIX ---
+    /**
+     * Checks a list of stocks to see if any are near their day's high or low,
+     * plays a sound, and triggers the main notification bell vibration.
+     * @param {Array} stocks - The list of stock objects to check.
+     * @param {string} type - The type of list ('gainer' or 'loser').
+     */
+    function checkAlerts(stocks, type) {
+        if (!stocks || !bellIcon) return;
+        let listHasAlerts = false;
+        
+        // A small buffer to avoid repeated alerts for the same price point
+        const gainerThresholdMultiplier = 0.998;
+        const loserThresholdMultiplier = 1.002;
+
+        stocks.forEach(stock => {
+            const key = `alerted_${stock.symbol}_${type}`;
+            let shouldAlert = false;
+
+            // FIX: Used stock.ltp, stock.high, and stock.low which are available in the object.
+            if (type === 'gainer' && stock.high > 0) {
+                if (stock.ltp >= stock.high * gainerThresholdMultiplier) {
+                    shouldAlert = true;
+                }
+            } else if (type === 'loser' && stock.low > 0) {
+                if (stock.ltp <= stock.low * loserThresholdMultiplier) {
+                    shouldAlert = true;
+                }
+            }
+
+            if (shouldAlert) {
+                listHasAlerts = true;
+                if (!sessionStorage.getItem(key)) {
+                    // FIX: Called the correct playSound function with appropriate synths and notes.
+                    const synth = type === 'gainer' ? highSynth : lowSynth;
+                    const note = type === 'gainer' ? 'G5' : 'C4'; // Higher note for gainers, lower for losers
+                    playSound(synth, note);
+                    sessionStorage.setItem(key, 'true');
+                }
+            } else {
+                // Clear the flag if the price is no longer near the high/low
+                sessionStorage.removeItem(key);
+            }
+        });
+
+        // Update the global state for this type of alert
+        hasActiveAlerts[type === 'gainer' ? 'gainers' : 'losers'] = listHasAlerts;
+
+        // Check the global state to decide if the bell should vibrate
+        if (hasActiveAlerts.gainers || hasActiveAlerts.losers) {
+            bellIcon.classList.add('vibrating');
+        } else {
+            bellIcon.classList.remove('vibrating');
+        }
+    }
+    // --- END OF FIX ---
+
     function renderStockList(containerId, items, type) {
         const container = document.getElementById(containerId);
         if (!container) return;
@@ -325,6 +385,9 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         container.innerHTML = content;
         feather.replace();
+
+        // FIX: Call the alert checking function after the list has been rendered.
+        checkAlerts(items, type);
     }
 
     function renderSectorList(containerId, items) {
@@ -479,9 +542,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     // --- Sequential Modal Logic ---
-    // This new logic ensures the disclaimer appears first, followed by the 2FA prompt if needed.
-
-    // Helper function to show the 2FA prompt if its conditions are met.
     const show2faModal = () => {
         const modal = document.getElementById('2fa-prompt-modal');
         if (modal && modal.dataset.show === 'true' && !sessionStorage.getItem('2fa-prompt-modal_shown')) {
@@ -489,22 +549,19 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     };
 
-    // Set up close behavior for all modals.
     document.querySelectorAll('.modal-overlay').forEach(modal => {
         const modalId = modal.id;
 
-        // The disclaimer has special close logic to trigger the next modal.
         if (modalId === 'disclaimer-modal') {
             const closeDisclaimerAndCheckNext = () => {
                 modal.classList.remove('active');
                 sessionStorage.setItem('disclaimer-modal_shown', 'true');
-                show2faModal(); // Trigger the next modal in the sequence.
+                show2faModal();
             };
             modal.querySelectorAll('.modal-close-btn').forEach(btn => btn.addEventListener('click', closeDisclaimerAndCheckNext));
             modal.addEventListener('click', (e) => { if (e.target === modal) closeDisclaimerAndCheckNext(); });
 
         } else { 
-            // Generic close logic for all other modals (2FA prompt, success, delete, etc.).
             const closeModal = () => {
                 modal.classList.remove('active');
                 sessionStorage.setItem(`${modalId}_shown`, 'true');
@@ -514,17 +571,13 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // --- Page Load Display Logic ---
-    // 1. Check for the disclaimer first.
     const disclaimerModal = document.getElementById('disclaimer-modal');
     if (disclaimerModal && !sessionStorage.getItem('disclaimer-modal_shown')) {
         disclaimerModal.classList.add('active');
     } else {
-        // 2. If disclaimer is already seen, check for 2FA immediately.
         show2faModal();
     }
     
-    // 3. Handle other modals that are not part of the initial login sequence.
     const successModal = document.getElementById('2fa-success-modal');
     if (successModal && successModal.dataset.show === 'true') {
         successModal.classList.add('active');
@@ -558,8 +611,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const logoutForm = document.getElementById('logout-form');
     if (logoutForm) {
         logoutForm.addEventListener('submit', function() {
-            // Clear the session storage flags when the user logs out.
-            // This ensures the modals reappear on the next login, even in the same browser tab.
             sessionStorage.removeItem('disclaimer-modal_shown');
             sessionStorage.removeItem('2fa-prompt-modal_shown');
         });
@@ -576,4 +627,3 @@ document.addEventListener('DOMContentLoaded', function() {
         setInterval(updateTrackedPrices, 3000);
     }
 });
-
