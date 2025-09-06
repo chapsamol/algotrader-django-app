@@ -193,11 +193,8 @@ body {
     background-color: var(--md-sys-color-surface);
     border-radius: 12px;
     padding: 1rem;
-    border: 1px solid var(--md-sys-color-surface-variant);
+    border: 1px solid var(--border-color);
     margin-bottom: 1.5rem;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-    transition: all 0.3s ease;
-
 }
 
 .card-header {
@@ -299,6 +296,20 @@ th { font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
 .negative-pnl { color: var(--md-sys-color-negative); }
 
 /* --- Stock Card Styling --- */
+.stock-card {
+    background-color: var(--md-sys-color-background);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 1rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+}
+
+#top-gaining-stocks .stock-card:last-child,
+#top-losing-stocks .stock-card:last-child {
+    margin-bottom: 0;
+}
+
 .stock-title {
     display: flex;
     justify-content: space-between;
@@ -544,3 +555,4 @@ details[open] > summary::before { transform: rotate(45deg); }
     .modal-content { padding: 1rem; }
     .modal-title { font-size: 1.1rem; }
 }
+
