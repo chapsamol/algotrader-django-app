@@ -360,7 +360,7 @@ class SubscriptionCheckMiddleware:
             reverse('subscription'), reverse('academy'),
             reverse('custom_solutions'), reverse('submit_inquiry'),
             reverse('terms_and_conditions'), reverse('privacy_policy'),
-            reverse('user_guide'), reverse('api_setup_guide'),
+            reverse('user_guide'), reverse('api_setup_guide'),reverse('contact'),
             reverse('callback'),
         ]
 
