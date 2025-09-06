@@ -99,7 +99,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // --- Superuser Mode Toggle and Unified Manual Trading Logic ---
+    // --- Superuser Mode Toggle Logic ---
     const trackingModeSwitch = document.getElementById('tracking-mode-switch');
     const dematContainer = document.getElementById('demat-positions-container');
     const trackingContainer = document.getElementById('live-tracking-table-container');
@@ -118,8 +118,17 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- Event Delegation for all action buttons ---
-    document.querySelector('.main-content').addEventListener('click', function(event) {
-        const button = event.target.closest('button');
+    document.body.addEventListener('click', function(event) {
+        const target = event.target;
+        const button = target.closest('button');
+        const deleteLink = target.closest('.delete-account-btn');
+
+        if (deleteLink) {
+            event.preventDefault();
+            handleDeleteAccount(deleteLink);
+            return;
+        }
+
         if (!button) return;
 
         if (button.matches('.btn-buy, .btn-sell, .btn-purple') && button.closest('.actions')) {
@@ -158,10 +167,8 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(response => response.json())
         .then(data => {
             alert(data.message);
-            if (data.status === 'ok' && payload.is_tracking_mode) {
-                updateTrackedPrices();
-            } else if (data.status === 'ok') {
-                updateDashboardData();
+            if (data.status === 'ok') {
+                payload.is_tracking_mode ? updateTrackedPrices() : updateDashboardData();
                 updateOverallPnl();
             }
         })
@@ -257,7 +264,6 @@ document.addEventListener('DOMContentLoaded', function() {
             renderSectorList('top-falling-sectors', data.bottom_sectors);
             renderOpenPositions(data.grouped_trades);
 
-            // --- FIX: Add calls to render the superuser-specific tables ---
             if (data.algotrades) renderAlgoTrades(data.algotrades);
             if (data.simulation_trades) renderSimulationTrades(data.simulation_trades);
             if (data.simulation_summary) updateSimulationSummary(data.simulation_summary);
@@ -275,11 +281,9 @@ document.addEventListener('DOMContentLoaded', function() {
             items.forEach(stock => {
                 const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
                 const changePrefix = type === 'gainer' ? '+' : '';
-                // --- FIX: Use the correct keys 'high' and 'low' ---
                 const highLowText = type === 'gainer' ? `H: ${stock.high}` : `L: ${stock.low}`;
                 const fnoIndicator = FNO_STOCKS.includes(stock.symbol) ? `<span class="fno-badge">F&O</span>` : '';
                 let signalIndicator = '';
-                // --- FIX: Use the correct keys 'open', 'low', and 'high' ---
                 if (type === 'gainer' && stock.open > 0 && stock.open === stock.low) {
                     signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
                 } else if (type === 'loser' && stock.open > 0 && stock.open === stock.high) {
@@ -324,7 +328,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function renderSectorList(containerId, items) {
-        // ... (This function is correct and preserved) ...
         const container = document.getElementById(containerId);
         if (!container) return;
         let content = '';
@@ -346,7 +349,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     function renderOpenPositions(grouped_trades) {
-        // ... (This function is correct and preserved) ...
         const container = document.getElementById('open-positions-container');
         if (!container) return;
         let content = `
@@ -388,7 +390,6 @@ document.addEventListener('DOMContentLoaded', function() {
         feather.replace();
     }
     
-    // --- FIX: NEW rendering functions for superuser tables ---
     function renderAlgoTrades(trades) {
         const container = document.getElementById('algotrades-table-container');
         if (!container) return;
@@ -459,7 +460,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const pnlValueEl = document.getElementById('overall-pnl-value');
         if (!pnlValueEl) return;
         const isTracking = trackingModeSwitch ? trackingModeSwitch.checked : false;
-        const url = isTracking ? getTrackedLtpUrl : getOverallPnlUrl;
+        const url = isTracking ? getTrackedLtpUrl : (typeof getOverallPnlUrl !== 'undefined' ? getOverallPnlUrl : null);
+        if (!url) return;
         
         try {
             const response = await fetch(url);
@@ -474,6 +476,45 @@ document.addEventListener('DOMContentLoaded', function() {
             console.error("Failed to fetch overall P&L:", error);
             pnlValueEl.textContent = 'Error';
         }
+    }
+    
+    // --- Modal Logic ---
+    const modals = document.querySelectorAll('.modal-overlay');
+
+    modals.forEach(modal => {
+        const modalId = modal.id;
+        const closeModal = () => {
+            modal.classList.remove('active');
+            sessionStorage.setItem(`${modalId}_shown`, 'true');
+        };
+        modal.querySelectorAll('.modal-close-btn, #remind-later-btn, .cancel-btn').forEach(btn => btn.addEventListener('click', closeModal));
+        modal.addEventListener('click', (event) => {
+            if (event.target === modal) closeModal();
+        });
+        const hasBeenShown = sessionStorage.getItem(`${modalId}_shown`) === 'true';
+        if (!hasBeenShown) {
+            if (modalId === 'disclaimer-modal' || modal.dataset.show === 'true') {
+                modal.classList.add('active');
+            }
+        }
+    });
+
+    // --- Account Deletion Modal ---
+    const deleteModal = document.getElementById('delete-account-modal');
+    const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+    let accountDeleteUrl = '';
+
+    function handleDeleteAccount(link) {
+        accountDeleteUrl = link.href;
+        if (deleteModal) deleteModal.classList.add('active');
+    }
+
+    if (confirmDeleteBtn) {
+        confirmDeleteBtn.addEventListener('click', () => {
+            if (accountDeleteUrl) {
+                window.location.href = accountDeleteUrl;
+            }
+        });
     }
 
     // --- Start all polling loops ---
