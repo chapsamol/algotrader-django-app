@@ -52,15 +52,12 @@ document.addEventListener('DOMContentLoaded', function() {
             event.currentTarget.classList.toggle('muted', !soundEnabled);
             playSound(soundEnabled ? highSynth : lowSynth, 'C4');
 
-            // --- START OF FIX ---
-            // If sound has just been turned OFF, remove all alert visuals immediately.
             if (!soundEnabled) {
                 bellIcon.classList.remove('vibrating');
                 document.querySelectorAll('.stock-alert-bell.vibrating').forEach(bell => {
                     bell.classList.remove('vibrating');
                 });
             }
-            // --- END OF FIX ---
         });
     }
     document.body.addEventListener('click', () => Tone.start(), { once: true });
@@ -181,7 +178,7 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(data => {
             alert(data.message);
             if (data.status === 'ok') {
-                payload.is_tracking_mode ? updateTrackedPrices() : updateDashboardData();
+                payload.is_tracking_mode ? updateTrackedPrices() : fetchAndUpdateDashboard();
                 updateOverallPnl();
             }
         })
@@ -226,7 +223,7 @@ document.addEventListener('DOMContentLoaded', function() {
             button.disabled = false;
             button.innerHTML = originalHtml;
             feather.replace();
-            updateDashboardData();
+            fetchAndUpdateDashboard();
             updateOverallPnl();
             if(trackingModeSwitch && trackingModeSwitch.checked) {
                 updateTrackedPrices();
@@ -267,14 +264,22 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     }
 
-    async function updateDashboardData() {
+    // --- NEW: Centralized and Robust Data Fetching and Rendering ---
+    
+    async function fetchAndUpdateDashboard() {
         try {
             const response = await fetch(dashboardDataUrl);
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
             const data = await response.json();
-            renderStockList('top-gaining-stocks', data.top_gainers, 'gainer');
-            renderStockList('top-losing-stocks', data.top_losers, 'loser');
-            renderSectorList('top-gaining-sectors', data.top_sectors);
-            renderSectorList('top-falling-sectors', data.bottom_sectors);
+
+            // Update all cards with the new data
+            updateCard('top-gaining-stocks', data.top_gainers, 'stock', 'gainer');
+            updateCard('top-losing-stocks', data.top_losers, 'stock', 'loser');
+            updateCard('top-gaining-sectors', data.top_sectors, 'sector', 'gainer');
+            updateCard('top-falling-sectors', data.bottom_sectors, 'sector', 'loser');
+            
             renderOpenPositions(data.grouped_trades);
 
             if (data.algotrades) renderAlgoTrades(data.algotrades);
@@ -282,11 +287,88 @@ document.addEventListener('DOMContentLoaded', function() {
             if (data.simulation_summary) updateSimulationSummary(data.simulation_summary);
 
         } catch (error) {
-            console.error("Failed to fetch dashboard data:", error);
+            console.error("Failed to fetch or render dashboard data:", error);
+            // Optionally, update UI to show a global error state
         }
     }
 
-    // --- START OF FIX ---
+    function updateCard(containerId, items, templateType, itemType) {
+        const container = document.getElementById(containerId);
+        if (!container) {
+            console.warn(`Container with ID #${containerId} not found.`);
+            return;
+        }
+
+        let content = '';
+        if (items && items.length > 0) {
+            content = items.map(item => 
+                templateType === 'stock' ? generateStockHTML(item, itemType) : generateSectorHTML(item)
+            ).join('');
+             if (templateType === 'stock') {
+                checkAlerts(items, itemType);
+            }
+        } else {
+            content = '<p class="empty-state">No data available.</p>';
+        }
+        
+        container.innerHTML = content;
+        feather.replace();
+    }
+
+    function generateStockHTML(stock, type) {
+        const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+        const changePrefix = type === 'gainer' ? '+' : '';
+        const highLowText = type === 'gainer' ? `H: ${stock.high}` : `L: ${stock.low}`;
+        const fnoIndicator = FNO_STOCKS.includes(stock.symbol) ? `<span class="fno-badge">F&O</span>` : '';
+        let signalIndicator = '';
+        if (type === 'gainer' && stock.open > 0 && stock.open === stock.low) {
+            signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
+        } else if (type === 'loser' && stock.open > 0 && stock.open === stock.high) {
+            signalIndicator = `<span class="signal-badge loser">O=H</span>`;
+        }
+
+        return `
+            <div class="stock-card" data-symbol="${stock.symbol}">
+                <div class="stock-title">
+                    <div class="symbol">
+                        <i data-feather="bell" class="icon stock-alert-bell"></i>
+                        <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>${fnoIndicator}${signalIndicator}
+                    </div>
+                    <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
+                </div>
+                <p class="stock-info">
+                    <span class="sector">${stock.sector}</span> | LTP: ₹${stock.ltp} | ${highLowText}
+                </p>
+                <div class="actions">
+                    <form class="trade-form" method="post">
+                        <input type="hidden" name="symbol" value="${stock.symbol}">
+                        <input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
+                        <input type="hidden" name="trade_type" value="CASH">
+                        <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}"><i data-feather="dollar-sign" class="icon"></i>Cash</button>
+                    </form>
+                    <form class="trade-form" method="post">
+                        <input type="hidden" name="symbol" value="${stock.symbol}">
+                        <input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
+                        <input type="hidden" name="transaction_type" value="BUY">
+                        <input type="hidden" name="trade_type" value="OPTION">
+                        <button type="submit" class="btn btn-purple"><i data-feather="file-text" class="icon"></i>${type === 'gainer' ? 'Call' : 'Put'}</button>
+                    </form>
+                    <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
+                </div>
+            </div>`;
+    }
+
+    function generateSectorHTML(sector) {
+        const isPositive = sector.change >= 0;
+        const changeColor = isPositive ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+        const changePrefix = isPositive ? '+' : '';
+        return `
+            <div class="list-item">
+                <span class="name">${sector.symbol}</span>
+                <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
+            </div>`;
+    }
+
     function checkAlerts(stocks, type) {
         if (!stocks || !bellIcon) return;
         let listHasAlerts = false;
@@ -304,11 +386,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (stock.ltp <= stock.low * loserThresholdMultiplier) { shouldAlert = true; }
             }
 
-            // Find the individual bell for this stock
             const stockCardElement = document.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`);
             const individualBell = stockCardElement ? stockCardElement.querySelector('.stock-alert-bell') : null;
-
-            // Condition for ANY alert (sound or visual) to happen is dependent on the master switch
+            
             const canAlert = soundEnabled && shouldAlert;
 
             if (canAlert) {
@@ -316,104 +396,21 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (!sessionStorage.getItem(key)) {
                     const synth = type === 'gainer' ? highSynth : lowSynth;
                     const note = type === 'gainer' ? 'G5' : 'C4';
-                    playSound(synth, note); // playSound already checks soundEnabled internally
+                    playSound(synth, note);
                     sessionStorage.setItem(key, 'true');
                 }
             } else {
-                // If alerts are disabled or condition is false, clear the session flag
                 sessionStorage.removeItem(key);
             }
             
-            // Toggle the visual alert for the individual bell based on the canAlert condition
             if (individualBell) {
                 individualBell.classList.toggle('vibrating', canAlert);
             }
         });
 
-        // Update the global state for this type of list
         hasActiveAlerts[type === 'gainer' ? 'gainers' : 'losers'] = listHasAlerts;
-
-        // The main bell should only vibrate if sound is enabled AND there are active alerts from any list
         const mainBellShouldVibrate = soundEnabled && (hasActiveAlerts.gainers || hasActiveAlerts.losers);
         bellIcon.classList.toggle('vibrating', mainBellShouldVibrate);
-    }
-    // --- END OF FIX ---
-
-    function renderStockList(containerId, items, type) {
-        const container = document.getElementById(containerId);
-        if (!container) return;
-        let content = '';
-        if (items && items.length > 0) {
-            items.forEach(stock => {
-                const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
-                const changePrefix = type === 'gainer' ? '+' : '';
-                const highLowText = type === 'gainer' ? `H: ${stock.high}` : `L: ${stock.low}`;
-                const fnoIndicator = FNO_STOCKS.includes(stock.symbol) ? `<span class="fno-badge">F&O</span>` : '';
-                let signalIndicator = '';
-                if (type === 'gainer' && stock.open > 0 && stock.open === stock.low) {
-                    signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
-                } else if (type === 'loser' && stock.open > 0 && stock.open === stock.high) {
-                    signalIndicator = `<span class="signal-badge loser">O=H</span>`;
-                }
-
-                content += `
-                    <div class="stock-card" data-symbol="${stock.symbol}">
-                        <div class="stock-title">
-                            <div class="symbol">
-                                <i data-feather="bell" class="icon stock-alert-bell"></i>
-                                <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>${fnoIndicator}${signalIndicator}
-                            </div>
-                            <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
-                        </div>
-                        <p class="stock-info">
-                            <span class="sector">${stock.sector}</span> | LTP: ₹${stock.ltp} | ${highLowText}
-                        </p>
-                        <div class="actions">
-                            <form class="trade-form" method="post">
-                                <input type="hidden" name="symbol" value="${stock.symbol}">
-                                <input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
-                                <input type="hidden" name="trade_type" value="CASH">
-                                <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}"><i data-feather="dollar-sign" class="icon"></i>Cash</button>
-                            </form>
-                            <form class="trade-form" method="post">
-                                <input type="hidden" name="symbol" value="${stock.symbol}">
-                                <input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
-                                <input type="hidden" name="transaction_type" value="BUY">
-                                <input type="hidden" name="trade_type" value="OPTION">
-                                <button type="submit" class="btn btn-purple"><i data-feather="file-text" class="icon"></i>${type === 'gainer' ? 'Call' : 'Put'}</button>
-                            </form>
-                            <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
-                        </div>
-                    </div>`;
-            });
-        } else {
-            content = '<p class="empty-state">Market Closed or No Data.</p>';
-        }
-        container.innerHTML = content;
-        feather.replace();
-
-        checkAlerts(items, type);
-    }
-
-    function renderSectorList(containerId, items) {
-        const container = document.getElementById(containerId);
-        if (!container) return;
-        let content = '';
-        if (items && items.length > 0) {
-            items.forEach(sector => {
-                const isPositive = sector.change >= 0;
-                const changeColor = isPositive ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
-                const changePrefix = isPositive ? '+' : '';
-                content += `
-                    <div class="list-item">
-                        <span class="name">${sector.symbol}</span>
-                        <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
-                    </div>`;
-            });
-        } else {
-            content = '<p class="empty-state">Market Closed or No Data.</p>';
-        }
-        container.innerHTML = content;
     }
     
     function renderOpenPositions(grouped_trades) {
@@ -621,15 +618,13 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-
     // --- Start all polling loops ---
-    updateDashboardData();
+    fetchAndUpdateDashboard();
     updateOverallPnl();
-    setInterval(updateDashboardData, 5000);
+    setInterval(fetchAndUpdateDashboard, 5000);
     setInterval(updateOverallPnl, 3000);
 
     if (trackingModeSwitch) {
         setInterval(updateTrackedPrices, 3000);
     }
 });
-

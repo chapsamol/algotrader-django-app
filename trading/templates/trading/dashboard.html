@@ -39,16 +39,14 @@
                 </div>
             </div>
             <span class="username">{{ user.username }}</span>
-            <!-- FIX: Added id="logout-form" to the form -->
             <form id="logout-form" action="{% url 'logout' %}" method="post">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-secondary" title="Logout"><i data-feather="log-out" class="icon"></i></button>
             </form>
         </nav>
     </header>
- 
+
     <main class="main-content">
-         <!-- FIX: Moved Notification Bell to its own card -->
         <div class="card" id="notification-card">
             <p>Sound Alerts</p>
             <button id="notification-bell" class="btn btn-secondary active" title="Toggle Alert Sounds">
@@ -90,19 +88,19 @@
         <div class="four-column-grid">
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="trending-up"></i>Top Gainers</h3>
-                <div id="top-gaining-stocks"></div>
+                <div id="top-gaining-stocks" class="stock-list-container"></div>
             </div>
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="trending-down"></i>Top Losers</h3>
-                <div id="top-losing-stocks"></div>
+                <div id="top-losing-stocks" class="stock-list-container"></div>
             </div>
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="pie-chart"></i>Top Sectors</h3>
-                <div id="top-gaining-sectors"></div>
+                <div id="top-gaining-sectors" class="stock-list-container"></div>
             </div>
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="pie-chart"></i>Falling Sectors</h3>
-                <div id="top-falling-sectors"></div>
+                <div id="top-falling-sectors" class="stock-list-container"></div>
             </div>
         </div>
 
@@ -127,21 +125,21 @@
         <div id="live-tracking-table-container" class="card" style="display: none;">
              <h3 class="card-header"><i data-feather="crosshair"></i> Open Positions (Tracking Mode)</h3>
              <div class="table-container">
-                <table id="superuser-tracking-table">
-                    <thead>
-                        <tr>
-                            <th>Symbol</th>
-                            <th>Type</th>
-                            <th>Entry Price</th>
-                            <th>LTP</th>
-                            <th>P&L</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <!-- Rows will be dynamically added by dashboard.js -->
-                    </tbody>
-                </table>
+                 <table id="superuser-tracking-table">
+                     <thead>
+                         <tr>
+                             <th>Symbol</th>
+                             <th>Type</th>
+                             <th>Entry Price</th>
+                             <th>LTP</th>
+                             <th>P&L</th>
+                             <th>Actions</th>
+                         </tr>
+                     </thead>
+                     <tbody>
+                         <!-- Rows will be dynamically added by dashboard.js -->
+                     </tbody>
+                 </table>
              </div>
         </div>
         {% endif %}
@@ -421,5 +419,3 @@
     <script src="{% static 'js/dashboard.js' %}"></script>
 </body>
 </html>
-
-
