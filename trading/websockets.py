@@ -1232,7 +1232,7 @@ class LiveTickerManager:
                 instrument['close'] = tick.get('close', instrument.get('close', 0))
 
             # --- ONLY cumulative 'volume' handling (defensive) ---
-            raw_vol = tick.get('volume') or tick.get('total_traded_quantity') or tick.get('total_volume') or tick.get('qty') or None
+            raw_vol = tick.get('volume_traded') or tick.get('volume') or tick.get('total_traded_quantity') or tick.get('total_volume') or tick.get('qty') or None
             if raw_vol is not None:
                 try:
                     instrument['volume'] = int(raw_vol)
