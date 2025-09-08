@@ -53,6 +53,8 @@ INSTALLED_APPS = [
 # --- FIX: Removed duplicate SecurityMiddleware ---
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'trading.middleware.SimpleIpRateLimitMiddleware',
+    'trading.middleware.BlockWordpressScansMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -661,4 +663,12 @@ LOGGING = {
         'handlers': ['console'],
         'level': 'INFO',
     },
+}
+
+# --- NEW: Configuration for IP Rate Limiting Middleware ---
+# --- NEW: Configuration for IP Rate Limiting Middleware ---
+IP_RATE_LIMIT = {
+    "requests": 100,      # Number of allowed requests
+    "window": 60,         # Time window in seconds (1 minute)
+    "block_seconds": 300, # How long to block the IP after exceeding the limit (5 minutes)
 }
