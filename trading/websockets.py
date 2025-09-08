@@ -1192,13 +1192,7 @@ class LiveTickerManager:
             logger.error(f"WEBSOCKET_ORDER_UPDATE: Error processing order update: {e}", exc_info=True)
 
     def on_ticks(self, ws, ticks):
-        """
-        Primary tick handler. Normalizes keys, stores cumulative 'volume' only
-        (plus LTP/OHLC/change). Defensive parsing to avoid crashes.
-        """
-         """
-        Primary tick handler...
-        """
+    
         # --- TEMPORARY DIAGNOSTIC ---
         if ticks:
             logger.info(f"RAW TICK RECEIVED: {ticks[0]}")
