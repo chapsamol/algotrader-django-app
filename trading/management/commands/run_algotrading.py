@@ -256,6 +256,7 @@ class TradingClient:
                         is_open_low = stock_data['open'] == stock_data['low'] and stock_data['open'] > 0
                         
                         if is_breakout and is_open_low:
+                            logger.info(f"symbol: {symbol}, ltp: {stock_data['ltp']}, high: {stock_data['high']}, open: {stock_data['open']}, low: {stock_data['low']}")
                             # <<< --- SIMPLIFIED: Direct check, no double-fetch --- >>>
                             limits = circuit_limits.get(symbol)
                             if limits and stock_data['ltp'] >= limits.get('upper', float('inf')):
@@ -285,6 +286,7 @@ class TradingClient:
                         is_open_high = stock_data['open'] == stock_data['high'] and stock_data['open'] > 0
 
                         if is_breakdown and is_open_high:
+                            logger.info(f"symbol: {symbol}, ltp: {stock_data['ltp']}, high: {stock_data['high']}, open: {stock_data['open']}, low: {stock_data['low']}")
                             # <<< --- SIMPLIFIED: Direct check, no double-fetch --- >>>
                             limits = circuit_limits.get(symbol)
                             if limits and stock_data['ltp'] <= limits.get('lower', -float('inf')):
