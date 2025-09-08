@@ -1196,6 +1196,13 @@ class LiveTickerManager:
         Primary tick handler. Normalizes keys, stores cumulative 'volume' only
         (plus LTP/OHLC/change). Defensive parsing to avoid crashes.
         """
+         """
+        Primary tick handler...
+        """
+        # --- TEMPORARY DIAGNOSTIC ---
+        if ticks:
+            logger.info(f"RAW TICK RECEIVED: {ticks[0]}")
+        # --- END DIAGNOSTIC ---
         for tick in ticks:
             token = tick.get('instrument_token') or tick.get('token') or tick.get('instrumentToken')
             if token is None:
