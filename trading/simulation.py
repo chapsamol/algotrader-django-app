@@ -28,7 +28,7 @@ def is_simulation_window_open():
     ist = pytz.timezone('Asia/Kolkata')
     now = datetime.now(ist)
     # --- FIX: Changed the simulation window to 9:15 AM - 3:30 PM ---
-    sim_open = dt_time(9, 15, 10)
+    sim_open = dt_time(9, 15, 5)
     sim_close = dt_time(15, 30, 0)
     return now.weekday() < 5 and sim_open <= now.time() <= sim_close
 
@@ -158,7 +158,7 @@ class SimulationBot:
             # --- FIX: Check the daily trade limit before placing a new trade ---
             current_trades = int(self.redis_client.get(self.trade_count_key) or 0)
             if current_trades >= 20:
-                sim_logger.info(f"SIM ({self.user.username}): Daily trade limit of 4 reached. Skipping new trade for {stock['symbol']}.")
+                sim_logger.info(f"SIM ({self.user.username}): Daily trade limit of 20 reached. Skipping new trade for {stock['symbol']}.")
                 return
 
             symbol, lot_size = self.find_option_contract(stock['symbol'], stock['ltp'], option_type)
@@ -190,7 +190,7 @@ class SimulationBot:
             self.redis_client.sadd(self.traded_symbols_key, stock['symbol'])
             # --- FIX: Increment the trade counter after successfully placing a trade ---
             self.redis_client.incr(self.trade_count_key)
-            sim_logger.info(f"SIM ENTRY ({current_trades + 1}/4): {symbol} at {entry_price} for {stock['symbol']}.")
+            sim_logger.info(f"SIM ENTRY ({current_trades + 1}/20): {symbol} at {entry_price} for {stock['symbol']}.")
         except Exception as e:
             sim_logger.error(f"SIM ({self.user.username}): Error entering trade for {stock['symbol']}: {e}")
 
@@ -289,28 +289,49 @@ class SimulationBot:
                 gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
                 losers = json.loads(top_losers_raw) if top_losers_raw else []
 
+                # --- Fetch and process sector data ---
+                top_sectors_raw = self.redis_client.get('top_sectors')
+                bottom_sectors_raw = self.redis_client.get('bottom_sectors')
+                top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
+                bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+                
+                # --- MODIFIED: Restrict to only the top 2 sectors ---
+                top_gaining_sector_names = {s['symbol'] for s in top_sectors[:2]}
+                top_losing_sector_names = {s['symbol'] for s in bottom_sectors[:2]}
+
                 fno_stocks = set(settings.SIMULATION_FNO_STOCKS)
-                traded_today = self.redis_client.smembers(self.traded_symbols_key)
+                traded_today_raw = self.redis_client.smembers(self.traded_symbols_key)
+                traded_today = {s.decode('utf-8') for s in traded_today_raw}
                 
                 for stock_candidate in gainers:
                     symbol = stock_candidate['symbol']
-                    if symbol in fno_stocks and symbol not in traded_today:
+                    stock_sector = stock_candidate.get('sector')
+                    if symbol in fno_stocks and symbol not in traded_today and stock_sector in top_gaining_sector_names:
                         real_time_stock_data = live_ohlc_data.get(symbol)
                         if not real_time_stock_data:
                             continue
                         
-                        if real_time_stock_data.get('open') == real_time_stock_data.get('low') and real_time_stock_data.get('ltp') >= real_time_stock_data.get('high'):
+                        stock_volume = real_time_stock_data.get('volume', 0)
+                        if real_time_stock_data.get('open') == real_time_stock_data.get('low') and \
+                           real_time_stock_data.get('ltp') >= real_time_stock_data.get('high') and \
+                           stock_volume > 5000:
+                            
                             real_time_stock_data['symbol'] = symbol
                             self.place_sim_trade(real_time_stock_data, 'CE')
                 
                 for stock_candidate in losers:
                     symbol = stock_candidate['symbol']
-                    if symbol in fno_stocks and symbol not in traded_today:
+                    stock_sector = stock_candidate.get('sector')
+                    if symbol in fno_stocks and symbol not in traded_today and stock_sector in top_losing_sector_names:
                         real_time_stock_data = live_ohlc_data.get(symbol)
                         if not real_time_stock_data:
                             continue
                         
-                        if real_time_stock_data.get('open') == real_time_stock_data.get('high') and real_time_stock_data.get('ltp') <= real_time_stock_data.get('low'):
+                        stock_volume = real_time_stock_data.get('volume', 0)
+                        if real_time_stock_data.get('open') == real_time_stock_data.get('high') and \
+                           real_time_stock_data.get('ltp') <= real_time_stock_data.get('low') and \
+                           stock_volume > 5000:
+
                             real_time_stock_data['symbol'] = symbol
                             self.place_sim_trade(real_time_stock_data, 'PE')
 
@@ -353,3 +374,4 @@ def stop_simulation():
             simulation_thread_manager['bot_instance'] = None
         else:
             sim_logger.warning("Simulation stop requested, but it was not running.")
+
