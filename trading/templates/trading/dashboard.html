@@ -20,13 +20,12 @@
         <h1>Intraday Momentum Scanner</h1>
         <nav class="user-info">
             <a href="{% url 'academy' %}" class="btn btn-secondary"><i data-feather="book-open" class="icon"></i> Academy</a>
-            
             <a href="{% url 'volatility_scanner' %}" class="btn btn-secondary"><i data-feather="search" class="icon"></i> Scanners</a>
             <a href="{% url 'backtester' %}" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i> Backtester</a>
             <a href="{% url 'custom_solutions' %}" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i> Custom AlgoTrading Service</a>
             <a href="{% url 'chartink_scanner' %}" class="btn btn-secondary"><i data-feather="trending-up" class="icon"></i> Chartink Algo</a>
             <a href="{% url 'subscription' %}" class="btn btn-secondary"><i data-feather="credit-card" class="icon"></i> Subscription</a>
-            
+
             <div class="dropdown">
                 <button class="btn btn-secondary"><i data-feather="help-circle" class="icon"></i> Help</button>
                 <div class="dropdown-content">
@@ -34,10 +33,9 @@
                     <a href="{% url 'api_setup_guide' %}">API Setup</a>
                     <a href="{% url 'volatility_dashboard' %}">Volatility Dashboard</a>
                     <a href="{% url 'class_recordings' %}">Class Recordings</a>
-                    <a href="{% url 'contact' %}">Contact Us</a>
-
                 </div>
             </div>
+
             <span class="username">{{ user.username }}</span>
             <form id="logout-form" action="{% url 'logout' %}" method="post">
                 {% csrf_token %}
@@ -88,19 +86,31 @@
         <div class="four-column-grid">
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="trending-up"></i>Top Gainers</h3>
-                <div id="top-gaining-stocks" class="stock-list-container"></div>
+                <!-- FIX: Added class for consistent styling and added a loading state -->
+                <div id="top-gaining-stocks" class="stock-list-container">
+                    <p class="empty-state">Loading...</p>
+                </div>
             </div>
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="trending-down"></i>Top Losers</h3>
-                <div id="top-losing-stocks" class="stock-list-container"></div>
+                <!-- FIX: Added class for consistent styling and added a loading state -->
+                <div id="top-losing-stocks" class="stock-list-container">
+                    <p class="empty-state">Loading...</p>
+                </div>
             </div>
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="pie-chart"></i>Top Sectors</h3>
-                <div id="top-gaining-sectors" class="stock-list-container"></div>
+                <!-- FIX: Added class for consistent styling and added a loading state -->
+                <div id="top-gaining-sectors" class="stock-list-container">
+                    <p class="empty-state">Loading...</p>
+                </div>
             </div>
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="pie-chart"></i>Falling Sectors</h3>
-                <div id="top-falling-sectors" class="stock-list-container"></div>
+                <!-- FIX: Added class for consistent styling and added a loading state -->
+                <div id="top-falling-sectors" class="stock-list-container">
+                    <p class="empty-state">Loading...</p>
+                </div>
             </div>
         </div>
 
@@ -354,7 +364,6 @@
     </div>
 
 
-    <!-- FIX: This now checks the correct context variable from the view -->
     {% if should_show_2fa_prompt %}
     <div id="2fa-prompt-modal" class="modal-overlay" data-show="true">
         <div class="modal-content">
@@ -371,7 +380,6 @@
     </div>
     {% endif %}
     
-    <!-- FIX: This now checks the correct context variable from the view -->
     {% if show_2fa_success_popup %}
     <div id="2fa-success-modal" class="modal-overlay" data-show="true">
         <div class="modal-content">
