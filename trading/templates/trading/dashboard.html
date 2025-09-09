@@ -67,7 +67,7 @@
             </p>
         </div>
         {% endif %}
-          <!-- --- Live Trade Tracker Toggle (Superuser Only) --- -->
+         <!-- --- Live Trade Tracker Toggle (Superuser Only) --- -->
         {% if user.is_superuser %}
         <div class="card" id="superuser-mode-selector">
             <div class="mode-toggle-container">
@@ -125,21 +125,21 @@
         <div id="live-tracking-table-container" class="card" style="display: none;">
              <h3 class="card-header"><i data-feather="crosshair"></i> Open Positions (Tracking Mode)</h3>
              <div class="table-container">
-                 <table id="superuser-tracking-table">
-                     <thead>
-                         <tr>
-                             <th>Symbol</th>
-                             <th>Type</th>
-                             <th>Entry Price</th>
-                             <th>LTP</th>
-                             <th>P&L</th>
-                             <th>Actions</th>
-                         </tr>
-                     </thead>
-                     <tbody>
-                         <!-- Rows will be dynamically added by dashboard.js -->
-                     </tbody>
-                 </table>
+                <table id="superuser-tracking-table">
+                    <thead>
+                        <tr>
+                            <th>Symbol</th>
+                            <th>Type</th>
+                            <th>Entry Price</th>
+                            <th>LTP</th>
+                            <th>P&L</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Rows will be dynamically added by dashboard.js -->
+                    </tbody>
+                </table>
              </div>
         </div>
         {% endif %}
@@ -243,7 +243,7 @@
 
                 <details style="margin-top: 1rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Options Trading Settings</summary>
-                      <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
+                     <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
                     <form class="ajax-form" action="{% url 'update_options_trading_settings' account.id %}" method="POST" data-feedback-id="feedback-options-{{ account.id }}" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_options_forms|get_item:account.id %}
@@ -328,10 +328,7 @@
             </div>
         </div>
         {% endif %}
-
-        <!-- CHANGE: This modal is now controlled by a Django variable -->
-        {% if show_disclaimer_popup %}
-        <div id="disclaimer-modal" class="modal-overlay" data-show="true">
+        <div id="disclaimer-modal" class="modal-overlay">
             <div class="modal-content">
                 <button id="close-disclaimer-btn" class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
                 <h2 class="modal-title"><i data-feather="alert-triangle"></i> Disclaimer</h2>
@@ -342,8 +339,6 @@
                 </div>
             </div>
         </div>
-        {% endif %}
-
         <div id="delete-account-modal" class="modal-overlay">
         <div class="modal-content">
             <button class="modal-close-btn cancel-btn"><i data-feather="x" class="icon"></i></button>
@@ -358,7 +353,7 @@
             </div>
         </div>
     </div>
-        {% if show_2fa_popup %}
+        {% if request.session.show_2fa_popup %}
         <div id="2fa-prompt-modal" class="modal-overlay" data-show="true">
             <div class="modal-content">
                 <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account (Download Google Authenticator app from Play Store or Mac Store by Google Inc)</h2>
@@ -372,7 +367,7 @@
             </div>
         </div>
         {% endif %}
-        {% if show_2fa_success_popup %}
+        {% if request.session.show_2fa_success_popup %}
         <div id="2fa-success-modal" class="modal-overlay" data-show="true">
             <div class="modal-content">
                 <button id="close-success-btn" class="modal-close-btn"><i data-feather="x" style="width: 24px; height: 24px;"></i></button>
@@ -415,10 +410,7 @@
 
         const squareOffTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_tracker_trade' '0' %}{% else %}null{% endif %}";
         const squareOffAllTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_all_tracker_trades' %}{% else %}null{% endif %}";
-        
-        // This variable is no longer used in the new JS, but kept for compatibility if you have other scripts using it.
-        const getOverallPnlUrl = "{% url 'get_overall_pnl' %}";
     </script>
-    <script src="{% static 'js/dashboard.js' %}"></script> <!-- CHANGE: Point to the new JS file -->
+    <script src="{% static 'js/dashboard.js' %}"></script>
 </body>
 </html>
