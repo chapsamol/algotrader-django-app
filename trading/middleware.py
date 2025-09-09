@@ -1,4 +1,4 @@
-# myapp/middleware.py
+# trading/middleware.py
 import logging
 import re
 import time
@@ -6,7 +6,7 @@ import time
 from django.conf import settings
 from django.contrib import auth, messages
 from django.core.cache import cache
-from django.http import HttpResponseForbidden
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -35,7 +35,6 @@ DEFAULT_BLOCK_USER_AGENTS = [
     r"libwww-perl",
 ]
 
-# Simple helper to get client IP (works behind proxies like Cloudflare if configured)
 def get_client_ip(request):
     """
     Retrieves the client's IP address, accounting for proxy servers.
@@ -67,20 +66,28 @@ class BlockWordpressScansMiddleware(MiddlewareMixin):
         self.block_paths = [p.rstrip("/") for p in self.block_paths]
         self.exclude_paths = [p.rstrip("/") for p in self.exclude_paths]
 
+    def path_matches_block(self, path):
+        # Check prefix or exact matches, but be careful not to over-match short tokens
+        p = path.rstrip("/")
+        for bp in self.block_paths:
+            bp_norm = bp.rstrip("/")
+            if p == bp_norm or p.startswith(bp_norm + "/") or p.startswith(bp_norm):
+                return True
+        return False
+
     def process_request(self, request):
         path = request.path.rstrip("/")
+
         # allow health checks and known good endpoints
         for ex in self.exclude_paths:
-            if path.startswith(ex):
+            if path.startswith(ex.rstrip("/")):
                 return None
 
         # 1) Path based blocking
-        for bp in self.block_paths:
-            # if block path is a prefix (like /wp-admin) or exact file path
-            if path == bp or path.startswith(bp + "/") or path.startswith(bp):
-                logger.warning("Blocked suspicious path request: path=%s ip=%s ua=%s",
-                                 request.path, get_client_ip(request), request.META.get("HTTP_USER_AGENT"))
-                return HttpResponseForbidden("Forbidden")
+        if self.path_matches_block(request.path):
+            logger.warning("Blocked suspicious path request: path=%s ip=%s ua=%s",
+                             request.path, get_client_ip(request), request.META.get("HTTP_USER_AGENT"))
+            return HttpResponseForbidden("Forbidden")
 
         # 2) User-Agent based blocking
         ua = request.META.get("HTTP_USER_AGENT", "")
@@ -96,62 +103,112 @@ class BlockWordpressScansMiddleware(MiddlewareMixin):
 
 class SimpleIpRateLimitMiddleware(MiddlewareMixin):
     """
-    Very lightweight rate-limiter per IP using Django cache.
-    Configurable via Django settings:
-      IP_RATE_LIMIT = {
-          "requests": 60,       # allowed requests
-          "window": 60,         # seconds
-          "block_seconds": 300, # block duration after exceeding (optional)
-          "cache_prefix": "rl:",# cache key prefix
-      }
-    IMPORTANT: For reliable cross-dyno behavior use a shared cache (Redis) as your Django cache backend.
+    Improved IP rate-limiter:
+     - Configurable via settings.IP_RATE_LIMIT (requests, window, block_seconds, cache_prefix)
+     - Applies only to configured paths and methods (defaults to POST /login/)
+     - Skips rate-limiting for authenticated users and optionally for superusers/staff
+     - Returns HTTP 429 with Retry-After header when blocked
+    IMPORTANT: Use a shared cache backend (Redis) on Heroku for cross-dyno correctness.
     """
 
     def __init__(self, get_response=None):
         super().__init__(get_response)
-        cfg = getattr(settings, "IP_RATE_LIMIT", None) or {}
+        cfg = getattr(settings, "IP_RATE_LIMIT", {}) or {}
+        # Basic limits
         self.requests_allowed = int(cfg.get("requests", 60))
         self.window = int(cfg.get("window", 60))
         self.block_seconds = int(cfg.get("block_seconds", 300))
         self.cache_prefix = cfg.get("cache_prefix", "rl:")
 
+        # Paths (prefix match) & methods to apply to
+        self.paths = getattr(settings, "IP_RATE_LIMIT_PATHS", [reverse("login")])
+        self.methods = getattr(settings, "IP_RATE_LIMIT_METHODS", ["POST"])
+
+        # Skip flags
+        self.skip_for_authenticated = getattr(settings, "IP_RATE_LIMIT_SKIP_AUTHENTICATED", True)
+        self.skip_for_superuser = getattr(settings, "IP_RATE_LIMIT_SKIP_SUPERUSER", True)
+        self.skip_for_staff = getattr(settings, "IP_RATE_LIMIT_SKIP_STAFF", True)
+
+    def path_matches(self, path):
+        p = path.rstrip("/")
+        for cfg_p in self.paths:
+            cfg_norm = cfg_p.rstrip("/")
+            if p == cfg_norm or p.startswith(cfg_norm + "/") or p.startswith(cfg_norm):
+                return True
+        return False
+
     def process_request(self, request):
+        # Defensive: in case session/auth middleware wasn't loaded, gracefully continue.
+        user = getattr(request, "user", None)
+
+        # Skip rate-limiting for authenticated users if configured
+        if self.skip_for_authenticated and user and getattr(user, "is_authenticated", False):
+            return None
+
+        if user and self.skip_for_superuser and getattr(user, "is_superuser", False):
+            return None
+
+        if user and self.skip_for_staff and getattr(user, "is_staff", False):
+            return None
+
+        # Only apply limiter to configured paths and methods
+        try:
+            path = request.path_info or request.path
+        except Exception:
+            path = request.path
+
+        if not self.path_matches(path):
+            return None
+
+        if self.methods and request.method.upper() not in [m.upper() for m in self.methods]:
+            return None
+
+        # Use IP as key
         ip = get_client_ip(request) or "unknown"
         key = f"{self.cache_prefix}{ip}"
         blocked_key = f"{key}:blocked"
 
-        # if currently blocked
+        # If currently blocked
         if cache.get(blocked_key):
+            retry_after = cache.ttl(blocked_key) if hasattr(cache, "ttl") else None
+            headers = {}
+            if retry_after is not None:
+                headers["Retry-After"] = str(retry_after)
             logger.warning("Rate-limited (blocked) ip=%s path=%s ua=%s", ip, request.path, request.META.get("HTTP_USER_AGENT"))
-            return HttpResponseForbidden("Too many requests")
+            return HttpResponse("Too Many Requests", status=429, headers=headers)
 
-        # value stored in cache will be a tuple (count, window_start)
+        # Get or create counter
         data = cache.get(key)
         now = int(time.time())
         if not data:
+            # store (count, window_start)
             cache.set(key, (1, now), timeout=self.window)
             return None
 
         count, window_start = data
-        # if still in same window
-        if now - window_start < self.window:
-            count += 1
-            # update
-            cache.set(key, (count, window_start), timeout=self.window - (now - window_start))
+        elapsed = now - int(window_start)
+        if elapsed < self.window:
+            count = int(count) + 1
+            # update with remaining TTL
+            remaining_timeout = max(self.window - elapsed, 1)
+            cache.set(key, (count, window_start), timeout=remaining_timeout)
             if count > self.requests_allowed:
-                # mark blocked
+                # set blocked key for block_seconds
                 cache.set(blocked_key, 1, timeout=self.block_seconds)
                 logger.warning("IP exceeded rate limit: ip=%s count=%s path=%s", ip, count, request.path)
-                return HttpResponseForbidden("Too many requests")
+                headers = {"Retry-After": str(self.block_seconds)}
+                return HttpResponse("Too Many Requests", status=429, headers=headers)
         else:
-            # new window
+            # window expired -> reset
             cache.set(key, (1, now), timeout=self.window)
 
         return None
 
+
 class AdminAccessMiddleware:
     """
     Middleware to handle security for admin panel access.
+    (keeps behavior from your prior implementation)
     """
     def __init__(self, get_response):
         self.get_response = get_response
@@ -191,6 +248,7 @@ class AdminAccessMiddleware:
 
         return self.get_response(request)
 
+
 class SubscriptionCheckMiddleware:
     """
     Middleware to check if a regular user has an active subscription for specific features.
@@ -199,9 +257,11 @@ class SubscriptionCheckMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        if not request.user.is_authenticated:
+        # If not authenticated, skip subscription checks (views like login/signup should be allowed)
+        if not getattr(request, "user", None) or not request.user.is_authenticated:
             return self.get_response(request)
 
+        # allow superuser always
         if request.user.is_superuser:
             return self.get_response(request)
 
@@ -289,4 +349,3 @@ class SubscriptionCheckMiddleware:
             return redirect('subscription')
 
         return self.get_response(request)
-

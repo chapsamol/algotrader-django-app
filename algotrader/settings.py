@@ -1,4 +1,3 @@
-
 # algotrader/settings.py
 
 import os
@@ -50,22 +49,34 @@ INSTALLED_APPS = [
     'trading',
 ]
 
-# --- FIX: Removed duplicate SecurityMiddleware ---
+# --------------------------------------------------
+# Middleware ordering note:
+# - SessionMiddleware and AuthenticationMiddleware MUST come before any middleware
+#   that depends on request.user or session (like the rate limiter)
+# - Place app-level security middleware after authentication is available
+# --------------------------------------------------
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
-    'trading.middleware.SimpleIpRateLimitMiddleware',
-    'trading.middleware.BlockWordpressScansMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
+
+    # Sessions & auth first so later middleware can inspect request.user
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django_otp.middleware.OTPMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
-    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+
+    # App-level security middleware (now safe to use request.user)
+    'trading.middleware.SimpleIpRateLimitMiddleware',
+    'trading.middleware.BlockWordpressScansMiddleware',
     'trading.middleware.SubscriptionCheckMiddleware',
     'trading.middleware.AdminAccessMiddleware',
+
+    # Axes for brute-force protection (can be after auth); adjust if needed
     'axes.middleware.AxesMiddleware',
+
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
 
@@ -88,9 +99,8 @@ CACHES = {
         "OPTIONS": {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
             "CONNECTION_POOL_KWARGS": {
-                # --- SECURITY NOTE: This is a common requirement for Heroku Redis. ---
-                # For maximum security, you would use 'required' and provide a CA cert.
-                "ssl_cert_reqs": None 
+                # --- SECURITY NOTE: for Heroku Redis you may need SSL options ---
+                "ssl_cert_reqs": None
             }
         }
     }
@@ -100,6 +110,9 @@ if REDIS_URL and REDIS_URL.startswith("rediss://"):
     CACHES["default"]["OPTIONS"]["CONNECTION_KWARGS"] = {
         "ssl_cert_reqs": None
     }
+
+# If REDIS_URL is not set, Django will still try to use this config; during local development
+# you can override by setting REDIS_URL to a local redis server or change CACHES accordingly.
 
 # --- NEW: Upgraded Password Hasher ---
 PASSWORD_HASHERS = [
@@ -120,23 +133,21 @@ SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SECURE = True
 
 # --- Brute-Force Protection (Axes) ---
-# --- FIX: Removed duplicate AXES_COOLOFF_TIME ---
 AXES_FAILURE_LIMIT = 5  # Lock out after 5 failed attempts for regular users
-AXES_COOLOFF_TIME = 1  # 1-hour lockout period
+AXES_COOLOFF_TIME = 1  # 1-hour lockout period (check axes docs if you prefer timedelta)
 AXES_LOCKOUT_TEMPLATE = 'trading/registration/lockout.html'
 AXES_RESET_ON_SUCCESS = True
 AXES_CACHE = 'default'
 AXES_ENABLED = True
 AXES_LOCKOUT_PARAMETERS = ["username", "ip_address"]
 AXES_IPWARE_META_PRECEDENCE_ORDER = ["HTTP_X_FORWARDED_FOR", "REMOTE_ADDR"]
-# AXES_HANDLER = 'axes.handlers.cache.AxesCacheHandler'
+# Use database handler if you need persistent logs; cache handler is faster but ephemeral
 AXES_HANDLER = "axes.handlers.database.AxesDatabaseHandler"
 
 AXES_ADMIN_LOGIN_FAILURE_LIMIT = 3
 AXES_ADMIN_LOGIN_COOLOFF_TIME = timedelta(minutes=10)
 
 # --- Production Security Headers ---
-# --- NEW: Trust proxy headers for HTTPS detection (CRITICAL for Heroku) ---
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 USE_X_FORWARDED_HOST = True
 
@@ -159,10 +170,7 @@ CSP_IMG_SRC = ("'self'", "data:")
 ROOT_URLCONF = 'algotrader.urls'
 WSGI_APPLICATION = 'algotrader.wsgi.application'
 ADMIN_SESSION_TIMEOUT_MINUTES = 10
-# --- FIX: Removed duplicate OTP_TOTP_ISSUER ---
 OTP_TOTP_ISSUER = 'AlgoTrader'
-
-ROOT_URLCONF = 'algotrader.urls'
 
 TEMPLATES = [
     {
@@ -180,8 +188,6 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = 'algotrader.wsgi.application'
-
 # --- Database Configuration with Connection Pooling ---
 if 'DATABASE_URL' in os.environ:
     # Use the new DATABASE_POOL_URL provided by the pgbouncer add-on
@@ -197,9 +203,6 @@ else:
         }
     }
 
-# if 'DATABASE_URL' in os.environ:
-#     DATABASES['default'] = dj_database_url.config(conn_max_age=600, ssl_require=True)
-
 STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 STATICFILES_DIRS = [os.path.join(BASE_DIR, 'static')]
@@ -212,6 +215,7 @@ LOGOUT_REDIRECT_URL = 'login'
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
 TELEGRAM_CHAT_ID = os.environ.get('TELEGRAM_CHAT_ID', '')
 
+# (Large stock mappings preserved as-is)
 STOCK_INDEX_MAPPING = {
     'TVSMOTOR': 'NIFTY AUTO',
     'MARUTI': 'NIFTY AUTO',
@@ -507,6 +511,7 @@ STOCK_INDEX_MAPPING = {
     'SUPREMEIND': 'NIFTY INDIA MFG',
     'FLUOROCHEM': 'NIFTY INDIA MFG'
 }
+
 # NSE sector index symbols
 INDEX_SYMBOLS = [
     'NIFTY METAL', 'NIFTY INDIA MFG', 'NIFTY FINSEREXBNK', 'NIFTY INFRA',
@@ -516,9 +521,6 @@ INDEX_SYMBOLS = [
     'NIFTY AUTO', 'NIFTY BANK', 'NIFTY MEDIA', 'NIFTY IND DIGITAL',
     'NIFTY PHARMA', 'NIFTY IND TOURISM', 'NIFTY CAPITAL MKT', 'NIFTY OIL AND GAS'
 ]
-
-
-
 
 # New list of F&O stocks specifically for simulation
 SIMULATION_FNO_STOCKS = [
@@ -552,6 +554,7 @@ SIMULATION_FNO_STOCKS = [
     "TIINDIA", "UNOMINDA", "UPL", "ULTRACEMCO", "UNIONBANK", "UNITDSPR", "VBL", "VEDL",
     "IDEA", "VOLTAS", "WIPRO", "YESBANK", "ZYDUSLIFE"
 ]
+
 NIFTY500_STOCKS=['ACMESOLAR', 'LAURUSLABS', 'VIJAYA', 'CHENNPETRO', 'ECLERX', 'AADHARHFC', 
 'ADANIGREEN', 'MPHASIS', 'SHRIRAMFIN', 'AMBER', 'CIPLA', 'SYRMA', 'DABUR', 
 'PAYTM', 'MEDANTA', 'RAMCOCEM', 'COFORGE', 'AFFLE', 'GLAND', 'INTELLECT', 
@@ -615,7 +618,6 @@ NIFTY50_STOCKS  = [
 ]
 
 # Logging Configuration
-# Logging Configuration
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
@@ -665,10 +667,25 @@ LOGGING = {
     },
 }
 
-# --- NEW: Configuration for IP Rate Limiting Middleware ---
-# --- NEW: Configuration for IP Rate Limiting Middleware ---
+# --- Configuration for IP Rate Limiting Middleware ---
+# This application-level rate limiter should be scoped to sensitive endpoints (e.g. POST /login/)
+# and skip logged-in users to avoid blocking legitimate refreshes.
 IP_RATE_LIMIT = {
-    "requests": 100,      # Number of allowed requests
-    "window": 60,         # Time window in seconds (1 minute)
-    "block_seconds": 300, # How long to block the IP after exceeding the limit (5 minutes)
+    "requests": 10,      # Number of allowed requests in the window (tuned for login POSTs)
+    "window": 60,        # Time window in seconds (1 minute)
+    "block_seconds": 300,# How long to block the IP after exceeding the limit (5 minutes)
+    "cache_prefix": "rl:",
 }
+
+# apply rate limit only to login POST by default
+IP_RATE_LIMIT_PATHS = [
+    '/login/',
+]
+IP_RATE_LIMIT_METHODS = ['POST']
+
+# Skip rate limiting for authenticated users/staff/superusers (avoid blocking refreshes)
+IP_RATE_LIMIT_SKIP_AUTHENTICATED = True
+IP_RATE_LIMIT_SKIP_SUPERUSER = True
+IP_RATE_LIMIT_SKIP_STAFF = True
+
+# END OF SETTINGS FILE
