@@ -255,9 +255,7 @@ class TradingClient:
                         is_breakout = stock_data['ltp'] >= stock_data['high']
                         is_open_low = stock_data['open'] == stock_data['low'] and stock_data['open'] > 0
                         volume = stock_data.get('volume', 0)
-                        logger.info(f"symbol: {symbol}, ltp: {stock_data['ltp']}, high: {stock_data['high']}, open: {stock_data['open']}, low: {stock_data['low']}, volume: {volume}")
                         if is_breakout and is_open_low and volume > 5000:
-                            logger.info(f"symbol: {symbol}, ltp: {stock_data['ltp']}, high: {stock_data['high']}, open: {stock_data['open']}, low: {stock_data['low']}, volume: {volume}")
                             # <<< --- SIMPLIFIED: Direct check, no double-fetch --- >>>
                             limits = circuit_limits.get(symbol)
                             if limits and stock_data['ltp'] >= limits.get('upper', float('inf')):
@@ -286,9 +284,7 @@ class TradingClient:
                         is_breakdown = stock_data['ltp'] <= stock_data['low']
                         is_open_high = stock_data['open'] == stock_data['high'] and stock_data['open'] > 0
                         volume = stock_data.get('volume', 0)
-                        logger.info(f"symbol: {symbol}, ltp: {stock_data['ltp']}, high: {stock_data['high']}, open: {stock_data['open']}, low: {stock_data['low']}, volume: {volume}")
                         if is_breakdown and is_open_high and volume > 5000:
-                            logger.info(f"symbol: {symbol}, ltp: {stock_data['ltp']}, high: {stock_data['high']}, open: {stock_data['open']}, low: {stock_data['low']}, volume: {volume}")
                             # <<< --- SIMPLIFIED: Direct check, no double-fetch --- >>>
                             limits = circuit_limits.get(symbol)
                             if limits and stock_data['ltp'] <= limits.get('lower', -float('inf')):
