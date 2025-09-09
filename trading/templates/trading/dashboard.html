@@ -33,6 +33,7 @@
                     <a href="{% url 'api_setup_guide' %}">API Setup</a>
                     <a href="{% url 'volatility_dashboard' %}">Volatility Dashboard</a>
                     <a href="{% url 'class_recordings' %}">Class Recordings</a>
+                    <a href="{% url 'contact' %}">Contact Us</a>
                 </div>
             </div>
 
@@ -338,9 +339,22 @@
                 </div>
             </div>
         </div>
-
+        <div id="delete-account-modal" class="modal-overlay">
+        <div class="modal-content">
+            <button class="modal-close-btn cancel-btn"><i data-feather="x" class="icon"></i></button>
+            <h2 class="modal-title negative"><i data-feather="alert-triangle"></i> Are you sure?</h2>
+            <div class="modal-body">
+                <p>This action is permanent and will delete all your account data, including API credentials and profile information.</p>
+                <p><strong>You will have to sign up again to use our services. This cannot be undone.</strong></p>
+                <div class="actions" style="justify-content: flex-end;">
+                    <button class="btn btn-secondary cancel-btn">Cancel</button>
+                    <button id="confirm-delete-btn" class="btn btn-danger">Yes, Delete My Account</button>
+                </div>
+            </div>
+        </div>
+    </div>
         {% if request.session.show_2fa_popup %}
-        <div id="2fa-prompt-modal" class="modal-overlay">
+        <div id="2fa-prompt-modal" class="modal-overlay" data-show="true">
             <div class="modal-content">
                 <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account (Download Google Authenticator app from Play Store or Mac Store by Google Inc)</h2>
                 <div class="modal-body">
@@ -354,7 +368,7 @@
         </div>
         {% endif %}
         {% if request.session.show_2fa_success_popup %}
-        <div id="2fa-success-modal" class="modal-overlay">
+        <div id="2fa-success-modal" class="modal-overlay" data-show="true">
             <div class="modal-content">
                 <button id="close-success-btn" class="modal-close-btn"><i data-feather="x" style="width: 24px; height: 24px;"></i></button>
                 <h2 class="modal-title" style="color: var(--positive-green);"><i data-feather="check-circle"></i> Success!</h2>

@@ -475,6 +475,81 @@ document.addEventListener('DOMContentLoaded', function() {
             pnlValueEl.textContent = 'Error';
         }
     }
+// --- Sequential Modal Logic ---
+    const show2faModal = () => {
+        const modal = document.getElementById('2fa-prompt-modal');
+        if (modal && modal.dataset.show === 'true' && !sessionStorage.getItem('2fa-prompt-modal_shown')) {
+            modal.classList.add('active');
+        }
+    };
+
+    document.querySelectorAll('.modal-overlay').forEach(modal => {
+        const modalId = modal.id;
+
+        if (modalId === 'disclaimer-modal') {
+            const closeDisclaimerAndCheckNext = () => {
+                modal.classList.remove('active');
+                sessionStorage.setItem('disclaimer-modal_shown', 'true');
+                show2faModal();
+            };
+            modal.querySelectorAll('.modal-close-btn').forEach(btn => btn.addEventListener('click', closeDisclaimerAndCheckNext));
+            modal.addEventListener('click', (e) => { if (e.target === modal) closeDisclaimerAndCheckNext(); });
+
+        } else { 
+            const closeModal = () => {
+                modal.classList.remove('active');
+                sessionStorage.setItem(`${modalId}_shown`, 'true');
+            };
+            modal.querySelectorAll('.modal-close-btn, #remind-later-btn, .cancel-btn').forEach(btn => btn.addEventListener('click', closeModal));
+            modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+        }
+    });
+
+    const disclaimerModal = document.getElementById('disclaimer-modal');
+    if (disclaimerModal && !sessionStorage.getItem('disclaimer-modal_shown')) {
+        disclaimerModal.classList.add('active');
+    } else {
+        show2faModal();
+    }
+    
+    const successModal = document.getElementById('2fa-success-modal');
+    if (successModal && successModal.dataset.show === 'true') {
+        successModal.classList.add('active');
+    }
+
+    const morningModal = document.getElementById('morning-token-prompt');
+    if (morningModal && morningModal.dataset.show === 'true' && !sessionStorage.getItem('morning-token-prompt_shown')) {
+        morningModal.classList.add('active');
+    }
+
+
+    // --- Account Deletion Modal ---
+    const deleteModal = document.getElementById('delete-account-modal');
+    const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+    let accountDeleteUrl = '';
+
+    function handleDeleteAccount(link) {
+        accountDeleteUrl = link.href;
+        if (deleteModal) deleteModal.classList.add('active');
+    }
+
+    if (confirmDeleteBtn) {
+        confirmDeleteBtn.addEventListener('click', () => {
+            if (accountDeleteUrl) {
+                window.location.href = accountDeleteUrl;
+            }
+        });
+    }
+
+    // --- Logout Logic ---
+    const logoutForm = document.getElementById('logout-form');
+    if (logoutForm) {
+        logoutForm.addEventListener('submit', function() {
+            sessionStorage.removeItem('disclaimer-modal_shown');
+            sessionStorage.removeItem('2fa-prompt-modal_shown');
+        });
+    }
+
 
     // --- Start all polling loops ---
     updateDashboardData();
