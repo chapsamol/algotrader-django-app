@@ -41,9 +41,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
     let soundEnabled = true;
 
-    // Global state to track if any alerts are currently active
-    let hasActiveAlerts = { gainers: false, losers: false };
-
     const bellIcon = document.getElementById('notification-bell');
     if (bellIcon) {
         bellIcon.addEventListener('click', (event) => {
@@ -51,14 +48,6 @@ document.addEventListener('DOMContentLoaded', function() {
             event.currentTarget.classList.toggle('active', soundEnabled);
             event.currentTarget.classList.toggle('muted', !soundEnabled);
             playSound(soundEnabled ? highSynth : lowSynth, 'C4');
-
-            // If sound has just been turned OFF, remove all alert visuals immediately.
-            if (!soundEnabled) {
-                bellIcon.classList.remove('vibrating');
-                document.querySelectorAll('.stock-alert-bell.vibrating').forEach(bell => {
-                    bell.classList.remove('vibrating');
-                });
-            }
         });
     }
     document.body.addEventListener('click', () => Tone.start(), { once: true });
@@ -110,7 +99,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // --- Superuser Mode Toggle Logic ---
+    // --- Superuser Mode Toggle and Unified Manual Trading Logic ---
     const trackingModeSwitch = document.getElementById('tracking-mode-switch');
     const dematContainer = document.getElementById('demat-positions-container');
     const trackingContainer = document.getElementById('live-tracking-table-container');
@@ -127,19 +116,10 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
-    
+
     // --- Event Delegation for all action buttons ---
-    document.body.addEventListener('click', function(event) {
-        const target = event.target;
-        const button = target.closest('button');
-        const deleteLink = target.closest('.delete-account-btn');
-
-        if (deleteLink) {
-            event.preventDefault();
-            handleDeleteAccount(deleteLink);
-            return;
-        }
-
+    document.querySelector('.main-content').addEventListener('click', function(event) {
+        const button = event.target.closest('button');
         if (!button) return;
 
         if (button.matches('.btn-buy, .btn-sell, .btn-purple') && button.closest('.actions')) {
@@ -178,13 +158,10 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(response => response.json())
         .then(data => {
             alert(data.message);
-            if (data.status === 'ok') {
-                if (payload.is_tracking_mode) {
-                    updateTrackedPrices();
-                } else {
-                    // Refresh relevant data after a trade
-                    fetchAndRenderOpenPositions();
-                }
+            if (data.status === 'ok' && payload.is_tracking_mode) {
+                updateTrackedPrices();
+            } else if (data.status === 'ok') {
+                updateDashboardData();
                 updateOverallPnl();
             }
         })
@@ -229,8 +206,7 @@ document.addEventListener('DOMContentLoaded', function() {
             button.disabled = false;
             button.innerHTML = originalHtml;
             feather.replace();
-            // Refresh data after action
-            fetchAndRenderOpenPositions();
+            updateDashboardData();
             updateOverallPnl();
             if(trackingModeSwitch && trackingModeSwitch.checked) {
                 updateTrackedPrices();
@@ -271,116 +247,24 @@ document.addEventListener('DOMContentLoaded', function() {
             });
     }
 
-    // --- START OF FIX: Independent data fetching functions ---
-
-    // Fetches and renders Top Gainers
-    async function fetchAndRenderGainers() {
+    async function updateDashboardData() {
         try {
             const response = await fetch(dashboardDataUrl);
-            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
             const data = await response.json();
             renderStockList('top-gaining-stocks', data.top_gainers, 'gainer');
-        } catch (error) {
-            console.error("Failed to fetch top gainers:", error);
-            const container = document.getElementById('top-gaining-stocks');
-            if (container) container.innerHTML = '<p class="empty-state">Error loading data.</p>';
-        }
-    }
-
-    // Fetches and renders Top Losers
-    async function fetchAndRenderLosers() {
-        try {
-            const response = await fetch(dashboardDataUrl);
-            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-            const data = await response.json();
             renderStockList('top-losing-stocks', data.top_losers, 'loser');
-        } catch (error) {
-            console.error("Failed to fetch top losers:", error);
-            const container = document.getElementById('top-losing-stocks');
-            if (container) container.innerHTML = '<p class="empty-state">Error loading data.</p>';
-        }
-    }
-
-    // Fetches and renders both Sector lists
-    async function fetchAndRenderSectors() {
-        try {
-            const response = await fetch(dashboardDataUrl);
-            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-            const data = await response.json();
             renderSectorList('top-gaining-sectors', data.top_sectors);
             renderSectorList('top-falling-sectors', data.bottom_sectors);
-        } catch (error) {
-            console.error("Failed to fetch sectors:", error);
-            const gainingContainer = document.getElementById('top-gaining-sectors');
-            const fallingContainer = document.getElementById('top-falling-sectors');
-            if (gainingContainer) gainingContainer.innerHTML = '<p class="empty-state">Error loading data.</p>';
-            if (fallingContainer) fallingContainer.innerHTML = '<p class="empty-state">Error loading data.</p>';
-        }
-    }
-    
-    // Fetches and renders Open Positions and other tables
-    async function fetchAndRenderOpenPositions() {
-        try {
-            const response = await fetch(dashboardDataUrl);
-            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-            const data = await response.json();
             renderOpenPositions(data.grouped_trades);
 
-            // These are only for superusers but we can check the data exists
+            // --- FIX: Add calls to render the superuser-specific tables ---
             if (data.algotrades) renderAlgoTrades(data.algotrades);
             if (data.simulation_trades) renderSimulationTrades(data.simulation_trades);
             if (data.simulation_summary) updateSimulationSummary(data.simulation_summary);
 
         } catch (error) {
-            console.error("Failed to fetch open positions and trades:", error);
+            console.error("Failed to fetch dashboard data:", error);
         }
-    }
-
-    // --- END OF FIX ---
-
-    function checkAlerts(stocks, type) {
-        if (!stocks || !bellIcon) return;
-        let listHasAlerts = false;
-        
-        const gainerThresholdMultiplier = 0.998;
-        const loserThresholdMultiplier = 1.002;
-
-        stocks.forEach(stock => {
-            const key = `alerted_${stock.symbol}_${type}`;
-            let shouldAlert = false;
-
-            if (type === 'gainer' && stock.high > 0) {
-                if (stock.ltp >= stock.high * gainerThresholdMultiplier) { shouldAlert = true; }
-            } else if (type === 'loser' && stock.low > 0) {
-                if (stock.ltp <= stock.low * loserThresholdMultiplier) { shouldAlert = true; }
-            }
-
-            const stockCardElement = document.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`);
-            const individualBell = stockCardElement ? stockCardElement.querySelector('.stock-alert-bell') : null;
-
-            const canAlert = soundEnabled && shouldAlert;
-
-            if (canAlert) {
-                listHasAlerts = true;
-                if (!sessionStorage.getItem(key)) {
-                    const synth = type === 'gainer' ? highSynth : lowSynth;
-                    const note = type === 'gainer' ? 'G5' : 'C4';
-                    playSound(synth, note);
-                    sessionStorage.setItem(key, 'true');
-                }
-            } else {
-                sessionStorage.removeItem(key);
-            }
-            
-            if (individualBell) {
-                individualBell.classList.toggle('vibrating', canAlert);
-            }
-        });
-
-        hasActiveAlerts[type === 'gainer' ? 'gainers' : 'losers'] = listHasAlerts;
-
-        const mainBellShouldVibrate = soundEnabled && (hasActiveAlerts.gainers || hasActiveAlerts.losers);
-        bellIcon.classList.toggle('vibrating', mainBellShouldVibrate);
     }
 
     function renderStockList(containerId, items, type) {
@@ -391,9 +275,11 @@ document.addEventListener('DOMContentLoaded', function() {
             items.forEach(stock => {
                 const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
                 const changePrefix = type === 'gainer' ? '+' : '';
+                // --- FIX: Use the correct keys 'high' and 'low' ---
                 const highLowText = type === 'gainer' ? `H: ${stock.high}` : `L: ${stock.low}`;
                 const fnoIndicator = FNO_STOCKS.includes(stock.symbol) ? `<span class="fno-badge">F&O</span>` : '';
                 let signalIndicator = '';
+                // --- FIX: Use the correct keys 'open', 'low', and 'high' ---
                 if (type === 'gainer' && stock.open > 0 && stock.open === stock.low) {
                     signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
                 } else if (type === 'loser' && stock.open > 0 && stock.open === stock.high) {
@@ -435,11 +321,10 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         container.innerHTML = content;
         feather.replace();
-
-        checkAlerts(items, type);
     }
 
     function renderSectorList(containerId, items) {
+        // ... (This function is correct and preserved) ...
         const container = document.getElementById(containerId);
         if (!container) return;
         let content = '';
@@ -461,6 +346,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     
     function renderOpenPositions(grouped_trades) {
+        // ... (This function is correct and preserved) ...
         const container = document.getElementById('open-positions-container');
         if (!container) return;
         let content = `
@@ -502,6 +388,7 @@ document.addEventListener('DOMContentLoaded', function() {
         feather.replace();
     }
     
+    // --- FIX: NEW rendering functions for superuser tables ---
     function renderAlgoTrades(trades) {
         const container = document.getElementById('algotrades-table-container');
         if (!container) return;
@@ -572,8 +459,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const pnlValueEl = document.getElementById('overall-pnl-value');
         if (!pnlValueEl) return;
         const isTracking = trackingModeSwitch ? trackingModeSwitch.checked : false;
-        const url = isTracking ? getTrackedLtpUrl : (typeof getOverallPnlUrl !== 'undefined' ? getOverallPnlUrl : null);
-        if (!url) return;
+        const url = isTracking ? getTrackedLtpUrl : getOverallPnlUrl;
         
         try {
             const response = await fetch(url);
@@ -589,101 +475,14 @@ document.addEventListener('DOMContentLoaded', function() {
             pnlValueEl.textContent = 'Error';
         }
     }
-    
-    // --- Sequential Modal Logic ---
-    const show2faModal = () => {
-        const modal = document.getElementById('2fa-prompt-modal');
-        if (modal && modal.dataset.show === 'true' && !sessionStorage.getItem('2fa-prompt-modal_shown')) {
-            modal.classList.add('active');
-        }
-    };
 
-    document.querySelectorAll('.modal-overlay').forEach(modal => {
-        const modalId = modal.id;
-
-        if (modalId === 'disclaimer-modal') {
-            const closeDisclaimerAndCheckNext = () => {
-                modal.classList.remove('active');
-                sessionStorage.setItem('disclaimer-modal_shown', 'true');
-                show2faModal();
-            };
-            modal.querySelectorAll('.modal-close-btn').forEach(btn => btn.addEventListener('click', closeDisclaimerAndCheckNext));
-            modal.addEventListener('click', (e) => { if (e.target === modal) closeDisclaimerAndCheckNext(); });
-
-        } else { 
-            const closeModal = () => {
-                modal.classList.remove('active');
-                sessionStorage.setItem(`${modalId}_shown`, 'true');
-            };
-            modal.querySelectorAll('.modal-close-btn, #remind-later-btn, .cancel-btn').forEach(btn => btn.addEventListener('click', closeModal));
-            modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
-        }
-    });
-
-    const disclaimerModal = document.getElementById('disclaimer-modal');
-    if (disclaimerModal && !sessionStorage.getItem('disclaimer-modal_shown')) {
-        disclaimerModal.classList.add('active');
-    } else {
-        show2faModal();
-    }
-    
-    const successModal = document.getElementById('2fa-success-modal');
-    if (successModal && successModal.dataset.show === 'true') {
-        successModal.classList.add('active');
-    }
-
-    const morningModal = document.getElementById('morning-token-prompt');
-    if (morningModal && morningModal.dataset.show === 'true' && !sessionStorage.getItem('morning-token-prompt_shown')) {
-        morningModal.classList.add('active');
-    }
-
-
-    // --- Account Deletion Modal ---
-    const deleteModal = document.getElementById('delete-account-modal');
-    const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
-    let accountDeleteUrl = '';
-
-    function handleDeleteAccount(link) {
-        accountDeleteUrl = link.href;
-        if (deleteModal) deleteModal.classList.add('active');
-    }
-
-    if (confirmDeleteBtn) {
-        confirmDeleteBtn.addEventListener('click', () => {
-            if (accountDeleteUrl) {
-                window.location.href = accountDeleteUrl;
-            }
-        });
-    }
-
-    // --- Logout Logic ---
-    const logoutForm = document.getElementById('logout-form');
-    if (logoutForm) {
-        logoutForm.addEventListener('submit', function() {
-            sessionStorage.removeItem('disclaimer-modal_shown');
-            sessionStorage.removeItem('2fa-prompt-modal_shown');
-        });
-    }
-
-
-    // --- START OF FIX: Start all independent polling loops ---
-    
-    // Initial load for all components
-    fetchAndRenderGainers();
-    fetchAndRenderLosers();
-    fetchAndRenderSectors();
-    fetchAndRenderOpenPositions();
+    // --- Start all polling loops ---
+    updateDashboardData();
     updateOverallPnl();
-
-    // Setup independent intervals. Staggering them slightly can help reduce load.
-    setInterval(fetchAndRenderGainers, 5000);
-    setInterval(fetchAndRenderLosers, 5100);
-    setInterval(fetchAndRenderSectors, 5200);
-    setInterval(fetchAndRenderOpenPositions, 7000); // This one fetches more data, so can be less frequent
+    setInterval(updateDashboardData, 5000);
     setInterval(updateOverallPnl, 3000);
 
     if (trackingModeSwitch) {
         setInterval(updateTrackedPrices, 3000);
     }
-    // --- END OF FIX ---
 });

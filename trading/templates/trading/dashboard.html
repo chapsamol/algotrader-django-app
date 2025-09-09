@@ -36,8 +36,13 @@
                 </div>
             </div>
 
+            <!-- --- NEW: Notification Bell Icon --- -->
+            <button id="notification-bell" class="btn btn-secondary active" title="Toggle Alert Sounds">
+                <i data-feather="bell" class="icon"></i>
+            </button>
+
             <span class="username">{{ user.username }}</span>
-            <form id="logout-form" action="{% url 'logout' %}" method="post">
+            <form action="{% url 'logout' %}" method="post">
                 {% csrf_token %}
                 <button type="submit" class="btn btn-secondary" title="Logout"><i data-feather="log-out" class="icon"></i></button>
             </form>
@@ -45,12 +50,6 @@
     </header>
 
     <main class="main-content">
-        <div class="card" id="notification-card">
-            <p>Sound Alerts</p>
-            <button id="notification-bell" class="btn btn-secondary active" title="Toggle Alert Sounds">
-                <i data-feather="bell" class="icon"></i>
-            </button>
-        </div>
         {% if is_on_trial %}
         <div class="card" style="background: linear-gradient(45deg, #8a2be2, #4a00e0); text-align: center;">
             <h3 style="margin: 0 0 0.5rem 0; font-size: 1.25rem; font-family: var(--font-primary);">Your Free Trial is Active!</h3>
@@ -67,7 +66,7 @@
             </p>
         </div>
         {% endif %}
-        
+         <!-- --- Live Trade Tracker Toggle (Superuser Only) --- -->
         {% if user.is_superuser %}
         <div class="card" id="superuser-mode-selector">
             <div class="mode-toggle-container">
@@ -86,31 +85,19 @@
         <div class="four-column-grid">
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="trending-up"></i>Top Gainers</h3>
-                <!-- FIX: Added class for consistent styling and added a loading state -->
-                <div id="top-gaining-stocks" class="stock-list-container">
-                    <p class="empty-state">Loading...</p>
-                </div>
+                <div id="top-gaining-stocks"></div>
             </div>
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="trending-down"></i>Top Losers</h3>
-                <!-- FIX: Added class for consistent styling and added a loading state -->
-                <div id="top-losing-stocks" class="stock-list-container">
-                    <p class="empty-state">Loading...</p>
-                </div>
+                <div id="top-losing-stocks"></div>
             </div>
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="pie-chart"></i>Top Sectors</h3>
-                <!-- FIX: Added class for consistent styling and added a loading state -->
-                <div id="top-gaining-sectors" class="stock-list-container">
-                    <p class="empty-state">Loading...</p>
-                </div>
+                <div id="top-gaining-sectors"></div>
             </div>
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="pie-chart"></i>Falling Sectors</h3>
-                <!-- FIX: Added class for consistent styling and added a loading state -->
-                <div id="top-falling-sectors" class="stock-list-container">
-                    <p class="empty-state">Loading...</p>
-                </div>
+                <div id="top-falling-sectors"></div>
             </div>
         </div>
 
@@ -124,6 +111,7 @@
             </button>
         </div>
 
+        <!-- FIX: This container now explicitly holds the Demat positions table -->
         <div class="card" id="demat-positions-container">
             <h3 class="card-header"><i data-feather="briefcase"></i> Open Positions (Demat)</h3>
             <div class="table-container" id="open-positions-container">
@@ -131,25 +119,26 @@
             </div>
         </div>
 
+        <!-- --- FIX: NEW Live Tracking Table for Superuser (initially hidden) --- -->
         {% if user.is_superuser %}
         <div id="live-tracking-table-container" class="card" style="display: none;">
              <h3 class="card-header"><i data-feather="crosshair"></i> Open Positions (Tracking Mode)</h3>
              <div class="table-container">
-                 <table id="superuser-tracking-table">
-                     <thead>
-                         <tr>
-                             <th>Symbol</th>
-                             <th>Type</th>
-                             <th>Entry Price</th>
-                             <th>LTP</th>
-                             <th>P&L</th>
-                             <th>Actions</th>
-                         </tr>
-                     </thead>
-                     <tbody>
-                         <!-- Rows will be dynamically added by dashboard.js -->
-                     </tbody>
-                 </table>
+                <table id="superuser-tracking-table">
+                    <thead>
+                        <tr>
+                            <th>Symbol</th>
+                            <th>Type</th>
+                            <th>Entry Price</th>
+                            <th>LTP</th>
+                            <th>P&L</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Rows will be dynamically added by dashboard.js -->
+                    </tbody>
+                </table>
              </div>
         </div>
         {% endif %}
@@ -171,6 +160,7 @@
                     </span>
                 </div>
                 
+                <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
                 <form class="ajax-form" action="{% url 'update_trading_settings' account.id %}" method="POST" data-feedback-id="feedback-manual-{{ account.id }}">
                     {% csrf_token %}
                     <div class="form-group"><label>Manual Cash Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
@@ -186,13 +176,14 @@
                         <button type="submit" class="btn btn-secondary"><i data-feather="save" class="icon"></i> Save</button>
                         <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
                         <a href="{% url 'edit_account' account.id %}" class="btn btn-secondary"><i data-feather="edit" class="icon"></i> Edit</a>
-                        {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn btn-sell delete-account-btn"><i data-feather="trash" class="icon"></i> Delete</a>{% endif %}
+                        {% if not account.is_master %}<a href="{% url 'delete_account' account.id %}" class="btn btn-sell"><i data-feather="trash" class="icon"></i> Delete</a>{% endif %}
                     </div>
                     <div id="feedback-manual-{{ account.id }}" class="feedback-message"></div>
                 </form>
                 
                 <details style="margin-top: 1.5rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Cash Algotrading Settings</summary>
+                    <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
                     <form class="ajax-form" action="{% url 'update_user_algotrading_settings' account.id %}" method="POST" data-feedback-id="feedback-algo-{{ account.id }}" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_algo_forms|get_item:account.id %}
@@ -251,6 +242,7 @@
 
                 <details style="margin-top: 1rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Options Trading Settings</summary>
+                     <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
                     <form class="ajax-form" action="{% url 'update_options_trading_settings' account.id %}" method="POST" data-feedback-id="feedback-options-{{ account.id }}" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_options_forms|get_item:account.id %}
@@ -268,6 +260,7 @@
                             <fieldset class="algo-settings-fieldset"><legend>Trade Parameters</legend>
                                 <div class="form-group">{{ form.option_lots.label_tag }} {{ form.option_lots }}</div>
                                 <div class="form-group">{{ form.option_max_lot_size_limit.label_tag }} {{ form.option_max_lot_size_limit }}</div>
+
                                 <div class="form-group">{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Daily Trade Limits</legend>
@@ -318,12 +311,14 @@
             <h3 class="card-header"><i data-feather="play-circle"></i> Trade Simulation Summary</h3>
             <div id="simulation-summary-card"><p class="empty-state">No simulation data.</p></div>
         </div>
+
         <div class="card">
             <h3 class="card-header"><i data-feather="box"></i> Live Simulation Trades</h3>
             <div class="table-container" id="simulation-trades-container">
                 <p class="empty-state">Loading simulation trades...</p>
             </div>
         </div>
+
         <div class="card">
             <h3 class="card-header"><i data-feather="refresh-cw"></i> Reconciliation</h3>
             <div class="actions">
@@ -332,79 +327,57 @@
             </div>
         </div>
         {% endif %}
-        
+        <div id="disclaimer-modal" class="modal-overlay">
+            <div class="modal-content">
+                <button id="close-disclaimer-btn" class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
+                <h2 class="modal-title"><i data-feather="alert-triangle"></i> Disclaimer</h2>
+                <div class="modal-body">
+                    <p>Currently our app supports only <strong>ZERODHA USERS.</strong> All content, tools, and scanner results provided on this platform are for <strong>educational and informational purposes only.</strong></p>
+                    <p>We are <strong>not SEBI Registered Investment Advisors.</strong> The information provided does not constitute financial, investment, or trading advice. You are solely responsible for all trading and investment decisions you make.</p>
+                    <p>By using this platform, you acknowledge that you have read and understood this disclaimer.</p>
+                </div>
+            </div>
+        </div>
+
+        {% if request.session.show_2fa_popup %}
+        <div id="2fa-prompt-modal" class="modal-overlay">
+            <div class="modal-content">
+                <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account (Download Google Authenticator app from Play Store or Mac Store by Google Inc)</h2>
+                <div class="modal-body">
+                    <p>For enhanced security, we highly recommend setting up Two-Factor Authentication (2FA). It adds an extra layer of protection to your account.</p>
+                    <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
+                        <button id="remind-later-btn" class="btn btn-secondary">Remind Me Later</button>
+                        <a href="{% url 'setup_2fa' %}" class="btn btn-primary">Set Up 2FA Now</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        {% if request.session.show_2fa_success_popup %}
+        <div id="2fa-success-modal" class="modal-overlay">
+            <div class="modal-content">
+                <button id="close-success-btn" class="modal-close-btn"><i data-feather="x" style="width: 24px; height: 24px;"></i></button>
+                <h2 class="modal-title" style="color: var(--positive-green);"><i data-feather="check-circle"></i> Success!</h2>
+                <div class="modal-body">
+                    <p>Two-Factor Authentication has been successfully enabled for your account.</p>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        <div id="morning-token-prompt" class="modal-overlay" data-show="{{ show_morning_prompt|yesno:'true,false' }}">
+            <div class="modal-content">
+                <button id="close-token-prompt-btn" class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
+                <h2 class="modal-title"><i data-feather="sunrise"></i> Morning Algo Activation</h2>
+                <div class="modal-body">
+                    <p>It's the start of the trading day! Please generate your access token to ensure your algos run correctly.</p>
+                    <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
+                        <a href="{% if primary_account %}{% url 'kite_login' primary_account.id %}{% endif %}" class="btn btn-primary">Generate Token Now</a>
+                    </div>
+                </div>
+            </div>
+        </div>
         <div id="tv-tooltip"></div>
     </main>
-    
-    <div id="disclaimer-modal" class="modal-overlay">
-        <div class="modal-content">
-            <button class="modal-close-btn"><i data-feather="x" class="icon"></i></button>
-            <h2 class="modal-title"><i data-feather="alert-triangle"></i> Disclaimer</h2>
-            <div class="modal-body">
-                <p>Currently our app supports only <strong>ZERODHA USERS.</strong> All content, tools, and scanner results provided on this platform are for <strong>educational and informational purposes only.</strong></p>
-                <p>We are <strong>not SEBI Registered Investment Advisors.</strong> The information provided does not constitute financial, investment, or trading advice. You are solely responsible for all trading and investment decisions you make.</p>
-                <p>By using this platform, you acknowledge that you have read and understood this disclaimer.</p>
-            </div>
-        </div>
-    </div>
-
-    <div id="delete-account-modal" class="modal-overlay">
-        <div class="modal-content">
-            <button class="modal-close-btn cancel-btn"><i data-feather="x" class="icon"></i></button>
-            <h2 class="modal-title negative"><i data-feather="alert-triangle"></i> Are you sure?</h2>
-            <div class="modal-body">
-                <p>This action is permanent and will delete all your account data, including API credentials and profile information.</p>
-                <p><strong>You will have to sign up again to use our services. This cannot be undone.</strong></p>
-                <div class="actions" style="justify-content: flex-end;">
-                    <button class="btn btn-secondary cancel-btn">Cancel</button>
-                    <button id="confirm-delete-btn" class="btn btn-danger">Yes, Delete My Account</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-
-    {% if should_show_2fa_prompt %}
-    <div id="2fa-prompt-modal" class="modal-overlay" data-show="true">
-        <div class="modal-content">
-            <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account</h2>
-            <div class="modal-body">
-                <p>For enhanced security, we highly recommend setting up Two-Factor Authentication (2FA). It adds an extra layer of protection to your account.</p>
-                <p><small>Download Google Authenticator from the Play Store or App Store.</small></p>
-                <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
-                    <button id="remind-later-btn" class="btn btn-secondary">Remind Me Later</button>
-                    <a href="{% url 'setup_2fa' %}" class="btn btn-primary">Set Up 2FA Now</a>
-                </div>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-    
-    {% if show_2fa_success_popup %}
-    <div id="2fa-success-modal" class="modal-overlay" data-show="true">
-        <div class="modal-content">
-            <button class="modal-close-btn"><i data-feather="x"></i></button>
-            <h2 class="modal-title" style="color: var(--md-sys-color-positive);"><i data-feather="check-circle"></i> Success!</h2>
-            <div class="modal-body">
-                <p>Two-Factor Authentication has been successfully enabled for your account.</p>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-
-    <div id="morning-token-prompt" class="modal-overlay" data-show="{{ show_morning_prompt|yesno:'true,false' }}">
-        <div class="modal-content">
-            <button class="modal-close-btn"><i data-feather="x" class="icon"></i></button>
-            <h2 class="modal-title"><i data-feather="sunrise"></i> Morning Algo Activation</h2>
-            <div class="modal-body">
-                <p>It's the start of the trading day! Please generate your access token to ensure your algos run correctly.</p>
-                <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
-                    <a href="{% if primary_account %}{% url 'kite_login' primary_account.id %}{% endif %}" class="btn btn-primary">Generate Token Now</a>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
         <div style="margin-bottom: 0.5rem;">
             <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Terms & Conditions</a>
@@ -412,15 +385,15 @@
         </div>
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
-
     <script>
+        // --- FIX: Updated URLs for the new JS ---
         const dashboardDataUrl = "{% url 'get_dashboard_data' %}";
         const placeManualTradeUrl = "{% url 'place_manual_trade' %}";
         const getTrackedLtpUrl = "{% if user.is_superuser %}{% url 'get_tracked_ltp' %}{% else %}null{% endif %}";
         const squareOffAllUrl = "{% url 'square_off_all_trades' %}";
-        const squareOffTradeUrl = "{% url 'square_off_trade' '0' %}";
+        const squareOffTradeUrl = "{% url 'square_off_trade' '0' %}"; // Placeholder for AJAX
         const csrfToken = "{{ csrf_token }}";
-        const getOverallPnlUrl = "{% url 'get_overall_pnl' %}";
+
         const squareOffTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_tracker_trade' '0' %}{% else %}null{% endif %}";
         const squareOffAllTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_all_tracker_trades' %}{% else %}null{% endif %}";
     </script>

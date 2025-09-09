@@ -230,7 +230,6 @@ input:checked + .slider:before { transform: translateX(22px); }
     color: var(--md-sys-color-on-surface-variant);
 }
 
-/* This class is for individual bells in the stock list, not the main one */
 .stock-alert-bell.vibrating {
     color: var(--md-sys-color-warning);
 }
@@ -296,57 +295,18 @@ details > summary::before { content: '+'; position: absolute; left: 0.75rem; tra
 details[open] > summary::before { transform: rotate(45deg); }
 details > summary:hover { background-color: var(--md-sys-color-surface-variant); }
 
-/* --- Notification Bell Styles --- */
-#notification-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.75rem 1.5rem; /* Less vertical padding */
-    margin-bottom: 2rem;
-    border-color: var(--md-sys-color-surface-variant);
+/* --- Notification Bell Styles in Header --- */
+#notification-bell.active { color: var(--md-sys-color-positive); }
+#notification-bell.muted { color: var(--md-sys-color-on-surface-variant); }
+#notification-bell.vibrating, .stock-alert-bell.vibrating {
+    animation: vibrate 0.5s linear infinite;
+    color: var(--md-sys-color-warning);
 }
-#notification-card p {
-    font-family: var(--font-primary);
-    font-weight: 500;
-    color: var(--md-sys-color-on-surface-variant);
-    font-size: 1.1rem;
-}
-#notification-card #notification-bell {
-    padding: 0.75rem; /* Make the button larger */
-    border-radius: 12px;
-}
-#notification-card #notification-bell .icon {
-    width: 20px; /* Increase icon size */
-    height: 20px;
-}
-
-/* Keyframe animation for the bell vibration */
-@keyframes vibrate-bell {
-  0% { transform: rotate(0deg) scale(1); }
-  10% { transform: rotate(-10deg) scale(1.1); }
-  20% { transform: rotate(10deg) scale(1.1); }
-  30% { transform: rotate(-10deg) scale(1.1); }
-  40% { transform: rotate(10deg) scale(1.1); }
-  50% { transform: rotate(0deg) scale(1.1); }
-  100% { transform: rotate(0deg) scale(1); }
-}
-
-/* This class will be added by dashboard.js for the main bell */
-#notification-bell.vibrating .icon {
-  color: var(--md-sys-color-warning, #ffc107); /* A bright warning color */
-  animation: vibrate-bell 0.6s ease-in-out infinite;
-}
-
-/* Style for when sound is active */
-#notification-bell.active .icon {
-    color: var(--md-sys-color-positive, #28a745);
-    transition: color 0.3s ease;
-}
-
-/* Style for when sound is muted */
-#notification-bell.muted .icon {
-    color: var(--md-sys-color-negative, #dc3545);
-    transition: color 0.3s ease;
+@keyframes vibrate {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-2px) rotate(-1deg); }
+    50% { transform: translateX(2px) rotate(1deg); }
+    75% { transform: translateX(-2px) rotate(-1deg); }
 }
 
 /* --- Overall P&L and Square Off All Section --- */
