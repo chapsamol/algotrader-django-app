@@ -629,18 +629,13 @@ def dashboard(request):
         
         if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
             show_morning_prompt = True
-
-    # --- START OF FIX: Simplified and reliable 2FA Popup Logic ---
-    # The decision to show the prompt is now made here cleanly on every dashboard load.
-    # The frontend JS (sessionStorage) will handle showing it only once per browser session.
-    should_show_2fa_prompt = False
-    if not request.user.is_superuser and not TOTPDevice.objects.filter(user=request.user, confirmed=True).exists():
-        should_show_2fa_prompt = True
-
-    # This handles the one-time success message after 2FA is set up.
-    # .pop() reads the value and removes it from the session, ensuring it only shows once.
+    # --- CHANGE: Server-driven popup logic ---
+    # We now read the flags set during login/signup and pop them from the session.
+    # This ensures they are shown only once per login, not on every refresh.
+    show_disclaimer_popup = request.session.pop('show_disclaimer_popup', False)
+    show_2fa_popup = request.session.pop('show_2fa_popup', False)
     show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
-    # --- END OF FIX ---
+    # --- END CHANGE ---
     
     context = {
         'accounts': accounts,
@@ -652,8 +647,9 @@ def dashboard(request):
         'is_on_trial': is_on_trial,
         'has_active_subscription': has_active_subscription,
         # Pass the new, reliable variables to the context
+        'show_disclaimer_popup': show_disclaimer_popup,
+        'show_2fa_popup': show_2fa_popup,
         'show_2fa_success_popup': show_2fa_success_popup,
-        'should_show_2fa_prompt': should_show_2fa_prompt,
     }
     
     if is_mobile:
@@ -662,6 +658,38 @@ def dashboard(request):
     else:
         logger.info(f"Desktop device detected for {request.user.username}. Serving desktop dashboard.")
         return render(request, 'trading/dashboard.html', context)
+    # --- START OF FIX: Simplified and reliable 2FA Popup Logic ---
+    # The decision to show the prompt is now made here cleanly on every dashboard load.
+    # # The frontend JS (sessionStorage) will handle showing it only once per browser session.
+    # should_show_2fa_prompt = False
+    # if not request.user.is_superuser and not TOTPDevice.objects.filter(user=request.user, confirmed=True).exists():
+    #     should_show_2fa_prompt = True
+
+    # # This handles the one-time success message after 2FA is set up.
+    # # .pop() reads the value and removes it from the session, ensuring it only shows once.
+    # show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
+    # # --- END OF FIX ---
+    
+    # context = {
+    #     'accounts': accounts,
+    #     'account_algo_forms': account_algo_forms,
+    #     'account_options_forms': account_options_forms,
+    #     'show_morning_prompt': show_morning_prompt,
+    #     'primary_account': primary_account,
+    #     'market_open': is_market_open(),
+    #     'is_on_trial': is_on_trial,
+    #     'has_active_subscription': has_active_subscription,
+    #     # Pass the new, reliable variables to the context
+    #     'show_2fa_success_popup': show_2fa_success_popup,
+    #     'should_show_2fa_prompt': should_show_2fa_prompt,
+    # }
+    
+    # if is_mobile:
+    #     logger.info(f"Mobile device detected for {request.user.username}. Serving mobile dashboard.")
+    #     return render(request, 'trading/dashboard_mobile.html', context)
+    # else:
+    #     logger.info(f"Desktop device detected for {request.user.username}. Serving desktop dashboard.")
+    #     return render(request, 'trading/dashboard.html', context)
 
 # @login_required
 # def dashboard(request):
