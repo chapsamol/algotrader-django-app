@@ -1193,10 +1193,6 @@ class LiveTickerManager:
 
     def on_ticks(self, ws, ticks):
     
-        # --- TEMPORARY DIAGNOSTIC ---
-        if ticks:
-            logger.info(f"RAW TICK RECEIVED: {ticks[0]}")
-        # --- END DIAGNOSTIC ---
         for tick in ticks:
             token = tick.get('instrument_token') or tick.get('token') or tick.get('instrumentToken')
             if token is None:
