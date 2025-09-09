@@ -17,6 +17,7 @@ document.addEventListener('DOMContentLoaded', function() {
         document.body.style.overflow = ''; // Restore scroll
     };
 
+    // Event listeners to open and close the navigation
     if (menuToggle) menuToggle.addEventListener('click', openNav);
     if (navClose) navClose.addEventListener('click', closeNav);
     if (navOverlay) navOverlay.addEventListener('click', closeNav);
@@ -33,7 +34,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
         mobileNav.addEventListener('touchend', (e) => {
             touchEndX = e.changedTouches[0].screenX;
-            // Swipe right to close (menu comes from right)
+            // Since the nav slides from the right, a swipe to the right should close it.
             if (touchEndX > touchStartX + swipeThreshold) {
                 closeNav();
             }
@@ -41,7 +42,9 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- Feather Icons Initialization ---
-    feather.replace();
+    if (typeof feather !== 'undefined') {
+        feather.replace();
+    }
 
     // --- F&O Stock List (Hardcoded for frontend convenience) ---
     const FNO_STOCKS = [
@@ -77,39 +80,28 @@ document.addEventListener('DOMContentLoaded', function() {
     ];
 
     // --- Sound and Notification Logic ---
-    const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-    const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-    let soundEnabled = true;
+    if (typeof Tone !== 'undefined') {
+        const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+        const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+        let soundEnabled = true;
 
-    // Global state to track if any alerts are currently active
-    let hasActiveAlerts = { gainers: false, losers: false };
+        const bellIcon = document.getElementById('notification-bell');
+       if (bellIcon) {
+            bellIcon.addEventListener('click', (event) => {
+                soundEnabled = !soundEnabled;
+                // FIX: Simplified class toggle for sound on/off state
+                event.currentTarget.classList.toggle('active', soundEnabled);
+                playSound(soundEnabled ? highSynth : lowSynth, 'C4');
+            });
+        }
+        document.body.addEventListener('click', () => Tone.start(), { once: true });
 
-    const bellIcon = document.getElementById('notification-bell');
-    if (bellIcon) {
-        bellIcon.addEventListener('click', (event) => {
-            soundEnabled = !soundEnabled;
-            event.currentTarget.classList.toggle('active', soundEnabled);
-            event.currentTarget.classList.toggle('muted', !soundEnabled);
-            playSound(soundEnabled ? highSynth : lowSynth, 'C4');
-
-            // --- START OF FIX ---
-            // If sound has just been turned OFF, remove all alert visuals immediately.
-            if (!soundEnabled) {
-                bellIcon.classList.remove('vibrating');
-                document.querySelectorAll('.stock-alert-bell.vibrating').forEach(bell => {
-                    bell.classList.remove('vibrating');
-                });
+        function playSound(synth, note, duration = '8n') {
+            if (!soundEnabled) return;
+            synth.triggerAttackRelease(note, duration);
+            if (window.navigator && window.navigator.vibrate) {
+                window.navigator.vibrate(200);
             }
-            // --- END OF FIX ---
-        });
-    }
-    document.body.addEventListener('click', () => Tone.start(), { once: true });
-
-    function playSound(synth, note, duration = '8n') {
-        if (!soundEnabled) return;
-        synth.triggerAttackRelease(note, duration);
-        if (window.navigator && window.navigator.vibrate) {
-            window.navigator.vibrate(200);
         }
     }
     
@@ -152,11 +144,11 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // --- Superuser Mode Toggle Logic ---
+    // --- Superuser Mode Toggle and Unified Manual Trading Logic ---
     const trackingModeSwitch = document.getElementById('tracking-mode-switch');
     const dematContainer = document.getElementById('demat-positions-container');
     const trackingContainer = document.getElementById('live-tracking-table-container');
-    const trackingTableBody = document.querySelector('#superuser-tracking-table-body');
+    const trackingTableBody = document.querySelector('#superuser-tracking-table tbody');
 
     if (trackingModeSwitch) {
         trackingModeSwitch.addEventListener('change', function() {
@@ -171,35 +163,39 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // --- Event Delegation for all action buttons ---
-    document.querySelector('.main-content').addEventListener('click', function(event) {
-        const button = event.target.closest('button');
-        const deleteLink = event.target.closest('.delete-account-btn');
+    const mainContent = document.querySelector('.main-content');
+    if (mainContent) {
+        mainContent.addEventListener('click', function(event) {
+            const target = event.target;
+            const button = target.closest('button');
+            const deleteLink = target.closest('.delete-account-btn');
 
-        if(deleteLink) {
-            event.preventDefault();
-            handleDeleteAccount(deleteLink);
-            return;
-        }
+            if (deleteLink) {
+                event.preventDefault();
+                handleDeleteAccount(deleteLink);
+                return;
+            }
 
-        if (!button) return;
+            if (!button) return;
 
-        if (button.matches('.btn-buy, .btn-sell, .btn-purple') && button.closest('.actions')) {
-            event.preventDefault();
-            handleManualTrade(button);
-        }
-        if (button.id === 'square-off-all-btn') {
-            event.preventDefault();
-            handleSquareOffAll(button);
-        }
-        if (button.matches('.square-off-demat-btn')) {
-            event.preventDefault();
-            handleSquareOffIndividual(button);
-        }
-        if (button.matches('.square-off-tracker-btn')) {
-            event.preventDefault();
-            handleSquareOffTracker(button);
-        }
-    });
+            if (button.matches('.btn-buy, .btn-sell, .btn-purple') && button.closest('.actions')) {
+                event.preventDefault();
+                handleManualTrade(button);
+            }
+            if (button.id === 'square-off-all-btn') {
+                event.preventDefault();
+                handleSquareOffAll(button);
+            }
+            if (button.matches('.square-off-demat-btn')) {
+                event.preventDefault();
+                handleSquareOffIndividual(button);
+            }
+            if (button.matches('.square-off-tracker-btn')) {
+                event.preventDefault();
+                handleSquareOffTracker(button);
+            }
+        });
+    }
 
     function handleManualTrade(button) {
         const form = button.closest('form');
@@ -219,12 +215,10 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(response => response.json())
         .then(data => {
             alert(data.message);
-            if (data.status === 'ok') {
-                if (payload.is_tracking_mode) {
-                    updateTrackedPrices();
-                } else {
-                    updateDashboardData();
-                }
+            if (data.status === 'ok' && payload.is_tracking_mode) {
+                updateTrackedPrices();
+            } else if (data.status === 'ok') {
+                updateDashboardData();
                 updateOverallPnl();
             }
         })
@@ -322,57 +316,11 @@ document.addEventListener('DOMContentLoaded', function() {
             if (data.algotrades) renderAlgoTrades(data.algotrades);
             if (data.simulation_trades) renderSimulationTrades(data.simulation_trades);
             if (data.simulation_summary) updateSimulationSummary(data.simulation_summary);
+
         } catch (error) {
             console.error("Failed to fetch dashboard data:", error);
         }
     }
-
-    // --- START OF FIX ---
-    function checkAlerts(stocks, type) {
-        if (!stocks || !bellIcon) return;
-        let listHasAlerts = false;
-        
-        const gainerThresholdMultiplier = 0.998;
-        const loserThresholdMultiplier = 1.002;
-
-        stocks.forEach(stock => {
-            const key = `alerted_${stock.symbol}_${type}`;
-            let shouldAlert = false;
-
-            if (type === 'gainer' && stock.high > 0) {
-                if (stock.ltp >= stock.high * gainerThresholdMultiplier) { shouldAlert = true; }
-            } else if (type === 'loser' && stock.low > 0) {
-                if (stock.ltp <= stock.low * loserThresholdMultiplier) { shouldAlert = true; }
-            }
-
-            const stockCardElement = document.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`);
-            const individualBell = stockCardElement ? stockCardElement.querySelector('.stock-alert-bell') : null;
-            
-            const canAlert = soundEnabled && shouldAlert;
-
-            if (canAlert) {
-                listHasAlerts = true;
-                if (!sessionStorage.getItem(key)) {
-                    const synth = type === 'gainer' ? highSynth : lowSynth;
-                    const note = type === 'gainer' ? 'G5' : 'C4';
-                    playSound(synth, note);
-                    sessionStorage.setItem(key, 'true');
-                }
-            } else {
-                sessionStorage.removeItem(key);
-            }
-            
-            if (individualBell) {
-                individualBell.classList.toggle('vibrating', canAlert);
-            }
-        });
-
-        hasActiveAlerts[type === 'gainer' ? 'gainers' : 'losers'] = listHasAlerts;
-        
-        const mainBellShouldVibrate = soundEnabled && (hasActiveAlerts.gainers || hasActiveAlerts.losers);
-        bellIcon.classList.toggle('vibrating', mainBellShouldVibrate);
-    }
-    // --- END OF FIX ---
 
     function renderStockList(containerId, items, type) {
         const container = document.getElementById(containerId);
@@ -391,13 +339,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     signalIndicator = `<span class="signal-badge loser">O=H</span>`;
                 }
 
-                // --- START OF FIX ---
-                // Added the individual bell icon to the stock card's HTML template
                 content += `
                     <div class="stock-card" data-symbol="${stock.symbol}">
                         <div class="stock-title">
                             <div class="symbol">
-                                <i data-feather="bell" class="icon stock-alert-bell"></i>
                                 <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>${fnoIndicator}${signalIndicator}
                             </div>
                             <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
@@ -422,18 +367,12 @@ document.addEventListener('DOMContentLoaded', function() {
                             <a href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i>Chart</a>
                         </div>
                     </div>`;
-                // --- END OF FIX ---
             });
         } else {
             content = '<p class="empty-state">Market Closed or No Data.</p>';
         }
         container.innerHTML = content;
         feather.replace();
-        
-        // --- START OF FIX ---
-        // Call the alert checking function after rendering the list
-        checkAlerts(items, type);
-        // --- END OF FIX ---
     }
 
     function renderSectorList(containerId, items) {
@@ -588,71 +527,53 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
     
-    // --- Sequential Modal Logic ---
-    const show2faModal = () => {
-        const modal = document.getElementById('2fa-prompt-modal');
-        if (modal && modal.dataset.show === 'true' && !sessionStorage.getItem('2fa-prompt-modal_shown')) {
-            modal.classList.add('active');
-        }
-    };
-
-    document.querySelectorAll('.modal-overlay').forEach(modal => {
+    // --- Modal Logic ---
+    const modals = document.querySelectorAll('.modal-overlay');
+    modals.forEach(modal => {
         const modalId = modal.id;
-
-        if (modalId === 'disclaimer-modal') {
-            const closeDisclaimerAndCheckNext = () => {
-                modal.classList.remove('active');
-                sessionStorage.setItem('disclaimer-modal_shown', 'true');
-                show2faModal();
-            };
-            modal.querySelectorAll('.modal-close-btn').forEach(btn => btn.addEventListener('click', closeDisclaimerAndCheckNext));
-            modal.addEventListener('click', (e) => { if (e.target === modal) closeDisclaimerAndCheckNext(); });
-
-        } else {
-            const closeModal = () => {
-                modal.classList.remove('active');
+        const closeModal = () => {
+            modal.classList.remove('active');
+            if (modal.id !== 'delete-account-modal') {
                 sessionStorage.setItem(`${modalId}_shown`, 'true');
-            };
-            modal.querySelectorAll('.modal-close-btn, #remind-later-btn, .cancel-btn').forEach(btn => btn.addEventListener('click', closeModal));
-            modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+            }
+        };
+        const closeButtons = modal.querySelectorAll('.modal-close-btn, #remind-later-btn, .cancel-btn');
+        closeButtons.forEach(btn => {
+            btn.addEventListener('click', closeModal);
+        });
+
+        // Close modal on overlay click
+        modal.addEventListener('click', (event) => {
+            if (event.target === modal) {
+                closeModal();
+            }
+        });
+
+        const hasBeenShown = sessionStorage.getItem(`${modalId}_shown`) === 'true';
+        if (!hasBeenShown) {
+            if (modalId === 'disclaimer-modal' || modal.dataset.show === 'true') {
+                modal.classList.add('active');
+            }
         }
     });
 
-    const disclaimerModal = document.getElementById('disclaimer-modal');
-    if (disclaimerModal && !sessionStorage.getItem('disclaimer-modal_shown')) {
-        disclaimerModal.classList.add('active');
-    } else {
-        show2faModal();
-    }
-    
-    const successModal = document.getElementById('2fa-success-modal');
-    if (successModal && successModal.dataset.show === 'true') {
-        successModal.classList.add('active');
-    }
-
-    const morningModal = document.getElementById('morning-token-prompt');
-    if (morningModal && morningModal.dataset.show === 'true' && !sessionStorage.getItem('morning-token-prompt_shown')) {
-        morningModal.classList.add('active');
-    }
-
-    // --- Account Deletion Modal ---
+    // --- Account Deletion Modal Logic ---
     const deleteModal = document.getElementById('delete-account-modal');
-    const confirmDeleteLink = document.getElementById('confirm-delete-link');
-    
+    const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+    let accountDeleteUrl = '';
+
     function handleDeleteAccount(link) {
-        if (deleteModal && confirmDeleteLink) {
-            confirmDeleteLink.href = link.href;
+        accountDeleteUrl = link.href;
+        if (deleteModal) {
             deleteModal.classList.add('active');
         }
     }
 
-    // --- Logout Logic to Clear Session Storage ---
-    const logoutForm = document.getElementById('logout-form');
-    if (logoutForm) {
-        logoutForm.addEventListener('submit', function() {
-            sessionStorage.removeItem('disclaimer-modal_shown');
-            sessionStorage.removeItem('2fa-prompt-modal_shown');
-            sessionStorage.removeItem('morning-token-prompt_shown');
+    if (confirmDeleteBtn) {
+        confirmDeleteBtn.addEventListener('click', () => {
+            if (accountDeleteUrl) {
+                window.location.href = accountDeleteUrl;
+            }
         });
     }
 
@@ -666,4 +587,3 @@ document.addEventListener('DOMContentLoaded', function() {
         setInterval(updateTrackedPrices, 3000);
     }
 });
-

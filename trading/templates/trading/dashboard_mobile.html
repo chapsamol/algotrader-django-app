@@ -10,6 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
     
+    <!-- Link to the new mobile-specific CSS file -->
     <link rel="stylesheet" type="text/css" href="{% static 'css/dashboard_mobile.css' %}">
     
     <script src="https://unpkg.com/feather-icons"></script>
@@ -43,18 +44,16 @@
             <a href="{% url 'custom_solutions' %}"><i data-feather="briefcase"></i> Custom AlgoTrading Service</a>
             <a href="{% url 'chartink_scanner' %}"><i data-feather="trending-up"></i> Chartink Algo</a>
             <a href="{% url 'subscription' %}"><i data-feather="credit-card"></i> Subscription</a>
-    
+            
             <div class="nav-divider"></div>
             <span class="nav-section-title">Help</span>
             <a href="{% url 'user_guide' %}"><i data-feather="help-circle"></i> User Guide</a>
             <a href="{% url 'api_setup_guide' %}"><i data-feather="settings"></i> API Setup</a>
             <a href="{% url 'volatility_dashboard' %}"><i data-feather="activity"></i> Volatility Dashboard</a>
             <a href="{% url 'class_recordings' %}"><i data-feather="video"></i> Class Recordings</a>
-            <a href="{% url 'contact' %}"><i data-feather="phone"></i> Contact Us</a>
             <div class="nav-divider"></div>
 
-            <!-- FIX: Added id="logout-form" -->
-            <form id="logout-form" action="{% url 'logout' %}" method="post" class="logout-form">
+            <form action="{% url 'logout' %}" method="post" class="logout-form">
                 {% csrf_token %}
                 <button type="submit" class="btn-logout"><i data-feather="log-out"></i> Logout</button>
             </form>
@@ -326,12 +325,13 @@
             </div>
         </div>
         {% endif %}
+        <div id="tv-tooltip"></div>
     </main>
 
-    <!-- Modals moved outside of main for stacking context safety -->
+    <!-- FIX: Modals moved outside of main content area -->
     <div id="disclaimer-modal" class="modal-overlay">
         <div class="modal-content">
-            <button class="modal-close-btn"><i data-feather="x" class="icon"></i></button>
+            <button class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
             <h2 class="modal-title"><i data-feather="alert-triangle"></i> Disclaimer</h2>
             <div class="modal-body">
                 <p>Currently our app supports only <strong>ZERODHA USERS.</strong> All content, tools, and scanner results provided on this platform are for <strong>educational and informational purposes only.</strong></p>
@@ -343,26 +343,27 @@
 
     <div id="delete-account-modal" class="modal-overlay">
         <div class="modal-content">
-            <button class="modal-close-btn cancel-btn"><i data-feather="x" class="icon"></i></button>
+            <!-- FIX: Added close button for consistency -->
+            <button class="modal-close-btn cancel-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
             <h2 class="modal-title negative"><i data-feather="alert-triangle"></i> Are you sure?</h2>
             <div class="modal-body">
-                <p>This action is permanent and will delete all your account data, including API credentials and profile information.
-                    You will have to sign up again to use our services. This cannot be undone.</p>
-                <div class="actions" style="justify-content: flex-end;">
-                    <button class="btn btn-secondary cancel-btn">Cancel</button>
-                    <a id="confirm-delete-link" href="#" class="btn btn-danger">Yes, Delete</a>
+                <p>On deleting your account, all data related to API credentials and your profile on our platform will be permanently deleted.</p>
+                <p><strong>You will have to sign up again to use our services. This action cannot be undone.</strong></p>
+                <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
+                    <button id="cancel-delete-btn" class="btn btn-secondary cancel-btn">Cancel</button>
+                    <button id="confirm-delete-btn" class="btn btn-danger">Yes, Delete My Account</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- FIX: Checks correct variable from context -->
-    {% if should_show_2fa_prompt %}
-    <div id="2fa-prompt-modal" class="modal-overlay" data-show="true">
+    {% if request.session.show_2fa_popup %}
+    <div id="2fa-prompt-modal" class="modal-overlay">
         <div class="modal-content">
-            <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account (Download Google Authenticator app from Play Store or Mac Store by Google Inc)</h2>
+            <h2 class="modal-title"><i data-feather="shield"></i> Secure Your Account</h2>
             <div class="modal-body">
                 <p>For enhanced security, we highly recommend setting up Two-Factor Authentication (2FA). It adds an extra layer of protection to your account.</p>
+                <p><small>Download Google Authenticator app from Play Store or App Store.</small></p>
                 <div class="actions" style="justify-content: flex-end; margin-top: 1.5rem;">
                     <button id="remind-later-btn" class="btn btn-secondary">Remind Me Later</button>
                     <a href="{% url 'setup_2fa' %}" class="btn btn-primary">Set Up 2FA Now</a>
@@ -371,13 +372,12 @@
         </div>
     </div>
     {% endif %}
-    
-    <!-- FIX: Checks correct variable from context -->
-    {% if show_2fa_success_popup %}
-    <div id="2fa-success-modal" class="modal-overlay" data-show="true">
+
+    {% if request.session.show_2fa_success_popup %}
+    <div id="2fa-success-modal" class="modal-overlay">
         <div class="modal-content">
             <button class="modal-close-btn"><i data-feather="x" style="width: 24px; height: 24px;"></i></button>
-            <h2 class="modal-title" style="color: var(--md-sys-color-positive);"><i data-feather="check-circle"></i> Success!</h2>
+            <h2 class="modal-title" style="color: var(--positive-green);"><i data-feather="check-circle"></i> Success!</h2>
             <div class="modal-body">
                 <p>Two-Factor Authentication has been successfully enabled for your account.</p>
             </div>
@@ -397,8 +397,6 @@
             </div>
         </div>
     </div>
-    <div id="tv-tooltip"></div>
-
 
     <footer class="mobile-footer">
         <div class="footer-links">
@@ -419,7 +417,6 @@
         const squareOffTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_tracker_trade' '0' %}{% else %}null{% endif %}";
         const squareOffAllTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_all_tracker_trades' %}{% else %}null{% endif %}";
         
-        // --- FIX: Added missing URL for P&L calculation ---
         const getOverallPnlUrl = "{% url 'get_overall_pnl' %}"; 
     </script>
     <script src="{% static 'js/dashboard_mobile.js' %}"></script>
