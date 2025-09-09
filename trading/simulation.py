@@ -301,7 +301,7 @@ class SimulationBot:
 
                 fno_stocks = set(settings.SIMULATION_FNO_STOCKS)
                 traded_today_raw = self.redis_client.smembers(self.traded_symbols_key)
-                traded_today = {s.decode('utf-8') for s in traded_today_raw}
+                traded_today = set(traded_today_raw)
                 
                 for stock_candidate in gainers:
                     symbol = stock_candidate['symbol']
