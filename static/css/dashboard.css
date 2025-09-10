@@ -31,8 +31,8 @@
     z-index: 1000;
     display: flex;
     align-items: center;
-    background: linear-gradient(45deg, hsla(140, 80%, 33%, 0.69), #3fbff1);
-    color: rgb(177, 175, 175);
+    background: linear-gradient(45deg, hsla(194, 84%, 44%, 0.973), #19e646);
+    color: rgb(243, 250, 249);
     padding: 10px 10px;
     border-radius: 10px;
     text-decoration: none;
