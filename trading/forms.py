@@ -58,13 +58,49 @@ class TradingSettingsForm(forms.ModelForm):
             'telegram_option_sl_percentage': 'Telegram Opt SL (%)',
         }
 
+# class CustomSignupForm(UserCreationForm):
+#     phone_number = forms.CharField(
+#         max_length=15, 
+#         required=True,
+#         help_text="Enter a valid 10-digit phone number.",
+#         widget=forms.TextInput(attrs={'placeholder': 'e.g. 1234567890'})
+#     )
+#     secret_question = forms.ChoiceField(choices=Account.SECRET_QUESTION_CHOICES, required=True)
+#     secret_answer = forms.CharField(widget=forms.TextInput, required=True, label="Your Answer")
+
+#     class Meta(UserCreationForm.Meta):
+#         model = User
+#         fields = ("username",)
+#         field_classes = {'username': forms.EmailField}
+
+#     def __init__(self, *args, **kwargs):
+#         super().__init__(*args, **kwargs)
+#         self.fields['username'].label = "Email Address"
+#         self.fields['username'].help_text = "This will be your username."
+#         self.field_order = [
+#             'username', 'password', 'password2',
+#             'secret_question', 'secret_answer'
+#         ]
+
+#     def save(self, commit=True):
+#         user = super().save(commit=False)
+#         user.email = self.cleaned_data["username"]
+#         if commit:
+#             user.save()
+#         return user
 class CustomSignupForm(UserCreationForm):
+    phone_number = forms.CharField(
+        max_length=15, 
+        required=True,
+        help_text="Enter a valid 10-digit phone number.",
+        widget=forms.TextInput(attrs={'placeholder': 'e.g. 1234567890'})
+    )
     secret_question = forms.ChoiceField(choices=Account.SECRET_QUESTION_CHOICES, required=True)
     secret_answer = forms.CharField(widget=forms.TextInput, required=True, label="Your Answer")
 
     class Meta(UserCreationForm.Meta):
         model = User
-        fields = ("username",)
+        fields = ("username", "phone_number")
         field_classes = {'username': forms.EmailField}
 
     def __init__(self, *args, **kwargs):
@@ -73,8 +109,17 @@ class CustomSignupForm(UserCreationForm):
         self.fields['username'].help_text = "This will be your username."
         self.field_order = [
             'username', 'password', 'password2',
+            'phone_number', # Added phone number field here
             'secret_question', 'secret_answer'
         ]
+    
+    def clean_phone_number(self):
+        # A custom validator to ensure the phone number is in a valid format.
+        phone_number = self.cleaned_data.get('phone_number')
+        # This regex checks for a string of 10 to 15 digits.
+        if not re.match(r'^\d{10,15}$', phone_number):
+            raise ValidationError("Please enter a valid phone number with 10 to 15 digits.")
+        return phone_number
 
     def save(self, commit=True):
         user = super().save(commit=False)
@@ -82,7 +127,6 @@ class CustomSignupForm(UserCreationForm):
         if commit:
             user.save()
         return user
-
 class CustomAuthenticationForm(AuthenticationForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

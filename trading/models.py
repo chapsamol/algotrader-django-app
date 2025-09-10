@@ -9,6 +9,16 @@ from django.contrib.auth.hashers import make_password, check_password
 from datetime import date, timedelta, time
 from django_cryptography.fields import encrypt
 
+class UserProfile(models.Model):
+    """
+    Extends the default User model to store additional information, such as the phone number.
+    This uses a OneToOneField to ensure each User has exactly one UserProfile.
+    """
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
+    phone_number = models.CharField(max_length=15, unique=True)
+
+    def __str__(self):
+        return self.user.username
 class Course(models.Model):
     """Represents a single course in the academy."""
     title = models.CharField(max_length=200, unique=True)

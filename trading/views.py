@@ -184,6 +184,38 @@ def logout_view(request):
     logout(request)
     return redirect('login')
 
+# def signup_view(request):
+#     if request.user.is_authenticated:
+#         return redirect('dashboard')
+#     if request.method == 'POST':
+#         form = CustomSignupForm(request.POST)
+#         if form.is_valid():
+#             user = form.save()
+            
+#             # **BUG FIX**: Set the correct expiry dates for all trial features
+#             trial_end_date = timezone.now() + timedelta(days=2)
+            
+#             account = Account.objects.create(
+#                 user=user,
+#                 account_name=f"{user.username}-account",
+#                 is_master=False,
+#                 secret_question=form.cleaned_data['secret_question'],
+#                 # Set specific expiry dates for trial access
+#                 dashboard_expiry=trial_end_date,
+#                 algotrading_expiry=trial_end_date,
+#                 chartink_algo_expiry=trial_end_date,
+#                 full_course_expiry=trial_end_date, # Grant course access for trial
+#             )
+#             account.set_secret_answer(form.cleaned_data['secret_answer'])
+#             account.save()
+            
+#             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+#             logger.info(f"New user {user.username} signed up and logged in")
+#             return redirect('dashboard')
+#     else:
+#         form = CustomSignupForm()
+#     return render(request, 'registration/signup.html', {'form': form})
+
 def signup_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -194,6 +226,10 @@ def signup_view(request):
             
             # **BUG FIX**: Set the correct expiry dates for all trial features
             trial_end_date = timezone.now() + timedelta(days=2)
+            
+            # --- FIX: Create a UserProfile object with the phone number ---
+            phone_number = form.cleaned_data.get('phone_number')
+            UserProfile.objects.create(user=user, phone_number=phone_number)
             
             account = Account.objects.create(
                 user=user,
@@ -215,8 +251,6 @@ def signup_view(request):
     else:
         form = CustomSignupForm()
     return render(request, 'registration/signup.html', {'form': form})
-
-
 @login_required
 def setup_2fa_view(request):
     user = request.user
@@ -663,85 +697,7 @@ def dashboard(request):
         logger.info(f"Desktop device detected for {request.user.username}. Serving desktop dashboard.")
         return render(request, 'trading/dashboard.html', context)
 
-# @login_required
-# def dashboard(request):
-#     if request.user.is_staff and not request.user.is_superuser and not request.session.get('django_otp_verified'):
-#         logger.info(f"Admin {request.user.username} not OTP verified, redirecting")
-#         return redirect('login')
-    
-#     # Device Detection
-#     user_agent = request.META.get('HTTP_USER_AGENT', '').lower()
-#     is_mobile = 'mobile' in user_agent or 'android' in user_agent or 'iphone' in user_agent
-    
-#     # Fetch Core Data
-#     accounts = Account.objects.filter(user=request.user).order_by('-is_master')
-#     primary_account = accounts.first()
-#     if primary_account:
-#         primary_account.refresh_from_db()  # Ensure latest DB state
-    
-#     # Prepare User-Specific Algotrading Forms
-#     account_algo_forms = {
-#         account.id: AlgoTradingSettingsForm(instance=account, prefix=f"algo-{account.id}")
-#         for account in accounts
-#     }
-#     account_options_forms = {
-#         account.id: OptionsTradingSettingsForm(instance=account, prefix=f"options-{account.id}")
-#         for account in accounts
-#     }
-    
-#     # Determine Subscription Status
-#     is_on_trial = False
-#     has_active_subscription = False
-#     if primary_account and not request.user.is_superuser:
-#         has_used_key = LicenseKey.objects.filter(used_by=request.user).exists()
-#         if not has_used_key and primary_account.is_subscription_active:
-#             is_on_trial = True
-#         elif has_used_key and primary_account.is_subscription_active:
-#             has_active_subscription = True
-    
-#     show_morning_prompt = False
-#     if primary_account:
-#         ist = pytz.timezone('Asia/Kolkata')
-#         now_ist = datetime.now(ist)
-#         prompt_start_time = dt_time(7, 45)
-#         prompt_end_time = dt_time(9, 0)
-        
-#         if now_ist.weekday() < 5 and prompt_start_time <= now_ist.time() <= prompt_end_time and not primary_account.access_token:
-#             show_morning_prompt = True
-#     # 2FA Popup Logic
-#     show_2fa_popup = False
-#     show_2fa_success_popup = request.session.get('show_2fa_success_popup', False)
-    
-#     # Check if user needs to set up 2FA (non-superuser without confirmed 2FA)
-#     if not request.user.is_superuser and not TOTPDevice.objects.filter(user=request.user, confirmed=True).exists():
-#         show_2fa_popup = True
-#         request.session['show_2fa_popup'] = True  # Persist until 2FA is set up
-    
-#     # Clear success popup flag after including it in context
-#     if show_2fa_success_popup:
-#         request.session.pop('show_2fa_success_popup', None)
-#     # show_2fa_success_popup = request.session.pop('show_2fa_success_popup', False)
-#     # show_2fa_popup = request.session.pop('show_2fa_popup', False)
-    
-#     context = {
-#         'accounts': accounts,
-#         'account_algo_forms': account_algo_forms,
-#         'account_options_forms': account_options_forms,
-#         'show_morning_prompt': show_morning_prompt,
-#         'primary_account': primary_account,
-#         'market_open': is_market_open(),
-#         'is_on_trial': is_on_trial,
-#         'has_active_subscription': has_active_subscription,
-#         'show_2fa_success_popup': show_2fa_success_popup,
-#         'show_2fa_popup': show_2fa_popup,
-#     }
-    
-#     if is_mobile:
-#         logger.info(f"Mobile device detected for {request.user.username}. Serving mobile dashboard.")
-#         return render(request, 'trading/dashboard_mobile.html', context)
-#     else:
-#         logger.info(f"Desktop device detected for {request.user.username}. Serving desktop dashboard.")
-#         return render(request, 'trading/dashboard.html', context)
+
 @login_required
 def chartink_scanner_view(request, strategy_id=None):
     """
@@ -1296,29 +1252,6 @@ def toggle_algo_status(request, account_id, engine_type):
     
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=400)
 
-# def callback(request):
-#     request_token = request.GET.get('request_token')
-#     account_id = request.session.get('kite_login_account_id')
-
-#     if not request_token or not account_id:
-#         return redirect('login')
-
-#     try:
-#         account = Account.objects.get(id=account_id)
-#     except Account.DoesNotExist:
-#         return redirect('login')
-
-#     kite = KiteConnect(api_key=account.api_key)
-#     try:
-#         data = kite.generate_session(request_token, api_secret=account.api_secret)
-#         account.access_token = data['access_token']
-#         account.save()
-#         if 'kite_login_account_id' in request.session:
-#             del request.session['kite_login_account_id']
-#     except Exception as e:
-#         print(f"Error generating session for account {account_id}: {e}")
-
-#     return redirect('dashboard')
 
 def callback(request):
     request_token = request.GET.get('request_token')
