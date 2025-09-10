@@ -23,6 +23,84 @@
     --text-secondary: var(--md-sys-color-on-surface-variant);
     --accent-blue: var(--md-sys-color-primary);
 }
+/* --- NEW: Flashing Contact Button Styles --- */
+.contact-flasher {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    background: linear-gradient(45deg, #25D366, #128C7E);
+    color: white;
+    padding: 10px 15px;
+    border-radius: 50px;
+    text-decoration: none;
+    font-family: var(--font-primary);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+    transition: transform 0.3s ease;
+    animation: pulse 2s infinite;
+}
+
+.contact-flasher:hover {
+    transform: scale(1.05);
+    animation-play-state: paused; /* Pause animation on hover */
+}
+
+.contact-flasher-icon {
+    margin-right: 10px;
+}
+
+.contact-flasher-icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+.contact-flasher-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.contact-flasher-text strong {
+    font-weight: 600;
+    font-size: 0.8rem;
+}
+
+.contact-flasher-text span {
+    font-weight: 500;
+    font-size: 1rem;
+}
+
+/* The pulsing animation */
+@keyframes pulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.7);
+    }
+    70% {
+        box-shadow: 0 0 0 15px rgba(37, 211, 102, 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(37, 211, 102, 0);
+    }
+}
+
+/* Media query for smaller mobile screens */
+@media (max-width: 480px) {
+    .contact-flasher {
+        padding: 8px 12px;
+    }
+    .contact-flasher-text strong {
+        font-size: 0.7rem;
+    }
+    .contact-flasher-text span {
+        font-size: 0.9rem;
+    }
+    .contact-flasher-icon svg {
+        width: 20px;
+        height: 20px;
+    }
+}
 
 /* --- Base & Reset --- */
 * {
