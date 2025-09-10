@@ -31,10 +31,10 @@
     z-index: 1000;
     display: flex;
     align-items: center;
-    background: linear-gradient(45deg, hsla(167, 100%, 50%, 0.69), #3fbff1);
-    color: rgb(252, 248, 248);
+    background: linear-gradient(45deg, hsla(140, 80%, 33%, 0.69), #3fbff1);
+    color: rgb(177, 175, 175);
     padding: 10px 10px;
-    border-radius: 20px;
+    border-radius: 10px;
     text-decoration: none;
     font-family: var(--font-primary);
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
