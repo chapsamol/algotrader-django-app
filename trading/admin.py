@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade,Course, ClassRecording, CustomAlgoInquiry, ChartinkStrategy, UserSummary
+from .models import Account, Trade, LicenseKey, SimulationTrade, AlgoTrade,Course, ClassRecording, CustomAlgoInquiry, ChartinkStrategy, UserSummary,UserProfile
 import uuid
 from .forms import SecretPhraseForm
 from django.contrib import messages
@@ -132,3 +132,8 @@ admin.site.register(Course)
 admin.site.register(ClassRecording)
 admin.site.register(CustomAlgoInquiry)
 admin.site.register(ChartinkStrategy)
+
+@admin.register(UserProfile)
+class UserProfileAdmin(admin.ModelAdmin):
+    list_display = ('user', 'phone_number')
+    search_fields = ('user__username', 'phone_number')
