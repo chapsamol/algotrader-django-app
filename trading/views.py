@@ -66,7 +66,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.http import JsonResponse, HttpResponseBadRequest
 from django.views.decorators.http import require_POST
-from .models import Account  # adjust import path if needed
+from .models import Account ,UserProfile  # adjust import path if needed
 
 def is_superuser(user):
     return user.is_superuser
