@@ -52,7 +52,7 @@ class TradingClient:
         self.kite = get_kite(account)
         self.lock = threading.Lock()
         self.is_running = True
-        
+        self.sharia_stocks = set(settings.SHARIA_COMPLIANT_STOCKS)
         # --- Redis Keys ---
         today_in_india = datetime.now(IST).date()
         self.gainer_watchlist_key = f"watchlist:gainer:{self.account.id}"
@@ -223,21 +223,25 @@ class TradingClient:
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating watchlist: {e}", exc_info=True)
                 time.sleep(5)
-
     def check_for_breakouts(self, today_traded_symbols, limit_flags, circuit_limits):
         """
         Checks for breakout conditions using a single fresh data fetch.
+        Added: For LONG trades, ltp must be >= +0.2% of day's open.
+               For SHORT trades, ltp must be <= -0.2% of day's open.
         """
         try:
             if 'TOTAL' in limit_flags:
                 return
 
-            # <<< --- SIMPLIFIED: Single data fetch for this entire check --- >>>
             live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
             if not live_ohlc_data:
-                return # Exit early if no live data is available
+                return  # Exit early if no live data is available
 
             now_time = datetime.now(IST).time()
+
+            # Define the percentage thresholds as fractions.
+            LONG_PCT_THRESHOLD = 0.002   # 0.2%
+            SHORT_PCT_THRESHOLD = -0.002 # -0.2%
 
             # --- Enforce Long Entry Start Time ---
             if now_time >= self.account.long_entry_start_time:
@@ -245,25 +249,43 @@ class TradingClient:
                     gainer_symbols_raw = redis_client.hkeys(self.gainer_watchlist_key)
                     gainer_symbols = {s.decode('utf-8') if isinstance(s, bytes) else s for s in gainer_symbols_raw}
                     for symbol in gainer_symbols:
-                        if symbol in today_traded_symbols: 
+                        if symbol in today_traded_symbols:
+                            continue
+
+                        # --- NEW: SHARIA COMPLIANCE CHECK ---
+                        # If the filter is on, skip any stock not in our approved list.
+                        if self.account.use_sharia_compliant_stocks and symbol not in self.sharia_stocks:
                             continue
 
                         stock_data = live_ohlc_data.get(symbol)
-                        if not stock_data: 
+                        if not stock_data:
                             continue
 
-                        is_breakout = stock_data['ltp'] >= stock_data['high']
-                        is_open_low = stock_data['open'] == stock_data['low'] and stock_data['open'] > 0
+                        # Safely get values using .get() to prevent errors
+                        ltp = stock_data.get('ltp', 0)
+                        open_price = stock_data.get('open', 0)
+                        is_breakout = ltp >= stock_data.get('high', float('inf'))
+                        is_open_low = open_price == stock_data.get('low') and open_price > 0
                         volume = stock_data.get('volume', 0)
-                        if is_breakout and is_open_low and volume > 5000:
-                            # <<< --- SIMPLIFIED: Direct check, no double-fetch --- >>>
+
+                        # --- New Percentage Logic ---
+                        pct_move_from_open = None
+                        # CRITICAL: This check prevents ZeroDivisionError if open_price is 0.
+                        if open_price > 0:
+                            pct_move_from_open = (ltp - open_price) / open_price
+
+                        # This check is robust, handling cases where the calculation couldn't be done.
+                        meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open >= LONG_PCT_THRESHOLD)
+
+                        # All conditions, including the new one, must be met.
+                        if is_breakout and is_open_low and volume > 2500 and meets_pct_condition:
                             limits = circuit_limits.get(symbol)
-                            if limits and stock_data['ltp'] >= limits.get('upper', float('inf')):
+                            if limits and ltp >= limits.get('upper', float('inf')):
                                 logger.warning(f"ALGO ({self.account.user.username}): BUY for {symbol} blocked. Stock at upper circuit.")
                                 continue
-                            
+
                             if self.check_and_increment_trade_count('BUY'):
-                                self.place_algo_trade(symbol, stock_data['ltp'], 'BUY')
+                                self.place_algo_trade(symbol, ltp, 'BUY')
                                 redis_client.hdel(self.gainer_watchlist_key, symbol)
                             else:
                                 logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit reached.")
@@ -276,22 +298,39 @@ class TradingClient:
                     loser_symbols_raw = redis_client.hkeys(self.loser_watchlist_key)
                     loser_symbols = {s.decode('utf-8') if isinstance(s, bytes) else s for s in loser_symbols_raw}
                     for symbol in loser_symbols:
-                        if symbol in today_traded_symbols: continue
+                        if symbol in today_traded_symbols:
+                            continue
+                        
+                        # --- NEW: SHARIA COMPLIANCE CHECK ---
+                        # Also apply the filter for short selling candidates.
+                        if self.account.use_sharia_compliant_stocks and symbol not in self.sharia_stocks:
+                            continue
 
                         stock_data = live_ohlc_data.get(symbol)
-                        if not stock_data: continue
-                        
-                        is_breakdown = stock_data['ltp'] <= stock_data['low']
-                        is_open_high = stock_data['open'] == stock_data['high'] and stock_data['open'] > 0
+                        if not stock_data:
+                            continue
+
+                        ltp = stock_data.get('ltp', 0)
+                        open_price = stock_data.get('open', 0)
+                        is_breakdown = ltp <= stock_data.get('low', -float('inf'))
+                        is_open_high = open_price == stock_data.get('high') and open_price > 0
                         volume = stock_data.get('volume', 0)
-                        if is_breakdown and is_open_high and volume > 5000:
-                            # <<< --- SIMPLIFIED: Direct check, no double-fetch --- >>>
+
+                        # --- New Percentage Logic ---
+                        pct_move_from_open = None
+                        if open_price > 0:
+                            pct_move_from_open = (ltp - open_price) / open_price
+
+                        meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open <= SHORT_PCT_THRESHOLD)
+
+                        if is_breakdown and is_open_high and volume > 2500 and meets_pct_condition:
                             limits = circuit_limits.get(symbol)
-                            if limits and stock_data['ltp'] <= limits.get('lower', -float('inf')):
+                            if limits and ltp <= limits.get('lower', -float('inf')):
                                 logger.warning(f"ALGO ({self.account.user.username}): SELL for {symbol} blocked. Stock at lower circuit.")
                                 continue
+
                             if self.check_and_increment_trade_count('SELL'):
-                                self.place_algo_trade(symbol, stock_data['ltp'], 'SELL')
+                                self.place_algo_trade(symbol, ltp, 'SELL')
                                 redis_client.hdel(self.loser_watchlist_key, symbol)
                             else:
                                 logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit reached.")
@@ -300,6 +339,83 @@ class TradingClient:
 
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
+
+    # def check_for_breakouts(self, today_traded_symbols, limit_flags, circuit_limits):
+    #     """
+    #     Checks for breakout conditions using a single fresh data fetch.
+    #     """
+    #     try:
+    #         if 'TOTAL' in limit_flags:
+    #             return
+
+    #         # <<< --- SIMPLIFIED: Single data fetch for this entire check --- >>>
+    #         live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
+    #         if not live_ohlc_data:
+    #             return # Exit early if no live data is available
+
+    #         now_time = datetime.now(IST).time()
+
+    #         # --- Enforce Long Entry Start Time ---
+    #         if now_time >= self.account.long_entry_start_time:
+    #             if 'BUY' not in limit_flags:
+    #                 gainer_symbols_raw = redis_client.hkeys(self.gainer_watchlist_key)
+    #                 gainer_symbols = {s.decode('utf-8') if isinstance(s, bytes) else s for s in gainer_symbols_raw}
+    #                 for symbol in gainer_symbols:
+    #                     if symbol in today_traded_symbols: 
+    #                         continue
+
+    #                     stock_data = live_ohlc_data.get(symbol)
+    #                     if not stock_data: 
+    #                         continue
+
+    #                     is_breakout = stock_data['ltp'] >= stock_data['high']
+    #                     is_open_low = stock_data['open'] == stock_data['low'] and stock_data['open'] > 0
+    #                     volume = stock_data.get('volume', 0)
+    #                     if is_breakout and is_open_low and volume > 3000:
+    #                         # <<< --- SIMPLIFIED: Direct check, no double-fetch --- >>>
+    #                         limits = circuit_limits.get(symbol)
+    #                         if limits and stock_data['ltp'] >= limits.get('upper', float('inf')):
+    #                             logger.warning(f"ALGO ({self.account.user.username}): BUY for {symbol} blocked. Stock at upper circuit.")
+    #                             continue
+                            
+    #                         if self.check_and_increment_trade_count('BUY'):
+    #                             self.place_algo_trade(symbol, stock_data['ltp'], 'BUY')
+    #                             redis_client.hdel(self.gainer_watchlist_key, symbol)
+    #                         else:
+    #                             logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit reached.")
+    #                             redis_client.sadd(self.limit_reached_key, 'BUY')
+    #                             self._check_total_limit()
+
+    #         # --- Enforce Short Entry Start Time ---
+    #         if now_time >= self.account.short_entry_start_time:
+    #             if 'SELL' not in limit_flags:
+    #                 loser_symbols_raw = redis_client.hkeys(self.loser_watchlist_key)
+    #                 loser_symbols = {s.decode('utf-8') if isinstance(s, bytes) else s for s in loser_symbols_raw}
+    #                 for symbol in loser_symbols:
+    #                     if symbol in today_traded_symbols: continue
+
+    #                     stock_data = live_ohlc_data.get(symbol)
+    #                     if not stock_data: continue
+                        
+    #                     is_breakdown = stock_data['ltp'] <= stock_data['low']
+    #                     is_open_high = stock_data['open'] == stock_data['high'] and stock_data['open'] > 0
+    #                     volume = stock_data.get('volume', 0)
+    #                     if is_breakdown and is_open_high and volume > 3000:
+    #                         # <<< --- SIMPLIFIED: Direct check, no double-fetch --- >>>
+    #                         limits = circuit_limits.get(symbol)
+    #                         if limits and stock_data['ltp'] <= limits.get('lower', -float('inf')):
+    #                             logger.warning(f"ALGO ({self.account.user.username}): SELL for {symbol} blocked. Stock at lower circuit.")
+    #                             continue
+    #                         if self.check_and_increment_trade_count('SELL'):
+    #                             self.place_algo_trade(symbol, stock_data['ltp'], 'SELL')
+    #                             redis_client.hdel(self.loser_watchlist_key, symbol)
+    #                         else:
+    #                             logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit reached.")
+    #                             redis_client.sadd(self.limit_reached_key, 'SELL')
+    #                             self._check_total_limit()
+
+    #     except Exception as e:
+    #         logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
 
     def _check_total_limit(self):
         """Helper to check if the total trade limit has been breached."""

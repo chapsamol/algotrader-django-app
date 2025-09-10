@@ -178,6 +178,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
     use_sector_filter = forms.BooleanField(required=False, label="Enable Sector Filter")
     use_index_exit = forms.BooleanField(required=False, label="Enable Index-based Exit")
     pnl_exit_enabled = forms.BooleanField(required=False, label="Enable P&L Based Exit")
+    use_sharia_compliant_stocks = forms.BooleanField(required=False, label="Use Sharia-Compliant Stock Filter")
     class Meta:
         model = Account
         fields = [
@@ -186,6 +187,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'enforce_full_order',
              'max_total_trades_per_day', 'max_buy_trades_per_day', 'max_sell_trades_per_day',
             'top_n_candidates', 'gainer_change_threshold', 'loser_change_threshold',
+            'use_sharia_compliant_stocks',
             'use_sector_filter', 'top_n_sectors',
             'trading_start_time', 'trading_end_time', 'long_entry_start_time', 'short_entry_start_time',
             'use_index_exit', 'index_target_percentage', 'index_stoploss_percentage', 'index_trailing_stoploss_percentage',

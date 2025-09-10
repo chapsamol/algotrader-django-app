@@ -115,7 +115,12 @@ class Account(models.Model):
     top_n_candidates = models.PositiveIntegerField(default=10, help_text="Number of top gainers/losers to consider.")
     gainer_change_threshold = models.FloatField(default=5.0, help_text="Max % change for a stock to be considered a buy candidate.")
     loser_change_threshold = models.FloatField(default=-5.0, help_text="Min % change for a stock to be considered a sell candidate.")
-    
+    # --- NEW FIELD FOR SHARIA FILTER ---
+    use_sharia_compliant_stocks = models.BooleanField(
+        default=False,
+        verbose_name="Use Sharia-Compliant Stock Filter",
+        help_text="Only trade stocks from the pre-defined Sharia-compliant list."
+    )
     # Sector Filters
     use_sector_filter = models.BooleanField(default=False, help_text="Only trade stocks from top-moving sectors.")
     top_n_sectors = models.PositiveIntegerField(default=2, help_text="Number of top gaining/falling sectors to consider.")
