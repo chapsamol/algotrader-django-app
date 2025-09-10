@@ -51,6 +51,16 @@
     </header>
 
     <main class="main-content">
+         <!-- NEW: Contact Banner (Moved to top) -->
+        <a href="https://wa.me/917749995311" target="_blank" class="contact-flasher" style="position: relative; bottom: auto; right: auto; z-index: 1; margin: 0 0 1rem 0; justify-content: center; animation: none;">
+            <div class="contact-flasher-icon">
+                <i data-feather="phone-call"></i>
+            </div>
+            <div class="contact-flasher-text">
+                <strong>For Doubts, Call/WhatsApp:</strong>
+                <span>7749995311</span>
+            </div>
+        </a>
         {% if is_on_trial %}
         <div class="card" style="background: linear-gradient(45deg, #8a2be2, #4a00e0); text-align: center;">
             <h3 style="margin: 0 0 0.5rem 0; font-size: 1.25rem; font-family: var(--font-primary);">Your Free Trial is Active!</h3>
@@ -67,15 +77,6 @@
             </p>
         </div>
         {% endif %}
-        <a href="https://wa.me/917749995311" target="_blank" class="contact-flasher">
-        <div class="contact-flasher-icon">
-            <i data-feather="phone-call"></i>
-        </div>
-        <div class="contact-flasher-text">
-            <strong>For Doubts, Call/WhatsApp:</strong>
-            <span>7749995311</span>
-        </div>
-    </a>
          <!-- --- Live Trade Tracker Toggle (Superuser Only) --- -->
         {% if user.is_superuser %}
         <div class="card" id="superuser-mode-selector">
