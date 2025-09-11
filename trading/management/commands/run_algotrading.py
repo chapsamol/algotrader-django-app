@@ -238,10 +238,12 @@ class TradingClient:
                 return  # Exit early if no live data is available
 
             now_time = datetime.now(IST).time()
+            # NEW: Fetch currently monitored symbols to prevent race conditions.
+            currently_monitored = self._get_redis_set(self.monitored_symbols_key)
 
             # Define the percentage thresholds as fractions.
-            LONG_PCT_THRESHOLD = 0.002   # 0.2%
-            SHORT_PCT_THRESHOLD = -0.002 # -0.2%
+            LONG_PCT_THRESHOLD = 0.002    # 0.2%
+            SHORT_PCT_THRESHOLD = -0.002  # -0.2%
 
             # --- Enforce Long Entry Start Time ---
             if now_time >= self.account.long_entry_start_time:
@@ -249,7 +251,8 @@ class TradingClient:
                     gainer_symbols_raw = redis_client.hkeys(self.gainer_watchlist_key)
                     gainer_symbols = {s.decode('utf-8') if isinstance(s, bytes) else s for s in gainer_symbols_raw}
                     for symbol in gainer_symbols:
-                        if symbol in today_traded_symbols:
+                        # FIXED: Add check for symbols already being processed by another thread.
+                        if symbol in today_traded_symbols or symbol in currently_monitored:
                             continue
 
                         # --- NEW: SHARIA COMPLIANCE CHECK ---
@@ -283,14 +286,20 @@ class TradingClient:
                             if limits and ltp >= limits.get('upper', float('inf')):
                                 logger.warning(f"ALGO ({self.account.user.username}): BUY for {symbol} blocked. Stock at upper circuit.")
                                 continue
-
-                            if self.check_and_increment_trade_count('BUY'):
-                                self.place_algo_trade(symbol, ltp, 'BUY')
-                                redis_client.hdel(self.gainer_watchlist_key, symbol)
+                            
+                            # FIXED: Atomically add the symbol to the monitored set to prevent a second thread from trading it.
+                            if redis_client.sadd(self.monitored_symbols_key, symbol):
+                                if self.check_and_increment_trade_count('BUY'):
+                                    self.place_algo_trade(symbol, ltp, 'BUY')
+                                    redis_client.hdel(self.gainer_watchlist_key, symbol)
+                                else:
+                                    logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit reached.")
+                                    redis_client.sadd(self.limit_reached_key, 'BUY')
+                                    self._check_total_limit()
+                                    # Since we didn't place a trade, remove the symbol from the monitored set.
+                                    redis_client.srem(self.monitored_symbols_key, symbol)
                             else:
-                                logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit reached.")
-                                redis_client.sadd(self.limit_reached_key, 'BUY')
-                                self._check_total_limit()
+                                logger.info(f"ALGO ({self.account.user.username}): {symbol} is already being monitored. Skipping.")
 
             # --- Enforce Short Entry Start Time ---
             if now_time >= self.account.short_entry_start_time:
@@ -298,7 +307,8 @@ class TradingClient:
                     loser_symbols_raw = redis_client.hkeys(self.loser_watchlist_key)
                     loser_symbols = {s.decode('utf-8') if isinstance(s, bytes) else s for s in loser_symbols_raw}
                     for symbol in loser_symbols:
-                        if symbol in today_traded_symbols:
+                        # FIXED: Add check for symbols already being processed by another thread.
+                        if symbol in today_traded_symbols or symbol in currently_monitored:
                             continue
                         
                         # --- NEW: SHARIA COMPLIANCE CHECK ---
@@ -329,13 +339,19 @@ class TradingClient:
                                 logger.warning(f"ALGO ({self.account.user.username}): SELL for {symbol} blocked. Stock at lower circuit.")
                                 continue
 
-                            if self.check_and_increment_trade_count('SELL'):
-                                self.place_algo_trade(symbol, ltp, 'SELL')
-                                redis_client.hdel(self.loser_watchlist_key, symbol)
+                            # FIXED: Atomically add the symbol to the monitored set to prevent a second thread from trading it.
+                            if redis_client.sadd(self.monitored_symbols_key, symbol):
+                                if self.check_and_increment_trade_count('SELL'):
+                                    self.place_algo_trade(symbol, ltp, 'SELL')
+                                    redis_client.hdel(self.loser_watchlist_key, symbol)
+                                else:
+                                    logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit reached.")
+                                    redis_client.sadd(self.limit_reached_key, 'SELL')
+                                    self._check_total_limit()
+                                    # Since we didn't place a trade, remove the symbol from the monitored set.
+                                    redis_client.srem(self.monitored_symbols_key, symbol)
                             else:
-                                logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit reached.")
-                                redis_client.sadd(self.limit_reached_key, 'SELL')
-                                self._check_total_limit()
+                                logger.info(f"ALGO ({self.account.user.username}): {symbol} is already being monitored. Skipping.")
 
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
@@ -405,6 +421,9 @@ class TradingClient:
             trade.entry_order_id = order_id
             trade.save(update_fields=['entry_order_id'])
             
+            # FIXED: We now add the symbol to the monitored symbols set at the beginning of the function
+            # and remove it upon failure. The `today_traded_symbols` key will be updated once the trade
+            # is reconciled in `reconcile_trades`.
             redis_client.sadd(self.traded_symbols_key, symbol)
             logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}, Order ID: {order_id}")
 
@@ -440,6 +459,9 @@ class TradingClient:
             
             today_str = datetime.now(IST).date().isoformat()
             redis_client.decr(f"trade_count:{self.account.id}:{today_str}:{transaction_type}")
+            # FIXED: Remove the symbol from the monitored set on failure so it can be re-evaluated.
+            if trade and trade.symbol:
+                redis_client.srem(self.monitored_symbols_key, trade.symbol)
 
         except Exception as e:
             logger.critical(f"ALGO ({self.account.user.username}): CRITICAL: DB rollback failed for a failed placement: {e}", exc_info=True)
@@ -619,6 +641,8 @@ class TradingClient:
                             trade.index_low_water_mark = trade.index_at_entry
                         trade.save()
                         self.open_trades[trade.id] = trade
+                        # FIXED: Remove the symbol from the monitored set after a successful entry.
+                        redis_client.srem(self.monitored_symbols_key, trade.symbol)
                     else:
                         self._handle_failed_placement(trade, trade.transaction_type)
                 elif last_order.get('status') in ['REJECTED', 'CANCELLED']:
@@ -720,7 +744,6 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("NFO instrument cache not found in Redis. Attempting to build it now..."))
             try:
                 cache_nfo_instruments_for_day()
-                self.stdout.write(self.style.SUCCESS("Successfully built the NFO instrument cache."))
             except Exception as e:
                 self.stdout.write(self.style.ERROR(f"CRITICAL: Failed to build NFO instrument cache on startup: {e}"))
                 self.stdout.write(self.style.ERROR("The Options Trading Engine will not be able to start any clients."))
