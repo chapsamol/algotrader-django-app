@@ -8,11 +8,13 @@ import pytz
 import pandas as pd
 from datetime import datetime, date, time as dt_time, timedelta
 from django.conf import settings
+from trading.utils import get_redis_connection, get_kite
+
 from trading.models import CandleStick, Account
 from trading.utils import get_redis_connection, get_kite
 from kiteconnect.exceptions import KiteException
 from django.db import IntegrityError
-
+import redis
 # --- Logger and Redis Client ---
 dp_logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
