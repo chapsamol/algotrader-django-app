@@ -251,7 +251,7 @@ class OptionsTradingClient:
                     if not data or not all(key in data and isinstance(data[key], (int, float)) for key in ['open', 'low', 'high', 'ltp','volume']):
                         continue
 
-                    if data['open'] == data['low'] and data['ltp'] >= data['high'] and volume >5000:
+                    if data['open'] == data['low'] and data['ltp'] >= data['high'] and data['volume'] > 2500:
                         limits = circuit_limits.get(symbol, {})
                         if data['ltp'] >= limits.get('upper', float('inf')):
                             continue
@@ -271,7 +271,7 @@ class OptionsTradingClient:
                     if not data or not all(key in data and isinstance(data[key], (int, float)) for key in ['open', 'high', 'low', 'ltp', 'volume']):
                         continue
                         
-                    if data['open'] == data['high'] and data['ltp'] <= data['low'] and data['volume'] > 5000:
+                    if data['open'] == data['high'] and data['ltp'] <= data['low'] and data['volume'] > 2500:
                         limits = circuit_limits.get(symbol, {})
                         if data['ltp'] <= limits.get('lower', -float('inf')):
                             continue

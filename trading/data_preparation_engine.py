@@ -42,11 +42,11 @@ class CandleDataEngine:
             # This ensures that even if a kite object isn't passed on subsequent calls,
             # the original one is used.
             if kite:
-                 self.kite = kite
+                self.kite = kite
             elif not hasattr(self, 'kite'):
-                 # Fallback to get a kite instance if not provided on first init
-                 master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
-                 self.kite = get_kite(master_account) if master_account else None
+                # Fallback to get a kite instance if not provided on first init
+                master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
+                self.kite = get_kite(master_account) if master_account else None
 
             self.ist = pytz.timezone('Asia/Kolkata')
             self.stock_map = settings.STOCK_INDEX_MAPPING
@@ -56,6 +56,7 @@ class CandleDataEngine:
             self.emas = {}
             self.is_running = True
             self.initialized = False
+            self.last_update_time = 0
 
     def initialize_engine(self):
         """Main initialization routine."""
@@ -174,31 +175,51 @@ class CandleDataEngine:
         dp_logger.info("DATA_ENGINE: Finished fetching and saving historical data.")
         self._load_candles_from_db() # Reload to ensure in-memory is in sync
 
-    def update_candles(self, tick):
-        """Updates the appropriate candle with a new tick and saves new candles to the DB."""
-        try:
-            instrument_token = tick.get('instrument_token')
-            # Find symbol from token (reverse mapping)
-            symbol = next((s for s, t in self.instrument_map.items() if t == instrument_token), None)
-            if not symbol:
-                return
+    def _update_candles_from_ohlc(self, live_ohlc_data):
+        """
+        FIX: Updates in-memory candles from the live OHLC data fetched from Redis.
+        This is a single update for all stocks, making it more efficient than per-tick processing.
+        """
+        now = datetime.now(self.ist)
+        # Check if a new 3-minute candle should be formed
+        is_new_3min_candle = (now.minute % 3 == 0) and (now.second < 1) and (now - timedelta(seconds=1) > self.last_update_time)
+        # Check if a new 5-minute candle should be formed
+        is_new_5min_candle = (now.minute % 5 == 0) and (now.second < 1) and (now - timedelta(seconds=1) > self.last_update_time)
+        
+        for symbol, data in live_ohlc_data.items():
+            try:
+                ltp = data.get('ltp')
+                open_price = data.get('open')
+                high = data.get('high')
+                low = data.get('low')
+                close = data.get('close') # This is the previous day's close
 
-            ltp = tick['last_price']
-            timestamp = tick['last_trade_time']
+                if not all([ltp, open_price, high, low, close]):
+                    continue
 
-            self._update_single_timeframe(self.candles_3min, symbol, ltp, timestamp, 3)
-            self._update_single_timeframe(self.candles_5min, symbol, ltp, timestamp, 5)
-        except Exception as e:
-            dp_logger.error(f"DATA_ENGINE: Error in update_candles for tick {tick}: {e}", exc_info=True)
+                # Update 5-minute candles
+                self._update_single_timeframe_from_ohlc(
+                    self.candles_5min, 5, symbol, ltp, open_price, high, low,
+                    is_new_5min_candle
+                )
 
-    def _update_single_timeframe(self, candle_dict, symbol, ltp, timestamp, interval_minutes):
-        """Helper to update a candle and save it to the DB when it's newly formed or updated."""
-        minute_bar = timestamp.minute - (timestamp.minute % interval_minutes)
-        candle_time = timestamp.replace(minute=minute_bar, second=0, microsecond=0)
+                # Update 3-minute candles
+                self._update_single_timeframe_from_ohlc(
+                    self.candles_3min, 3, symbol, ltp, open_price, high, low,
+                    is_new_3min_candle
+                )
 
-        if symbol not in candle_dict or candle_dict[symbol].iloc[-1]['date'] != candle_time:
-            # --- New Candle Formation ---
-            new_candle_data = {'date': candle_time, 'open': ltp, 'high': ltp, 'low': ltp, 'close': ltp}
+            except Exception as e:
+                dp_logger.error(f"DATA_ENGINE: Error processing live OHLC for {symbol}: {e}", exc_info=True)
+
+        if is_new_3min_candle or is_new_5min_candle:
+             self.last_update_time = now
+
+    def _update_single_timeframe_from_ohlc(self, candle_dict, timeframe, symbol, ltp, open_price, high, low, is_new_candle_time):
+        """Helper to update a candle based on consolidated OHLC data."""
+        if symbol not in candle_dict or is_new_candle_time:
+            # New candle formation
+            new_candle_data = {'date': datetime.now(self.ist), 'open': open_price, 'high': high, 'low': low, 'close': ltp}
             new_candle = pd.DataFrame([new_candle_data])
             
             if symbol in candle_dict:
@@ -206,38 +227,30 @@ class CandleDataEngine:
             else:
                 candle_dict[symbol] = new_candle
             
+            # Persist to database
             try:
                 CandleStick.objects.create(
-                    symbol=symbol, timeframe=interval_minutes, timestamp=candle_time,
-                    open=ltp, high=ltp, low=ltp, close=ltp
+                    symbol=symbol, timeframe=timeframe, timestamp=new_candle_data['date'],
+                    open=open_price, high=high, low=low, close=ltp
                 )
             except IntegrityError:
                 pass # Already exists, which is fine
             
-            self._calculate_ema(symbol, interval_minutes)
+            self._calculate_ema(symbol, timeframe)
         else:
-            # --- Update Existing Candle ---
+            # Update existing candle
             last_idx = candle_dict[symbol].index[-1]
-            current_high = candle_dict[symbol].iloc[-1]['high']
-            current_low = candle_dict[symbol].iloc[-1]['low']
-            
-            update_payload = {'close': ltp}
-            if ltp > current_high:
-                update_payload['high'] = ltp
-            if ltp < current_low:
-                update_payload['low'] = ltp
-            
-            # Update in-memory DataFrame
-            for key, value in update_payload.items():
-                 candle_dict[symbol].loc[last_idx, key] = value
-            
-            # --- FIX: Persist updates to the database ---
+            candle_dict[symbol].loc[last_idx, 'high'] = max(candle_dict[symbol].loc[last_idx, 'high'], ltp)
+            candle_dict[symbol].loc[last_idx, 'low'] = min(candle_dict[symbol].loc[last_idx, 'low'], ltp)
+            candle_dict[symbol].loc[last_idx, 'close'] = ltp
+
+            # Persist updates to the database
             try:
                 CandleStick.objects.filter(
                     symbol=symbol, 
-                    timeframe=interval_minutes, 
-                    timestamp=candle_time
-                ).update(**update_payload)
+                    timeframe=timeframe, 
+                    timestamp=candle_dict[symbol].loc[last_idx, 'date']
+                ).update(high=candle_dict[symbol].loc[last_idx, 'high'], low=candle_dict[symbol].loc[last_idx, 'low'], close=ltp)
             except Exception as e:
                 dp_logger.error(f"DATA_ENGINE: Failed to update candle in DB for {symbol}: {e}")
 
@@ -264,28 +277,28 @@ class CandleDataEngine:
         return None
 
     def run(self):
-        """The main loop for the data preparation engine."""
+        """
+        The main loop for the data preparation engine.
+        FIX: Reads pre-aggregated data from Redis instead of raw ticks.
+        """
         dp_logger.info("DATA_ENGINE: Starting...")
         
         while self.is_running:
             try:
                 if not self.initialized:
                     self.initialize_engine()
+                    time.sleep(1)
+                    continue
 
-                # --- FIX: Use efficient pubsub listener ---
-                pubsub = redis_client.pubsub(ignore_subscribe_messages=True)
-                pubsub.subscribe('ticks_channel')
-                dp_logger.info("DATA_ENGINE: Subscribed to Redis ticks_channel.")
+                live_ohlc_data_json = redis_client.get('live_ohlc_data')
+                if live_ohlc_data_json:
+                    live_ohlc_data = json.loads(live_ohlc_data_json)
+                    self._update_candles_from_ohlc(live_ohlc_data)
+                else:
+                    dp_logger.debug("DATA_ENGINE: No live OHLC data in Redis. Waiting...")
                 
-                for message in pubsub.listen():
-                    if not self.is_running: break
-                    
-                    ticks_data = message['data']
-                    if isinstance(ticks_data, bytes):
-                        ticks = json.loads(ticks_data.decode('utf-8'))
-                        for tick in ticks:
-                            self.update_candles(tick)
-            
+                time.sleep(0.5) # Poll Redis every 0.5 seconds to reduce load
+
             except redis.exceptions.ConnectionError as e:
                 dp_logger.error(f"DATA_ENGINE: Redis connection lost: {e}. Reconnecting in 5s...")
                 time.sleep(5)

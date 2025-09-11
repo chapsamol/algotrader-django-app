@@ -748,22 +748,17 @@ class Command(BaseCommand):
         if not redis_client.exists('nfo_instrument_cache'):
             self.stdout.write(self.style.WARNING("NFO instrument cache not found in Redis. Attempting to build it now..."))
             try:
+                from trading.option_trading_engine import cache_nfo_instruments_for_day
                 cache_nfo_instruments_for_day()
                 self.stdout.write(self.style.SUCCESS("Successfully built the NFO instrument cache."))
             except Exception as e:
                 self.stdout.write(self.style.ERROR(f"CRITICAL: Failed to build NFO instrument cache on startup: {e}"))
                 self.stdout.write(self.style.ERROR("The Options Trading Engine will not be able to start any clients."))
         # --- NEW: Self-healing check for CandleDataEngine ---
-        self.stdout.write(self.style.WARNING("Initializing CandleDataEngine..."))
-        try:
-            candle_engine = CandleDataEngine()
-            candle_engine.initialize_engine()
-            self.stdout.write(self.style.SUCCESS("CandleDataEngine initialized successfully."))
-        except Exception as e:
-            self.stdout.write(self.style.ERROR(f"CRITICAL: Failed to initialize CandleDataEngine: {e}"))
-            self.stdout.write(self.style.ERROR("The Retest Breakout Engine will not be able to start."))
-            candle_engine = None
-
+        # The CandleDataEngine is now assumed to be a separate, persistent service.
+        # It's no longer initialized here.
+        # You should be running it via the `run_services.py` command.
+        
         def signal_handler(sig, frame):
             self.stdout.write(self.style.WARNING('Shutdown signal received. Stopping threads gracefully...'))
             shutdown_event.set()
@@ -844,37 +839,37 @@ class Command(BaseCommand):
                             running_option_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
                         
                     # --- Retest Breakout Clients ---
-                    if candle_engine:
-                        with master_retest_lock:
-                            potential_retest_accounts = Account.objects.filter(is_retest_active=True, access_token__isnull=False)
-                            active_retest_accounts = [acc for acc in potential_retest_accounts if acc.access_token and acc.access_token.strip()]
-                            active_retest_ids = {acc.id for acc in active_retest_accounts}
+                    with master_retest_lock:
+                        potential_retest_accounts = Account.objects.filter(is_retest_active=True, access_token__isnull=False)
+                        active_retest_accounts = [acc for acc in potential_retest_accounts if acc.access_token and acc.access_token.strip()]
+                        active_retest_ids = {acc.id for acc in active_retest_accounts}
 
-                            # Stop threads for deactivated accounts
-                            for account_id, client_data in list(running_retest_client_threads.items()):
-                                if account_id not in active_retest_ids or not client_data['instance'].is_running:
-                                    self.stdout.write(f"Stopping RETEST thread for deactivated account {account_id}...")
-                                    client_data['instance'].is_running = False
-                                    del running_retest_client_threads[account_id]
+                        # Stop threads for deactivated accounts
+                        for account_id, client_data in list(running_retest_client_threads.items()):
+                            if account_id not in active_retest_ids or not client_data['instance'].is_running:
+                                self.stdout.write(f"Stopping RETEST thread for deactivated account {account_id}...")
+                                client_data['instance'].is_running = False
+                                del running_retest_client_threads[account_id]
 
-                            # Launch new threads
-                            retest_clients_to_launch = []
-                            for account in active_retest_accounts:
-                                if account.id not in running_retest_client_threads:
-                                    try:
-                                        self.stdout.write(f"Initializing RETEST client for {account.user.username}...")
-                                        client_instance = RetestBreakoutClient(account, candle_engine)
-                                        if client_instance.is_running:
-                                            retest_clients_to_launch.append(client_instance)
-                                        else:
-                                            self.stdout.write(self.style.WARNING(f"Skipping RETEST thread for {account.user.username} due to initialization issue."))
-                                    except Exception as e:
-                                        logger.error(f"Failed to initialize RETEST client for account {account.id}: {e}", exc_info=True)
+                        # Launch new threads
+                        retest_clients_to_launch = []
+                        for account in active_retest_accounts:
+                            if account.id not in running_retest_client_threads:
+                                try:
+                                    self.stdout.write(f"Initializing RETEST client for {account.user.username}...")
+                                    # Fix: Don't pass the candle_engine instance
+                                    client_instance = RetestBreakoutClient(account)
+                                    if client_instance.is_running:
+                                        retest_clients_to_launch.append(client_instance)
+                                    else:
+                                        self.stdout.write(self.style.WARNING(f"Skipping RETEST thread for {account.user.username} due to initialization issue."))
+                                except Exception as e:
+                                    logger.error(f"Failed to initialize RETEST client for account {account.id}: {e}", exc_info=True)
                             
-                            for client_instance in retest_clients_to_launch:
-                                self.stdout.write(f"Submitting RETEST thread for account {client_instance.account.id}...")
-                                future = executor.submit(client_instance.run)
-                                running_retest_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
+                        for client_instance in retest_clients_to_launch:
+                            self.stdout.write(f"Submitting RETEST thread for account {client_instance.account.id}...")
+                            future = executor.submit(client_instance.run)
+                            running_retest_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
 
                     self.stdout.write(f"Currently managing {len(running_client_threads)} cash, {len(running_option_client_threads)} option, and {len(running_retest_client_threads)} retest clients.")
 
@@ -891,4 +886,4 @@ class Command(BaseCommand):
             for client_data in running_retest_client_threads.values():
                 client_data['instance'].is_running = False
                 
-        self.stdout.write(self.style.SUCCESS("All threads have been shut down. Exiting."))
+            self.stdout.write(self.style.SUCCESS("All threads have been shut down. Exiting."))

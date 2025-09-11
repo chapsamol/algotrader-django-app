@@ -26,10 +26,11 @@ class RetestBreakoutClient:
     data from the centralized CandleDataEngine and applying robust, production-safe
     execution and state management. This engine only places long trades.
     """
-    def __init__(self, account, candle_engine: CandleDataEngine):
+    def __init__(self, account):
+        # FIX: The constructor no longer accepts the candle_engine argument
         self.account = account
         self.kite = get_kite(account)
-        self.candle_engine = candle_engine
+        self.candle_engine = CandleDataEngine() # <-- FIX: Get the singleton instance directly
         self.is_running = True
         self.lock = threading.Lock()
         self.ist = pytz.timezone('Asia/Kolkata')
@@ -296,6 +297,9 @@ class RetestBreakoutClient:
                         trade.pnl = (trade.exit_price - trade.entry_price) * trade.filled_quantity
                         trade.save()
                     
+                    # FIX: Update the daily P&L total in Redis
+                    redis_client.incrbyfloat(self.daily_pnl_key, trade.pnl)
+                    
                     self.open_trades.pop(trade.id, None)
                     redis_client.delete(f"retest_exit_lock_{trade.id}")
                     rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Reconciled exit for {trade.symbol} to CLOSED. PnL: {trade.pnl:.2f}")
@@ -317,15 +321,17 @@ class RetestBreakoutClient:
         if not self.open_trades:
             return
 
-        live_data_raw = redis_client.get('live_data')
+        live_data_raw = redis_client.get('live_ohlc_data')
         live_data = json.loads(live_data_raw) if live_data_raw else {}
 
         for trade_id, trade in list(self.open_trades.items()):
-            instrument_token = self.candle_engine.instrument_map.get(trade.symbol)
-            if not instrument_token: continue
-            
-            current_ltp = live_data.get(str(instrument_token), {}).get('ltp')
-            if not current_ltp: continue
+            stock_live_data = live_data.get(trade.symbol)
+            if not stock_live_data:
+                continue
+
+            current_ltp = stock_live_data.get('ltp')
+            if not current_ltp:
+                continue
 
             # 1. Standard TSL / SL / Target Check (for BUY trades only)
             if trade.transaction_type == 'BUY':
@@ -354,8 +360,6 @@ class RetestBreakoutClient:
             last_candle = candles_df.iloc[-1]
             prev_candle = candles_df.iloc[-2]
 
-            # Exit condition for a long trade: Current price moves below the low of the previous candle,
-            # which was a bullish candle (close > open) and closed above the EMA.
             is_prev_bullish = prev_candle['close'] > prev_candle['open']
             is_prev_above_ema = prev_candle['close'] > ema_value
             is_current_ltp_below_prev_low = current_ltp < prev_candle['low']
@@ -374,26 +378,17 @@ class RetestBreakoutClient:
         if not self.account.retest_pnl_exit_enabled:
             return
 
-        today = date.today()
-        start_of_day = timezone.make_aware(datetime.combine(today, dt_time.min))
-        
-        closed_trades = AlgoTrade.objects.filter(
-            account=self.account, 
-            status='CLOSED',
-            trade_type='RETEST_BREAKOUT',
-            exit_time__gte=start_of_day
-        )
-        realized_pnl = sum(trade.pnl for trade in closed_trades if trade.pnl is not None)
+        realized_pnl = float(redis_client.get(self.daily_pnl_key) or 0.0)
 
         unrealized_pnl = 0
         open_trades_list = list(self.open_trades.values())
         
-        live_data_raw = redis_client.get('live_data')
+        live_data_raw = redis_client.get('live_ohlc_data')
         live_data = json.loads(live_data_raw) if live_data_raw else {}
 
         for trade in open_trades_list:
-            instrument_token = self.candle_engine.instrument_map.get(trade.symbol)
-            ltp = live_data.get(str(instrument_token), {}).get('ltp', trade.entry_price)
+            stock_live_data = live_data.get(trade.symbol)
+            ltp = stock_live_data.get('ltp', trade.entry_price) if stock_live_data else trade.entry_price
             if ltp and trade.entry_price:
                 pnl = (ltp - trade.entry_price) * trade.filled_quantity
                 unrealized_pnl += pnl
@@ -429,45 +424,47 @@ class RetestBreakoutClient:
                     continue
 
                 self.reconcile_trades()
-                self._check_pnl_exit_conditions()
+                self.monitor_open_trades()
 
-                # Get the list of stocks to scan from Redis (top gainers)
                 top_gainers_raw = redis_client.get('top_gainers')
                 top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
                 if not top_gainers:
                     time.sleep(5)
                     continue
                 
-                # Apply user-defined filters
                 filtered_candidates = self._filter_candidates(top_gainers)
                 if not filtered_candidates:
                     time.sleep(5)
                     continue
 
                 traded_today = self._get_redis_set(self.traded_symbols_key)
+                live_ohlc_data_raw = redis_client.get('live_ohlc_data')
+                live_ohlc_data = json.loads(live_ohlc_data_raw) if live_ohlc_data_raw else {}
+
 
                 for stock in filtered_candidates:
                     stock_symbol = stock['symbol']
                     if stock_symbol in traded_today:
                         continue
                         
-                    # Fetch candles from the engine
+                    stock_live_data = live_ohlc_data.get(stock_symbol)
+                    if not stock_live_data:
+                        continue
+
+                    current_ltp = stock_live_data.get('ltp')
+                    day_high = stock_live_data.get('high')
+                    volume = stock_live_data.get('volume')
+                    
+                    if not all([current_ltp, day_high, volume]):
+                        continue
+
+                    if volume < 2500:
+                         continue
+
                     candles = self.candle_engine.get_candles(stock_symbol, self.account.retest_timeframe)
                     if candles is None or len(candles) < 2:
                         continue
-
-                    # Retrieve live data for the final check
-                    instrument_token = self.candle_engine.instrument_map.get(stock_symbol)
-                    live_data_raw = redis_client.get('live_data')
-                    live_data = json.loads(live_data_raw) if live_data_raw else {}
-                    stock_live_data = live_data.get(str(instrument_token), {})
-                    current_ltp = stock_live_data.get('ltp')
-                    day_high = stock_live_data.get('day_high')
-
-                    if not current_ltp or not day_high:
-                        continue
-
-                    # Check for retest breakout signal
+                    
                     prev_candle = candles.iloc[-2]
                     last_candle = candles.iloc[-1]
                     
@@ -477,7 +474,7 @@ class RetestBreakoutClient:
                         rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Found valid signal AND breakout for {stock_symbol}")
                         self.place_trade(stock_symbol, current_ltp)
 
-                self.monitor_open_trades()
+                self._batch_update_watermarks()
                 time.sleep(5)
             except Account.DoesNotExist:
                 rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Account no longer exists. Stopping thread.")
@@ -508,3 +505,14 @@ class RetestBreakoutClient:
             candidates = [c for c in candidates if c.get('symbol') in self.sharia_stocks]
 
         return candidates
+    
+    def _batch_update_watermarks(self):
+        """Efficiently saves all watermark updates to the database in a single batch."""
+        if self.open_trades:
+            try:
+                AlgoTrade.objects.bulk_update(
+                    list(self.open_trades.values()), 
+                    ['high_water_mark', 'low_water_mark']
+                )
+            except Exception as e:
+                rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Error during batch watermark update: {e}")
