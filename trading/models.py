@@ -178,11 +178,11 @@ class Account(models.Model):
 
     # New fields for Secret Question password reset
     secret_question = models.CharField(max_length=255, choices=SECRET_QUESTION_CHOICES, blank=True, null=True)
-    # secret_answer = models.CharField(max_length=128, blank=True, null=True)  # Will store a hash
+    # secret_answer = models.CharField(max_length=128, blank=True, null=True)  # Will store a hash
     
     # # New field for the superuser's secret recovery phrase
     # secret_phrase = models.CharField(max_length=255, null=True, blank=True, help_text="A securely hashed version of the superuser's 15-word recovery phrase.")
-     # --- THE FIX: Use the correct field name and allow it to be null ---
+    # --- THE FIX: Use the correct field name and allow it to be null ---
     secret_answer_hash = models.CharField(max_length=128, null=True, blank=True)
     secret_phrase = encrypt(models.TextField(null=True, blank=True))
     def set_secret_phrase(self, raw_phrase):
@@ -399,10 +399,23 @@ class ChartinkStrategy(models.Model):
         verbose_name = "Chartink Strategy"
         verbose_name_plural = "Chartink Strategies"
 
+# FIX: Add a new model for CandleStick data, which the data preparation engine expects.
+# It is unique on symbol, timeframe, and timestamp.
+class CandleStick(models.Model):
+    symbol = models.CharField(max_length=50, db_index=True)
+    timeframe = models.PositiveIntegerField(db_index=True)
+    timestamp = models.DateTimeField(db_index=True)
+    open = models.FloatField()
+    high = models.FloatField()
+    low = models.FloatField()
+    close = models.FloatField()
+    
+    class Meta:
+        unique_together = ('symbol', 'timeframe', 'timestamp')
+
 class UserSummary(User):
     """A proxy model to create a custom admin view for user summaries."""
     class Meta:
         proxy = True
         verbose_name = 'User Trading Summary'
         verbose_name_plural = 'User Trading Summaries'
-
