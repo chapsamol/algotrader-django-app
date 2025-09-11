@@ -30,8 +30,9 @@ running_client_threads = {}
 master_lock = threading.Lock()
 running_option_client_threads = {}
 master_option_lock = threading.Lock()
+running_retest_client_threads = {}
+master_retest_lock = threading.Lock()
 shutdown_event = threading.Event()
-
 def is_trading_window_open(account):
     """
     Checks if the current time is within the user-defined trading window.
@@ -244,6 +245,8 @@ class TradingClient:
             # Define the percentage thresholds as fractions.
             LONG_PCT_THRESHOLD = 0.002    # 0.2%
             SHORT_PCT_THRESHOLD = -0.002  # -0.2%
+            # NEW: Tolerance band for open == low/high check
+            TOLERANCE_PCT = 0.0010 # 0.10%
 
             # --- Enforce Long Entry Start Time ---
             if now_time >= self.account.long_entry_start_time:
@@ -268,7 +271,8 @@ class TradingClient:
                         ltp = stock_data.get('ltp', 0)
                         open_price = stock_data.get('open', 0)
                         is_breakout = ltp >= stock_data.get('high', float('inf'))
-                        is_open_low = open_price == stock_data.get('low') and open_price > 0
+                        # FIXED: Use tolerance band for the open==low check
+                        is_open_low = open_price > 0 and abs(open_price - stock_data.get('low')) <= open_price * TOLERANCE_PCT
                         volume = stock_data.get('volume', 0)
 
                         # --- New Percentage Logic ---
@@ -323,7 +327,8 @@ class TradingClient:
                         ltp = stock_data.get('ltp', 0)
                         open_price = stock_data.get('open', 0)
                         is_breakdown = ltp <= stock_data.get('low', -float('inf'))
-                        is_open_high = open_price == stock_data.get('high') and open_price > 0
+                        # FIXED: Use tolerance band for the open==high check
+                        is_open_high = open_price > 0 and abs(open_price - stock_data.get('high')) <= open_price * TOLERANCE_PCT
                         volume = stock_data.get('volume', 0)
 
                         # --- New Percentage Logic ---
@@ -744,10 +749,21 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("NFO instrument cache not found in Redis. Attempting to build it now..."))
             try:
                 cache_nfo_instruments_for_day()
+                self.stdout.write(self.style.SUCCESS("Successfully built the NFO instrument cache."))
             except Exception as e:
                 self.stdout.write(self.style.ERROR(f"CRITICAL: Failed to build NFO instrument cache on startup: {e}"))
                 self.stdout.write(self.style.ERROR("The Options Trading Engine will not be able to start any clients."))
-        # --- END OF FIX ---
+        # --- NEW: Self-healing check for CandleDataEngine ---
+        self.stdout.write(self.style.WARNING("Initializing CandleDataEngine..."))
+        try:
+            candle_engine = CandleDataEngine()
+            candle_engine.initialize_engine()
+            self.stdout.write(self.style.SUCCESS("CandleDataEngine initialized successfully."))
+        except Exception as e:
+            self.stdout.write(self.style.ERROR(f"CRITICAL: Failed to initialize CandleDataEngine: {e}"))
+            self.stdout.write(self.style.ERROR("The Retest Breakout Engine will not be able to start."))
+            candle_engine = None
+
         def signal_handler(sig, frame):
             self.stdout.write(self.style.WARNING('Shutdown signal received. Stopping threads gracefully...'))
             shutdown_event.set()
@@ -827,7 +843,40 @@ class Command(BaseCommand):
                             future = executor.submit(client_instance.run)
                             running_option_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
                         
-                    self.stdout.write(f"Currently managing {len(running_client_threads)} cash clients and {len(running_option_client_threads)} option clients.")
+                    # --- Retest Breakout Clients ---
+                    if candle_engine:
+                        with master_retest_lock:
+                            potential_retest_accounts = Account.objects.filter(is_retest_active=True, access_token__isnull=False)
+                            active_retest_accounts = [acc for acc in potential_retest_accounts if acc.access_token and acc.access_token.strip()]
+                            active_retest_ids = {acc.id for acc in active_retest_accounts}
+
+                            # Stop threads for deactivated accounts
+                            for account_id, client_data in list(running_retest_client_threads.items()):
+                                if account_id not in active_retest_ids or not client_data['instance'].is_running:
+                                    self.stdout.write(f"Stopping RETEST thread for deactivated account {account_id}...")
+                                    client_data['instance'].is_running = False
+                                    del running_retest_client_threads[account_id]
+
+                            # Launch new threads
+                            retest_clients_to_launch = []
+                            for account in active_retest_accounts:
+                                if account.id not in running_retest_client_threads:
+                                    try:
+                                        self.stdout.write(f"Initializing RETEST client for {account.user.username}...")
+                                        client_instance = RetestBreakoutClient(account, candle_engine)
+                                        if client_instance.is_running:
+                                            retest_clients_to_launch.append(client_instance)
+                                        else:
+                                            self.stdout.write(self.style.WARNING(f"Skipping RETEST thread for {account.user.username} due to initialization issue."))
+                                    except Exception as e:
+                                        logger.error(f"Failed to initialize RETEST client for account {account.id}: {e}", exc_info=True)
+                            
+                            for client_instance in retest_clients_to_launch:
+                                self.stdout.write(f"Submitting RETEST thread for account {client_instance.account.id}...")
+                                future = executor.submit(client_instance.run)
+                                running_retest_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
+
+                    self.stdout.write(f"Currently managing {len(running_client_threads)} cash, {len(running_option_client_threads)} option, and {len(running_retest_client_threads)} retest clients.")
 
                 except Exception as e:
                     logger.error(f"ALGO: Error in main client management loop: {e}", exc_info=True)
@@ -839,5 +888,7 @@ class Command(BaseCommand):
                 client_data['instance'].is_running = False
             for client_data in running_option_client_threads.values():
                 client_data['instance'].is_running = False
-            
+            for client_data in running_retest_client_threads.values():
+                client_data['instance'].is_running = False
+                
         self.stdout.write(self.style.SUCCESS("All threads have been shut down. Exiting."))

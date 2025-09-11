@@ -5,11 +5,10 @@ import threading
 import time
 import json
 import pytz
-import math
 import pandas as pd
 from datetime import datetime, date, time as dt_time, timedelta
 from django.conf import settings
-from .models import Account, AlgoTrade
+from .models import Account, AlgoTrade, CandleStick
 from .utils import get_kite, get_redis_connection
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_not_exception_type
 from kiteconnect.exceptions import TokenException, GeneralException, OrderException
@@ -25,7 +24,7 @@ class RetestBreakoutClient:
     """
     Manages the Retest Breakout trading logic for a single user by consuming
     data from the centralized CandleDataEngine and applying robust, production-safe
-    execution and state management.
+    execution and state management. This engine only places long trades.
     """
     def __init__(self, account, candle_engine: CandleDataEngine):
         self.account = account
@@ -37,20 +36,53 @@ class RetestBreakoutClient:
         self.open_trades = {}
         self.last_settings_refresh = time.time()
         self.last_watermark_update_time = time.time()
+        self.sharia_stocks = set(settings.SHARIA_COMPLIANT_STOCKS)
+
 
         # --- Redis Keys ---
         today_str = datetime.now(self.ist).date().isoformat()
         self.traded_symbols_key = f"retest_traded_symbols:{self.account.id}:{today_str}"
         self.limit_reached_key = f"retest_limit_reached:{self.account.id}:{today_str}"
-
+        self.daily_pnl_key = f"retest_daily_pnl:{self.account.id}:{today_str}"
+        
         if not redis_client:
             rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Redis client unavailable. Disabling thread.")
             self.is_running = False
-        elif not all([self.account.retest_capital, self.account.retest_max_trades]):
+            return
+        elif not all([self.account.retest_capital, self.account.retest_max_total_trades, self.account.retest_max_buy_trades]):
             rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Account has invalid configuration. Disabling thread.")
             self.is_running = False
+            return
         
-        self._sync_trade_counts_from_db()
+        self.load_open_trades()
+
+    def daily_reset(self):
+        """
+        Resets non-persistent Redis state and database counters for a new trading day
+        and ensures proper timezone synchronization.
+        """
+        today_in_india = datetime.now(self.ist).date()
+        self.account.refresh_from_db()
+
+        if self.account.retest_last_trade_date != today_in_india:
+            rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): New trading day detected. Performing full reset.")
+            with transaction.atomic():
+                self.account.retest_last_trade_date = today_in_india
+                self.account.retest_trades_today = 0
+                self.account.save(update_fields=['retest_last_trade_date', 'retest_trades_today'])
+            
+            # Reset Redis keys for the new day
+            redis_client.delete(self.limit_reached_key)
+            redis_client.set(self.daily_pnl_key, 0, ex=86400) # Reset P&L key
+            redis_client.set(f"retest_trade_count:{self.account.id}:{today_in_india.isoformat()}", 0)
+            redis_client.set(self.traded_symbols_key, json.dumps([]))
+            self.load_open_trades() # Reload in-memory cache to be safe
+        else:
+            # Sync Redis from DB if it's the same day but the process restarted
+            redis_client.setnx(self.daily_pnl_key, 0)
+            redis_client.expire(self.daily_pnl_key, 86400)
+            redis_client.set(f"retest_trade_count:{self.account.id}:{today_in_india.isoformat()}", self.account.retest_trades_today)
+
 
     # --- Helper methods for safe, atomic operations ---
     def _acquire_symbol_lock(self, symbol, ttl=5):
@@ -78,30 +110,6 @@ class RetestBreakoutClient:
         except Exception:
             rb_logger.exception(f"RETEST_BREAKOUT ({self.account.user.username}): Failed safe decr for {key}.")
 
-    def _cancel_order_if_any(self, order_id):
-        if not order_id: return
-        try:
-            self.kite.cancel_order(variety=self.kite.VARIETY_REGULAR, order_id=order_id)
-            rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Cancelled leftover order {order_id}.")
-        except Exception as e:
-            rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): CRITICAL - Could not cancel order {order_id}: {e}")
-
-    def _sync_trade_counts_from_db(self):
-        """Syncs daily trade counts from the database to Redis on startup."""
-        today_in_india = datetime.now(self.ist).date()
-        self.account.refresh_from_db()
-
-        if self.account.retest_last_trade_date != today_in_india:
-            self.account.retest_last_trade_date = today_in_india
-            self.account.retest_trades_today = 0
-            self.account.save(update_fields=['retest_last_trade_date', 'retest_trades_today'])
-            
-            redis_client.delete(self.limit_reached_key)
-            rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): New trading day. Resetting persistent trade counts.")
-        
-        redis_client.set(f"retest_trade_count:{self.account.id}:{today_in_india.isoformat()}", self.account.retest_trades_today)
-        rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Synced trade count from DB to Redis: {self.account.retest_trades_today}")
-
     def load_open_trades(self):
         """Loads open Retest Breakout trades from the DB into the cache."""
         open_trades = AlgoTrade.objects.filter(account=self.account, status__in=['OPEN', 'PENDING_EXIT'], trade_type='RETEST_BREAKOUT')
@@ -109,25 +117,37 @@ class RetestBreakoutClient:
         rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Loaded {len(self.open_trades)} open trades.")
 
     def check_and_increment_trade_count(self):
-        """Atomically checks and increments the total trade count for this engine."""
-        key = f"retest_trade_count:{self.account.id}:{date.today().isoformat()}"
-        max_trades = self.account.retest_max_trades
+        """Atomically checks and increments the total buy trade count for this engine."""
+        today_str = datetime.now(self.ist).date().isoformat()
+        key = f"retest_trade_count:{self.account.id}:{today_str}"
+        
+        current_total = int(redis_client.get(key) or 0)
+        
+        # Check against both total and buy limits
+        if current_total >= self.account.retest_max_total_trades or current_total >= self.account.retest_max_buy_trades:
+            rb_logger.warning(f"RETEST_BREAKOUT ({self.account.user.username}): Trade limit reached. Total: {current_total}/{self.account.retest_max_total_trades}, Buy: {current_total}/{self.account.retest_max_buy_trades}.")
+            return False
+
+        # Atomically increment the count if limits are not reached
         lua_script = """
         local key = KEYS[1]
-        local max_trades = tonumber(ARGV[1])
-        local count = redis.call('GET', key)
-        count = count and tonumber(count) or 0
-        if count < max_trades then
+        local current_count = tonumber(redis.call('GET', key) or '0')
+        local max_total = tonumber(ARGV[1])
+        local max_buy = tonumber(ARGV[2])
+
+        if current_count < max_total and current_count < max_buy then
             redis.call('INCR', key)
+            redis.call('EXPIRE', key, 86400)
             return 1
         end
         return 0
         """
         try:
-            return bool(redis_client.eval(lua_script, 1, key, max_trades))
+            return bool(redis_client.eval(lua_script, 1, key, self.account.retest_max_total_trades, self.account.retest_max_buy_trades))
         except redis.exceptions.ConnectionError as e:
             rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Redis error checking trade count: {e}")
             return False
+
 
     def place_trade(self, stock_symbol, ltp):
         """Full trade placement logic with all safety checks."""
@@ -136,7 +156,6 @@ class RetestBreakoutClient:
 
         try:
             if not self.check_and_increment_trade_count():
-                rb_logger.warning(f"RETEST_BREAKOUT ({self.account.user.username}): Max trade limit of {self.account.retest_max_trades} reached.")
                 redis_client.sadd(self.limit_reached_key, "TOTAL")
                 return
 
@@ -144,7 +163,7 @@ class RetestBreakoutClient:
             if quantity == 0:
                 self._safe_decr_trade_count()
                 return
-
+            
             order_id = None
             try:
                 order_id = self.kite.place_order(
@@ -178,6 +197,14 @@ class RetestBreakoutClient:
 
         finally:
             self._release_symbol_lock(stock_symbol)
+
+    def _cancel_order_if_any(self, order_id):
+        if not order_id: return
+        try:
+            self.kite.cancel_order(variety=self.kite.VARIETY_REGULAR, order_id=order_id)
+            rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Cancelled leftover order {order_id}.")
+        except Exception as e:
+            rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): CRITICAL - Could not cancel order {order_id}: {e}")
 
     def exit_trade(self, trade, reason):
         """Places an exit order using the actual filled_quantity."""
@@ -231,6 +258,7 @@ class RetestBreakoutClient:
                         trade.entry_price = last_order['average_price']
                         trade.filled_quantity = last_order['filled_quantity']
                         trade.high_water_mark = trade.entry_price
+                        trade.low_water_mark = trade.entry_price
                         trade.save()
                     
                     self.open_trades[trade.id] = trade
@@ -299,34 +327,47 @@ class RetestBreakoutClient:
             current_ltp = live_data.get(str(instrument_token), {}).get('ltp')
             if not current_ltp: continue
 
-            # 1. Standard TSL / SL / Target Check
-            trade.high_water_mark = max(trade.high_water_mark, current_ltp)
-            trailing_sl = trade.high_water_mark * (1 - self.account.retest_tsl_percentage / 100)
-            stop_loss = trade.entry_price * (1 - self.account.retest_sl_percentage / 100)
-            target = trade.entry_price * (1 + self.account.retest_target_percentage / 100)
+            # 1. Standard TSL / SL / Target Check (for BUY trades only)
+            if trade.transaction_type == 'BUY':
+                trade.high_water_mark = max(trade.high_water_mark, current_ltp)
+                trailing_sl = trade.high_water_mark * (1 - self.account.retest_tsl_percentage / 100)
+                stop_loss = trade.entry_price * (1 - self.account.retest_sl_percentage / 100)
+                target = trade.entry_price * (1 + self.account.retest_target_percentage / 100)
 
-            should_exit, reason = False, ""
-            if current_ltp <= trailing_sl: should_exit, reason = True, "Trailing SL Hit"
-            elif current_ltp <= stop_loss: should_exit, reason = True, "Stop Loss Hit"
-            elif current_ltp >= target: should_exit, reason = True, "Target Hit"
+                should_exit, reason = False, ""
+                if current_ltp <= trailing_sl: should_exit, reason = True, "Trailing SL Hit"
+                elif current_ltp <= stop_loss: should_exit, reason = True, "Stop Loss Hit"
+                elif current_ltp >= target: should_exit, reason = True, "Target Hit"
 
-            if should_exit:
-                rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Standard exit for {trade.symbol}. Reason: {reason}")
-                self.exit_trade(trade, reason)
-                continue
+                if should_exit:
+                    rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Standard exit for {trade.symbol}. Reason: {reason}")
+                    self.exit_trade(trade, reason)
+                    continue
 
             # 2. EMA-based Exit Check (only if standard exits are not met)
-            candles_5min = self.candle_engine.get_candles(trade.symbol, 5)
-            ema_5 = self.candle_engine.get_ema(trade.symbol, 5)
+            candles_df = self.candle_engine.get_candles(trade.symbol, self.account.retest_timeframe)
+            ema_value = self.candle_engine.get_ema(trade.symbol, self.account.retest_timeframe)
 
-            if candles_5min is None or ema_5 is None or len(candles_5min) < 6:
+            if candles_df is None or ema_value is None or len(candles_df) < 2:
+                continue
+            
+            last_candle = candles_df.iloc[-1]
+            prev_candle = candles_df.iloc[-2]
+
+            # Exit condition for a long trade: Current price moves below the low of the previous candle,
+            # which was a bullish candle (close > open) and closed above the EMA.
+            is_prev_bullish = prev_candle['close'] > prev_candle['open']
+            is_prev_above_ema = prev_candle['close'] > ema_value
+            is_current_ltp_below_prev_low = current_ltp < prev_candle['low']
+
+            if is_prev_bullish and is_prev_above_ema and is_current_ltp_below_prev_low:
+                rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): EMA-based exit signal for {trade.symbol}. Exiting position.")
+                self.exit_trade(trade, "EMA Crossover Exit")
                 continue
 
-            last_candle = candles_5min.iloc[-1]
-            
-            if last_candle['low'] > ema_5 and current_ltp < last_candle['low']:
-                rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): EMA Exit signal for {trade.symbol}. Exiting position.")
-                self.exit_trade(trade, "EMA Crossover Exit")
+
+        self._check_pnl_exit_conditions()
+        self._batch_update_watermarks()
 
     def _check_pnl_exit_conditions(self):
         """Checks if the total daily P&L has hit the profit or loss target."""
@@ -381,6 +422,7 @@ class RetestBreakoutClient:
         while self.is_running:
             try:
                 now_ist_time = datetime.now(self.ist).time()
+                self.daily_reset()
                 
                 if not (self.account.retest_start_time <= now_ist_time <= self.account.retest_end_time):
                     time.sleep(10)
@@ -389,49 +431,80 @@ class RetestBreakoutClient:
                 self.reconcile_trades()
                 self._check_pnl_exit_conditions()
 
-                top_sectors_raw = redis_client.get('top_sectors')
-                top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
-                if not top_sectors:
+                # Get the list of stocks to scan from Redis (top gainers)
+                top_gainers_raw = redis_client.get('top_gainers')
+                top_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
+                if not top_gainers:
+                    time.sleep(5)
+                    continue
+                
+                # Apply user-defined filters
+                filtered_candidates = self._filter_candidates(top_gainers)
+                if not filtered_candidates:
                     time.sleep(5)
                     continue
 
-                target_sectors = [s['symbol'] for s in top_sectors[:2]]
-                stocks_to_scan = [s for s, sector in self.candle_engine.stock_map.items() if sector in target_sectors]
+                traded_today = self._get_redis_set(self.traded_symbols_key)
 
-                for stock_symbol in stocks_to_scan:
+                for stock in filtered_candidates:
+                    stock_symbol = stock['symbol']
+                    if stock_symbol in traded_today:
+                        continue
+                        
+                    # Fetch candles from the engine
                     candles = self.candle_engine.get_candles(stock_symbol, self.account.retest_timeframe)
                     if candles is None or len(candles) < 2:
                         continue
 
-                    candle1 = candles.iloc[-2]
-                    candle2 = candles.iloc[-1]
+                    # Retrieve live data for the final check
+                    instrument_token = self.candle_engine.instrument_map.get(stock_symbol)
+                    live_data_raw = redis_client.get('live_data')
+                    live_data = json.loads(live_data_raw) if live_data_raw else {}
+                    stock_live_data = live_data.get(str(instrument_token), {})
+                    current_ltp = stock_live_data.get('ltp')
+                    day_high = stock_live_data.get('day_high')
+
+                    if not current_ltp or not day_high:
+                        continue
+
+                    # Check for retest breakout signal
+                    prev_candle = candles.iloc[-2]
+                    last_candle = candles.iloc[-1]
                     
-                    is_red1 = candle1['close'] < candle1['open']
-                    is_green1 = not is_red1
-                    is_red2 = candle2['close'] < candle2['open']
-                    is_green2 = not is_red2
-
-                    signal = False
-                    if is_red1 and is_red2 and candle2['open'] < candle1['open']: signal = True
-                    elif is_red1 and is_green2 and candle2['close'] < candle1['open']: signal = True
-                    elif is_green1 and is_red2 and candle2['open'] < candle1['close']: signal = True
-
-                    if signal:
-                        instrument_token = self.candle_engine.instrument_map.get(stock_symbol)
-                        live_data_raw = redis_client.get('live_data')
-                        live_data = json.loads(live_data_raw) if live_data_raw else {}
-                        stock_live_data = live_data.get(str(instrument_token), {})
-                        current_ltp = stock_live_data.get('ltp')
-                        day_high = stock_live_data.get('day_high')
-
-                        if current_ltp and day_high and current_ltp > day_high:
-                            rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Found valid signal AND breakout for {stock_symbol}")
-                            self.place_trade(stock_symbol, current_ltp)
+                    is_bullish_retest = last_candle['low'] > prev_candle['low'] and last_candle['high'] > prev_candle['high']
+                    
+                    if is_bullish_retest and current_ltp > day_high:
+                        rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Found valid signal AND breakout for {stock_symbol}")
+                        self.place_trade(stock_symbol, current_ltp)
 
                 self.monitor_open_trades()
                 time.sleep(5)
+            except Account.DoesNotExist:
+                rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Account no longer exists. Stopping thread.")
+                self.is_running = False
             except Exception as e:
                 rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Unhandled error in run loop: {e}", exc_info=True)
                 time.sleep(10)
 
         rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Thread stopped.")
+
+    def _filter_candidates(self, candidates):
+        """Applies user-defined filters to a list of potential trade candidates."""
+        if not candidates: return []
+        
+        # 1. Sector filter (if enabled)
+        if self.account.retest_use_sector_filter:
+            sectors_raw = redis_client.get('top_sectors')
+            sectors = json.loads(sectors_raw) if sectors_raw else []
+            allowed_sectors = {s.get('symbol') for s in sectors[:self.account.retest_top_n_sectors]}
+            candidates = [c for c in candidates if c.get('sector') in allowed_sectors]
+            
+        # 2. Percentage change filter
+        threshold = self.account.retest_gainer_change_threshold
+        candidates = [c for c in candidates if 'change' in c and c['change'] <= threshold]
+        
+        # 3. Sharia-compliant filter
+        if self.account.retest_use_sharia_compliant_stocks:
+            candidates = [c for c in candidates if c.get('symbol') in self.sharia_stocks]
+
+        return candidates

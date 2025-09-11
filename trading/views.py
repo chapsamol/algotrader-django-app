@@ -42,7 +42,7 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from .forms import (
     AccountForm, TradingSettingsForm, LicenseKeyForm, AlgoTradingSettingsForm, 
-    CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm, CustomSetPasswordForm,OptionsTradingSettingsForm
+    CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form, ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm, CustomSetPasswordForm,OptionsTradingSettingsForm,RetestBreakoutSettingsForm
 )
 from .models import Account, Trade, SimulationTrade, LicenseKey, AlgoTrade,ClassRecording ,LiveTrackedTrade
 from .utils import (
@@ -643,6 +643,10 @@ def dashboard(request):
         account.id: OptionsTradingSettingsForm(instance=account, prefix=f"options-{account.id}")
         for account in accounts
     }
+    account_retest_forms = {
+        account.id: RetestBreakoutSettingsForm(instance=account, prefix=f"retest-{account.id}")
+        for account in accounts
+    }
     
     # Determine Subscription Status
     is_on_trial = False
@@ -680,6 +684,7 @@ def dashboard(request):
         'accounts': accounts,
         'account_algo_forms': account_algo_forms,
         'account_options_forms': account_options_forms,
+        'account_retest_forms': account_retest_forms,
         'show_morning_prompt': show_morning_prompt,
         'primary_account': primary_account,
         'market_open': is_market_open(),
@@ -696,6 +701,88 @@ def dashboard(request):
     else:
         logger.info(f"Desktop device detected for {request.user.username}. Serving desktop dashboard.")
         return render(request, 'trading/dashboard.html', context)
+
+
+@login_required
+def chartink_scanner_view(request, strategy_id=None):
+    """
+    Handles the logic for the Chartink Scanner Algotrading page.
+    - If strategy_id is provided, it handles editing an existing strategy.
+    - Otherwise, it handles creating a new strategy, enforcing a 4-strategy limit.
+    """
+    instance = None
+    if strategy_id:
+        instance = get_object_or_404(ChartinkStrategy, id=strategy_id, user=request.user)
+
+    if request.method == 'POST':
+        if not instance:
+            user_strategy_count = ChartinkStrategy.objects.filter(user=request.user).count()
+            if user_strategy_count >= 4:
+                messages.error(request, "You have reached the maximum of 4 strategies for the basic plan. Please contact 7749995311 for a custom plan.")
+                return redirect('chartink_scanner')
+
+        form = ChartinkStrategyForm(request.POST, instance=instance)
+        if form.is_valid():
+            strategy = form.save(commit=False)
+            strategy.user = request.user
+            strategy.save()
+            form.save_m2m() # Important for saving ManyToManyFields
+
+            # --- NEW: Detailed Telegram Alert ---
+            action = "updated" if instance else "created"
+            
+            # Handle optional/boolean fields for clear messaging
+            alert_name = strategy.alert_name or "Not set"
+            time_exit = f"{strategy.time_based_exit_minutes} mins" if strategy.time_based_exit_minutes else "Not set"
+            conditions = strategy.chartink_conditions or "Not set"
+            
+            # --- FIX: Handle JSONField (list) correctly ---
+            # The original code treated this as a ManyToManyField, which caused an error.
+            # This now correctly checks if the list is not empty and joins the strings.
+            indices = ", ".join(strategy.selected_indices) if strategy.selected_indices else "None"
+            
+            sector_filter_status = 'On' if strategy.gainer_loser_filter else 'Off'
+            index_exit_status = 'On' if strategy.index_exit_enabled else 'Off'
+
+            message = (
+                f"🔔 Chartink Strategy {action.capitalize()} 🔔\n\n"
+                f"User: {request.user.username}\n"
+                f"Strategy: {strategy.strategy_name}\n"
+                f"----------------------------------\n"
+                f"Direction: {strategy.get_direction_display()}\n"
+                f"Time: {strategy.start_time.strftime('%H:%M')} - {strategy.end_time.strftime('%H:%M')}\n"
+                f"Capital/Trade: ₹{strategy.trade_capital}\n"
+                f"Max Trades/Day: {strategy.total_trades_per_day}\n"
+                f"----------------------------------\n"
+                f"Target: {strategy.target_percentage}%\n"
+                f"Stop Loss: {strategy.stoploss_percentage}%\n"
+                f"Trailing SL: {strategy.trailing_stoploss_percentage}%\n"
+                f"----------------------------------\n"
+                f"Sector Filter: {sector_filter_status}\n"
+                f"Selected Sectors: {indices}\n"
+                f"Index-Based Exit: {index_exit_status}\n"
+                f"Time-Based Exit: {time_exit}\n"
+                f"----------------------------------\n"
+                f"Alert Name: {alert_name}\n"
+                f"Conditions: {conditions}"
+            )
+            send_telegram_message(message)
+
+            messages.success(request, f"Strategy '{strategy.strategy_name}' has been saved successfully!")
+            return redirect('chartink_scanner')
+        else:
+            messages.error(request, "Please correct the errors below.")
+    else:
+        form = ChartinkStrategyForm(instance=instance)
+
+    user_strategies = ChartinkStrategy.objects.filter(user=request.user).order_by('-created_at')
+
+    context = {
+        'form': form,
+        'strategies': user_strategies,
+        'editing_strategy': instance
+    }
+    return render(request, 'trading/chartink_scanner.html', context)
 
 
 @login_required
@@ -971,6 +1058,18 @@ def update_user_algotrading_settings(request, account_id):
         form.save()
         messages.success(request, "Settings updated.")
     return redirect('dashboard')
+# --- NEW: View to handle Retest Breakout settings updates via AJAX ---
+@login_required
+@require_POST
+def update_retest_settings(request, account_id):
+    account = get_object_or_404(Account, id=account_id, user=request.user)
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return _handle_ajax_form(request, RetestBreakoutSettingsForm, account, f"retest-{account.id}")
+    form = RetestBreakoutSettingsForm(request.POST, instance=account, prefix=f"retest-{account.id}")
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Retest Breakout settings updated.")
+    return redirect('dashboard')
 
 @login_required
 def subscription_view(request):
@@ -1245,12 +1344,17 @@ def toggle_algo_status(request, account_id, engine_type):
             account.is_option_trading_active = not account.is_option_trading_active
             account.save(update_fields=['is_option_trading_active'])
             new_status = account.is_option_trading_active
+        elif engine_type == 'retest':
+            account.is_retest_active = not account.is_retest_active
+            account.save(update_fields=['is_retest_active'])
+            new_status = account.is_retest_active
         else:
             return JsonResponse({'status': 'error', 'message': 'Invalid engine type.'}, status=400)
             
         return JsonResponse({'status': 'success', 'is_active': new_status})
     
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=400)
+
 
 
 def callback(request):

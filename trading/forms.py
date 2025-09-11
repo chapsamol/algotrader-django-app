@@ -306,6 +306,49 @@ class OptionsTradingSettingsForm(forms.ModelForm):
             'option_trading_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
         }
 
+# --- NEW: Retest Breakout Settings Form ---
+class RetestBreakoutSettingsForm(forms.ModelForm):
+    """A form to configure the retest breakout trading engine."""
+    class Meta:
+        model = Account
+        fields = [
+            'is_retest_active', 'retest_capital',
+            'retest_max_total_trades', 'retest_max_buy_trades',
+            'retest_timeframe', 'retest_start_time', 'retest_end_time',
+            'retest_target_percentage', 'retest_sl_percentage', 'retest_tsl_percentage',
+            'retest_pnl_exit_enabled', 'retest_pnl_profit_target', 'retest_pnl_stop_loss',
+            'retest_use_sector_filter', 'retest_top_n_sectors',
+            'retest_gainer_change_threshold', 'retest_use_sharia_compliant_stocks',
+        ]
+        widgets = {
+            'is_retest_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'retest_pnl_exit_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'retest_use_sector_filter': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'retest_use_sharia_compliant_stocks': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'retest_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'retest_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'retest_timeframe': forms.NumberInput(attrs={'type': 'number', 'step': '1', 'min': '1'}),
+        }
+        labels = {
+            'is_retest_active': 'Enable Retest Breakout Engine',
+            'retest_capital': 'Capital per Trade (₹)',
+            'retest_max_total_trades': 'Max Total Trades/Day',
+            'retest_max_buy_trades': 'Max Buy Trades/Day',
+            'retest_timeframe': 'Candle Timeframe (mins)',
+            'retest_start_time': 'Trading Start Time',
+            'retest_end_time': 'Trading End Time',
+            'retest_target_percentage': 'Target (%)',
+            'retest_sl_percentage': 'Stop Loss (%)',
+            'retest_tsl_percentage': 'Trailing SL (%)',
+            'retest_pnl_exit_enabled': 'Enable P&L Based Exit',
+            'retest_pnl_profit_target': 'Daily Profit Target (%)',
+            'retest_pnl_stop_loss': 'Daily Stop Loss (%)',
+            'retest_use_sector_filter': 'Use Top Gainer Sector Filter',
+            'retest_top_n_sectors': 'Top N Sectors to Scan',
+            'retest_gainer_change_threshold': 'Max % Change for Entry',
+            'retest_use_sharia_compliant_stocks': 'Use Sharia-Compliant Filter',
+        }
+
 class CustomAlgoInquiryForm(forms.ModelForm):
     class Meta:
         model = CustomAlgoInquiry

@@ -96,7 +96,28 @@ class Account(models.Model):
     option_last_trade_date = models.DateField(default=date.today)
     option_call_trades_today = models.PositiveIntegerField(default=0)
     option_put_trades_today = models.PositiveIntegerField(default=0)
-    
+    # --- NEW: Retest Breakout Engine Settings ---
+    is_retest_active = models.BooleanField(default=False, verbose_name="Enable Retest Breakout Engine")
+    retest_capital = models.PositiveIntegerField(default=25000, verbose_name="Capital per Trade (₹)")
+    retest_max_total_trades = models.PositiveIntegerField(default=3, verbose_name="Max Total Trades/Day")
+    retest_max_buy_trades = models.PositiveIntegerField(default=3, verbose_name="Max Buy Trades/Day") # Retest engine is only for long trades
+    retest_trades_today = models.PositiveIntegerField(default=0)
+    retest_last_trade_date = models.DateField(default=date.today)
+    retest_timeframe = models.PositiveIntegerField(default=5, verbose_name="Candle Timeframe (mins)")
+    retest_start_time = models.TimeField(default=time(9, 30, 0))
+    retest_end_time = models.TimeField(default=time(14, 0, 0))
+    retest_target_percentage = models.FloatField(default=3.0, verbose_name="Target (%)")
+    retest_sl_percentage = models.FloatField(default=1.5, verbose_name="Stop Loss (%)")
+    retest_tsl_percentage = models.FloatField(default=1.0, verbose_name="Trailing SL (%)")
+    retest_pnl_exit_enabled = models.BooleanField(default=False, verbose_name="Enable P&L Based Exit")
+    retest_pnl_profit_target = models.FloatField(default=1.0, verbose_name="Daily Profit Target (%)")
+    retest_pnl_stop_loss = models.FloatField(default=1.0, verbose_name="Daily Stop Loss (%)")
+    retest_use_sector_filter = models.BooleanField(default=True, verbose_name="Use Top Gainer Sector Filter")
+    retest_top_n_sectors = models.PositiveIntegerField(default=2, verbose_name="Top N Sectors to Scan")
+    retest_gainer_change_threshold = models.FloatField(default=5.0, verbose_name="Max % Change for Entry")
+    retest_loser_change_threshold = models.FloatField(default=-5.0, verbose_name="Min % Change for Entry")
+    retest_use_sharia_compliant_stocks = models.BooleanField(default=False, verbose_name="Use Sharia-Compliant Filter")
+
     # Subscription
     subscription_expiry = models.DateTimeField(null=True, blank=True)
 
