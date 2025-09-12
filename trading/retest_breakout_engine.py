@@ -56,7 +56,24 @@ class RetestBreakoutClient:
             return
         
         self.load_open_trades()
+    def _get_redis_set(self, key):
+        """
+        Safely gets a set from Redis, correctly handling both bytes and strings to prevent crashes.
+        """
+        try:
+            raw_set = redis_client.smembers(key) or set()
+            return {s.decode('utf-8') if isinstance(s, bytes) else s for s in raw_set}
+        except redis.RedisError as e:
+            logger.error(f"ALGO ({self.account.user.username}): Failed to fetch Redis set {key}: {e}")
+            return set()
 
+    def _get_redis_json(self, key, default=None):
+        """Safely gets and decodes a JSON object from Redis."""
+        try:
+            raw = redis_client.get(key)
+            return json.loads(raw) if raw else default
+        except (redis.RedisError, json.JSONDecodeError, TypeError):
+            return default
     def daily_reset(self):
         """
         Resets non-persistent Redis state and database counters for a new trading day
@@ -84,7 +101,7 @@ class RetestBreakoutClient:
             redis_client.expire(self.daily_pnl_key, 86400)
             redis_client.set(f"retest_trade_count:{self.account.id}:{today_in_india.isoformat()}", self.account.retest_trades_today)
 
-
+``
     # --- Helper methods for safe, atomic operations ---
     def _acquire_symbol_lock(self, symbol, ttl=5):
         key = f"retest_place_lock:{self.account.id}:{symbol}"
