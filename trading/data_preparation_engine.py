@@ -1,3 +1,5 @@
+# trading/data_preparation_engine.py
+
 import logging
 import threading
 import time
@@ -9,7 +11,8 @@ from django.conf import settings
 from trading.models import CandleStick, Account
 from trading.utils import get_redis_connection, get_kite
 from kiteconnect.exceptions import KiteException
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
+import redis
 
 # --- Logger and Redis Client ---
 dp_logger = logging.getLogger(__name__)
@@ -30,22 +33,17 @@ class CandleDataEngine:
                     cls._instance = super(CandleDataEngine, cls).__new__(cls)
         return cls._instance
 
-    def __init__(self, kite=None):
-        # --- FIX: Thread-safe initialization ---
+    def __init__(self):
         with self._lock:
             if hasattr(self, '_initialized'):
                 return
             self._initialized = True
             
-            # This ensures that even if a kite object isn't passed on subsequent calls,
-            # the original one is used.
-            if kite:
-                 self.kite = kite
-            elif not hasattr(self, 'kite'):
-                 # Fallback to get a kite instance if not provided on first init
-                 master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
-                 self.kite = get_kite(master_account) if master_account else None
+            master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
+            self.kite = get_kite(master_account) if master_account else None
 
+            # FIX: Use UTC as the consistent timezone for all internal processing and storage.
+            self.utc = pytz.timezone('UTC')
             self.ist = pytz.timezone('Asia/Kolkata')
             self.stock_map = settings.STOCK_INDEX_MAPPING
             self.instrument_map = {}
@@ -54,6 +52,7 @@ class CandleDataEngine:
             self.emas = {}
             self.is_running = True
             self.initialized = False
+            self.last_ohlc_timestamp = None
 
     def initialize_engine(self):
         """Main initialization routine."""
@@ -84,18 +83,20 @@ class CandleDataEngine:
         except Exception as e:
             dp_logger.error(f"DATA_ENGINE: Failed to fetch instrument tokens: {e}")
 
-
+    @transaction.atomic
     def _daily_cleanup(self):
         """Deletes old candle data, keeping only yesterday's 3 PM onwards data."""
         try:
-            today = datetime.now(self.ist).date()
-            prev_day = today - timedelta(days=1)
-            while prev_day.weekday() >= 5: # Find the last trading day
-                prev_day -= timedelta(days=1)
+            now = datetime.now(self.utc)
+            # Find the start of the last trading day in UTC
+            last_trading_day_start_utc = now.date() - timedelta(days=1)
+            while last_trading_day_start_utc.weekday() >= 5:  # Find the last trading day
+                last_trading_day_start_utc -= timedelta(days=1)
             
-            cutoff_time = self.ist.localize(datetime.combine(prev_day, dt_time(15, 0)))
+            # Use UTC to define the cutoff time
+            cutoff_time_utc = self.utc.localize(datetime.combine(last_trading_day_start_utc, dt_time(9, 0)))
             
-            deleted_count, _ = CandleStick.objects.filter(timestamp__lt=cutoff_time).delete()
+            deleted_count, _ = CandleStick.objects.filter(timestamp__lt=cutoff_time_utc).delete()
             if deleted_count > 0:
                 dp_logger.info(f"DATA_ENGINE: Cleaned up {deleted_count} old candle records from the database.")
         except Exception as e:
@@ -104,24 +105,28 @@ class CandleDataEngine:
     def _load_candles_from_db(self):
         """Loads recent candle data from the database into in-memory pandas DataFrames."""
         try:
+            # Query for all candles, ordered by timestamp
             recent_candles = CandleStick.objects.all().order_by('timestamp')
             if not recent_candles.exists():
                 dp_logger.info("DATA_ENGINE: No candles found in database to load.")
                 return
 
             df = pd.DataFrame.from_records(recent_candles.values())
-            # FIX: Explicitly localize timestamps to UTC before converting to IST.
-            df['timestamp'] = pd.to_datetime(df['timestamp']).dt.tz_localize(pytz.utc).dt.tz_convert(self.ist)
+            # FIX: Use tz_localize to make the timestamps timezone-aware (as UTC) before converting.
+            df['timestamp'] = pd.to_datetime(df['timestamp']).dt.tz_localize(self.utc).dt.tz_convert(self.ist)
+            
+            # Keep track of the latest timestamp loaded
+            self.last_ohlc_timestamp = df['timestamp'].max() if not df.empty else None
 
             for symbol in df['symbol'].unique():
                 # Load 3-minute candles
-                symbol_df_3min = df[(df['symbol'] == symbol) & (df['timeframe'] == 3)]
+                symbol_df_3min = df[(df['symbol'] == symbol) & (df['timeframe'] == 3)].copy()
                 if not symbol_df_3min.empty:
                     self.candles_3min[symbol] = symbol_df_3min.rename(columns={'timestamp': 'date'}).reset_index(drop=True)
                     self._calculate_ema(symbol, 3)
 
                 # Load 5-minute candles
-                symbol_df_5min = df[(df['symbol'] == symbol) & (df['timeframe'] == 5)]
+                symbol_df_5min = df[(df['symbol'] == symbol) & (df['timeframe'] == 5)].copy()
                 if not symbol_df_5min.empty:
                     self.candles_5min[symbol] = symbol_df_5min.rename(columns={'timestamp': 'date'}).reset_index(drop=True)
                     self._calculate_ema(symbol, 5)
@@ -141,28 +146,37 @@ class CandleDataEngine:
         while prev_day.weekday() >= 5:
             prev_day -= timedelta(days=1)
 
-        from_time = datetime.combine(prev_day, dt_time(15, 0))
-        to_time = datetime.combine(prev_day, dt_time(15, 30))
+        # Use IST to define the time range for fetching
+        from_time = self.ist.localize(datetime.combine(prev_day, dt_time(15, 0)))
+        to_time = self.ist.localize(datetime.combine(prev_day, dt_time(15, 30)))
+        
+        # FIX: The Kite API expects UTC for timezone-aware datetimes.
+        from_time_utc = from_time.astimezone(self.utc)
+        to_time_utc = to_time.astimezone(self.utc)
 
         for symbol, token in self.instrument_map.items():
             try:
-                hist_5min = self.kite.historical_data(token, from_time, to_time, "5minute")
+                hist_5min = self.kite.historical_data(token, from_time_utc, to_time_utc, "5minute")
                 if hist_5min:
                     for candle in hist_5min:
                         try:
+                            # FIX: Ensure timestamp is saved in UTC
+                            timestamp_utc = self.utc.localize(candle['date'])
                             CandleStick.objects.create(
-                                symbol=symbol, timeframe=5, timestamp=candle['date'],
+                                symbol=symbol, timeframe=5, timestamp=timestamp_utc,
                                 open=candle['open'], high=candle['high'], low=candle['low'], close=candle['close']
                             )
                         except IntegrityError:
                             continue
                 
-                hist_3min = self.kite.historical_data(token, from_time, to_time, "3minute")
+                hist_3min = self.kite.historical_data(token, from_time_utc, to_time_utc, "3minute")
                 if hist_3min:
                     for candle in hist_3min:
                         try:
+                            # FIX: Ensure timestamp is saved in UTC
+                            timestamp_utc = self.utc.localize(candle['date'])
                             CandleStick.objects.create(
-                                symbol=symbol, timeframe=3, timestamp=candle['date'],
+                                symbol=symbol, timeframe=3, timestamp=timestamp_utc,
                                 open=candle['open'], high=candle['high'], low=candle['low'], close=candle['close']
                             )
                         except IntegrityError:
@@ -173,31 +187,38 @@ class CandleDataEngine:
         dp_logger.info("DATA_ENGINE: Finished fetching and saving historical data.")
         self._load_candles_from_db() # Reload to ensure in-memory is in sync
 
-    def update_candles(self, tick):
+    def update_candles(self, live_ohlc_data):
         """Updates the appropriate candle with a new tick and saves new candles to the DB."""
-        try:
-            instrument_token = tick.get('instrument_token')
-            # Find symbol from token (reverse mapping)
-            symbol = next((s for s, t in self.instrument_map.items() if t == instrument_token), None)
-            if not symbol:
-                return
+        for symbol, data in live_ohlc_data.items():
+            try:
+                # Assuming the source data has a timestamp, convert to UTC
+                timestamp = self.ist.localize(datetime.now()).astimezone(self.utc)
+                if self.last_ohlc_timestamp and timestamp <= self.last_ohlc_timestamp:
+                    continue  # Avoid processing old data
+                
+                # Check if the symbol is one we are interested in
+                if symbol not in self.stock_map:
+                    continue
 
-            ltp = tick['last_price']
-            timestamp = tick['last_trade_time']
+                ltp = data.get('ltp', None)
+                if ltp is None:
+                    continue
 
-            self._update_single_timeframe(self.candles_3min, symbol, ltp, timestamp, 3)
-            self._update_single_timeframe(self.candles_5min, symbol, ltp, timestamp, 5)
-        except Exception as e:
-            dp_logger.error(f"DATA_ENGINE: Error in update_candles for tick {tick}: {e}", exc_info=True)
+                self._update_single_timeframe(self.candles_3min, symbol, ltp, timestamp, 3)
+                self._update_single_timeframe(self.candles_5min, symbol, ltp, timestamp, 5)
+                
+            except Exception as e:
+                dp_logger.error(f"DATA_ENGINE: Error in update_candles for {symbol}: {e}", exc_info=True)
 
     def _update_single_timeframe(self, candle_dict, symbol, ltp, timestamp, interval_minutes):
         """Helper to update a candle and save it to the DB when it's newly formed or updated."""
         minute_bar = timestamp.minute - (timestamp.minute % interval_minutes)
-        candle_time = timestamp.replace(minute=minute_bar, second=0, microsecond=0)
+        candle_time_utc = timestamp.replace(minute=minute_bar, second=0, microsecond=0)
 
-        if symbol not in candle_dict or candle_dict[symbol].iloc[-1]['date'] != candle_time:
+        # Look up last candle using both symbol and timestamp for accuracy
+        if symbol not in candle_dict or candle_dict[symbol].iloc[-1]['date'].tz_convert(self.utc) != candle_time_utc:
             # --- New Candle Formation ---
-            new_candle_data = {'date': candle_time, 'open': ltp, 'high': ltp, 'low': ltp, 'close': ltp}
+            new_candle_data = {'date': candle_time_utc.astimezone(self.ist), 'open': ltp, 'high': ltp, 'low': ltp, 'close': ltp}
             new_candle = pd.DataFrame([new_candle_data])
             
             if symbol in candle_dict:
@@ -205,9 +226,10 @@ class CandleDataEngine:
             else:
                 candle_dict[symbol] = new_candle
             
+            # Save new candle to DB
             try:
                 CandleStick.objects.create(
-                    symbol=symbol, timeframe=interval_minutes, timestamp=candle_time,
+                    symbol=symbol, timeframe=interval_minutes, timestamp=candle_time_utc,
                     open=ltp, high=ltp, low=ltp, close=ltp
                 )
             except IntegrityError:
@@ -217,8 +239,8 @@ class CandleDataEngine:
         else:
             # --- Update Existing Candle ---
             last_idx = candle_dict[symbol].index[-1]
-            current_high = candle_dict[symbol].iloc[-1]['high']
-            current_low = candle_dict[symbol].iloc[-1]['low']
+            current_high = candle_dict[symbol].loc[last_idx, 'high']
+            current_low = candle_dict[symbol].loc[last_idx, 'low']
             
             update_payload = {'close': ltp}
             if ltp > current_high:
@@ -228,14 +250,14 @@ class CandleDataEngine:
             
             # Update in-memory DataFrame
             for key, value in update_payload.items():
-                 candle_dict[symbol].loc[last_idx, key] = value
+                candle_dict[symbol].loc[last_idx, key] = value
             
-            # --- FIX: Persist updates to the database ---
+            # Persist updates to the database
             try:
                 CandleStick.objects.filter(
                     symbol=symbol, 
                     timeframe=interval_minutes, 
-                    timestamp=candle_time
+                    timestamp=candle_time_utc
                 ).update(**update_payload)
             except Exception as e:
                 dp_logger.error(f"DATA_ENGINE: Failed to update candle in DB for {symbol}: {e}")
@@ -265,25 +287,15 @@ class CandleDataEngine:
     def run(self):
         """The main loop for the data preparation engine."""
         dp_logger.info("DATA_ENGINE: Starting...")
+        self.initialize_engine()
         
         while self.is_running:
             try:
-                if not self.initialized:
-                    self.initialize_engine()
-
-                # --- FIX: Use efficient pubsub listener ---
-                pubsub = redis_client.pubsub(ignore_subscribe_messages=True)
-                pubsub.subscribe('ticks_channel')
-                dp_logger.info("DATA_ENGINE: Subscribed to Redis ticks_channel.")
-                
-                for message in pubsub.listen():
-                    if not self.is_running: break
-                    
-                    ticks_data = message['data']
-                    if isinstance(ticks_data, bytes):
-                        ticks = json.loads(ticks_data.decode('utf-8'))
-                        for tick in ticks:
-                            self.update_candles(tick)
+                # FIX: Use efficient data polling from Redis, instead of listening for ticks.
+                live_ohlc_data_raw = redis_client.get('live_ohlc_data')
+                if live_ohlc_data_raw:
+                    live_ohlc_data = json.loads(live_ohlc_data_raw)
+                    self.update_candles(live_ohlc_data)
             
             except redis.exceptions.ConnectionError as e:
                 dp_logger.error(f"DATA_ENGINE: Redis connection lost: {e}. Reconnecting in 5s...")
@@ -291,5 +303,7 @@ class CandleDataEngine:
             except Exception as e:
                 dp_logger.error(f"DATA_ENGINE: Unhandled error in run loop: {e}", exc_info=True)
                 time.sleep(10)
+            
+            time.sleep(1) # Poll for new data every second
         
         dp_logger.info("DATA_ENGINE: Stopped.")
