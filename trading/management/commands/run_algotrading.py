@@ -287,6 +287,10 @@ class TradingClient:
 
                         # All conditions, including the new one, must be met.
                         if is_breakout and is_open_low and volume > 2500 and meets_pct_condition:
+                            logger.info(
+                                f"ALGO ({self.account.user.username}): BUY for {symbol} triggered. "
+                                f"open={open_price}, high={stock_data.get('high')}, low={stock_data.get('low')}, ltp={ltp}"
+                            )
                             limits = circuit_limits.get(symbol)
                             if limits and ltp >= limits.get('upper', float('inf')):
                                 logger.warning(f"ALGO ({self.account.user.username}): BUY for {symbol} blocked. Stock at upper circuit.")
