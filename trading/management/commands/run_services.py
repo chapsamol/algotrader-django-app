@@ -1,24 +1,24 @@
 import logging
 import threading
 from django.core.management.base import BaseCommand
-from django.contrib.auth.models import User
+from django.contrib.auth.models import User # <-- FIX: This import was missing
 from trading.models import Account
 from trading.utils import get_kite
 
 # Import the main functions from your other worker files
 from trading.management.commands.run_iv_scanner import iv_scanner_main
+
 from trading.management.commands.run_backtester_worker import backtester_main
 from trading import websockets, simulation
-from trading.data_preparation_engine import CandleDataEngine # <-- NEW: Import the CandleDataEngine
 
 logger = logging.getLogger(__name__)
 
 class Command(BaseCommand):
     help = 'Starts all background services in separate threads.'
-
     def handle(self, *args, **options):
         self.stdout.write(self.style.SUCCESS("Starting Consolidated Background Worker..."))
 
+        # --- MODIFIED: Fetch the superuser's single account directly ---
         try:
             superuser = User.objects.get(is_superuser=True)
             master_account = Account.objects.get(user=superuser, is_master=True)
@@ -28,6 +28,8 @@ class Command(BaseCommand):
         except (User.DoesNotExist, Account.DoesNotExist):
             self.stdout.write(self.style.ERROR("Superuser account not found. Cannot start services."))
             return
+            
+        # We assume the superuser's account is Zerodha for data fetching
             
         kite = get_kite(master_account)
         if not kite:
@@ -40,7 +42,6 @@ class Command(BaseCommand):
             "IV_Scanner": lambda: iv_scanner_main(kite),
             "Backtester": lambda: backtester_main(kite),
             "Simulation": lambda: simulation.start_simulation(master_account.user),
-            "Data_Engine": lambda: CandleDataEngine(kite).run(), # <-- NEW: Start the CandleDataEngine as a service
         }
 
         # Create and start a thread for each service
