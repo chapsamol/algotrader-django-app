@@ -3,6 +3,7 @@ import threading
 import time
 import json
 import pytz
+import redis
 import pandas as pd
 from datetime import datetime, date, time as dt_time, timedelta
 from django.conf import settings
