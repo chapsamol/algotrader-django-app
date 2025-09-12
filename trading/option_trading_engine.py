@@ -1,4 +1,3 @@
-
 import json
 import redis
 import ssl
@@ -31,10 +30,9 @@ redis_client = get_redis_connection()
 IST = pytz.timezone('Asia/Kolkata')
 
 # --- Constants ---
-MAX_CHASES = 7 # The number of times to chase an unfilled order
+MAX_CHASES = 25 # The number of times to chase an unfilled order
 DAYS_FOR_EXPIRY_ROLLOVER = 3
 AUTO_SQUARE_OFF_TIME = dt_time(15, 10)
-
 
 
 def json_date_converter(o):
@@ -206,7 +204,8 @@ class OptionsTradingClient:
                     if open_trades:
                         try:
                             symbols_to_check = [f"NFO:{trade.symbol}" for trade in open_trades]
-                            live_quotes = self.kite.ltp(symbols_to_check)
+                            # MODIFIED: Use `kite.quote` to get OHLC data for exit checks
+                            live_quotes = self.kite.quote(symbols_to_check)
                         except Exception as e:
                             ot_logger.warning(f"RUN_LOOP ({self.username}): Could not fetch batch LTP for {len(open_trades)} trades: {e}.")
                             time.sleep(0.5) 
@@ -238,6 +237,9 @@ class OptionsTradingClient:
         fno_stocks = set(getattr(settings, 'SIMULATION_FNO_STOCKS', []))
         traded_today = self._get_redis_set(self.traded_symbols_key)
         now_time = datetime.now(IST).time()
+        
+        LONG_PCT_THRESHOLD = 0.002
+        SHORT_PCT_THRESHOLD = -0.002
 
         if now_time >= self.account.option_call_start_time:
             gainers = self._get_redis_json('top_gainers', [])
@@ -250,7 +252,13 @@ class OptionsTradingClient:
                     data = live_ohlc_data.get(symbol)
                     if not data or not all(key in data and isinstance(data[key], (int, float)) for key in ['open', 'low', 'high', 'ltp','volume']):
                         continue
-
+                    
+                    # New condition for Call trades
+                    open_price = data.get('open', 0)
+                    ltp = data.get('ltp', 0)
+                    if open_price > 0 and (ltp - open_price) / open_price < LONG_PCT_THRESHOLD:
+                        continue
+                
                     if data['open'] == data['low'] and data['ltp'] >= data['high'] and data['volume'] > 2500:
                         limits = circuit_limits.get(symbol, {})
                         if data['ltp'] >= limits.get('upper', float('inf')):
@@ -269,6 +277,12 @@ class OptionsTradingClient:
                 if symbol in fno_stocks and symbol not in traded_today:
                     data = live_ohlc_data.get(symbol)
                     if not data or not all(key in data and isinstance(data[key], (int, float)) for key in ['open', 'high', 'low', 'ltp', 'volume']):
+                        continue
+                    
+                    # New condition for Put trades
+                    open_price = data.get('open', 0)
+                    ltp = data.get('ltp', 0)
+                    if open_price > 0 and (ltp - open_price) / open_price > SHORT_PCT_THRESHOLD:
                         continue
                         
                     if data['open'] == data['high'] and data['ltp'] <= data['low'] and data['volume'] > 2500:
@@ -388,9 +402,10 @@ class OptionsTradingClient:
             return
 
         for trade in open_trades:
+            # MODIFIED: Pass the entire quote data to the exit condition checker
             ltp_data = live_quotes.get(f"NFO:{trade.symbol}")
             if ltp_data and ltp_data['last_price'] > 0:
-                self.check_exit_conditions(trade, ltp_data['last_price'])
+                self.check_exit_conditions(trade, ltp_data)
         
         self._batch_update_watermarks()
 
@@ -405,15 +420,15 @@ class OptionsTradingClient:
             with transaction.atomic():
                 trade_to_update = AlgoTrade.objects.select_for_update().get(id=trade.id)
                 if trade_to_update.status != 'OPEN':
-                    ot_logger.warning(f"EXIT_TRADE ({self.username}): Attempted to exit trade {trade.id} but status is now {trade.status}. Aborting exit.")
+                    ot_logger.warning(f"EXIT_TRADE ({self.username}): Attempted to exit trade {trade.id} but status is now {trade_to_update.status}. Aborting exit.")
                     redis_client.delete(lock_key)
                     return
                 
-                order_type_str = "MARKET" if use_market_order else "LIMIT"
-                order_type = self.kite.ORDER_TYPE_MARKET if use_market_order else self.kite.ORDER_TYPE_LIMIT
-                price = 0 if use_market_order else self._get_exit_limit_price(trade.symbol)
+                # --- MODIFIED: Always use LIMIT order for exits to avoid impact cost ---
+                order_type = self.kite.ORDER_TYPE_LIMIT
+                price = self._get_exit_limit_price(trade.symbol)
 
-                ot_logger.info(f"EXIT_TRADE ({self.username}): Placing {order_type_str} SELL order for {trade.quantity} of {trade.symbol} @ {price}.")
+                ot_logger.info(f"EXIT_TRADE ({self.username}): Placing LIMIT SELL order for {trade.quantity} of {trade.symbol} @ {price}.")
                 order_id = self.place_order_with_retry(
                     exchange=self.kite.EXCHANGE_NFO,
                     tradingsymbol=trade.symbol, transaction_type=self.kite.TRANSACTION_TYPE_SELL,
@@ -426,7 +441,7 @@ class OptionsTradingClient:
                 trade_to_update.save(update_fields=['status', 'exit_order_id'])
             
             self.open_trades_cache[trade.id] = trade_to_update
-            ot_logger.info(f"OPTIONS_EXIT_PLACED ({self.username}): For {trade.symbol} due to {reason}. Order ID: {order_id}, Type: {order_type_str}")
+            ot_logger.info(f"OPTIONS_EXIT_PLACED ({self.username}): For {trade.symbol} due to {reason}. Order ID: {order_id}, Type: LIMIT")
         except (AlgoTrade.DoesNotExist, OrderException, GeneralException) as e:
             ot_logger.error(f"EXIT_TRADE_FAILED ({self.username}): For {trade.symbol}. Reason: {e}")
             redis_client.delete(lock_key)
@@ -543,6 +558,7 @@ class OptionsTradingClient:
                 ot_logger.info(f"CHASE ({self.username}): Order {order_id} is no longer OPEN ({history[-1]['status'] if history else 'NO_HISTORY'}). Halting chase.")
                 return
         except Exception:
+            ot_logger.error(f"CHASE ({self.username}): Could not fetch order history for {order_id}.")
             return
 
         chase_key = f"option_chase:{order_type}:{trade.id}"
@@ -551,23 +567,28 @@ class OptionsTradingClient:
 
         if chase_count >= MAX_CHASES:
             ot_logger.error(f"CHASE_FAILED ({self.username}): Max chase attempts for {trade.symbol}.")
-            with transaction.atomic():
-                if order_type == 'ENTRY':
+            # --- MODIFIED: Force exit on max chases for EXIT orders ---
+            if order_type == 'EXIT':
+                ot_logger.warning(f"CHASE_FAILED ({self.username}): Exiting {trade.symbol} with a market order after max chases.")
+                self.kite.cancel_order(variety=self.kite.VARIETY_REGULAR, order_id=order_id)
+                self.exit_trade(trade, "Forced Market Exit (Max Chases)", use_market_order=True)
+            else: # ENTRY order
+                with transaction.atomic():
                     trade.status = 'FAILED'
                     option_type = 'CE' if 'CE' in trade.symbol else 'PE'
                     self._safe_decr_trade_count(option_type)
                     self._update_account_trade_count(option_type, -1)
-                else:
-                    trade.status = 'OPEN'
-                    trade.exit_order_id = None
-                trade.save()
+                    trade.save()
             redis_client.delete(chase_key)
             return
 
         try:
             ot_logger.info(f"CHASE ({self.username}): Attempting to cancel order {order_id}.")
+            # Cancel the old order
             self.kite.cancel_order(variety=self.kite.VARIETY_REGULAR, order_id=order_id)
-            time.sleep(1) 
+            # Fetch fresh quote for a new price
+            time.sleep(0.5)
+            
             final_history = self.kite.order_history(order_id)
             final_status = final_history[-1]['status'] if final_history else 'UNKNOWN'
 
@@ -581,7 +602,9 @@ class OptionsTradingClient:
                         exchange=self.kite.EXCHANGE_NFO, product=self.kite.PRODUCT_MIS,
                         order_type=self.kite.ORDER_TYPE_LIMIT
                     )
-                    trade.entry_order_id = new_id
+                    with transaction.atomic():
+                        trade.entry_order_id = new_id
+                        trade.save()
                 else: # EXIT
                     price = self._get_exit_limit_price(trade.symbol)
                     new_id = self.place_order_with_retry(
@@ -590,9 +613,10 @@ class OptionsTradingClient:
                         exchange=self.kite.EXCHANGE_NFO, product=self.kite.PRODUCT_MIS,
                         order_type=self.kite.ORDER_TYPE_LIMIT
                     )
-                    trade.exit_order_id = new_id
+                    with transaction.atomic():
+                        trade.exit_order_id = new_id
+                        trade.save()
                 
-                trade.save()
                 redis_client.incr(chase_key)
                 redis_client.expire(chase_key, 3600)
                 ot_logger.info(f"CHASE_REPLACED ({self.username}): Replaced order for {trade.symbol}. New ID: {new_id}")
@@ -632,12 +656,12 @@ class OptionsTradingClient:
         if should_exit:
             ot_logger.warning(f"PNL_EXIT_TRIGGERED ({self.username}): {reason}. Total P&L: {total_pnl:.2f}")
             redis_client.sadd(self.limit_reached_key, 'PNL_EXIT')
-            self.exit_all_positions(reason, use_market_order=True)
+            self.exit_all_positions(reason)
 
     def auto_square_off(self):
         if datetime.now(IST).time() >= AUTO_SQUARE_OFF_TIME and not redis_client.get(self.squared_off_key):
             ot_logger.warning(f"AUTO_SQUARE_OFF ({self.username}): Triggering auto square-off for all positions.")
-            self.exit_all_positions("Auto Square-Off", use_market_order=True)
+            self.exit_all_positions("Auto Square-Off")
             redis_client.set(self.squared_off_key, "1", ex=43200)
 
     def check_for_expiry_day_exit(self):
@@ -648,26 +672,32 @@ class OptionsTradingClient:
                 try:
                     if instrument and instrument.get('expiry') == today_iso:
                         ot_logger.warning(f"EXPIRY_DAY_EXIT ({self.username}): Exiting {trade.symbol}.")
-                        self.exit_trade(trade, "Expiry Day Exit", use_market_order=True)
+                        self.exit_trade(trade, "Expiry Day Exit")
                 except (KeyError, TypeError):
                     continue
 
-    def check_exit_conditions(self, trade, current_ltp):
+    def check_exit_conditions(self, trade, ltp_data):
         """Checks target, stop-loss, and trailing stop-loss for a single trade."""
+        current_ltp = ltp_data.get('last_price', trade.entry_price)
+        current_high = ltp_data.get('ohlc', {}).get('high', current_ltp)
+        current_low = ltp_data.get('ohlc', {}).get('low', current_ltp)
+
         ot_logger.debug(f"CHECK_EXIT ({self.username}): Checking {trade.symbol} at LTP {current_ltp}. Entry: {trade.entry_price}, HWM: {trade.high_water_mark}")
-        trade.high_water_mark = max(trade.high_water_mark or current_ltp, current_ltp)
+        trade.high_water_mark = max(trade.high_water_mark or current_high, current_high)
+        trade.low_water_mark = min(trade.low_water_mark or current_low, current_low)
         
         target = trade.entry_price * (1 + self.account.option_target_percentage / 100)
         stop_loss = trade.entry_price * (1 - self.account.option_sl_percentage / 100)
         trailing_sl = trade.high_water_mark * (1 - self.account.option_trailing_sl_percentage / 100)
 
         should_exit, reason = False, ""
-        if current_ltp >= target:
-            should_exit, reason = True, f"Target Hit (LTP: {current_ltp} >= Target: {target:.2f})"
-        elif current_ltp <= stop_loss:
-            should_exit, reason = True, f"Stop Loss Hit (LTP: {current_ltp} <= SL: {stop_loss:.2f})"
-        elif current_ltp <= trailing_sl:
-            should_exit, reason = True, f"Trailing SL Hit (LTP: {current_ltp} <= TSL: {trailing_sl:.2f})"
+        # MODIFIED: Check against day's high for target hit
+        if current_high >= target:
+            should_exit, reason = True, f"Target Hit (High: {current_high} >= Target: {target:.2f})"
+        elif current_low <= stop_loss:
+            should_exit, reason = True, f"Stop Loss Hit (Low: {current_low} <= SL: {stop_loss:.2f})"
+        elif current_low <= trailing_sl:
+            should_exit, reason = True, f"Trailing SL Hit (Low: {current_low} <= TSL: {trailing_sl:.2f})"
         
         if should_exit:
             ot_logger.info(f"CHECK_EXIT ({self.username}): Exit condition MET for {trade.symbol}. {reason}")
@@ -675,11 +705,11 @@ class OptionsTradingClient:
         else:
             ot_logger.debug(f"CHECK_EXIT ({self.username}): No exit conditions met for {trade.symbol}.")
 
-    def exit_all_positions(self, reason, use_market_order=False):
+    def exit_all_positions(self, reason):
         ot_logger.info(f"EXIT_ALL ({self.username}): Exiting all positions due to: {reason}")
         for trade in list(self.open_trades_cache.values()):
             if trade.status == 'OPEN':
-                self.exit_trade(trade, reason, use_market_order)
+                self.exit_trade(trade, reason)
 
     def refresh_settings_periodically(self):
         if time.time() - self.last_settings_refresh > 60:
@@ -771,8 +801,9 @@ class OptionsTradingClient:
         if not market_depth or not market_depth[0].get('price'):
             raise ValueError(f"Illiquid contract: {option_symbol}")
         
+        # MODIFIED: Use the best ask price for a fast-filling limit order
         ask_price = market_depth[0]['price']
-        limit_price = round_to_tick(ask_price * 1.01)
+        limit_price = round_to_tick(ask_price)
         required_capital = limit_price * lot_size * self.account.option_lots
         ot_logger.debug(f"CALC_DETAILS ({self.username}): For {option_symbol}, Ask: {ask_price}, Limit: {limit_price}, Capital: {required_capital}")
         return limit_price, required_capital
@@ -839,25 +870,35 @@ class OptionsTradingClient:
                 else:
                     acc.option_put_trades_today = max(0, acc.option_put_trades_today + increment)
                 acc.save(update_fields=['option_call_trades_today', 'option_put_trades_today'])
-                self.account = acc
+            self.account = acc
         except Exception as e:
             ot_logger.error(f"UPDATE_DB_COUNT_FAILED ({self.username}): {e}")
 
     def _get_exit_limit_price(self, symbol):
+        # We fetch the market depth to get the best bid price
         quote = self.kite.quote(f"NFO:{symbol}")
         market_depth = quote.get(f"NFO:{symbol}", {}).get('depth', {}).get('buy')
-        if not market_depth or not market_depth[0].get('price'): raise ValueError(f"Illiquid contract on exit: {symbol}")
+        
+        if not market_depth or not market_depth[0].get('price'):
+            raise ValueError(f"Illiquid contract on exit: {symbol}")
+            
+        # MODIFIED: Use the best bid price for a fast-filling limit order
         bid_price = market_depth[0]['price']
-        price = round_to_tick(bid_price * 0.99)
+        price = round_to_tick(bid_price)
         ot_logger.debug(f"GET_EXIT_PRICE ({self.username}): For {symbol}, Bid: {bid_price}, Calculated Limit: {price}")
         return price
 
     def _get_entry_limit_price(self, symbol):
+        # We fetch the market depth to get the best ask price
         quote = self.kite.quote(f"NFO:{symbol}")
         market_depth = quote.get(f"NFO:{symbol}", {}).get('depth', {}).get('sell')
-        if not market_depth or not market_depth[0].get('price'): raise ValueError(f"Illiquid contract on entry chase: {symbol}")
+        
+        if not market_depth or not market_depth[0].get('price'):
+            raise ValueError(f"Illiquid contract on entry chase: {symbol}")
+            
+        # MODIFIED: Use the best ask price for a fast-filling limit order
         ask_price = market_depth[0]['price']
-        price = round_to_tick(ask_price * 1.01)
+        price = round_to_tick(ask_price)
         ot_logger.debug(f"GET_ENTRY_PRICE ({self.username}): For {symbol}, Ask: {ask_price}, Calculated Limit: {price}")
         return price
 
@@ -868,7 +909,7 @@ class OptionsTradingClient:
         if trades_to_update:
             ot_logger.info(f"WATERMARK_UPDATE ({self.username}): Batch updating high water marks for {len(trades_to_update)} trades.")
             try:
-                AlgoTrade.objects.bulk_update(trades_to_update, ['high_water_mark'])
+                AlgoTrade.objects.bulk_update(trades_to_update, ['high_water_mark', 'low_water_mark'])
                 self.last_watermark_update_time = time.time()
             except Exception as e:
                 ot_logger.error(f"WATERMARK_UPDATE_FAILED ({self.username}): {e}")
@@ -939,4 +980,3 @@ class OptionsTradingClient:
         except Exception as e:
             ot_logger.error(f"PLACE_ORDER ({self.username}): Failed to place order. Retrying... Error: {e}")
             raise
-
