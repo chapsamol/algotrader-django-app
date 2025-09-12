@@ -101,7 +101,6 @@ class RetestBreakoutClient:
             redis_client.expire(self.daily_pnl_key, 86400)
             redis_client.set(f"retest_trade_count:{self.account.id}:{today_in_india.isoformat()}", self.account.retest_trades_today)
 
-``
     # --- Helper methods for safe, atomic operations ---
     def _acquire_symbol_lock(self, symbol, ttl=5):
         key = f"retest_place_lock:{self.account.id}:{symbol}"
