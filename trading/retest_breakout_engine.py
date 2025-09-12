@@ -3,7 +3,6 @@ import threading
 import time
 import json
 import pytz
-import redis
 import pandas as pd
 from datetime import datetime, date, time as dt_time, timedelta
 from django.conf import settings
@@ -14,7 +13,7 @@ from kiteconnect.exceptions import TokenException, GeneralException, OrderExcept
 from django.db import transaction, OperationalError
 from django.utils import timezone
 from .data_preparation_engine import CandleDataEngine
-
+import redis
 # --- Logger and Redis Client ---
 rb_logger = logging.getLogger(__name__)
 redis_client = get_redis_connection()
@@ -73,8 +72,8 @@ class RetestBreakoutClient:
             redis_client.delete(self.limit_reached_key)
             redis_client.set(self.daily_pnl_key, 0, ex=86400) # Reset P&L key
             redis_client.set(f"retest_trade_count:{self.account.id}:{today_in_india.isoformat()}", 0)
-            # FIX: Removed the line that was incorrectly setting traded_symbols_key as a JSON string.
-            # The key will be created as a proper Redis set on the first `sadd`.
+            # FIX: The key will be created as a proper Redis set on the first `sadd` operation.
+            redis_client.delete(self.traded_symbols_key)
             self.load_open_trades() # Reload in-memory cache to be safe
         else:
             # Sync Redis from DB if it's the same day but the process restarted
@@ -520,3 +519,4 @@ class RetestBreakoutClient:
             candidates = [c for c in candidates if c.get('symbol') in self.sharia_stocks]
 
         return candidates
+"
