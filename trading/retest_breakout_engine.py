@@ -519,4 +519,4 @@ class RetestBreakoutClient:
             candidates = [c for c in candidates if c.get('symbol') in self.sharia_stocks]
 
         return candidates
-"
+
