@@ -1,5 +1,5 @@
 # trading/retest_breakout_engine.py
-
+import redis 
 import logging
 import threading
 import time
