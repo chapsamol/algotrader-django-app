@@ -1,5 +1,6 @@
+# trading/management/commands/run_data_engine.py
+
 import logging
-import threading
 from django.core.management.base import BaseCommand
 from django.contrib.auth.models import User
 from trading.models import Account
@@ -21,10 +22,7 @@ class Command(BaseCommand):
             self.stdout.write(self.style.ERROR("Superuser account not found. Cannot start service."))
             return
             
-        kite = get_kite(master_account)
-        if not kite:
-            self.stdout.write(self.style.ERROR("Failed to initialize Kite connection. Cannot start service."))
-            return
-        
-        engine = CandleDataEngine(kite)
+        # We no longer need to pass the kite object. The engine fetches it internally.
+        # This makes the service more robust and self-contained.
+        engine = CandleDataEngine()
         engine.run()
