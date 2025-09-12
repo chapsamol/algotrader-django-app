@@ -37,7 +37,7 @@ class RetestBreakoutClient:
         self.sharia_stocks = set(settings.SHARIA_COMPLIANT_STOCKS)
 
         # --- Redis Keys ---
-        today_str = datetime.now(self.ist).date().isoformat()
+        today_str = datetime.now(self.ist).date().isoformat()  # IST-aware date
         self.traded_symbols_key = f"retest_traded_symbols:{self.account.id}:{today_str}"
         self.limit_reached_key = f"retest_limit_reached:{self.account.id}:{today_str}"
         self.daily_pnl_key = f"retest_daily_pnl:{self.account.id}:{today_str}"
@@ -74,6 +74,10 @@ class RetestBreakoutClient:
             redis_client.set(f"retest_trade_count:{self.account.id}:{today_in_india.isoformat()}", 0)
             # FIX: The key will be created as a proper Redis set on the first `sadd` operation.
             redis_client.delete(self.traded_symbols_key)
+            # NEW: Initialize as an empty set to prevent string overwrites
+            redis_client.sadd(self.traded_symbols_key, "init")
+            redis_client.srem(self.traded_symbols_key, "init")
+            redis_client.expire(self.traded_symbols_key, 86400)
             self.load_open_trades() # Reload in-memory cache to be safe
         else:
             # Sync Redis from DB if it's the same day but the process restarted
@@ -94,8 +98,20 @@ class RetestBreakoutClient:
         """
         Safely gets a set from Redis, correctly handling both bytes and strings.
         This fix includes the correct logger name.
+        NEW: Defensive type checking to fix WRONGTYPE error.
         """
         try:
+            rb_logger.debug(f"RETEST_BREAKOUT ({self.account.user.username}): Fetching set {key}")
+            if redis_client.exists(key):
+                key_type = redis_client.type(key).decode('utf-8')
+                rb_logger.debug(f"RETEST_BREAKOUT ({self.account.user.username}): Key {key} type is {key_type}")
+                if key_type != "set":
+                    if key_type == "string":
+                        content = redis_client.get(key).decode('utf-8') if redis_client.get(key) else 'None'
+                        rb_logger.warning(f"RETEST_BREAKOUT ({self.account.user.username}): Key {key} is string with value: {content}. Deleting key to fix WRONGTYPE error.")
+                    else:
+                        rb_logger.warning(f"RETEST_BREAKOUT ({self.account.user.username}): Key {key} is {key_type}, expected set. Deleting key to fix WRONGTYPE error.")
+                    redis_client.delete(key)
             raw_set = redis_client.smembers(key) or set()
             return {s.decode('utf-8') if isinstance(s, bytes) else s for s in raw_set}
         except redis.RedisError as e:
@@ -519,4 +535,3 @@ class RetestBreakoutClient:
             candidates = [c for c in candidates if c.get('symbol') in self.sharia_stocks]
 
         return candidates
-
