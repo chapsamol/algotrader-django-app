@@ -229,7 +229,7 @@ class TradingClient:
         """
         Checks for breakout conditions using a single fresh data fetch.
         Added: For LONG trades, ltp must be >= +0.2% of day's open.
-               For SHORT trades, ltp must be <= -0.2% of day's open.
+            For SHORT trades, ltp must be <= -0.2% of day's open.
         """
         try:
             if 'TOTAL' in limit_flags:
@@ -246,8 +246,6 @@ class TradingClient:
             # Define the percentage thresholds as fractions.
             LONG_PCT_THRESHOLD = 0.002    # 0.2%
             SHORT_PCT_THRESHOLD = -0.002  # -0.2%
-            # NEW: Tolerance band for open == low/high check
-            TOLERANCE_PCT = 0.0010 # 0.10%
 
             # --- Enforce Long Entry Start Time ---
             if now_time >= self.account.long_entry_start_time:
@@ -272,8 +270,8 @@ class TradingClient:
                         ltp = stock_data.get('ltp', 0)
                         open_price = stock_data.get('open', 0)
                         is_breakout = ltp >= stock_data.get('high', float('inf'))
-                        # FIXED: Use tolerance band for the open==low check
-                        is_open_low = open_price > 0 and abs(open_price - stock_data.get('low')) <= open_price * TOLERANCE_PCT
+                        # REVERTED: Strict equality check for open == low (no tolerance)
+                        is_open_low = open_price > 0 and open_price == stock_data.get('low')
                         volume = stock_data.get('volume', 0)
 
                         # --- New Percentage Logic ---
@@ -332,8 +330,8 @@ class TradingClient:
                         ltp = stock_data.get('ltp', 0)
                         open_price = stock_data.get('open', 0)
                         is_breakdown = ltp <= stock_data.get('low', -float('inf'))
-                        # FIXED: Use tolerance band for the open==high check
-                        is_open_high = open_price > 0 and abs(open_price - stock_data.get('high')) <= open_price * TOLERANCE_PCT
+                        # REVERTED: Strict equality check for open == high (no tolerance)
+                        is_open_high = open_price > 0 and open_price == stock_data.get('high')
                         volume = stock_data.get('volume', 0)
 
                         # --- New Percentage Logic ---
@@ -365,7 +363,6 @@ class TradingClient:
 
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
-
 
     def _check_total_limit(self):
         """Helper to check if the total trade limit has been breached."""
