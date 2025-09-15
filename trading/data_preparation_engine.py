@@ -13,6 +13,7 @@ from trading.utils import get_redis_connection, get_kite
 from kiteconnect.exceptions import KiteException
 from django.db import IntegrityError, transaction
 import redis
+# --- NOTE: Removed KiteTicker import as it is now in a central service ---
 
 # --- Logger and Redis Client ---
 dp_logger = logging.getLogger(__name__)
@@ -41,8 +42,9 @@ class CandleDataEngine:
             
             master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
             self.kite = get_kite(master_account) if master_account else None
-
-            # FIX: Use UTC as the consistent timezone for all internal processing and storage.
+            
+            # --- REMOVED: All KiteTicker related code and callbacks are now handled by webscokets.py ---
+            
             self.utc = pytz.timezone('UTC')
             self.ist = pytz.timezone('Asia/Kolkata')
             self.stock_map = settings.STOCK_INDEX_MAPPING
@@ -53,6 +55,9 @@ class CandleDataEngine:
             self.is_running = True
             self.initialized = False
             self.last_ohlc_timestamp = None
+            self.subscribed_tokens = []
+            self.last_ohlc_update = time.time()
+            self.ohlc_cache = {}
 
     def initialize_engine(self):
         """Main initialization routine."""
@@ -113,7 +118,7 @@ class CandleDataEngine:
 
             df = pd.DataFrame.from_records(recent_candles.values())
             # FIX: Use tz_localize to make the timestamps timezone-aware (as UTC) before converting.
-            df['timestamp'] = pd.to_datetime(df['timestamp']).dt.tz_localize(self.utc).dt.tz_convert(self.ist)
+            df['timestamp'] = pd.to_datetime(df['timestamp']).dt.tz_localize(self.utc)
             
             # Keep track of the latest timestamp loaded
             self.last_ohlc_timestamp = df['timestamp'].max() if not df.empty else None
@@ -122,13 +127,17 @@ class CandleDataEngine:
                 # Load 3-minute candles
                 symbol_df_3min = df[(df['symbol'] == symbol) & (df['timeframe'] == 3)].copy()
                 if not symbol_df_3min.empty:
-                    self.candles_3min[symbol] = symbol_df_3min.rename(columns={'timestamp': 'date'}).reset_index(drop=True)
+                    # FIX: Convert to IST for external use, but keep the internal DataFrame in UTC.
+                    symbol_df_3min['date'] = symbol_df_3min['timestamp'].dt.tz_convert(self.ist)
+                    self.candles_3min[symbol] = symbol_df_3min.drop(columns=['timestamp']).reset_index(drop=True)
                     self._calculate_ema(symbol, 3)
 
                 # Load 5-minute candles
                 symbol_df_5min = df[(df['symbol'] == symbol) & (df['timeframe'] == 5)].copy()
                 if not symbol_df_5min.empty:
-                    self.candles_5min[symbol] = symbol_df_5min.rename(columns={'timestamp': 'date'}).reset_index(drop=True)
+                    # FIX: Convert to IST for external use, but keep the internal DataFrame in UTC.
+                    symbol_df_5min['date'] = symbol_df_5min['timestamp'].dt.tz_convert(self.ist)
+                    self.candles_5min[symbol] = symbol_df_5min.drop(columns=['timestamp']).reset_index(drop=True)
                     self._calculate_ema(symbol, 5)
 
             dp_logger.info(f"DATA_ENGINE: Successfully loaded candle data for {len(self.candles_5min)} symbols from database.")
@@ -150,7 +159,7 @@ class CandleDataEngine:
         from_time = self.ist.localize(datetime.combine(prev_day, dt_time(15, 0)))
         to_time = self.ist.localize(datetime.combine(prev_day, dt_time(15, 30)))
         
-        # FIX: The Kite API expects UTC for timezone-aware datetimes.
+        # The Kite API expects UTC for timezone-aware datetimes.
         from_time_utc = from_time.astimezone(self.utc)
         to_time_utc = to_time.astimezone(self.utc)
 
@@ -160,8 +169,8 @@ class CandleDataEngine:
                 if hist_5min:
                     for candle in hist_5min:
                         try:
-                            # FIX: Ensure timestamp is saved in UTC
-                            timestamp_utc = self.utc.localize(candle['date'])
+                            # FIX: Use the datetime object directly as Kite already returns it localized to UTC.
+                            timestamp_utc = candle['date']
                             CandleStick.objects.create(
                                 symbol=symbol, timeframe=5, timestamp=timestamp_utc,
                                 open=candle['open'], high=candle['high'], low=candle['low'], close=candle['close']
@@ -173,8 +182,8 @@ class CandleDataEngine:
                 if hist_3min:
                     for candle in hist_3min:
                         try:
-                            # FIX: Ensure timestamp is saved in UTC
-                            timestamp_utc = self.utc.localize(candle['date'])
+                            # FIX: Use the datetime object directly as Kite already returns it localized to UTC.
+                            timestamp_utc = candle['date']
                             CandleStick.objects.create(
                                 symbol=symbol, timeframe=3, timestamp=timestamp_utc,
                                 open=candle['open'], high=candle['high'], low=candle['low'], close=candle['close']
@@ -285,18 +294,21 @@ class CandleDataEngine:
         return None
 
     def run(self):
-        """The main loop for the data preparation engine."""
+        """
+        The main loop for the data preparation engine.
+        Now polls Redis for live data from the central WebSocket service.
+        """
         dp_logger.info("DATA_ENGINE: Starting...")
         self.initialize_engine()
         
         while self.is_running:
             try:
-                # FIX: Use efficient data polling from Redis, instead of listening for ticks.
+                # --- NEW: Poll Redis for live data from webscokets.py ---
                 live_ohlc_data_raw = redis_client.get('live_ohlc_data')
                 if live_ohlc_data_raw:
                     live_ohlc_data = json.loads(live_ohlc_data_raw)
                     self.update_candles(live_ohlc_data)
-            
+                
             except redis.exceptions.ConnectionError as e:
                 dp_logger.error(f"DATA_ENGINE: Redis connection lost: {e}. Reconnecting in 5s...")
                 time.sleep(5)

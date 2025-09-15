@@ -13,6 +13,7 @@ from kiteconnect.exceptions import TokenException, GeneralException, OrderExcept
 from django.db import transaction, OperationalError
 from django.utils import timezone
 from .data_preparation_engine import CandleDataEngine
+# --- NOTE: Removed KiteTicker as it is now in a central service ---
 import redis
 # --- Logger and Redis Client ---
 rb_logger = logging.getLogger(__name__)
@@ -36,12 +37,15 @@ class RetestBreakoutClient:
         self.last_watermark_update_time = time.time()
         self.sharia_stocks = set(settings.SHARIA_COMPLIANT_STOCKS)
 
+        # --- REMOVED: All KiteTicker related code and callbacks are now handled by webscokets.py ---
+        
         # --- Redis Keys ---
         today_str = datetime.now(self.ist).date().isoformat()  # IST-aware date
         self.traded_symbols_key = f"retest_traded_symbols:{self.account.id}:{today_str}"
         self.limit_reached_key = f"retest_limit_reached:{self.account.id}:{today_str}"
         self.daily_pnl_key = f"retest_daily_pnl:{self.account.id}:{today_str}"
-        
+        self.order_update_channel = f"order_updates:{self.account.id}" # NEW: Channel for real-time order updates
+
         if not redis_client:
             rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Redis client unavailable. Disabling thread.")
             self.is_running = False
@@ -52,6 +56,41 @@ class RetestBreakoutClient:
             return
         
         self.load_open_trades()
+
+        # --- NEW: Start a separate thread to listen for Redis Pub/Sub messages ---
+        order_listener_thread = threading.Thread(target=self._listen_for_order_updates, daemon=True)
+        order_listener_thread.start()
+
+    def _listen_for_order_updates(self):
+        """
+        Runs in a separate thread, listening to Redis Pub/Sub for real-time
+        order updates from the central WebSocket service and triggering instant reconciliation.
+        """
+        try:
+            pubsub = redis_client.pubsub()
+            pubsub.subscribe(self.order_update_channel)
+            rb_logger.info(f"PUBSUB ({self.account.user.username}): Subscribed to '{self.order_update_channel}' for order updates.")
+            
+            for message in pubsub.listen():
+                if message['type'] == 'message':
+                    order_data = json.loads(message['data'])
+                    order_id = order_data.get('order_id')
+                    status = order_data.get('status')
+                    
+                    rb_logger.info(f"PUBSUB ({self.account.user.username}): Received update for order {order_id}: {status}")
+                    
+                    # Find the trade related to this order update
+                    trade_to_reconcile = next((t for t in self.open_trades.values() if str(t.entry_order_id) == str(order_id) or str(t.exit_order_id) == str(order_id)), None)
+                    
+                    if trade_to_reconcile:
+                        if trade_to_reconcile.status == 'PENDING_ENTRY':
+                            self._reconcile_pending_entries(trade_to_reconcile)
+                        elif trade_to_reconcile.status == 'PENDING_EXIT':
+                            self._reconcile_pending_exits(trade_to_reconcile)
+                            
+        except Exception as e:
+            rb_logger.error(f"PUBSUB ({self.account.user.username}): Error in order update listener thread: {e}", exc_info=True)
+
 
     def daily_reset(self):
         """
@@ -72,9 +111,7 @@ class RetestBreakoutClient:
             redis_client.delete(self.limit_reached_key)
             redis_client.set(self.daily_pnl_key, 0, ex=86400) # Reset P&L key
             redis_client.set(f"retest_trade_count:{self.account.id}:{today_in_india.isoformat()}", 0)
-            # FIX: The key will be created as a proper Redis set on the first `sadd` operation.
             redis_client.delete(self.traded_symbols_key)
-            # NEW: Initialize as an empty set to prevent string overwrites
             redis_client.sadd(self.traded_symbols_key, "init")
             redis_client.srem(self.traded_symbols_key, "init")
             redis_client.expire(self.traded_symbols_key, 86400)
@@ -181,6 +218,7 @@ class RetestBreakoutClient:
         if not self._acquire_symbol_lock(stock_symbol):
             return
 
+        trade = None
         try:
             if not self.check_and_increment_trade_count():
                 redis_client.sadd(self.limit_reached_key, "TOTAL")
@@ -191,37 +229,34 @@ class RetestBreakoutClient:
                 self._safe_decr_trade_count()
                 return
             
-            order_id = None
-            try:
+            with transaction.atomic():
+                trade = AlgoTrade.objects.create(
+                    account=self.account, symbol=stock_symbol, transaction_type='BUY',
+                    quantity=quantity, entry_price=ltp,
+                    status='PENDING_ENTRY', trade_type='RETEST_BREAKOUT'
+                )
+
                 order_id = self.kite.place_order(
                     variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
                     tradingsymbol=stock_symbol, transaction_type='BUY',
                     quantity=quantity, product=self.kite.PRODUCT_MIS,
                     order_type=self.kite.ORDER_TYPE_MARKET
                 )
-            except Exception as e:
-                rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Order placement failed for {stock_symbol}: {e}")
-                self._safe_decr_trade_count()
-                return
-
-            try:
-                with transaction.atomic():
-                    AlgoTrade.objects.create(
-                        account=self.account, symbol=stock_symbol, transaction_type='BUY',
-                        quantity=quantity, entry_price=ltp, entry_order_id=order_id,
-                        status='PENDING_ENTRY', trade_type='RETEST_BREAKOUT'
-                    )
-                    self.account.retest_trades_today += 1
-                    self.account.save(update_fields=['retest_trades_today'])
-            except Exception as db_exc:
-                rb_logger.critical(f"RETEST_BREAKOUT ({self.account.user.username}): DB write failed for {stock_symbol} after placing order {order_id}. Attempting to cancel.", exc_info=True)
-                self._cancel_order_if_any(order_id)
-                self._safe_decr_trade_count()
-                return
+                
+                trade.entry_order_id = order_id
+                trade.save()
+                
+                self.account.retest_trades_today += 1
+                self.account.save(update_fields=['retest_trades_today'])
             
             redis_client.sadd(self.traded_symbols_key, stock_symbol)
             rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Placed trade for {stock_symbol}.")
 
+        except (OrderException, GeneralException, OperationalError) as e:
+            rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Trade placement failed for {stock_symbol}: {e}")
+            self._safe_decr_trade_count()
+            return
+        
         finally:
             self._release_symbol_lock(stock_symbol)
 
@@ -261,97 +296,96 @@ class RetestBreakoutClient:
                 redis_client.delete(lock_key)
 
     def reconcile_trades(self):
-        """Handles reconciliation for PENDING_ENTRY and PENDING_EXIT trades."""
-        self._reconcile_pending_entries()
-        self._reconcile_pending_exits()
+        """This function is no longer needed as reconciliation is now event-driven."""
+        pass
 
-    def _reconcile_pending_entries(self):
-        pending_entry_ids = list(AlgoTrade.objects.filter(
-            account=self.account, status='PENDING_ENTRY', trade_type='RETEST_BREAKOUT'
-        ).values_list('id', flat=True))
-
-        for trade_id in pending_entry_ids:
-            try:
-                trade = AlgoTrade.objects.get(id=trade_id)
-                order_history = self.kite.order_history(trade.entry_order_id)
-                if not order_history: continue
+    def _reconcile_pending_entries(self, trade):
+        """
+        Reconciles a single pending entry.
+        This function is now called directly from the _listen_for_order_updates thread.
+        """
+        try:
+            order_history = self.kite.order_history(trade.entry_order_id)
+            if not order_history: return
+            
+            last_order = order_history[-1]
+            if last_order['status'] == 'COMPLETE':
+                with transaction.atomic():
+                    trade = AlgoTrade.objects.select_for_update().get(id=trade.id)
+                    if trade.status != 'PENDING_ENTRY': return
+                    trade.status = 'OPEN'
+                    trade.entry_price = last_order['average_price']
+                    trade.filled_quantity = last_order['filled_quantity']
+                    trade.high_water_mark = trade.entry_price
+                    trade.low_water_mark = trade.entry_price
+                    trade.save()
                 
-                last_order = order_history[-1]
-                if last_order['status'] == 'COMPLETE':
-                    with transaction.atomic():
-                        trade = AlgoTrade.objects.select_for_update().get(id=trade_id)
-                        if trade.status != 'PENDING_ENTRY': continue
-                        trade.status = 'OPEN'
-                        trade.entry_price = last_order['average_price']
-                        trade.filled_quantity = last_order['filled_quantity']
-                        trade.high_water_mark = trade.entry_price
-                        trade.low_water_mark = trade.entry_price
-                        trade.save()
-                    
-                    self.open_trades[trade.id] = trade
-                    rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Reconciled entry for {trade.symbol} to OPEN.")
-                elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                    with transaction.atomic():
-                        trade = AlgoTrade.objects.select_for_update().get(id=trade_id)
-                        if trade.status != 'PENDING_ENTRY': continue
-                        trade.status = 'FAILED'
-                        trade.save()
-                    self._safe_decr_trade_count()
-                    rb_logger.warning(f"RETEST_BREAKOUT ({self.account.user.username}): Reconciled entry for {trade.symbol} to FAILED.")
-            except Exception as e:
-                rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Reconcile error for entry trade ID {trade_id}: {e}")
+                self.open_trades[trade.id] = trade
+                rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Reconciled entry for {trade.symbol} to OPEN.")
+            elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                with transaction.atomic():
+                    trade = AlgoTrade.objects.select_for_update().get(id=trade.id)
+                    if trade.status != 'PENDING_ENTRY': return
+                    trade.status = 'FAILED'
+                    trade.save()
+                self._safe_decr_trade_count()
+                rb_logger.warning(f"RETEST_BREAKOUT ({self.account.user.username}): Reconciled entry for {trade.symbol} to FAILED.")
+        except Exception as e:
+            rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Reconcile error for entry trade ID {trade.id}: {e}")
 
-    def _reconcile_pending_exits(self):
-        pending_exit_ids = list(AlgoTrade.objects.filter(
-            account=self.account, status='PENDING_EXIT', trade_type='RETEST_BREAKOUT'
-        ).values_list('id', flat=True))
 
-        for trade_id in pending_exit_ids:
-            try:
-                trade = AlgoTrade.objects.get(id=trade_id)
-                order_history = self.kite.order_history(trade.exit_order_id)
-                if not order_history: continue
+    def _reconcile_pending_exits(self, trade):
+        """
+        Reconciles a single pending exit.
+        This function is now called directly from the _listen_for_order_updates thread.
+        """
+        try:
+            order_history = self.kite.order_history(trade.exit_order_id)
+            if not order_history: return
 
-                last_order = order_history[-1]
-                if last_order['status'] == 'COMPLETE':
-                    with transaction.atomic():
-                        trade = AlgoTrade.objects.select_for_update().get(id=trade_id)
-                        if trade.status != 'PENDING_EXIT': continue
-                        trade.status = 'CLOSED'
-                        trade.exit_price = last_order['average_price']
-                        trade.exit_time = timezone.now()
-                        trade.pnl = (trade.exit_price - trade.entry_price) * trade.filled_quantity
-                        trade.save()
-                    
-                    self.open_trades.pop(trade.id, None)
-                    redis_client.delete(f"retest_exit_lock_{trade.id}")
-                    rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Reconciled exit for {trade.symbol} to CLOSED. PnL: {trade.pnl:.2f}")
-                elif last_order['status'] in ['REJECTED', 'CANCELLED']:
-                    with transaction.atomic():
-                        trade = AlgoTrade.objects.select_for_update().get(id=trade_id)
-                        if trade.status != 'PENDING_EXIT': continue
-                        trade.status = 'OPEN'
-                        trade.exit_order_id = None
-                        trade.save()
-                    self.open_trades[trade.id] = trade
-                    redis_client.delete(f"retest_exit_lock_{trade.id}")
-                    rb_logger.warning(f"RETEST_BREAKOUT ({self.account.user.username}): Reconciled exit for {trade.symbol} FAILED. Reverting to OPEN.")
-            except Exception as e:
-                rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Reconcile error for exit trade ID {trade_id}: {e}")
+            last_order = order_history[-1]
+            if last_order['status'] == 'COMPLETE':
+                with transaction.atomic():
+                    trade = AlgoTrade.objects.select_for_update().get(id=trade.id)
+                    if trade.status != 'PENDING_EXIT': return
+                    trade.status = 'CLOSED'
+                    trade.exit_price = last_order['average_price']
+                    trade.exit_time = timezone.now()
+                    trade.pnl = (trade.exit_price - trade.entry_price) * trade.filled_quantity
+                    trade.save()
+                
+                self.open_trades.pop(trade.id, None)
+                redis_client.delete(f"retest_exit_lock_{trade.id}")
+                rb_logger.info(f"RETEST_BREAKOUT ({self.account.user.username}): Reconciled exit for {trade.symbol} to CLOSED. PnL: {trade.pnl:.2f}")
+            elif last_order['status'] in ['REJECTED', 'CANCELLED']:
+                with transaction.atomic():
+                    trade = AlgoTrade.objects.select_for_update().get(id=trade.id)
+                    if trade.status != 'PENDING_EXIT': return
+                    trade.status = 'OPEN'
+                    trade.exit_order_id = None
+                    trade.save()
+                self.open_trades[trade.id] = trade
+                redis_client.delete(f"retest_exit_lock_{trade.id}")
+                rb_logger.warning(f"RETEST_BREAKOUT ({self.account.user.username}): Reconciled exit for {trade.symbol} FAILED. Reverting to OPEN.")
+        except Exception as e:
+            rb_logger.error(f"RETEST_BREAKOUT ({self.account.user.username}): Reconcile error for exit trade ID {trade.id}: {e}")
 
     def monitor_open_trades(self):
         """Monitors open positions for both standard and EMA-based exit strategies."""
         if not self.open_trades:
             return
 
-        live_data_raw = redis_client.get('live_data')
+        live_data_raw = redis_client.get('live_ohlc_data')
         live_data = json.loads(live_data_raw) if live_data_raw else {}
 
         for trade_id, trade in list(self.open_trades.items()):
             instrument_token = self.candle_engine.instrument_map.get(trade.symbol)
             if not instrument_token: continue
             
-            current_ltp = live_data.get(str(instrument_token), {}).get('ltp')
+            # Use the symbol directly from the live_ohlc_data Redis key
+            stock_live_data = live_data.get(trade.symbol, {})
+            current_ltp = stock_live_data.get('ltp')
+            
             if not current_ltp: continue
 
             # 1. Standard TSL / SL / Target Check (for BUY trades only)
@@ -415,12 +449,14 @@ class RetestBreakoutClient:
         unrealized_pnl = 0
         open_trades_list = list(self.open_trades.values())
         
-        live_data_raw = redis_client.get('live_data')
+        live_data_raw = redis_client.get('live_ohlc_data')
         live_data = json.loads(live_data_raw) if live_data_raw else {}
 
         for trade in open_trades_list:
-            instrument_token = self.candle_engine.instrument_map.get(trade.symbol)
-            ltp = live_data.get(str(instrument_token), {}).get('ltp', trade.entry_price)
+            # Use the symbol directly from the live_ohlc_data Redis key
+            stock_live_data = live_data.get(trade.symbol, {})
+            ltp = stock_live_data.get('ltp', trade.entry_price)
+
             if ltp and trade.entry_price:
                 pnl = (ltp - trade.entry_price) * trade.filled_quantity
                 unrealized_pnl += pnl
@@ -451,11 +487,17 @@ class RetestBreakoutClient:
                 now_ist_time = datetime.now(self.ist).time()
                 self.daily_reset()
                 
+                # Check if the central WebSocket is active before starting trading logic
+                if redis_client.get('websocket_status') != b'connected':
+                    rb_logger.warning("RETEST_BREAKOUT: Central WebSocket is not connected. Waiting...")
+                    time.sleep(30)
+                    continue
+
                 if not (self.account.retest_start_time <= now_ist_time <= self.account.retest_end_time):
                     time.sleep(10)
                     continue
 
-                self.reconcile_trades()
+                self.reconcile_trades() # This function is now a placeholder due to the event-driven model
                 self._check_pnl_exit_conditions()
 
                 # Get the list of stocks to scan from Redis (top gainers)
@@ -483,13 +525,12 @@ class RetestBreakoutClient:
                     if candles is None or len(candles) < 2:
                         continue
 
-                    # Retrieve live data for the final check
-                    instrument_token = self.candle_engine.instrument_map.get(stock_symbol)
-                    live_data_raw = redis_client.get('live_data')
+                    # Retrieve live data for the final check from Redis
+                    live_data_raw = redis_client.get('live_ohlc_data')
                     live_data = json.loads(live_data_raw) if live_data_raw else {}
-                    stock_live_data = live_data.get(str(instrument_token), {})
+                    stock_live_data = live_data.get(stock_symbol, {})
                     current_ltp = stock_live_data.get('ltp')
-                    day_high = stock_live_data.get('day_high')
+                    day_high = stock_live_data.get('high') # Use the day's high from the centralized data
 
                     if not current_ltp or not day_high:
                         continue

@@ -16,13 +16,13 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS("Starting Data Engine Service..."))
         
         try:
+            # We assume a superuser account exists to provide broker credentials
             superuser = User.objects.get(is_superuser=True)
             master_account = Account.objects.get(user=superuser, is_master=True)
         except (User.DoesNotExist, Account.DoesNotExist):
             self.stdout.write(self.style.ERROR("Superuser account not found. Cannot start service."))
             return
             
-        # We no longer need to pass the kite object. The engine fetches it internally.
-        # This makes the service more robust and self-contained.
+        # The engine fetches its own Kite connection, making it self-contained.
         engine = CandleDataEngine()
         engine.run()
