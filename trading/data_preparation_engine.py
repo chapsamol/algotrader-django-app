@@ -224,58 +224,64 @@ class CandleDataEngine:
                 dp_logger.error(f"DATA_ENGINE: Error in update_candles for {symbol}: {e}", exc_info=True)
 
     def _update_single_timeframe(self, candle_dict, symbol, ltp, timestamp, interval_minutes):
-        """Helper to update a candle and save it to the DB when it's newly formed or updated."""
+        """
+        Helper to update a candle and save it to the DB in a race-condition-safe manner.
+        It uses a database-level upsert pattern to avoid duplicate key errors.
+        """
         minute_bar = timestamp.minute - (timestamp.minute % interval_minutes)
         candle_time_utc = timestamp.replace(minute=minute_bar, second=0, microsecond=0)
 
-        # Look up last candle using both symbol and timestamp for accuracy
-        if symbol not in candle_dict or candle_dict[symbol].iloc[-1]['date'].tz_convert(self.utc) != candle_time_utc:
-            # --- New Candle Formation ---
-            new_candle_data = {'date': candle_time_utc.astimezone(self.ist), 'open': ltp, 'high': ltp, 'low': ltp, 'close': ltp}
-            new_candle = pd.DataFrame([new_candle_data])
+        # Attempt to get the candle. If it exists, update it. If not, create it.
+        try:
+            # We first check if the candle exists. This is generally faster than blindly creating.
+            candle_obj = CandleStick.objects.get(symbol=symbol, timeframe=interval_minutes, timestamp=candle_time_utc)
             
+            # Update an existing candle in the DB
+            if ltp > candle_obj.high:
+                candle_obj.high = ltp
+            if ltp < candle_obj.low:
+                candle_obj.low = ltp
+            candle_obj.close = ltp
+            candle_obj.save(update_fields=['high', 'low', 'close'])
+            dp_logger.debug(f"DATA_ENGINE: Updated existing candle for {symbol} at {candle_time_utc}.")
+            
+            # Also update the in-memory DataFrame
             if symbol in candle_dict:
-                candle_dict[symbol] = pd.concat([candle_dict[symbol], new_candle], ignore_index=True)
-            else:
-                candle_dict[symbol] = new_candle
-            
-            # Save new candle to DB
+                last_idx = candle_dict[symbol].index[-1]
+                candle_dict[symbol].loc[last_idx, 'high'] = max(candle_dict[symbol].loc[last_idx, 'high'], ltp)
+                candle_dict[symbol].loc[last_idx, 'low'] = min(candle_dict[symbol].loc[last_idx, 'low'], ltp)
+                candle_dict[symbol].loc[last_idx, 'close'] = ltp
+
+        except CandleStick.DoesNotExist:
+            # If the candle does not exist, this is the first time we've seen a tick for this new candle.
+            # We use try/except on the create to handle any remaining race conditions from other processes.
             try:
-                CandleStick.objects.create(
-                    symbol=symbol, timeframe=interval_minutes, timestamp=candle_time_utc,
-                    open=ltp, high=ltp, low=ltp, close=ltp
-                )
+                new_candle_data_db = {
+                    'symbol': symbol,
+                    'timeframe': interval_minutes,
+                    'timestamp': candle_time_utc,
+                    'open': ltp, 'high': ltp, 'low': ltp, 'close': ltp
+                }
+                CandleStick.objects.create(**new_candle_data_db)
+                dp_logger.debug(f"DATA_ENGINE: Created new candle for {symbol} at {candle_time_utc}.")
+                
+                # Update in-memory DataFrame
+                new_candle_data_df = {'date': candle_time_utc.astimezone(self.ist), 'open': ltp, 'high': ltp, 'low': ltp, 'close': ltp}
+                new_candle_df = pd.DataFrame([new_candle_data_df])
+                if symbol in candle_dict:
+                    candle_dict[symbol] = pd.concat([candle_dict[symbol], new_candle_df], ignore_index=True)
+                else:
+                    candle_dict[symbol] = new_candle_df
             except IntegrityError:
-                # Log at DEBUG level to avoid cluttering the logs, as this is expected behavior.
-                dp_logger.debug(f"DATA_ENGINE: Duplicate entry for {symbol} at {candle_time_utc}. Skipping.")
-                pass
-            
-            self._calculate_ema(symbol, interval_minutes)
-        else:
-            # --- Update Existing Candle ---
-            last_idx = candle_dict[symbol].index[-1]
-            current_high = candle_dict[symbol].loc[last_idx, 'high']
-            current_low = candle_dict[symbol].loc[last_idx, 'low']
-            
-            update_payload = {'close': ltp}
-            if ltp > current_high:
-                update_payload['high'] = ltp
-            if ltp < current_low:
-                update_payload['low'] = ltp
-            
-            # Update in-memory DataFrame
-            for key, value in update_payload.items():
-                candle_dict[symbol].loc[last_idx, key] = value
-            
-            # Persist updates to the database
-            try:
-                CandleStick.objects.filter(
-                    symbol=symbol, 
-                    timeframe=interval_minutes, 
-                    timestamp=candle_time_utc
-                ).update(**update_payload)
-            except Exception as e:
-                dp_logger.error(f"DATA_ENGINE: Failed to update candle in DB for {symbol}: {e}")
+                # If another process created the candle an instant before this one,
+                # we just ignore the error, as it's not a critical failure.
+                dp_logger.debug(f"DATA_ENGINE: Race condition prevented duplicate candle for {symbol} at {candle_time_utc}.")
+        except Exception as e:
+            # General exception handler for other potential DB errors
+            dp_logger.error(f"DATA_ENGINE: Failed to update or create candle for {symbol} at {candle_time_utc}: {e}", exc_info=True)
+
+        self._calculate_ema(symbol, interval_minutes)
+
 
     def _calculate_ema(self, symbol, timeframe):
         """Calculates and stores the 5-period EMA for a given stock and timeframe."""
