@@ -487,7 +487,9 @@ class RetestBreakoutClient:
 
                 # --- NEW: Check WebSocket status before proceeding ---
                 websocket_status = redis_client.get('websocket_status')
-                if not websocket_status or websocket_status.decode('utf-8') != 'connected':
+                # CORRECTED: Safely check for decode and handle both str and bytes
+                status_str = websocket_status.decode('utf-8') if isinstance(websocket_status, bytes) else websocket_status
+                if not status_str or status_str != 'connected':
                     rb_logger.warning("RETEST_BREAKOUT: Central WebSocket is not connected. Waiting...")
                     time.sleep(5)
                     continue
@@ -522,12 +524,11 @@ class RetestBreakoutClient:
                     if candles is None or len(candles) < 2:
                         continue
 
-                    # CORRECTED: Use the `live_ohlc_data` from Redis.
                     live_ohlc_data = redis_client.get('live_ohlc_data')
                     stock_live_data = json.loads(live_ohlc_data).get(stock_symbol, {}) if live_ohlc_data else {}
 
                     current_ltp = stock_live_data.get('ltp')
-                    day_high = stock_live_data.get('high') # CORRECTED: Use the top-level 'high' key
+                    day_high = stock_live_data.get('high')
 
                     if not current_ltp or not day_high:
                         continue
