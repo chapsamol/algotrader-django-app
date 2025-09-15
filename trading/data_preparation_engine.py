@@ -176,6 +176,8 @@ class CandleDataEngine:
                                 open=candle['open'], high=candle['high'], low=candle['low'], close=candle['close']
                             )
                         except IntegrityError:
+                            # Log at DEBUG level to avoid cluttering the logs, as this is expected behavior.
+                            dp_logger.debug(f"DATA_ENGINE: Duplicate entry for {symbol} at {timestamp_utc}. Skipping.")
                             continue
                 
                 hist_3min = self.kite.historical_data(token, from_time_utc, to_time_utc, "3minute")
@@ -189,6 +191,8 @@ class CandleDataEngine:
                                 open=candle['open'], high=candle['high'], low=candle['low'], close=candle['close']
                             )
                         except IntegrityError:
+                            # Log at DEBUG level to avoid cluttering the logs, as this is expected behavior.
+                            dp_logger.debug(f"DATA_ENGINE: Duplicate entry for {symbol} at {timestamp_utc}. Skipping.")
                             continue
             except KiteException:
                 continue
@@ -242,7 +246,9 @@ class CandleDataEngine:
                     open=ltp, high=ltp, low=ltp, close=ltp
                 )
             except IntegrityError:
-                pass # Already exists, which is fine
+                # Log at DEBUG level to avoid cluttering the logs, as this is expected behavior.
+                dp_logger.debug(f"DATA_ENGINE: Duplicate entry for {symbol} at {candle_time_utc}. Skipping.")
+                pass
             
             self._calculate_ema(symbol, interval_minutes)
         else:
