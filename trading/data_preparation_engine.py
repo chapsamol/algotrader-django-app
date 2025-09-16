@@ -109,8 +109,8 @@ class CandleDataEngine:
                 return
 
             df = pd.DataFrame.from_records(recent_candles.values())
-            # FIX: Convert ALL timestamps to UTC for consistency
-            df['timestamp'] = pd.to_datetime(df['timestamp']).dt.tz_convert(self.utc)
+            # FIX: Localize the naive timestamps to UTC before converting
+            df['timestamp'] = pd.to_datetime(df['timestamp']).dt.tz_localize(self.utc).dt.tz_convert(self.utc)
             
             # Keep track of the latest timestamp loaded
             self.last_ohlc_timestamp = df['timestamp'].max() if not df.empty else None
