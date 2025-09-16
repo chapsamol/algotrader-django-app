@@ -628,7 +628,7 @@ class LiveTickerManager:
             ohlc_tick = tick.get('ohlc') or {}
             
             # --- Capture timestamp from the tick itself ---
-            timestamp = tick.get('timestamp')
+            timestamp = tick.get('timestamp') or tick.get('exchange_timestamp')
             
             # Update day's OHLC
             instrument['open'] = ohlc_tick.get('open', instrument.get('open', 0))
