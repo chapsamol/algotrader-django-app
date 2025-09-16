@@ -936,14 +936,9 @@ def cache_instruments_for_day():
                 ltp = quote.get('last_price') or 0
                 prev_close = ohlc.get('close', 0)
                 seeded_volume = ohlc.get('volume') or quote.get('volume') or 0
-                timestamp_str = quote.get('timestamp') or quote.get('last_trade_time') or None
-                if timestamp_str:
-                    try:
-                        timestamp = datetime.fromisoformat(timestamp_str)
-                    except ValueError:
-                        timestamp = None
-                else:
-                    timestamp = None
+                
+                # --- FIX: Directly use the datetime object from the API response ---
+                timestamp = quote.get('timestamp') or quote.get('last_trade_time') or None
 
                 instrument_data.update({
                     'open': ohlc.get('open', 0),
@@ -1245,6 +1240,7 @@ class LiveTickerManager:
 
             if sleep_until_tomorrow_seconds > 0:
                 time.sleep(sleep_until_tomorrow_seconds)
+
 def start_websocket_thread(master_account):
     """Start LiveTickerManager in a daemon thread."""
     if not redis_client:
