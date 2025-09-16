@@ -954,6 +954,7 @@ def cache_instruments_for_day():
             instrument_map[token_str] = instrument_data
 
         pipe = redis_client.pipeline()
+        # --- FIX: Use default=str to properly serialize datetime objects to ISO format ---
         pipe.set('instrument_map', json.dumps(instrument_map, default=str))
         pipe.set('circuit_limits', json.dumps(circuit_limits))
         pipe.execute()
@@ -1113,6 +1114,7 @@ class LiveTickerManager:
                     'day_low': inst['low'],
                     'sector': settings.STOCK_INDEX_MAPPING.get(inst['symbol'], 'N/A'),
                     'volume': int(inst.get('volume', 0)),
+                    # --- FIX: Convert timestamp to ISO string before JSON serialization ---
                     'timestamp': inst['timestamp'].isoformat() if inst.get('timestamp') else None,
                 }
                 for inst in self.instrument_map.values()
@@ -1127,6 +1129,7 @@ class LiveTickerManager:
                     'day_open': inst['open'],
                     'day_high': inst['high'],
                     'day_low': inst['low'],
+                    # --- FIX: Convert timestamp to ISO string before JSON serialization ---
                     'timestamp': inst['timestamp'].isoformat() if inst.get('timestamp') else None,
                 }
                 for inst in self.instrument_map.values() 

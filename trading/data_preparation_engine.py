@@ -40,7 +40,6 @@ class CandleDataEngine:
             master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
             self.kite = get_kite(master_account) if master_account else None
 
-            # Use UTC as the consistent timezone for all internal processing and storage.
             self.utc = pytz.timezone('UTC')
             self.ist = pytz.timezone('Asia/Kolkata')
             self.stock_map = settings.STOCK_INDEX_MAPPING
@@ -110,7 +109,8 @@ class CandleDataEngine:
                 return
 
             df = pd.DataFrame.from_records(recent_candles.values())
-            df['timestamp'] = pd.to_datetime(df['timestamp']).dt.tz_localize(self.utc)
+            # FIX: Convert ALL timestamps to UTC for consistency
+            df['timestamp'] = pd.to_datetime(df['timestamp']).dt.tz_convert(self.utc)
             
             # Keep track of the latest timestamp loaded
             self.last_ohlc_timestamp = df['timestamp'].max() if not df.empty else None
@@ -143,9 +143,11 @@ class CandleDataEngine:
         while prev_day.weekday() >= 5:
             prev_day -= timedelta(days=1)
 
+        # Use IST to define the time range for fetching
         from_time = self.ist.localize(datetime.combine(prev_day, dt_time(15, 0)))
         to_time = self.ist.localize(datetime.combine(prev_day, dt_time(15, 30)))
         
+        # FIX: The Kite API expects UTC for timezone-aware datetimes.
         from_time_utc = from_time.astimezone(self.utc)
         to_time_utc = to_time.astimezone(self.utc)
 
@@ -155,28 +157,26 @@ class CandleDataEngine:
                 if hist_5min:
                     for candle in hist_5min:
                         try:
-                            # FIX: Use the datetime object from the API directly, as it is already timezone-aware.
+                            # FIX: The API returns timezone-aware datetimes. Use them directly.
                             timestamp_utc = candle['date']
                             CandleStick.objects.create(
                                 symbol=symbol, timeframe=5, timestamp=timestamp_utc,
                                 open=candle['open'], high=candle['high'], low=candle['low'], close=candle['close']
                             )
                         except IntegrityError:
-                            dp_logger.debug(f"DATA_ENGINE: Duplicate entry for {symbol} at {timestamp_utc}. Skipping.")
                             continue
                 
                 hist_3min = self.kite.historical_data(token, from_time_utc, to_time_utc, "3minute")
                 if hist_3min:
                     for candle in hist_3min:
                         try:
-                            # FIX: Use the datetime object from the API directly, as it is already timezone-aware.
+                            # FIX: The API returns timezone-aware datetimes. Use them directly.
                             timestamp_utc = candle['date']
                             CandleStick.objects.create(
                                 symbol=symbol, timeframe=3, timestamp=timestamp_utc,
                                 open=candle['open'], high=candle['high'], low=candle['low'], close=candle['close']
                             )
                         except IntegrityError:
-                            dp_logger.debug(f"DATA_ENGINE: Duplicate entry for {symbol} at {timestamp_utc}. Skipping.")
                             continue
             except KiteException:
                 continue
@@ -192,10 +192,11 @@ class CandleDataEngine:
                 if not timestamp_str:
                     continue
                 
-                timestamp = datetime.fromisoformat(timestamp_str)
+                # FIX: Explicitly convert the ISO string to a timezone-aware UTC object
+                timestamp = datetime.fromisoformat(timestamp_str).astimezone(self.utc)
                 
                 if self.last_ohlc_timestamp and timestamp <= self.last_ohlc_timestamp:
-                    continue
+                    continue  # Avoid processing old data
                 
                 if symbol not in self.stock_map:
                     continue
