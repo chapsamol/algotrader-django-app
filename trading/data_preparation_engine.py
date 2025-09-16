@@ -40,7 +40,7 @@ class CandleDataEngine:
             master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
             self.kite = get_kite(master_account) if master_account else None
 
-            # FIX: Use UTC as the consistent timezone for all internal processing and storage.
+            # Use UTC as the consistent timezone for all internal processing and storage.
             self.utc = pytz.timezone('UTC')
             self.ist = pytz.timezone('Asia/Kolkata')
             self.stock_map = settings.STOCK_INDEX_MAPPING
@@ -110,8 +110,7 @@ class CandleDataEngine:
                 return
 
             df = pd.DataFrame.from_records(recent_candles.values())
-            # FIX: Use tz_localize to make the timestamps timezone-aware (as UTC) before converting.
-            df['timestamp'] = pd.to_datetime(df['timestamp']).dt.tz_localize(self.utc).dt.tz_convert(self.ist)
+            df['timestamp'] = pd.to_datetime(df['timestamp']).dt.tz_localize(self.utc)
             
             # Keep track of the latest timestamp loaded
             self.last_ohlc_timestamp = df['timestamp'].max() if not df.empty else None
@@ -144,11 +143,9 @@ class CandleDataEngine:
         while prev_day.weekday() >= 5:
             prev_day -= timedelta(days=1)
 
-        # Use IST to define the time range for fetching
         from_time = self.ist.localize(datetime.combine(prev_day, dt_time(15, 0)))
         to_time = self.ist.localize(datetime.combine(prev_day, dt_time(15, 30)))
         
-        # FIX: The Kite API expects UTC for timezone-aware datetimes.
         from_time_utc = from_time.astimezone(self.utc)
         to_time_utc = to_time.astimezone(self.utc)
 
@@ -158,26 +155,28 @@ class CandleDataEngine:
                 if hist_5min:
                     for candle in hist_5min:
                         try:
-                            # FIX: Ensure timestamp is saved in UTC
-                            timestamp_utc = self.utc.localize(candle['date'])
+                            # FIX: Use the datetime object from the API directly, as it is already timezone-aware.
+                            timestamp_utc = candle['date']
                             CandleStick.objects.create(
                                 symbol=symbol, timeframe=5, timestamp=timestamp_utc,
                                 open=candle['open'], high=candle['high'], low=candle['low'], close=candle['close']
                             )
                         except IntegrityError:
+                            dp_logger.debug(f"DATA_ENGINE: Duplicate entry for {symbol} at {timestamp_utc}. Skipping.")
                             continue
                 
                 hist_3min = self.kite.historical_data(token, from_time_utc, to_time_utc, "3minute")
                 if hist_3min:
                     for candle in hist_3min:
                         try:
-                            # FIX: Ensure timestamp is saved in UTC
-                            timestamp_utc = self.utc.localize(candle['date'])
+                            # FIX: Use the datetime object from the API directly, as it is already timezone-aware.
+                            timestamp_utc = candle['date']
                             CandleStick.objects.create(
                                 symbol=symbol, timeframe=3, timestamp=timestamp_utc,
                                 open=candle['open'], high=candle['high'], low=candle['low'], close=candle['close']
                             )
                         except IntegrityError:
+                            dp_logger.debug(f"DATA_ENGINE: Duplicate entry for {symbol} at {timestamp_utc}. Skipping.")
                             continue
             except KiteException:
                 continue
@@ -189,18 +188,15 @@ class CandleDataEngine:
         """Updates the appropriate candle with a new tick and saves new candles to the DB."""
         for symbol, data in live_ohlc_data.items():
             try:
-                # --- MODIFIED: Use timestamp from the live data ---
                 timestamp_str = data.get('timestamp')
                 if not timestamp_str:
                     continue
                 
-                # Convert the ISO 8601 string to a timezone-aware datetime object
                 timestamp = datetime.fromisoformat(timestamp_str)
                 
                 if self.last_ohlc_timestamp and timestamp <= self.last_ohlc_timestamp:
-                    continue  # Avoid processing old data
+                    continue
                 
-                # Check if the symbol is one we are interested in
                 if symbol not in self.stock_map:
                     continue
 
@@ -208,11 +204,9 @@ class CandleDataEngine:
                 if ltp is None:
                     continue
 
-                # --- NEW: Process both 3-min and 5-min intervals based on the tick's timestamp
                 self._update_single_timeframe(self.candles_3min, symbol, ltp, timestamp, 3)
                 self._update_single_timeframe(self.candles_5min, symbol, ltp, timestamp, 5)
                 
-                # Update the last processed timestamp
                 self.last_ohlc_timestamp = timestamp
                 
             except Exception as e:
@@ -220,13 +214,10 @@ class CandleDataEngine:
 
     def _update_single_timeframe(self, candle_dict, symbol, ltp, timestamp, interval_minutes):
         """Helper to update a candle and save it to the DB when it's newly formed or updated."""
-        # Calculate the start of the current candle period in UTC
         minute_bar = timestamp.minute - (timestamp.minute % interval_minutes)
-        # We need to drop the microseconds to correctly match the `get_or_create` behavior
         candle_time_utc = timestamp.replace(minute=minute_bar, second=0, microsecond=0)
 
         try:
-            # Atomic operation: find or create the candle
             candle_obj, created = CandleStick.objects.get_or_create(
                 symbol=symbol,
                 timeframe=interval_minutes,
@@ -240,7 +231,6 @@ class CandleDataEngine:
             )
 
             if created:
-                # New candle created
                 new_candle_data = {'date': candle_time_utc.astimezone(self.ist), 'open': ltp, 'high': ltp, 'low': ltp, 'close': ltp}
                 new_candle = pd.DataFrame([new_candle_data])
                 
@@ -251,7 +241,6 @@ class CandleDataEngine:
                 
                 self._calculate_ema(symbol, interval_minutes)
             else:
-                # Update existing candle
                 is_updated = False
                 if ltp > candle_obj.high:
                     candle_obj.high = ltp
@@ -260,14 +249,12 @@ class CandleDataEngine:
                     candle_obj.low = ltp
                     is_updated = True
                 
-                # Always update the close price for the current tick
                 candle_obj.close = ltp
                 is_updated = True
 
                 if is_updated:
                     candle_obj.save(update_fields=['high', 'low', 'close'])
                     
-                    # Update in-memory DataFrame
                     last_idx = candle_dict[symbol].index[-1]
                     candle_dict[symbol].loc[last_idx, 'high'] = candle_obj.high
                     candle_dict[symbol].loc[last_idx, 'low'] = candle_obj.low
