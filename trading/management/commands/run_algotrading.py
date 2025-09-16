@@ -196,6 +196,7 @@ class TradingClient:
                     if self.account.use_sector_filter:
                         top_sectors = self._get_redis_json('top_sectors', [])
                         top_gaining_sector_names = {s['symbol'] for s in top_sectors[:self.account.top_n_sectors]}
+                        
                         gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
                     
                     pipe = redis_client.pipeline()

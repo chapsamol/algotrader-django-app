@@ -1356,7 +1356,7 @@ def toggle_algo_status(request, account_id, engine_type):
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=400)
 
 
-
+@login_required
 def callback(request):
     request_token = request.GET.get('request_token')
     # We still try to get the account_id from the session as a primary method.
