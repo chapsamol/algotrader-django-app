@@ -474,7 +474,11 @@ class OptionsTradingClient:
             if filled_quantity > 0:
                 trade.status = 'OPEN'
                 trade.entry_price = last_order['average_price']
+                # FIX: Set initial high and low watermarks to the actual entry price.
+                # This ensures the trailing SL and other checks are based on the price
+                # after the trade is actually opened.
                 trade.high_water_mark = trade.entry_price
+                trade.low_water_mark = trade.entry_price
                 
                 if filled_quantity < trade.quantity:
                     unfilled = trade.quantity - filled_quantity
@@ -679,25 +683,28 @@ class OptionsTradingClient:
     def check_exit_conditions(self, trade, ltp_data):
         """Checks target, stop-loss, and trailing stop-loss for a single trade."""
         current_ltp = ltp_data.get('last_price', trade.entry_price)
-        current_high = ltp_data.get('ohlc', {}).get('high', current_ltp)
-        current_low = ltp_data.get('ohlc', {}).get('low', current_ltp)
-
-        ot_logger.debug(f"CHECK_EXIT ({self.username}): Checking {trade.symbol} at LTP {current_ltp}. Entry: {trade.entry_price}, HWM: {trade.high_water_mark}")
-        trade.high_water_mark = max(trade.high_water_mark or current_high, current_high)
-        trade.low_water_mark = min(trade.low_water_mark or current_low, current_low)
+        
+        # --- FIX: Do not use daily OHLC for per-trade watermarks. ---
+        # The OHLC data is for the entire trading day and will cause an immediate
+        # exit if the day's high/low was reached before your trade entry.
+        # Instead, we update the watermark with the live price only.
+        trade.high_water_mark = max(trade.high_water_mark, current_ltp)
+        trade.low_water_mark = min(trade.low_water_mark, current_ltp)
         
         target = trade.entry_price * (1 + self.account.option_target_percentage / 100)
         stop_loss = trade.entry_price * (1 - self.account.option_sl_percentage / 100)
         trailing_sl = trade.high_water_mark * (1 - self.account.option_trailing_sl_percentage / 100)
 
         should_exit, reason = False, ""
-        # MODIFIED: Check against day's high for target hit
-        if current_high >= target:
-            should_exit, reason = True, f"Target Hit (High: {current_high} >= Target: {target:.2f})"
-        elif current_low <= stop_loss:
-            should_exit, reason = True, f"Stop Loss Hit (Low: {current_low} <= SL: {stop_loss:.2f})"
-        elif current_low <= trailing_sl:
-            should_exit, reason = True, f"Trailing SL Hit (Low: {current_low} <= TSL: {trailing_sl:.2f})"
+        # --- FIX: Check the live price (LTP) against the conditions. ---
+        # The previous code used the day's high/low, which is the root cause
+        # of the premature exits.
+        if current_ltp >= target:
+            should_exit, reason = True, f"Target Hit (LTP: {current_ltp} >= Target: {target:.2f})"
+        elif current_ltp <= stop_loss:
+            should_exit, reason = True, f"Stop Loss Hit (LTP: {current_ltp} <= SL: {stop_loss:.2f})"
+        elif current_ltp <= trailing_sl:
+            should_exit, reason = True, f"Trailing SL Hit (LTP: {current_ltp} <= TSL: {trailing_sl:.2f})"
         
         if should_exit:
             ot_logger.info(f"CHECK_EXIT ({self.username}): Exit condition MET for {trade.symbol}. {reason}")
