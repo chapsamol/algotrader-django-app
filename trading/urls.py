@@ -137,6 +137,5 @@ urlpatterns = [
      # --- NEW: F&O Dashboard URLs ---
     path('fo_dashboard/', views.fo_dashboard, name='fo_dashboard'),
     path('api/fo_dashboard_data/', views.get_fo_dashboard_data, name='get_fo_dashboard_data'),
-    path('place_manual_cash_trade/', views.place_manual_cash_trade, name='place_manual_cash_trade'),
     path('place_manual_fo_trade/', views.place_manual_fo_trade, name='place_manual_fo_trade'),
 ]
