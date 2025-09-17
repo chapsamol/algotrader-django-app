@@ -133,4 +133,10 @@ urlpatterns = [
     # path('api/get_live_tracker_data/', views.get_live_tracker_data, name='get_live_tracker_data'),
     path('api/square_off_tracker_trade/<int:trade_id>/', views.square_off_tracker_trade, name='square_off_tracker_trade'),
     path('api/square_off_all_tracker_trades/', views.square_off_all_tracker_trades, name='square_off_all_tracker_trades'),
+
+     # --- NEW: F&O Dashboard URLs ---
+    path('fo_dashboard/', views.fo_dashboard, name='fo_dashboard'),
+    path('api/fo_dashboard_data/', views.get_fo_dashboard_data, name='get_fo_dashboard_data'),
+    path('place_manual_cash_trade/', views.place_manual_cash_trade, name='place_manual_cash_trade'),
+    path('place_manual_fo_trade/', views.place_manual_fo_trade, name='place_manual_fo_trade'),
 ]

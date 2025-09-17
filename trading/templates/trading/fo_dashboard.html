@@ -1,0 +1,93 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>F&O Dashboard</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/fo_dashboard.css' %}">
+    <script src="https://unpkg.com/feather-icons"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+</head>
+<body>
+    <header class="header">
+        <h1>F&O Trading Dashboard</h1>
+        <nav class="user-info">
+            <a href="{% url 'dashboard' %}" class="btn btn-secondary"><i data-feather="home" class="icon"></i> Back to Dashboard</a>
+            <a href="{% url 'academy' %}" class="btn btn-secondary"><i data-feather="book-open" class="icon"></i> Academy</a>
+            <a href="{% url 'volatility_scanner' %}" class="btn btn-secondary"><i data-feather="search" class="icon"></i> Scanners</a>
+            <div class="dropdown">
+                <button class="btn btn-secondary"><i data-feather="help-circle" class="icon"></i> Help</button>
+                <div class="dropdown-content">
+                    <a href="{% url 'user_guide' %}">User Guide</a>
+                    <a href="{% url 'api_setup_guide' %}">API Setup</a>
+                    <a href="{% url 'volatility_dashboard' %}">Volatility Dashboard</a>
+                    <a href="{% url 'class_recordings' %}">Class Recordings</a>
+                    <a href="{% url 'contact' %}">Contact Us</a>
+                </div>
+            </div>
+            <button id="notification-bell" class="btn btn-secondary active" title="Toggle Alert Sounds">
+                <i data-feather="bell" class="icon"></i>
+            </button>
+            <span class="username">{{ user.username }}</span>
+            <form action="{% url 'logout' %}" method="post">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary" title="Logout"><i data-feather="log-out" class="icon"></i></button>
+            </form>
+        </nav>
+    </header>
+
+    <main class="main-content">
+        <a href="https://wa.me/917749995311" target="_blank" class="contact-flasher" style="position: relative; bottom: auto; right: auto; z-index: 1; margin: 0 0 1rem 0; justify-content: center; animation: none;">
+            <div class="contact-flasher-icon">
+                <i data-feather="phone-call"></i>
+            </div>
+            <div class="contact-flasher-text">
+                <strong>For Doubts, Call/WhatsApp:</strong>
+                <span>7749995311</span>
+            </div>
+        </a>
+        
+        <div class="four-column-grid">
+            <div class="card">
+                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="pie-chart"></i> Top Sectors (F&O)</h3>
+                <div id="top-gaining-sectors"></div>
+            </div>
+            <div class="card">
+                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="pie-chart"></i> Falling Sectors (F&O)</h3>
+                <div id="top-falling-sectors"></div>
+            </div>
+            <div class="card">
+                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="trending-up"></i> Top F&O Gainers</h3>
+                <div id="fno-gainers"></div>
+            </div>
+            <div class="card">
+                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="trending-down"></i> Top F&O Losers</h3>
+                <div id="fno-losers"></div>
+            </div>
+        </div>
+
+        <div id="tv-tooltip"></div>
+    </main>
+    
+    <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
+        <div style="margin-bottom: 0.5rem;">
+            <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Terms & Conditions</a>
+            <a href="{% url 'privacy_policy' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Privacy Policy</a>
+        </div>
+        <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
+    </footer>
+
+    <script>
+        const foDashboardDataUrl = "{% url 'get_fo_dashboard_data' %}";
+        const placeFutureOrderUrl = "{% url 'place_manual_fo_trade' %}";
+        const placeOptionsOrderUrl = "{% url 'place_manual_fo_trade' %}";
+        const csrfToken = "{{ csrf_token }}";
+    </script>
+    <script src="{% static 'js/fo_dashboard.js' %}"></script>
+</body>
+</html>

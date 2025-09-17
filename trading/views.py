@@ -2645,3 +2645,159 @@ def place_basket_order(request):
             return redirect('volatility_dashboard')
 
     return redirect('dashboard')
+@login_required
+def place_manual_fo_trade(request):
+    """Handles manual F&O trades from the F&O dashboard."""
+    if request.method == 'POST':
+        symbol = request.POST.get('symbol')
+        trade_type = request.POST.get('trade_type')
+        option_type = request.POST.get('option_type', '')
+        
+        user = request.user
+        if not is_market_open():
+            messages.error(request, "Market is closed. Cannot place manual trades.")
+            return redirect('fo_dashboard')
+
+        primary_account = Account.objects.filter(user=user, is_master=True).first()
+        if not primary_account or not primary_account.access_token:
+            messages.error(request, "Primary trading account not connected.")
+            return redirect('fo_dashboard')
+
+        kite = get_kite(primary_account)
+        
+        try:
+            # --- Place Future or Option Trade ---
+            if trade_type == 'FUTURE':
+                # Logic for Futures is similar to Cash but with F&O instruments
+                instruments = kite.instruments("NFO")
+                today = date.today()
+                
+                # Find the nearest future expiry
+                future_instruments = [inst for inst in instruments if inst['name'] == symbol and inst['instrument_type'] == 'FUT' and inst['expiry'] >= today]
+                if not future_instruments:
+                    raise Exception(f"No future contracts found for {symbol}.")
+                
+                future_instruments.sort(key=lambda x: x['expiry'])
+                future_contract = future_instruments[0]
+
+                ltp_data = kite.ltp(f"NFO:{future_contract['tradingsymbol']}")
+                ltp = ltp_data[f"NFO:{future_contract['tradingsymbol']}"]["last_price"]
+                quantity = future_contract['lot_size'] * primary_account.manual_option_lots
+                
+                order_id = kite.place_order(
+                    variety=kite.VARIETY_REGULAR,
+                    exchange=kite.EXCHANGE_NFO,
+                    tradingsymbol=future_contract['tradingsymbol'],
+                    transaction_type=request.POST.get('transaction_type'),
+                    quantity=quantity,
+                    product=kite.PRODUCT_MIS,
+                    order_type=kite.ORDER_TYPE_MARKET
+                )
+                
+                AlgoTrade.objects.create(
+                    account=primary_account,
+                    symbol=future_contract['tradingsymbol'],
+                    transaction_type=request.POST.get('transaction_type'),
+                    trade_type='FUTURE',
+                    quantity=quantity,
+                    entry_order_id=order_id,
+                    status='PENDING_ENTRY',
+                    entry_price=ltp,
+                    trade_group_id=uuid.uuid4().hex
+                )
+                messages.success(request, f"Future {request.POST.get('transaction_type')} order for {symbol} placed successfully!")
+            
+            elif trade_type == 'OPTION':
+                stock_ltp_data = kite.ltp(f"NSE:{symbol}")
+                stock_ltp = stock_ltp_data[f"NSE:{symbol}"]["last_price"]
+                
+                # Use the utility function to find the best option contract
+                option_symbol, _, lot_size = find_best_option_contract(
+                    primary_account,
+                    symbol,
+                    stock_ltp,
+                    option_type,
+                    primary_account.manual_option_strike_percentage
+                )
+                
+                if not option_symbol:
+                    raise Exception(f"Could not find a suitable option contract for {symbol} {option_type}.")
+                
+                option_ltp_data = kite.ltp(f"NFO:{option_symbol}")
+                option_ltp = option_ltp_data[f"NFO:{option_symbol}"]["last_price"]
+                
+                if option_ltp <= 0:
+                    raise Exception(f"Option {option_symbol} is illiquid.")
+                    
+                quantity = primary_account.manual_option_lots * lot_size
+                
+                order_id, final_status, avg_price, msg = place_option_order_with_retry(
+                    kite,
+                    tradingsymbol=option_symbol,
+                    quantity=quantity,
+                    transaction_type=kite.TRANSACTION_TYPE_BUY,
+                    product_type=kite.PRODUCT_MIS
+                )
+                
+                if final_status == 'COMPLETE':
+                    AlgoTrade.objects.create(
+                        account=primary_account,
+                        symbol=option_symbol,
+                        transaction_type='BUY',
+                        trade_type='OPTION',
+                        quantity=quantity,
+                        entry_order_id=order_id,
+                        status='OPEN',
+                        entry_price=avg_price,
+                        trade_group_id=uuid.uuid4().hex
+                    )
+                    messages.success(request, f"Option BUY order for {option_symbol} executed.")
+                else:
+                    raise Exception(f"Order failed: {msg}")
+                    
+        except Exception as e:
+            messages.error(request, f"Error placing trade: {e}")
+            logger.error(f"Manual F&O Trade Failed: {e}", exc_info=True)
+            
+    return redirect('fo_dashboard')
+
+@login_required
+def fo_dashboard(request):
+    """Renders the dedicated F&O dashboard page."""
+    context = {}
+    return render(request, 'trading/fo_dashboard.html', context)
+
+@login_required
+def get_fo_dashboard_data(request):
+    """API endpoint to fetch data for the F&O dashboard."""
+    data = {
+        'top_sectors': [],
+        'bottom_sectors': [],
+        'fno_gainers': [],
+        'fno_losers': []
+    }
+    
+    if redis_client:
+        try:
+            top_sectors_raw = redis_client.get('top_sectors')
+            bottom_sectors_raw = redis_client.get('bottom_sectors')
+            live_ohlc_data_raw = redis_client.get('live_ohlc_data')
+            
+            top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
+            bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+            live_ohlc_data = json.loads(live_ohlc_data_raw) if live_ohlc_data_raw else {}
+            
+            data['top_sectors'] = top_sectors
+            data['bottom_sectors'] = bottom_sectors
+            
+            # Filter all live data for F&O stocks and sort by percentage change
+            fno_stocks = [s for s in live_ohlc_data.values() if s['symbol'] in settings.SIMULATION_FNO_STOCKS]
+            fno_stocks.sort(key=lambda x: x['change'], reverse=True)
+            
+            data['fno_gainers'] = fno_stocks[:10]
+            data['fno_losers'] = fno_stocks[-10:][::-1]
+            
+        except Exception as e:
+            logger.error(f"Error fetching F&O dashboard data from Redis: {e}")
+
+    return JsonResponse(data)
