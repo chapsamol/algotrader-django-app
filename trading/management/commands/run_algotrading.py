@@ -942,6 +942,31 @@ class TradingClient:
     """
     Manages all trading logic for a single client account.
     """
+    # --- Lua Script for Atomic Check/Increment (Fix for double-entry) ---
+    # This script checks if the symbol is already monitored and if the trade limit
+    # has been reached, all in a single, atomic operation to prevent race conditions.
+    ATOMIC_CHECK_SCRIPT = """
+    local monitored_key = KEYS[1]
+    local count_key = KEYS[2]
+    local symbol = ARGV[1]
+    local max_trades = tonumber(ARGV[2])
+
+    if redis.call('sismember', monitored_key, symbol) == 1 then
+        return 0 -- Already monitored
+    end
+
+    local count = redis.call('GET', count_key)
+    count = count and tonumber(count) or 0
+    if count >= max_trades then
+        return 0 -- Trade limit reached
+    end
+
+    redis.call('SADD', monitored_key, symbol)
+    redis.call('INCR', count_key)
+    redis.call('EXPIRE', count_key, 86400)
+    return 1 -- Success
+    """
+    
     def __init__(self, account):
         self.account = account
         self.kite = get_kite(account)
@@ -1076,45 +1101,75 @@ class TradingClient:
             return False
 
     def populate_watchlist(self):
-        """Continuously populates watchlists based on top gainers/losers."""
+        """Continuously populates watchlists based on top gainers/losers, applying sector filter correctly."""
         while self.is_running:
             try:
-                # This loop runs independently of trading hours to keep data fresh
                 limit_flags = self._get_redis_set(self.limit_reached_key)
+
+                # Fetch all stocks' data to enable comprehensive filtering
+                all_stock_data = self._get_redis_json('live_ohlc_data', {})
+                if not all_stock_data:
+                    time.sleep(1)
+                    continue
                 
                 # Long Watchlist Logic
                 if 'BUY' not in limit_flags and 'TOTAL' not in limit_flags:
-                    top_gainers = self._get_redis_json('top_gainers', [])
-                    gainer_candidates = [g for g in top_gainers if g['change'] < self.account.gainer_change_threshold][:self.account.top_n_candidates]
                     if self.account.use_sector_filter:
                         top_sectors = self._get_redis_json('top_sectors', [])
                         top_gaining_sector_names = {s['symbol'] for s in top_sectors[:self.account.top_n_sectors]}
                         
-                        gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
-                    
+                        # Filter all stocks to only those in the top gaining sectors
+                        all_gainer_candidates = [
+                            {'symbol': s, 'change': (all_stock_data[s].get('ltp', 0) - all_stock_data[s].get('open', 0)) / all_stock_data[s].get('open', 1)}
+                            for s in all_stock_data
+                            if all_stock_data[s].get('open') != 0 and settings.STOCK_INDEX_MAPPING.get(s) in top_gaining_sector_names
+                        ]
+                        
+                        # Sort by change descending and take top N
+                        all_gainer_candidates.sort(key=lambda x: x['change'], reverse=True)
+                        gainer_candidates = all_gainer_candidates[:self.account.top_n_candidates]
+                    else:
+                        # Original logic: rely on pre-computed top gainers from a global list
+                        top_gainers = self._get_redis_json('top_gainers', [])
+                        gainer_candidates = [g for g in top_gainers if g['change'] < self.account.gainer_change_threshold][:self.account.top_n_candidates]
+
                     pipe = redis_client.pipeline()
                     pipe.delete(self.gainer_watchlist_key)
                     if gainer_candidates:
                         pipe.hset(self.gainer_watchlist_key, mapping={g['symbol']: json.dumps(g) for g in gainer_candidates})
                         pipe.expire(self.gainer_watchlist_key, 28800)
+                        logger.info(f"ALGO ({self.account.user.username}): Populated gainer watchlist with {len(gainer_candidates)} stocks: {[g['symbol'] for g in gainer_candidates]}")
                     pipe.execute()
 
                 # Short Watchlist Logic
                 if 'SELL' not in limit_flags and 'TOTAL' not in limit_flags:
-                    top_losers = self._get_redis_json('top_losers', [])
-                    loser_candidates = [l for l in top_losers if l['change'] > self.account.loser_change_threshold][:self.account.top_n_candidates]
                     if self.account.use_sector_filter:
                         bottom_sectors = self._get_redis_json('bottom_sectors', [])
                         top_falling_sector_names = {s['symbol'] for s in bottom_sectors[:self.account.top_n_sectors]}
-                        loser_candidates = [l for l in loser_candidates if l.get('sector') in top_falling_sector_names]
+                        
+                        # Filter all stocks to only those in the top losing sectors
+                        all_loser_candidates = [
+                            {'symbol': s, 'change': (all_stock_data[s].get('ltp', 0) - all_stock_data[s].get('open', 0)) / all_stock_data[s].get('open', 1)}
+                            for s in all_stock_data
+                            if all_stock_data[s].get('open') != 0 and settings.STOCK_INDEX_MAPPING.get(s) in top_falling_sector_names
+                        ]
+                        
+                        # Sort by change ascending and take top N
+                        all_loser_candidates.sort(key=lambda x: x['change'])
+                        loser_candidates = all_loser_candidates[:self.account.top_n_candidates]
+                    else:
+                        # Original logic: rely on pre-computed top losers from a global list
+                        top_losers = self._get_redis_json('top_losers', [])
+                        loser_candidates = [l for l in top_losers if l['change'] > self.account.loser_change_threshold][:self.account.top_n_candidates]
                     
                     pipe = redis_client.pipeline()
                     pipe.delete(self.loser_watchlist_key)
                     if loser_candidates:
                         pipe.hset(self.loser_watchlist_key, mapping={l['symbol']: json.dumps(l) for l in loser_candidates})
                         pipe.expire(self.loser_watchlist_key, 28800)
+                        logger.info(f"ALGO ({self.account.user.username}): Populated loser watchlist with {len(loser_candidates)} stocks: {[l['symbol'] for l in loser_candidates]}")
                     pipe.execute()
-
+                
                 time.sleep(getattr(settings, 'WATCHLIST_UPDATE_INTERVAL', 0.1))
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating watchlist: {e}", exc_info=True)
@@ -1133,14 +1188,7 @@ class TradingClient:
                 return
 
             now_time = datetime.now(IST).time()
-            currently_monitored = self._get_redis_set(self.monitored_symbols_key)
-
-            # Define the percentage thresholds as fractions.
-            LONG_PCT_THRESHOLD = 0.002
-            SHORT_PCT_THRESHOLD = -0.002
-            TOLERANCE_PCT_THRESHOLD = 0.0008
-
-            # FIXED: Safely decode keys and values from Redis, preventing AttributeErrors
+            
             gainer_watchlist_raw = redis_client.hgetall(self.gainer_watchlist_key) or {}
             gainer_watchlist = {
                 (k.decode('utf-8') if isinstance(k, bytes) else k):
@@ -1154,23 +1202,12 @@ class TradingClient:
                 json.loads(v.decode('utf-8') if isinstance(v, bytes) else v)
                 for k, v in loser_watchlist_raw.items()
             }
-
-            if self.account.use_sector_filter and self.account.top_n_sectors > 0:
-                top_sectors = self._get_redis_json('top_sectors', [])
-                bottom_sectors = self._get_redis_json('bottom_sectors', [])
-                top_gaining_sector_names = {s['symbol'] for s in top_sectors[:self.account.top_n_sectors]}
-                top_falling_sector_names = {s['symbol'] for s in bottom_sectors[:self.account.top_n_sectors]}
-
-                gainer_stocks_to_check = [s for s, sector in settings.STOCK_INDEX_MAPPING.items() if sector in top_gaining_sector_names]
-                loser_stocks_to_check = [s for s, sector in settings.STOCK_INDEX_MAPPING.items() if sector in top_falling_sector_names]
-            else:
-                gainer_stocks_to_check = list(gainer_watchlist.keys())
-                loser_stocks_to_check = list(loser_watchlist.keys())
-
+            
             # Two-pass logic for Long trades
             if now_time >= self.account.long_entry_start_time and 'BUY' not in limit_flags:
+                # Pass 1: Strict condition (Open == Low)
                 found_strict_trade = self._check_and_trade_pass(
-                    gainer_stocks_to_check,
+                    list(gainer_watchlist.keys()),
                     live_ohlc_data,
                     circuit_limits,
                     'BUY',
@@ -1178,18 +1215,20 @@ class TradingClient:
                 )
 
                 if not found_strict_trade:
+                    # Pass 2: Tolerant condition
                     self._check_and_trade_pass(
-                        gainer_stocks_to_check,
+                        list(gainer_watchlist.keys()),
                         live_ohlc_data,
                         circuit_limits,
                         'BUY',
-                        lambda data: abs((data['ltp'] - data['low']) / data['low']) <= TOLERANCE_PCT_THRESHOLD
+                        lambda data: abs((data['ltp'] - data['low']) / data['low']) <= 0.0008 # 0.08% Tolerance
                     )
 
             # Two-pass logic for Short trades
             if now_time >= self.account.short_entry_start_time and 'SELL' not in limit_flags:
+                # Pass 1: Strict condition (Open == High)
                 found_strict_trade = self._check_and_trade_pass(
-                    loser_stocks_to_check,
+                    list(loser_watchlist.keys()),
                     live_ohlc_data,
                     circuit_limits,
                     'SELL',
@@ -1197,12 +1236,13 @@ class TradingClient:
                 )
 
                 if not found_strict_trade:
+                    # Pass 2: Tolerant condition
                     self._check_and_trade_pass(
-                        loser_stocks_to_check,
+                        list(loser_watchlist.keys()),
                         live_ohlc_data,
                         circuit_limits,
                         'SELL',
-                        lambda data: abs((data['ltp'] - data['high']) / data['high']) <= TOLERANCE_PCT_THRESHOLD
+                        lambda data: abs((data['ltp'] - data['high']) / data['high']) <= 0.0008 # 0.08% Tolerance
                     )
 
         except Exception as e:
@@ -1211,10 +1251,14 @@ class TradingClient:
 
     def _check_and_trade_pass(self, symbols_to_check, live_ohlc_data, circuit_limits, trade_type, condition_func):
         """Helper to run a single pass of the breakout check and place a trade."""
-        currently_monitored = self._get_redis_set(self.monitored_symbols_key)
+        today_str = datetime.now(IST).date().isoformat()
+        trade_count_key = f"trade_count:{self.account.id}:{today_str}:{trade_type}"
+        max_trades = self.account.max_buy_trades_per_day if trade_type == 'BUY' else self.account.max_sell_trades_per_day
+
         for symbol in symbols_to_check:
-            if symbol in currently_monitored:
-                continue
+            # Check for total trade limit before trying to place an order
+            if 'TOTAL' in self._get_redis_set(self.limit_reached_key):
+                return False
 
             if self.account.use_sharia_compliant_stocks and symbol not in self.sharia_stocks:
                 continue
@@ -1228,43 +1272,30 @@ class TradingClient:
 
             if open_price == 0:
                 continue
+            
+            is_breakout = False
+            is_valid_move = False
+            limits = circuit_limits.get(symbol, {})
 
             if trade_type == 'BUY':
                 is_breakout = ltp >= stock_data['high']
                 is_valid_move = ((ltp - open_price) / open_price) >= 0.002
-                is_open_low_condition_met = condition_func(stock_data)
-                
-                if is_breakout and is_open_low_condition_met and stock_data['volume'] > 2500 and is_valid_move:
-                    limits = circuit_limits.get(symbol, {})
-                    if ltp >= limits.get('upper', float('inf')):
-                        continue
-
-                    if redis_client.sadd(self.monitored_symbols_key, symbol):
-                        if self.check_and_increment_trade_count('BUY'):
-                            self.place_algo_trade(symbol, ltp, 'BUY')
-                            redis_client.hdel(self.gainer_watchlist_key, symbol)
-                            return True
-                        else:
-                            redis_client.srem(self.monitored_symbols_key, symbol)
-                            return False
+                if ltp >= limits.get('upper', float('inf')):
+                    continue
             else: # SELL
-                is_breakdown = ltp <= stock_data['low']
+                is_breakout = ltp <= stock_data['low']
                 is_valid_move = ((ltp - open_price) / open_price) <= -0.002
-                is_open_high_condition_met = condition_func(stock_data)
-
-                if is_breakdown and is_open_high_condition_met and stock_data['volume'] > 2500 and is_valid_move:
-                    limits = circuit_limits.get(symbol, {})
-                    if ltp <= limits.get('lower', -float('inf')):
-                        continue
-
-                    if redis_client.sadd(self.monitored_symbols_key, symbol):
-                        if self.check_and_increment_trade_count('SELL'):
-                            self.place_algo_trade(symbol, ltp, 'SELL')
-                            redis_client.hdel(self.loser_watchlist_key, symbol)
-                            return True
-                        else:
-                            redis_client.srem(self.monitored_symbols_key, symbol)
-                            return False
+                if ltp <= limits.get('lower', -float('inf')):
+                    continue
+            
+            is_open_condition_met = condition_func(stock_data)
+            
+            if is_breakout and is_open_condition_met and stock_data['volume'] > 2500 and is_valid_move:
+                # FIXED: Use the atomic script to prevent race conditions
+                if redis_client.eval(self.ATOMIC_CHECK_SCRIPT, 2, self.monitored_symbols_key, trade_count_key, symbol, max_trades):
+                    self.place_algo_trade(symbol, ltp, trade_type)
+                    # The symbol is removed from the watchlist in place_algo_trade's success path
+                    return True # Trade placed, exit this pass
         return False
 
     def _check_total_limit(self):
@@ -1287,7 +1318,7 @@ class TradingClient:
         try:
             quantity = math.floor(self.account.algotrading_capital / ltp)
             if quantity == 0:
-                self._handle_failed_placement(None, transaction_type, reason="Insufficient capital")
+                self._handle_failed_placement(None, symbol, transaction_type, reason="Insufficient capital")
                 return
             
             index_symbol, index_at_entry = None, None
@@ -1313,14 +1344,7 @@ class TradingClient:
                     index_symbol=index_symbol, 
                     index_at_entry=index_at_entry
                 )
-                account_to_update = Account.objects.select_for_update().get(id=self.account.id)
-                if transaction_type == 'BUY':
-                    account_to_update.buy_trades_today += 1
-                else:
-                    account_to_update.sell_trades_today += 1
-                account_to_update.save(update_fields=['buy_trades_today', 'sell_trades_today'])
-                self.account = account_to_update
-
+            
             order_id = self.place_order_with_retry(
                 variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NSE,
                 tradingsymbol=symbol, transaction_type=transaction_type,
@@ -1332,22 +1356,29 @@ class TradingClient:
             trade.save(update_fields=['entry_order_id'])
             
             redis_client.sadd(self.traded_symbols_key, symbol)
+            
+            # Remove from watchlist after successful placement
+            if transaction_type == 'BUY':
+                redis_client.hdel(self.gainer_watchlist_key, symbol)
+            else:
+                redis_client.hdel(self.loser_watchlist_key, symbol)
+
             logger.info(f"ALGO ({self.account.user.username}): ENTRY PLACED for {symbol}, Order ID: {order_id}")
 
         except TokenException as e:
             logger.critical(f"ALGO ({self.account.user.username}): TOKEN EXPIRED. Stopping thread. {e}")
             self.is_running = False
-            self._handle_failed_placement(trade, transaction_type, reason="TokenException")
+            self._handle_failed_placement(trade, symbol, transaction_type, reason="TokenException")
         except (GeneralException, OrderException) as e:
             logger.error(f"ALGO ({self.account.user.username}): Broker error on placing order for {symbol}: {e}")
-            self._handle_failed_placement(trade, transaction_type, reason="BrokerException")
+            self._handle_failed_placement(trade, symbol, transaction_type, reason="BrokerException")
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Unhandled error on placing order for {symbol}: {e}", exc_info=True)
-            self._handle_failed_placement(trade, transaction_type, reason="UnhandledException")
+            self._handle_failed_placement(trade, symbol, transaction_type, reason="UnhandledException")
 
-    def _handle_failed_placement(self, trade, transaction_type, reason=""):
+    def _handle_failed_placement(self, trade, symbol, transaction_type, reason=""):
         """Robustly rolls back state, prioritizing DB, after a failed trade placement."""
-        logger.warning(f"ALGO ({self.account.user.username}): Rolling back failed {transaction_type} trade. Reason: {reason}")
+        logger.warning(f"ALGO ({self.account.user.username}): Rolling back failed {transaction_type} trade for {symbol}. Reason: {reason}")
         
         try:
             with transaction.atomic():
@@ -1366,8 +1397,7 @@ class TradingClient:
             
             today_str = datetime.now(IST).date().isoformat()
             redis_client.decr(f"trade_count:{self.account.id}:{today_str}:{transaction_type}")
-            if trade and trade.symbol:
-                redis_client.srem(self.monitored_symbols_key, trade.symbol)
+            redis_client.srem(self.monitored_symbols_key, symbol)
 
         except Exception as e:
             logger.critical(f"ALGO ({self.account.user.username}): CRITICAL: DB rollback failed for a failed placement: {e}", exc_info=True)
@@ -1547,11 +1577,10 @@ class TradingClient:
                             trade.index_low_water_mark = trade.index_at_entry
                         trade.save()
                         self.open_trades[trade.id] = trade
-                        redis_client.srem(self.monitored_symbols_key, trade.symbol)
                     else:
-                        self._handle_failed_placement(trade, trade.transaction_type)
+                        self._handle_failed_placement(trade, trade.symbol, trade.transaction_type)
                 elif last_order.get('status') in ['REJECTED', 'CANCELLED']:
-                    self._handle_failed_placement(trade, trade.transaction_type)
+                    self._handle_failed_placement(trade, trade.symbol, trade.transaction_type)
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Reconcile error for entry {trade.symbol}: {e}")
 
