@@ -84,8 +84,7 @@
 
     <script>
         const foDashboardDataUrl = "{% url 'get_fo_dashboard_data' %}";
-        const placeFutureOrderUrl = "{% url 'place_manual_fo_trade' %}";
-        const placeOptionsOrderUrl = "{% url 'place_manual_fo_trade' %}";
+        const placeFoTradeUrl = "{% url 'place_manual_fo_trade' %}";
         const csrfToken = "{{ csrf_token }}";
     </script>
     <script src="{% static 'js/fo_dashboard.js' %}"></script>
