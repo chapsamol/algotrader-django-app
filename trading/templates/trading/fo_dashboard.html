@@ -83,9 +83,10 @@
     </footer>
 
     <script>
-        const foDashboardDataUrl = "{% url 'get_fo_dashboard_data' %}";
-        const placeFoTradeUrl = "{% url 'place_manual_fo_trade' %}";
-        const csrfToken = "{{ csrf_token }}";
+    // Expose canonical endpoints and token on window so fo_dashboard.js can read them
+    window.foDashboardDataUrl = "{% url 'get_fo_dashboard_data' %}";
+    window.placeFoTradeUrl = "{% url 'place_manual_fo_trade' %}";
+    window.csrfToken = "{{ csrf_token }}";
     </script>
     <script src="{% static 'js/fo_dashboard.js' %}"></script>
 </body>
