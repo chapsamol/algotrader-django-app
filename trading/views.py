@@ -2765,11 +2765,10 @@ def place_manual_fo_trade(request):
             
     return redirect('fo_dashboard')
 
-# F&O Dashboard Views
-def fo_dashboard(request):
-    """Render the F&O dashboard page."""
-    return render(request, 'trading/fo_dashboard.html')
-
+def fo_dashboard(request, extra_path=None):
+    """Renders the dedicated F&O dashboard page."""
+    context = {}
+    return render(request, 'trading/fo_dashboard.html', context)
 @csrf_exempt
 def get_fo_dashboard_data(request):
     """
