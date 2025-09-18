@@ -910,7 +910,7 @@ from django.utils import timezone
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_not_exception_type
 from kiteconnect.exceptions import TokenException, GeneralException, OrderException
 from trading.option_trading_engine import OptionsTradingClient
-from trading.retest_breakout_engine import RetestBreakoutClient
+from trading.retest_breakout_engine import RetestBreakoutClient # <-- Import the retest client
 
 # --- Logger Setup ---
 logger = logging.getLogger(__name__)
@@ -927,7 +927,6 @@ master_option_lock = threading.Lock()
 running_retest_client_threads = {}
 master_retest_lock = threading.Lock()
 shutdown_event = threading.Event()
-
 def is_trading_window_open(account):
     """
     Checks if the current time is within the user-defined trading window.
@@ -1077,15 +1076,22 @@ class TradingClient:
             return False
 
     def populate_watchlist(self):
-        """Continuously populates watchlists with top gainers/losers, without filtering by sector."""
+        """Continuously populates watchlists based on top gainers/losers."""
         while self.is_running:
             try:
+                # This loop runs independently of trading hours to keep data fresh
                 limit_flags = self._get_redis_set(self.limit_reached_key)
                 
-                # Populate Gainer Watchlist
+                # Long Watchlist Logic
                 if 'BUY' not in limit_flags and 'TOTAL' not in limit_flags:
                     top_gainers = self._get_redis_json('top_gainers', [])
                     gainer_candidates = [g for g in top_gainers if g['change'] < self.account.gainer_change_threshold][:self.account.top_n_candidates]
+                    if self.account.use_sector_filter:
+                        top_sectors = self._get_redis_json('top_sectors', [])
+                        top_gaining_sector_names = {s['symbol'] for s in top_sectors[:self.account.top_n_sectors]}
+                        
+                        gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
+                    
                     pipe = redis_client.pipeline()
                     pipe.delete(self.gainer_watchlist_key)
                     if gainer_candidates:
@@ -1093,10 +1099,15 @@ class TradingClient:
                         pipe.expire(self.gainer_watchlist_key, 28800)
                     pipe.execute()
 
-                # Populate Loser Watchlist
+                # Short Watchlist Logic
                 if 'SELL' not in limit_flags and 'TOTAL' not in limit_flags:
                     top_losers = self._get_redis_json('top_losers', [])
                     loser_candidates = [l for l in top_losers if l['change'] > self.account.loser_change_threshold][:self.account.top_n_candidates]
+                    if self.account.use_sector_filter:
+                        bottom_sectors = self._get_redis_json('bottom_sectors', [])
+                        top_falling_sector_names = {s['symbol'] for s in bottom_sectors[:self.account.top_n_sectors]}
+                        loser_candidates = [l for l in loser_candidates if l.get('sector') in top_falling_sector_names]
+                    
                     pipe = redis_client.pipeline()
                     pipe.delete(self.loser_watchlist_key)
                     if loser_candidates:
@@ -1108,143 +1119,153 @@ class TradingClient:
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating watchlist: {e}", exc_info=True)
                 time.sleep(5)
-    
-    def _check_and_trade_pass(self, stocks, is_long_trade):
-        """Executes a single pass of the trade check logic for a list of stocks."""
-        for stock in stocks:
-            symbol = stock['symbol']
-            
-            # Check if trade count allows
-            trade_type = 'BUY' if is_long_trade else 'SELL'
-            if not self.check_and_increment_trade_count(trade_type):
-                self._check_total_limit()
-                redis_client.sadd(self.limit_reached_key, trade_type)
-                return False
-
-            # Atomically claim the symbol to avoid race conditions
-            if not redis_client.sadd(self.monitored_symbols_key, symbol):
-                continue
-            
-            ltp = stock.get('ltp', 0)
-            if ltp <= 0:
-                redis_client.srem(self.monitored_symbols_key, symbol)
-                continue
-
-            limits = self._get_redis_json('circuit_limits', {}).get(symbol)
-            is_at_circuit = (is_long_trade and limits and ltp >= limits.get('upper', float('inf'))) or \
-                            (not is_long_trade and limits and ltp <= limits.get('lower', -float('inf')))
-            if is_at_circuit:
-                redis_client.srem(self.monitored_symbols_key, symbol)
-                continue
-
-            self.place_algo_trade(symbol, ltp, trade_type)
-            # Remove from watchlist once trade is placed
-            watchlist_key = self.gainer_watchlist_key if is_long_trade else self.loser_watchlist_key
-            redis_client.hdel(watchlist_key, symbol)
-            return True
-
-        return False
-
 
     def check_for_breakouts(self, today_traded_symbols, limit_flags, circuit_limits):
         """
-        Checks for breakout conditions using a two-pass system based on sector and open/low tolerance,
-        or a simple list-based check if the sector filter is disabled.
+        Checks for breakout conditions using a single fresh data fetch.
         """
         try:
-            if 'TOTAL' in limit_flags or self.account.max_total_trades_per_day == 0:
+            if 'TOTAL' in limit_flags:
+                return
+
+            live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
+            if not live_ohlc_data:
                 return
 
             now_time = datetime.now(IST).time()
             currently_monitored = self._get_redis_set(self.monitored_symbols_key)
-            live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
 
+            # Define the percentage thresholds as fractions.
             LONG_PCT_THRESHOLD = 0.002
             SHORT_PCT_THRESHOLD = -0.002
             TOLERANCE_PCT_THRESHOLD = 0.0008
 
-            # --- LONG TRADE LOGIC ---
+            # FIXED: Safely decode keys and values from Redis, preventing AttributeErrors
+            gainer_watchlist_raw = redis_client.hgetall(self.gainer_watchlist_key) or {}
+            gainer_watchlist = {
+                (k.decode('utf-8') if isinstance(k, bytes) else k):
+                json.loads(v.decode('utf-8') if isinstance(v, bytes) else v)
+                for k, v in gainer_watchlist_raw.items()
+            }
+
+            loser_watchlist_raw = redis_client.hgetall(self.loser_watchlist_key) or {}
+            loser_watchlist = {
+                (k.decode('utf-8') if isinstance(k, bytes) else k):
+                json.loads(v.decode('utf-8') if isinstance(v, bytes) else v)
+                for k, v in loser_watchlist_raw.items()
+            }
+
+            if self.account.use_sector_filter and self.account.top_n_sectors > 0:
+                top_sectors = self._get_redis_json('top_sectors', [])
+                bottom_sectors = self._get_redis_json('bottom_sectors', [])
+                top_gaining_sector_names = {s['symbol'] for s in top_sectors[:self.account.top_n_sectors]}
+                top_falling_sector_names = {s['symbol'] for s in bottom_sectors[:self.account.top_n_sectors]}
+
+                gainer_stocks_to_check = [s for s, sector in settings.STOCK_INDEX_MAPPING.items() if sector in top_gaining_sector_names]
+                loser_stocks_to_check = [s for s, sector in settings.STOCK_INDEX_MAPPING.items() if sector in top_falling_sector_names]
+            else:
+                gainer_stocks_to_check = list(gainer_watchlist.keys())
+                loser_stocks_to_check = list(loser_watchlist.keys())
+
+            # Two-pass logic for Long trades
             if now_time >= self.account.long_entry_start_time and 'BUY' not in limit_flags:
-                if self.account.use_sector_filter and self.account.top_n_sectors > 0:
-                    top_sectors = self._get_redis_json('top_sectors', [])
-                    sector_names = {s['symbol'] for s in top_sectors[:self.account.top_n_sectors]}
-                    gainer_stocks_to_check = [s for s, sector in settings.STOCK_INDEX_MAPPING.items() if sector in sector_names and s not in today_traded_symbols and s not in currently_monitored]
-                else:
-                    gainer_watchlist_raw = redis_client.hgetall(self.gainer_watchlist_key) or {}
-                    gainer_watchlist = {
-                        (k.decode('utf-8') if isinstance(k, bytes) else k): 
-                        json.loads(v.decode('utf-8') if isinstance(v, bytes) else v)
-                        for k, v in gainer_watchlist_raw.items()
-                    }
-                    gainer_stocks_to_check = [s for s in gainer_watchlist.keys() if s not in today_traded_symbols and s not in currently_monitored]
+                found_strict_trade = self._check_and_trade_pass(
+                    gainer_stocks_to_check,
+                    live_ohlc_data,
+                    circuit_limits,
+                    'BUY',
+                    lambda data: data['open'] == data['low']
+                )
 
-                for symbol in gainer_stocks_to_check:
-                    stock_data = live_ohlc_data.get(symbol)
-                    if not stock_data: continue
-                    
-                    # NEW CHECK: Skip stocks with a percentage change greater than the threshold
-                    if stock_data.get('change') >= self.account.gainer_change_threshold:
-                        continue
-                        
-                    open_price = stock_data.get('open', 0)
-                    ltp = stock_data.get('ltp', 0)
-                    volume = stock_data.get('volume', 0)
-                    
-                    # Pass 1: Strict open == low check
-                    if open_price > 0 and open_price == stock_data.get('low'):
-                        if (ltp - open_price) / open_price >= LONG_PCT_THRESHOLD and volume > 2500:
-                            if self._check_and_trade_pass([{'symbol': symbol, 'ltp': ltp}], True):
-                                return # Exit after placing one trade
-                    
-                    # Pass 2: Fallback tolerance check, only if no perfect matches found
-                    elif open_price > 0 and abs(open_price - stock_data.get('low')) / open_price <= TOLERANCE_PCT_THRESHOLD:
-                        if (ltp - open_price) / open_price >= LONG_PCT_THRESHOLD and volume > 2500:
-                            if self._check_and_trade_pass([{'symbol': symbol, 'ltp': ltp}], True):
-                                return # Exit after placing one trade
-            
-            # --- SHORT TRADE LOGIC ---
+                if not found_strict_trade:
+                    self._check_and_trade_pass(
+                        gainer_stocks_to_check,
+                        live_ohlc_data,
+                        circuit_limits,
+                        'BUY',
+                        lambda data: abs((data['ltp'] - data['low']) / data['low']) <= TOLERANCE_PCT_THRESHOLD
+                    )
+
+            # Two-pass logic for Short trades
             if now_time >= self.account.short_entry_start_time and 'SELL' not in limit_flags:
-                if self.account.use_sector_filter and self.account.top_n_sectors > 0:
-                    bottom_sectors = self._get_redis_json('bottom_sectors', [])
-                    sector_names = {s['symbol'] for s in bottom_sectors[:self.account.top_n_sectors]}
-                    loser_stocks_to_check = [s for s, sector in settings.STOCK_INDEX_MAPPING.items() if sector in sector_names and s not in today_traded_symbols and s not in currently_monitored]
-                else:
-                    loser_watchlist_raw = redis_client.hgetall(self.loser_watchlist_key) or {}
-                    # FIXED: Apply isinstance check for both key and value for robustness
-                    loser_watchlist = {
-                        (k.decode('utf-8') if isinstance(k, bytes) else k): 
-                        json.loads(v.decode('utf-8') if isinstance(v, bytes) else v) 
-                        for k, v in loser_watchlist_raw.items()
-                    }
-                    loser_stocks_to_check = [s for s in loser_watchlist.keys() if s not in today_traded_symbols and s not in currently_monitored]
-                
-                for symbol in loser_stocks_to_check:
-                    stock_data = live_ohlc_data.get(symbol)
-                    if not stock_data: continue
+                found_strict_trade = self._check_and_trade_pass(
+                    loser_stocks_to_check,
+                    live_ohlc_data,
+                    circuit_limits,
+                    'SELL',
+                    lambda data: data['open'] == data['high']
+                )
 
-                    # NEW CHECK: Skip stocks with a percentage change less than the threshold
-                    if stock_data.get('change') <= self.account.loser_change_threshold:
-                        continue
-                        
-                    open_price = stock_data.get('open', 0)
-                    ltp = stock_data.get('ltp', 0)
-                    volume = stock_data.get('volume', 0)
-
-                    # Pass 1: Strict open == high check
-                    if open_price > 0 and open_price == stock_data.get('high'):
-                        if (ltp - open_price) / open_price <= SHORT_PCT_THRESHOLD and volume > 2500:
-                            if self._check_and_trade_pass([{'symbol': symbol, 'ltp': ltp}], False):
-                                return # Exit after placing one trade
-
-                    # Pass 2: Fallback tolerance check, only if no perfect matches found
-                    elif open_price > 0 and abs(open_price - stock_data.get('high')) / open_price <= TOLERANCE_PCT_THRESHOLD:
-                        if (ltp - open_price) / open_price <= SHORT_PCT_THRESHOLD and volume > 2500:
-                            if self._check_and_trade_pass([{'symbol': symbol, 'ltp': ltp}], False):
-                                return # Exit after placing one trade
+                if not found_strict_trade:
+                    self._check_and_trade_pass(
+                        loser_stocks_to_check,
+                        live_ohlc_data,
+                        circuit_limits,
+                        'SELL',
+                        lambda data: abs((data['ltp'] - data['high']) / data['high']) <= TOLERANCE_PCT_THRESHOLD
+                    )
 
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
 
+
+    def _check_and_trade_pass(self, symbols_to_check, live_ohlc_data, circuit_limits, trade_type, condition_func):
+        """Helper to run a single pass of the breakout check and place a trade."""
+        currently_monitored = self._get_redis_set(self.monitored_symbols_key)
+        for symbol in symbols_to_check:
+            if symbol in currently_monitored:
+                continue
+
+            if self.account.use_sharia_compliant_stocks and symbol not in self.sharia_stocks:
+                continue
+
+            stock_data = live_ohlc_data.get(symbol)
+            if not stock_data or not all(key in stock_data for key in ['open', 'high', 'low', 'ltp', 'volume']):
+                continue
+
+            ltp = stock_data['ltp']
+            open_price = stock_data['open']
+
+            if open_price == 0:
+                continue
+
+            if trade_type == 'BUY':
+                is_breakout = ltp >= stock_data['high']
+                is_valid_move = ((ltp - open_price) / open_price) >= 0.002
+                is_open_low_condition_met = condition_func(stock_data)
+                
+                if is_breakout and is_open_low_condition_met and stock_data['volume'] > 2500 and is_valid_move:
+                    limits = circuit_limits.get(symbol, {})
+                    if ltp >= limits.get('upper', float('inf')):
+                        continue
+
+                    if redis_client.sadd(self.monitored_symbols_key, symbol):
+                        if self.check_and_increment_trade_count('BUY'):
+                            self.place_algo_trade(symbol, ltp, 'BUY')
+                            redis_client.hdel(self.gainer_watchlist_key, symbol)
+                            return True
+                        else:
+                            redis_client.srem(self.monitored_symbols_key, symbol)
+                            return False
+            else: # SELL
+                is_breakdown = ltp <= stock_data['low']
+                is_valid_move = ((ltp - open_price) / open_price) <= -0.002
+                is_open_high_condition_met = condition_func(stock_data)
+
+                if is_breakdown and is_open_high_condition_met and stock_data['volume'] > 2500 and is_valid_move:
+                    limits = circuit_limits.get(symbol, {})
+                    if ltp <= limits.get('lower', -float('inf')):
+                        continue
+
+                    if redis_client.sadd(self.monitored_symbols_key, symbol):
+                        if self.check_and_increment_trade_count('SELL'):
+                            self.place_algo_trade(symbol, ltp, 'SELL')
+                            redis_client.hdel(self.loser_watchlist_key, symbol)
+                            return True
+                        else:
+                            redis_client.srem(self.monitored_symbols_key, symbol)
+                            return False
+        return False
 
     def _check_total_limit(self):
         """Helper to check if the total trade limit has been breached."""
@@ -1642,7 +1663,6 @@ class Command(BaseCommand):
             while not shutdown_event.is_set():
                 self.stdout.write("Checking for active algo clients...")
                 try:
-                    # --- Cash Algo Clients ---
                     with master_lock:
                         potential_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False)
                         active_accounts = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
@@ -1673,7 +1693,6 @@ class Command(BaseCommand):
                             future = executor.submit(client_instance.run)
                             running_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
 
-                    # --- Options Algo Clients ---
                     with master_option_lock:
                         potential_option_accounts = Account.objects.filter(is_option_trading_active=True, access_token__isnull=False)
                         active_option_accounts = [acc for acc in potential_option_accounts if acc.access_token and acc.access_token.strip()]
@@ -1704,7 +1723,6 @@ class Command(BaseCommand):
                             future = executor.submit(client_instance.run)
                             running_option_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
                         
-                    # --- Retest Breakout Clients ---
                     with master_retest_lock:
                         potential_retest_accounts = Account.objects.filter(is_retest_active=True, access_token__isnull=False)
                         active_retest_accounts = [acc for acc in potential_retest_accounts if acc.access_token and acc.access_token.strip()]
