@@ -138,4 +138,6 @@ urlpatterns = [
     path('fo_dashboard/', views.fo_dashboard, name='fo_dashboard'),
     path('api/fo_dashboard_data/', views.get_fo_dashboard_data, name='get_fo_dashboard_data'),
     path('place_manual_fo_trade/', views.place_manual_fo_trade, name='place_manual_fo_trade'),
+    path('fo_dashboard/<str:extra_path>/', views.fo_dashboard, name='fo_dashboard_with_path'),
+
 ]
