@@ -2763,15 +2763,18 @@ def place_manual_fo_trade(request):
             
     return redirect('fo_dashboard')
 
-@login_required
+# F&O Dashboard Views
 def fo_dashboard(request):
-    """Renders the dedicated F&O dashboard page."""
-    context = {}
-    return render(request, 'trading/fo_dashboard.html', context)
+    """Render the F&O dashboard page."""
+    return render(request, 'trading/fo_dashboard.html')
 
-@login_required
+@csrf_exempt
 def get_fo_dashboard_data(request):
-    """API endpoint to fetch data for the F&O dashboard."""
+    """
+    API endpoint to get the F&O dashboard data from Redis.
+    FIX: Now correctly filters a global list of top performers
+    to include only F&O-eligible stocks.
+    """
     data = {
         'top_sectors': [],
         'bottom_sectors': [],
@@ -2779,27 +2782,44 @@ def get_fo_dashboard_data(request):
         'fno_losers': []
     }
     
-    if redis_client:
-        try:
-            top_sectors_raw = redis_client.get('top_sectors')
-            bottom_sectors_raw = redis_client.get('bottom_sectors')
-            live_ohlc_data_raw = redis_client.get('live_ohlc_data')
-            
-            top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
-            bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
-            live_ohlc_data = json.loads(live_ohlc_data_raw) if live_ohlc_data_raw else {}
-            
-            data['top_sectors'] = top_sectors
-            data['bottom_sectors'] = bottom_sectors
-            
-            # Filter all live data for F&O stocks and sort by percentage change
-            fno_stocks = [s for s in live_ohlc_data.values() if s['symbol'] in settings.SIMULATION_FNO_STOCKS]
-            fno_stocks.sort(key=lambda x: x['change'], reverse=True)
-            
-            data['fno_gainers'] = fno_stocks[:10]
-            data['fno_losers'] = fno_stocks[-10:][::-1]
-            
-        except Exception as e:
-            logger.error(f"Error fetching F&O dashboard data from Redis: {e}")
+    try:
+        # Fetch the complete, pre-calculated lists of top performers from Redis.
+        # These keys are assumed to be populated by a separate background process.
+        top_gainers_raw = redis_client.get('top_gainers')
+        top_losers_raw = redis_client.get('top_losers')
+        top_sectors_raw = redis_client.get('top_sectors')
+        bottom_sectors_raw = redis_client.get('bottom_sectors')
+
+        # Deserialize the JSON data
+        all_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
+        all_losers = json.loads(top_losers_raw) if top_losers_raw else []
+        data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
+        data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+        
+        # Filter the lists to include only F&O-eligible stocks
+        fno_gainers = [
+            stock for stock in all_gainers
+            if stock.get('symbol') in settings.SIMULATION_FNO_STOCKS
+        ]
+        
+        fno_losers = [
+            stock for stock in all_losers
+            if stock.get('symbol') in settings.SIMULATION_FNO_STOCKS
+        ]
+        
+        # Remove any stocks that appear in both lists (e.g., if a loser becomes a gainer)
+        gainer_symbols = {stock['symbol'] for stock in fno_gainers}
+        fno_losers = [stock for stock in fno_losers if stock['symbol'] not in gainer_symbols]
+
+        # Sort the lists and limit to the top 10 for display
+        fno_gainers.sort(key=lambda x: x.get('change', 0), reverse=True)
+        fno_losers.sort(key=lambda x: x.get('change', 0))
+
+        data['fno_gainers'] = fno_gainers[:10]
+        data['fno_losers'] = fno_losers[:10]
+
+    except Exception as e:
+        logger.error(f"Error fetching F&O dashboard data: {e}")
+        return JsonResponse({'error': 'Failed to retrieve data'}, status=500)
 
     return JsonResponse(data)
