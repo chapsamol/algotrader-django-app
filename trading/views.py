@@ -1828,26 +1828,19 @@ def find_best_option_contract(primary_account, underlying_symbol, ltp, option_ty
     This function encapsulates the logic to find the best option contract.
     It now includes a fallback to fetch the full instrument list if the
     primary Redis cache is incomplete.
-    FIXED: Uses startswith for symbol matching and finds the nearest actual expiry.
+    FIXED: Handles both string and datetime.date expiry dates robustly.
     """
     ist = pytz.timezone('Asia/Kolkata')
     today = datetime.now(ist).date()
-    
+
     # --- Data Fetching: Try primary cache, then fallback to full list ---
-    instrument_map_json = redis_client.get('instrument_map')
+    instrument_map_json = redis_client.get('nfo_instrument_cache')
     instrument_map = json.loads(instrument_map_json) if instrument_map_json else {}
 
-    # FIX 1: Use `startswith` for more reliable symbol matching.
-    relevant_contracts = [
-        inst for inst in instrument_map.values()
-        if inst.get('tradingsymbol', '').startswith(underlying_symbol) and
-           inst.get('instrument_type') == option_type and
-           inst.get('exchange') == 'NFO' and
-           inst.get('expiry')
-    ]
+    relevant_contracts = instrument_map.get(underlying_symbol, [])
 
     if not relevant_contracts:
-        logger.warning(f"'{underlying_symbol}' not found in primary instrument map. Attempting fallback.")
+        logger.warning(f"'{underlying_symbol}' not found in primary instrument cache. Attempting fallback.")
         full_map_json = redis_client.get('instrument_map_full_nfo')
         if full_map_json:
             logger.info("Found full NFO instrument map in fallback cache.")
@@ -1857,55 +1850,64 @@ def find_best_option_contract(primary_account, underlying_symbol, ltp, option_ty
             try:
                 kite = get_kite(primary_account)
                 instrument_list = kite.instruments("NFO")
+                # Ensure expiry is a string before caching
+                for inst in instrument_list:
+                    if 'expiry' in inst and isinstance(inst['expiry'], date):
+                        inst['expiry'] = inst['expiry'].isoformat()
                 now = datetime.now(ist)
                 midnight = now.replace(hour=23, minute=59, second=59, microsecond=59)
                 ttl = int((midnight - now).total_seconds())
-                redis_client.set('instrument_map_full_nfo', json.dumps(instrument_list, default=str), ex=ttl)
+                redis_client.set('instrument_map_full_nfo', json.dumps(instrument_list), ex=ttl)
             except Exception as e:
                 logger.error(f"FATAL: Could not fetch full instrument list from API: {e}")
                 return None, None, None
 
         relevant_contracts = [
             inst for inst in instrument_list
-            if inst.get('tradingsymbol', '').startswith(underlying_symbol) and
+            if inst.get('name') == underlying_symbol and
                inst.get('instrument_type') == option_type and
                inst.get('exchange') == 'NFO' and
                inst.get('expiry')
         ]
+
+    # Filter contracts by option type and valid expiry
+    relevant_contracts = [
+        c for c in relevant_contracts
+        if c.get('instrument_type') == option_type
+    ]
 
     if not relevant_contracts:
         logger.warning(f"No contracts found for {underlying_symbol} {option_type} even after fallback.")
         return None, None, None
 
     # --- Expiry Selection Logic ---
-    # FIX 2: Find the nearest available expiry date directly from the data.
-    # This is more robust than calculating theoretical dates.
+    # FIX: Handle both string and datetime.date expiry objects
     all_future_expiries = sorted(list(set(
-        datetime.strptime(c['expiry'], '%Y-%m-%d').date()
+        datetime.fromisoformat(c['expiry']).date() if isinstance(c['expiry'], str) else c['expiry']
         for c in relevant_contracts
-        if c.get('expiry') and datetime.strptime(c['expiry'], '%Y-%m-%d').date() >= today
+        if c.get('expiry') and (datetime.fromisoformat(c['expiry']).date() if isinstance(c['expiry'], str) else c['expiry']) >= today
     )))
 
     if not all_future_expiries:
         logger.warning(f"No future expiries found for {underlying_symbol} in the instrument map.")
         return None, None, None
     
-    nearest_expiry = all_future_expiries[0]
-    logger.info(f"Found nearest expiry for {underlying_symbol} as {nearest_expiry}")
+    selected_expiry = all_future_expiries[0]
+    logger.info(f"Found nearest expiry for {underlying_symbol} as {selected_expiry}")
 
     # --- Strike Selection Logic ---
     contracts_for_expiry = [
         c for c in relevant_contracts
-        if datetime.strptime(c['expiry'], '%Y-%m-%d').date() == nearest_expiry
+        if (datetime.fromisoformat(c['expiry']).date() if isinstance(c['expiry'], str) else c['expiry']) == selected_expiry
     ]
 
     if not contracts_for_expiry:
-        logger.warning(f"No contracts found for selected expiry {nearest_expiry}, though the date was identified.")
+        logger.warning(f"No contracts found for selected expiry {selected_expiry}, though the date was identified.")
         return None, None, None
 
     strike_step = get_strike_step(ltp)
-    target_strike = ltp * (1 + (target_percentage / 100.0) if option_type == 'CE' else 1 - (target_percentage / 100.0))
-    ideal_strike = round(target_strike / strike_step) * strike_step
+    target_price = ltp * (1 + (target_percentage / 100.0) if option_type == 'CE' else 1 - (target_percentage / 100.0))
+    ideal_strike = round(target_price / strike_step) * strike_step
 
     best_match = min(
         contracts_for_expiry,
