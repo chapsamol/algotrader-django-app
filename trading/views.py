@@ -33,6 +33,8 @@ from django.shortcuts import redirect
 import qrcode
 from io import BytesIO
 import  base64
+from django.views.decorators.csrf import csrf_exempt
+
 from django.urls import reverse
 from .utils import is_market_open
 from .forms import CustomAlgoInquiryForm
