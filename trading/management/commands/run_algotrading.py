@@ -1128,10 +1128,13 @@ class TradingClient:
                         # Sort by change descending and take top N
                         all_gainer_candidates.sort(key=lambda x: x['change'], reverse=True)
                         gainer_candidates = all_gainer_candidates[:self.account.top_n_candidates]
+                        logger.info(f"ALGO ({self.account.user.username}): Populated gainer watchlist with Sectorial flow flow of stocks {len(gainer_candidates)} stocks: {[g['symbol'] for g in gainer_candidates]}")
+
                     else:
                         # Original logic: rely on pre-computed top gainers from a global list
                         top_gainers = self._get_redis_json('top_gainers', [])
                         gainer_candidates = [g for g in top_gainers if g['change'] < self.account.gainer_change_threshold][:self.account.top_n_candidates]
+                        logger.info(f"ALGO ({self.account.user.username}): Populated gainer watchlist with noraml flow of stocks {len(gainer_candidates)} stocks: {[g['symbol'] for g in gainer_candidates]}")
 
                     pipe = redis_client.pipeline()
                     pipe.delete(self.gainer_watchlist_key)
