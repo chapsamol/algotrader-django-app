@@ -17,70 +17,126 @@
     <header class="header">
         <h1>F&O Trading Dashboard</h1>
         <nav class="user-info">
-            <a href="{% url 'dashboard' %}" class="btn btn-secondary"><i data-feather="home" class="icon"></i> Back to Dashboard</a>
-            <a href="{% url 'academy' %}" class="btn btn-secondary"><i data-feather="book-open" class="icon"></i> Academy</a>
-            <a href="{% url 'volatility_scanner' %}" class="btn btn-secondary"><i data-feather="search" class="icon"></i> Scanners</a>
+            <a href="#" class="btn btn-secondary"><i data-feather="home" class="icon"></i> Back to Dashboard</a>
+            <a href="#" class="btn btn-secondary"><i data-feather="book-open" class="icon"></i> Academy</a>
+            <a href="#" class="btn btn-secondary"><i data-feather="search" class="icon"></i> Scanners</a>
             <div class="dropdown">
                 <button class="btn btn-secondary"><i data-feather="help-circle" class="icon"></i> Help</button>
                 <div class="dropdown-content">
-                    <a href="{% url 'user_guide' %}">User Guide</a>
-                    <a href="{% url 'api_setup_guide' %}">API Setup</a>
-                    <a href="{% url 'volatility_dashboard' %}">Volatility Dashboard</a>
-                    <a href="{% url 'class_recordings' %}">Class Recordings</a>
-                    <a href="{% url 'contact' %}">Contact Us</a>
+                    <a href="#">User Guide</a>
+                    <a href="#">API Setup</a>
+                    <a href="#">Volatility Dashboard</a>
+                    <a href="#">Class Recordings</a>
+                    <a href="#">Contact Us</a>
                 </div>
             </div>
-            <button id="notification-bell" class="btn btn-secondary active" title="Toggle Alert Sounds">
+            <button id="notification-bell" class="btn btn-secondary" title="Toggle Alert Sounds">
                 <i data-feather="bell" class="icon"></i>
             </button>
-            <span class="username">{{ user.username }}</span>
-            <form action="{% url 'logout' %}" method="post">
-                {% csrf_token %}
+            <span class="username font-semibold">Username</span>
+            <form action="#" method="post">
                 <button type="submit" class="btn btn-secondary" title="Logout"><i data-feather="log-out" class="icon"></i></button>
             </form>
         </nav>
     </header>
 
     <main class="main-content">
-        <a href="https://wa.me/917749995311" target="_blank" class="contact-flasher" style="position: relative; bottom: auto; right: auto; z-index: 1; margin: 0 0 1rem 0; justify-content: center; animation: none;">
-            <div class="contact-flasher-icon">
-                <i data-feather="phone-call"></i>
-            </div>
-            <div class="contact-flasher-text">
-                <strong>For Doubts, Call/WhatsApp:</strong>
-                <span>7749995311</span>
-            </div>
-        </a>
+        <div class="flex justify-center my-4">
+            <a href="https://wa.me/917749995311" target="_blank" class="contact-flasher">
+                <div class="contact-flasher-icon">
+                    <i data-feather="phone-call"></i>
+                </div>
+                <div class="contact-flasher-text text-sm">
+                    <strong class="font-bold">For Doubts, Call/WhatsApp:</strong>
+                    <span>7749995311</span>
+                </div>
+            </a>
+        </div>
         
-        <div class="four-column-grid">
-            <div class="card">
-                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="pie-chart"></i> Top Sectors (F&O)</h3>
-                <div id="top-gaining-sectors"></div>
-            </div>
-            <div class="card">
-                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="pie-chart"></i> Falling Sectors (F&O)</h3>
-                <div id="top-falling-sectors"></div>
-            </div>
-            <div class="card">
-                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="trending-up"></i> Top F&O Gainers</h3>
-                <div id="fno-gainers"></div>
-            </div>
-            <div class="card">
-                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="trending-down"></i> Top F&O Losers</h3>
-                <div id="fno-losers"></div>
+        <div id="messages-container" class="w-full max-w-lg mx-auto mb-4">
+            <!-- Messages will be injected here -->
+        </div>
+
+        <!-- Manual Trade Placement Form -->
+        <div class="flex justify-center p-4">
+            <div class="card w-full max-w-lg">
+                <h2 class="card-header text-blue-400">Manual F&O Trade</h2>
+                <form id="trade-form" action="#" method="post" class="space-y-4">
+                    <div>
+                        <label for="symbol" class="block text-gray-400">Symbol</label>
+                        <input type="text" id="symbol" name="symbol" class="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 text-gray-200 focus:ring-blue-500 focus:border-blue-500" placeholder="e.g., NIFTY" required>
+                    </div>
+                    <div>
+                        <label for="trade_type" class="block text-gray-400">Trade Type</label>
+                        <select id="trade_type" name="trade_type" class="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 text-gray-200 focus:ring-blue-500 focus:border-blue-500" required>
+                            <option value="">Select...</option>
+                            <option value="FUTURE">Future</option>
+                            <option value="OPTION">Option</option>
+                        </select>
+                    </div>
+                    <div id="option-type-div" class="hidden">
+                        <label for="option_type" class="block text-gray-400">Option Type</label>
+                        <select id="option_type" name="option_type" class="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 text-gray-200 focus:ring-blue-500 focus:border-blue-500">
+                            <option value="CE">Call (CE)</option>
+                            <option value="PE">Put (PE)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="transaction_type" class="block text-gray-400">Transaction Type</label>
+                        <select id="transaction_type" name="transaction_type" class="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 text-gray-200 focus:ring-blue-500 focus:border-blue-500" required>
+                            <option value="BUY">BUY</option>
+                            <option value="SELL">SELL</option>
+                        </select>
+                    </div>
+                    <div class="flex space-x-2">
+                        <button type="submit" class="w-full px-4 py-2 rounded-lg font-bold transition-colors duration-200 bg-green-600 hover:bg-green-700 text-white">Place Order</button>
+                    </div>
+                </form>
             </div>
         </div>
 
-        <div id="tv-tooltip"></div>
+        <div class="four-column-grid">
+            <div class="card">
+                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="pie-chart" class="icon"></i> Top Sectors (F&O)</h3>
+                <div id="top-gaining-sectors">
+                    <ul class="space-y-2">
+                        <li class="text-gray-500">Loading...</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="card">
+                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="pie-chart" class="icon"></i> Falling Sectors (F&O)</h3>
+                <div id="top-falling-sectors">
+                    <ul class="space-y-2">
+                        <li class="text-gray-500">Loading...</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="card">
+                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="trending-up" class="icon"></i> Top F&O Gainers</h3>
+                <div id="fno-gainers" class="space-y-2">
+                    <!-- Stock cards will be injected here -->
+                    <p class="empty-state text-gray-500">Loading...</p>
+                </div>
+            </div>
+            <div class="card">
+                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="trending-down" class="icon"></i> Top F&O Losers</h3>
+                <div id="fno-losers" class="space-y-2">
+                    <!-- Stock cards will be injected here -->
+                    <p class="empty-state text-gray-500">Loading...</p>
+                </div>
+            </div>
+        </div>
     </main>
     
-    <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
-        <div style="margin-bottom: 0.5rem;">
-            <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Terms & Conditions</a>
-            <a href="{% url 'privacy_policy' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Privacy Policy</a>
+    <footer class="text-center p-8 mt-8 border-t border-gray-700 text-gray-400 text-sm">
+        <div class="mb-2">
+            <a href="#" class="mx-4 text-blue-400 hover:underline">Terms & Conditions</a>
+            <a href="#" class="mx-4 text-blue-400 hover:underline">Privacy Policy</a>
         </div>
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
+
 
     <script>
     // Expose canonical endpoints and token on window so fo_dashboard.js can read them
