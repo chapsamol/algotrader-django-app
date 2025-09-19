@@ -152,7 +152,7 @@ body{
 .header .btn-pill:hover { transform: translateY(-3px); box-shadow: var(--shadow-2); border-color: var(--md-sys-color-primary); }
 .header .btn-pill i.icon { width:16px; height:16px; opacity:0.95; }
 
-/* New: Theme Toggle Specific */
+/* Theme Toggle Specific */
 #theme-toggle .theme-icon {
   transition: opacity var(--transition-speed);
 }
@@ -240,7 +240,7 @@ body{
   .header .brand h1 { font-size:0.95rem; }
 }
 
-/* --- New: Filter/Sort Section --- */
+/* --- Filter/Sort Section --- */
 .filter-sort-section {
   display: flex;
   align-items: center;
@@ -315,17 +315,6 @@ body{
 
 /* paused (hover-freeze) */
 .stock-card.paused{ outline: 2px solid rgba(37,99,235,0.14); transform: none; }
-
-/* --- New: TradingView Chart Container --- */
-.tv-chart-container {
-  width: 100%;
-  height: 200px;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid var(--border-color);
-  margin-top: 0.75rem;
-  background: var(--md-sys-color-surface-variant);
-}
 
 /* --- content inside stock card --- */
 .stock-title{ display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem }
@@ -429,6 +418,7 @@ body{
 .btn-buy{ background: linear-gradient(90deg,#10b981,#34d399); color:#fff; border:none }
 .btn-sell{ background: linear-gradient(90deg,#ef4444,#f87171); color:#fff; border:none }
 .btn-purple{ background: linear-gradient(90deg,#7c3aed,#a855f7); color:#fff; border:none }
+.btn-chart{ background: linear-gradient(90deg,#3b82f6,#60a5fa); color:#fff; border:none } /* New: Chart button style */
 
 /* --- Empty state --- */
 .empty-state{ text-align:center;padding:2rem;color:var(--md-sys-color-on-surface-variant); font-size:0.95rem }
@@ -442,7 +432,6 @@ body{
   .main-content{ padding:1rem }
   .card { padding:1rem }
   .card-header { font-size:1rem }
-  .tv-chart-container { height: 150px; }
 }
 
 @media (max-width: 768px){
@@ -461,5 +450,4 @@ body{
   .four-column-grid{ grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) }
   .symbol-hover{ font-size:0.95rem }
   .actions .btn{ font-size:0.72rem; padding:0.4rem 0.5rem }
-  .tv-chart-container { height: 120px; }
 }

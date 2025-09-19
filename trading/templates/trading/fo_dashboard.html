@@ -11,7 +11,7 @@
     <link rel="stylesheet" type="text/css" href="{% static 'css/fo_dashboard.css' %}">
     <script src="https://unpkg.com/feather-icons"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
-    <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+    <!-- Removed TradingView script as it's no longer needed for embedded charts -->
 
     <!-- Small perf CSS tweak to reduce flicker -->
     <style>
@@ -55,7 +55,7 @@
       <span class="badge" id="notification-count">3</span>
     </div>
 
-    <!-- New: Theme Toggle Button -->
+    <!-- Theme Toggle Button -->
     <button id="theme-toggle" class="btn-pill" title="Toggle Theme" aria-label="Toggle light/dark mode">
       <i data-feather="moon" class="icon theme-icon"></i> Theme
     </button>
@@ -92,7 +92,7 @@
             </div>
         </a>
 
-        <!-- New: Filter/Sort Section -->
+        <!-- Filter/Sort Section -->
         <div class="filter-sort-section">
           <label for="sort-gainers">Sort Gainers By:</label>
           <select id="sort-gainers">
@@ -107,7 +107,7 @@
           <button id="apply-sort" class="btn">Apply</button>
         </div>
 
-        <!-- New: Last Updated Indicator -->
+        <!-- Last Updated Indicator -->
         <div id="last-updated" class="last-updated" style="text-align: center; margin-bottom: 1rem; font-size: 0.9rem; color: var(--md-sys-color-on-surface-variant);">
           Last updated: Loading...
         </div>
