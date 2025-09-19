@@ -236,91 +236,89 @@ class OptionsTradingClient:
         ot_logger.info(f"RUN_LOOP ({self.username}): Thread stopped.")
         
     def scan_for_new_trade_signals(self, live_ohlc_data, circuit_limits):
-        """
-        NEW: Implements the two-pass breakout logic with sector and change thresholds.
-        """
-        today_traded = self._get_redis_set(self.traded_symbols_key)
+        live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
+        fno_stocks = set(getattr(settings, 'SIMULATION_FNO_STOCKS', []))
+        traded_today = self._get_redis_set(self.traded_symbols_key)
         now_time = datetime.now(IST).time()
-        currently_monitored = self._get_redis_set(self.monitored_symbols_key)
         
         LONG_PCT_THRESHOLD = 0.002
         SHORT_PCT_THRESHOLD = -0.002
-        TOLERANCE_PCT_THRESHOLD = 0.0008
+        OPEN_LOW_HIGH_MAX_DIFF_PCT = 0.0008  # 0.08%
 
-        # --- Call Option (CE) Trade Logic ---
-        if now_time >= self.account.option_call_start_time and self.account.option_call_trades_today < self.account.option_max_call_trades:
-            # Determine the universe of stocks to check based on settings
-            if self.account.option_use_sector_filter and self.account.option_top_n_sectors > 0:
-                top_sectors = self._get_redis_json('top_sectors', [])
-                sector_names = {s['symbol'] for s in top_sectors[:self.account.option_top_n_sectors]}
-                stocks_to_check = [s for s, sector in settings.STOCK_INDEX_MAPPING.items() if sector in sector_names and s not in today_traded and s not in currently_monitored]
-            else:
-                gainers = self._get_redis_json('top_gainers', [])
-                stocks_to_check = [s['symbol'] for s in gainers if s['symbol'] not in today_traded and s['symbol'] not in currently_monitored]
-
-            for symbol in stocks_to_check:
-                stock_data = live_ohlc_data.get(symbol)
-                if not stock_data: continue
-
-                # Initial filter: Check against user-defined gainer threshold
-                if stock_data.get('change', 0) >= self.account.option_gainer_change_threshold:
+        if now_time >= self.account.option_call_start_time:
+            gainers = self._get_redis_json('top_gainers', [])
+            call_candidates = self._filter_candidates(gainers, 'CE')
+            for stock in call_candidates:
+                symbol = stock.get('symbol')
+                if not symbol:
                     continue
 
-                open_price = stock_data.get('open', 0)
-                ltp = stock_data.get('ltp', 0)
-                volume = stock_data.get('volume', 0)
-                
-                # Pass 1: Strict open == low check
-                if open_price > 0 and open_price == stock_data.get('low'):
-                    if (ltp - open_price) / open_price >= LONG_PCT_THRESHOLD and volume > 2500:
-                        stock_data['symbol'] = symbol # FIX: Add symbol to dictionary
-                        self.initiate_trade(stock_data, 'CE')
-                        return # Exit after one trade
-                
-                # Pass 2: Fallback tolerance check, only if no perfect matches found
-                elif open_price > 0 and abs(open_price - stock_data.get('low')) / open_price <= TOLERANCE_PCT_THRESHOLD:
-                    if (ltp - open_price) / open_price >= LONG_PCT_THRESHOLD and volume > 2500:
-                        stock_data['symbol'] = symbol # FIX: Add symbol to dictionary
-                        self.initiate_trade(stock_data, 'CE')
-                        return # Exit after one trade
+                if symbol in fno_stocks and symbol not in traded_today:
+                    data = live_ohlc_data.get(symbol)
+                    if not data or not all(key in data and isinstance(data[key], (int, float)) for key in ['open', 'low', 'high', 'ltp','volume']):
+                        continue
+                    
+                    open_price = data.get('open', 0)
+                    ltp = data.get('ltp', 0)
 
-        # --- Put Option (PE) Trade Logic ---
-        if now_time >= self.account.option_put_start_time and self.account.option_put_trades_today < self.account.option_max_put_trades:
-            # Determine the universe of stocks to check based on settings
-            if self.account.option_use_sector_filter and self.account.option_top_n_sectors > 0:
-                bottom_sectors = self._get_redis_json('bottom_sectors', [])
-                sector_names = {s['symbol'] for s in bottom_sectors[:self.account.option_top_n_sectors]}
-                stocks_to_check = [s for s, sector in settings.STOCK_INDEX_MAPPING.items() if sector in sector_names and s not in today_traded and s not in currently_monitored]
-            else:
-                losers = self._get_redis_json('top_losers', [])
-                stocks_to_check = [s['symbol'] for s in losers if s['symbol'] not in today_traded and s['symbol'] not in currently_monitored]
+                    # New condition for Call trades (must move at least LONG_PCT_THRESHOLD from open)
+                    if open_price > 0 and (ltp - open_price) / open_price < LONG_PCT_THRESHOLD:
+                        continue
 
-            for symbol in stocks_to_check:
-                stock_data = live_ohlc_data.get(symbol)
-                if not stock_data: continue
+                    # NEW: Strict open-vs-low tolerance check (open - low)/open <= OPEN_LOW_HIGH_MAX_DIFF_PCT
+                    open_low_diff_ok = False
+                    if open_price > 0:
+                        try:
+                            open_low_diff_ok = ((open_price - data.get('low', open_price)) / open_price) <= OPEN_LOW_HIGH_MAX_DIFF_PCT
+                        except Exception:
+                            open_low_diff_ok = False
 
-                # Initial filter: Check against user-defined loser threshold
-                if stock_data.get('change', 0) <= self.account.option_loser_change_threshold:
-                    continue
+                    # Original breakout checks plus new tolerance
+                    if data['open'] == data['low'] and data['ltp'] >= data['high'] and data['volume'] > 2500 and open_low_diff_ok:
+                        limits = circuit_limits.get(symbol, {})
+                        if data['ltp'] >= limits.get('upper', float('inf')):
+                            continue
                         
-                open_price = stock_data.get('open', 0)
-                ltp = stock_data.get('ltp', 0)
-                volume = stock_data.get('volume', 0)
-                
-                # Pass 1: Strict open == high check
-                if open_price > 0 and open_price == stock_data.get('high'):
-                    if (ltp - open_price) / open_price <= SHORT_PCT_THRESHOLD and volume > 2500:
-                        stock_data['symbol'] = symbol # FIX: Add symbol to dictionary
-                        self.initiate_trade(stock_data, 'PE')
-                        return # Exit after one trade
-                
-                # Pass 2: Fallback tolerance check, only if no perfect matches found
-                elif open_price > 0 and abs(open_price - stock_data.get('high')) / open_price <= TOLERANCE_PCT_THRESHOLD:
-                    if (ltp - open_price) / open_price <= SHORT_PCT_THRESHOLD and volume > 2500:
-                        stock_data['symbol'] = symbol # FIX: Add symbol to dictionary
-                        self.initiate_trade(stock_data, 'PE')
-                        return # Exit after one trade
-            
+                        data['symbol'] = symbol
+                        self.initiate_trade(data, 'CE')
+
+        if now_time >= self.account.option_put_start_time:
+            losers = self._get_redis_json('top_losers', [])
+            put_candidates = self._filter_candidates(losers, 'PE')
+            for stock in put_candidates:
+                symbol = stock.get('symbol')
+                if not symbol:
+                    continue
+
+                if symbol in fno_stocks and symbol not in traded_today:
+                    data = live_ohlc_data.get(symbol)
+                    if not data or not all(key in data and isinstance(data[key], (int, float)) for key in ['open', 'high', 'low', 'ltp', 'volume']):
+                        continue
+                    
+                    open_price = data.get('open', 0)
+                    ltp = data.get('ltp', 0)
+
+                    # New condition for Put trades (must move at least SHORT_PCT_THRESHOLD from open)
+                    if open_price > 0 and (ltp - open_price) / open_price > SHORT_PCT_THRESHOLD:
+                        continue
+
+                    # NEW: Strict open-vs-high tolerance check (high - open)/open <= OPEN_LOW_HIGH_MAX_DIFF_PCT
+                    open_high_diff_ok = False
+                    if open_price > 0:
+                        try:
+                            open_high_diff_ok = ((data.get('high', open_price) - open_price) / open_price) <= OPEN_LOW_HIGH_MAX_DIFF_PCT
+                        except Exception:
+                            open_high_diff_ok = False
+
+                    # Original breakdown checks plus new tolerance
+                    if data['open'] == data['high'] and data['ltp'] <= data['low'] and data['volume'] > 2500 and open_high_diff_ok:
+                        limits = circuit_limits.get(symbol, {})
+                        if data['ltp'] <= limits.get('lower', -float('inf')):
+                            continue
+                            
+                        data['symbol'] = symbol
+                        self.initiate_trade(data, 'PE')
+
     def _check_liquidity(self, symbol, quantity_needed):
         """
         Performs a pre-trade check for liquidity based on spread and depth.
