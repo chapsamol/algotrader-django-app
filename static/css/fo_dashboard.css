@@ -1,3 +1,7 @@
+/* fo_dashboard.css
+   Full file (original styles + fixes to ensure stock/company name is visible)
+*/
+
 /* --- Google Material Design Inspired Color & Style System --- */
 :root{
   --md-sys-color-primary: #3A7CFD;
@@ -493,4 +497,63 @@ body{
   .four-column-grid{ grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) }
   .symbol-hover{ font-size:0.95rem }
   .actions .btn{ font-size:0.72rem; padding:0.4rem 0.5rem }
+}
+
+/* ===== Fix: ensure stock/company name is visible & not clipped ===== */
+.stock-name {
+  display: block;                        /* visible block row for the company name */
+  font-family: var(--font-primary);
+  font-weight: 600;
+  font-size: 0.98rem;
+  line-height: 1.1;
+  color: var(--md-sys-color-on-surface) !important; /* force readable color */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;                        /* let parent control width */
+  margin-bottom: 2px;
+  visibility: visible !important;
+  opacity: 1 !important;
+  text-indent: 0 !important;              /* undo any negative-indent tricks */
+}
+
+/* make sure symbol text doesn't steal visibility from name */
+.stock-title { 
+  /* the JS sets column layout inline for versions with .stock-name; keep this safe */
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* symbol area: allow symbol to truncate but not overlap the name */
+.symbol, .stock-symbol {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;             /* allow truncation when needed */
+  max-width: 100%;
+}
+
+/* symbol-hover fallback: ensure it is truncated without hiding the name */
+.symbol .symbol-hover,
+.stock-symbol,
+.symbol-hover {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
+  max-width: 220px;        /* same as existing rule, safe default */
+}
+
+/* If some inline script accidentally set display:none or visibility:hidden, unhide */
+.stock-card[data-force-visible="true"] .stock-name,
+.stock-card[data-force-visible="true"] .stock-symbol {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+/* Small responsive adjustment for phones */
+@media (max-width: 720px) {
+  .stock-name { max-width: calc(100% - 12px); font-size: 0.95rem; }
+  .symbol .symbol-hover { max-width: 120px; }
 }
