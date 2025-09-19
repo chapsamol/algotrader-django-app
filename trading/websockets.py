@@ -1279,53 +1279,6 @@ IST = pytz.timezone('Asia/Kolkata')
 redis_client = get_redis_connection()
 
 @retry(stop=stop_after_attempt(5), wait=wait_exponential(multiplier=1, min=2, max=10), retry=retry_if_exception_type(Exception))
-def _fetch_historical_data_for_day(kite, instruments):
-    """
-    Fetches historical day-level data to get previous day OHLC values.
-    This is crucial for breakout strategies like the retest engine.
-    The retry decorator handles transient network failures gracefully.
-    """
-    logger.info("HISTORICAL_DATA: Attempting to fetch previous day's OHLC data.")
-    all_symbols = [f"{inst['exchange']}:{inst['tradingsymbol']}" for inst in instruments]
-    
-    # Determine the previous trading day, handling weekends
-    today = datetime.now(IST).date()
-    to_date = today - timedelta(days=1)
-    while to_date.weekday() >= 5: # Saturday or Sunday
-        to_date -= timedelta(days=1)
-    
-    # We only need one day's worth of data for the 'previous day'
-    from_date = to_date
-
-    historical_data = {}
-    # Use a small batch size to respect API rate limits
-    batch_size = 50
-    for i in range(0, len(all_symbols), batch_size):
-        batch_symbols = all_symbols[i:i+batch_size]
-        try:
-            for symbol in batch_symbols:
-                # Find the instrument token from the symbol map
-                instrument_token = kite.instrument_token(symbol.split(':')[0], symbol.split(':')[1])
-                if not instrument_token:
-                    continue
-                
-                # Fetch only 'day' interval data
-                data = kite.historical(
-                    instrument_token=instrument_token,
-                    from_date=from_date, to_date=to_date, interval='day'
-                )
-                if data:
-                    historical_data[symbol.split(':')[1]] = data[-1] # Get the last day's data
-            time.sleep(1) # Respect API rate limits
-        except Exception as e:
-            logger.error(f"HISTORICAL_DATA: Failed to fetch batch of historical data: {e}")
-            raise # Re-raise to trigger the retry mechanism
-
-    logger.info(f"HISTORICAL_DATA: Successfully fetched data for {len(historical_data)} symbols.")
-    return historical_data
-
-
-@retry(stop=stop_after_attempt(5), wait=wait_exponential(multiplier=1, min=2, max=10), retry=retry_if_exception_type(Exception))
 def cache_instruments_for_day():
     """
     Fetches all tradable instruments, seeds initial data, and caches everything in Redis.
@@ -1395,14 +1348,6 @@ def cache_instruments_for_day():
             'timestamp': timestamp,
         }
 
-        # Store previous day's OHLC for retest engine
-        hist_data = previous_day_ohlc.get(symbol, {})
-        if hist_data:
-            previous_day_data[symbol] = {
-                'high': hist_data.get('high'),
-                'low': hist_data.get('low'),
-                'close': hist_data.get('close'),
-            }
 
         if inst.get('instrument_type') == 'EQ':
             circuit_limits[symbol] = {
