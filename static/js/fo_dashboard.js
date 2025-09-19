@@ -1,22 +1,18 @@
-// fo_dashboard.js (fixed)
-// Minimal, robust F&O dashboard renderer: ensures company names are visible,
-// updates in-place, initializes per-row mini-charts, and preserves original UX.
+// static/js/fo_dashboard.js
+// Fixed renderer for F&O dashboard. Replace your current fo_dashboard.js with this file.
 
 'use strict';
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Try one-time feather.replace for static header/icons
   if (typeof feather !== 'undefined') {
     try { feather.replace(); } catch (e) { console.warn('feather.replace() failed', e); }
   }
 
-  // --- Config (injected via template) ---
   const foDashboardDataUrl = window.foDashboardDataUrl;
   const placeFoTradeUrl = window.placeFoTradeUrl;
   const csrfToken = window.csrfToken;
   const foChartinkTemplate = window.foChartinkTemplate || null;
 
-  // --- Containers ---
   const topGainingSectorsContainer = document.getElementById('top-gaining-sectors');
   const topFallingSectorsContainer = document.getElementById('top-falling-sectors');
   const fnoGainersContainer = document.getElementById('fno-gainers');
@@ -24,28 +20,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const mainContent = document.querySelector('.main-content');
   const headerBell = document.getElementById('notification-bell');
 
-  // --- Polling & guards ---
   const POLLING_MS = 5000;
   let pollingHandle = null;
   let isUpdating = false;
 
-  // --- Prevent repeated vibration spamming per symbol ---
-  const SIGNAL_COOLDOWN_MS = 60 * 1000; // 60s cooldown per symbol
+  const SIGNAL_COOLDOWN_MS = 60 * 1000;
   const lastSignalAt = new Map();
 
-  // --- Tone / sound setup (optional) ---
   let soundEnabled = true;
   let highSynth = null, lowSynth = null;
   if (typeof Tone !== 'undefined') {
     try {
-      highSynth = new Tone.Synth({
-        oscillator: { type: 'sine' },
-        envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 }
-      }).toDestination();
-      lowSynth  = new Tone.Synth({
-        oscillator: { type: 'triangle' },
-        envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 }
-      }).toDestination();
+      highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+      lowSynth  = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
     } catch (e) { console.warn('Tone init failed', e); highSynth = lowSynth = null; }
 
     if (headerBell) {
@@ -58,12 +45,10 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Start Tone on first user gesture
     document.body.addEventListener('click', () => { try { if (Tone && Tone.start) Tone.start(); } catch (e) {} }, { once: true });
   }
   function playSound(synth, note = 'C5', duration = '8n') { if (!synth || !soundEnabled) return; try { synth.triggerAttackRelease(note, duration); } catch (e) {} }
 
-  // --- Inline icon helper ---
   function createIconSvg(name) {
     if (window.feather && window.feather.icons && window.feather.icons[name]) {
       try { return window.feather.icons[name].toSvg({ class: 'icon' }); }
@@ -80,7 +65,6 @@ document.addEventListener('DOMContentLoaded', () => {
     chart: createIconSvg('bar-chart-2'),
   };
 
-  // --- Render sector lists (block updates acceptable) ---
   function renderSectorList(container, items) {
     if (!container) return;
     let html = '';
@@ -95,7 +79,6 @@ document.addEventListener('DOMContentLoaded', () => {
     container.innerHTML = html;
   }
 
-  // simple escape helper for inserted strings (defensive)
   function escapeHtml(str) {
     if (str == null) return '';
     return String(str).replace(/[&<>"']/g, function (m) {
@@ -103,14 +86,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // --- Highlight & vibration (with cooldown) ---
   function triggerHighlightVibrate(node, stock, type) {
     if (!node || !stock || !stock.symbol) return;
     const sym = stock.symbol;
     const prevG = node.classList.contains('highlight-gainer');
     const prevL = node.classList.contains('highlight-loser');
 
-    // criteria: open == low => gainer signal, open == high => loser signal (as requested)
     const isGainer = (type === 'gainer' && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.low);
     const isLoser  = (type === 'loser'  && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.high);
 
@@ -128,10 +109,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (rowBell) rowBell.classList.add('vibrating');
       if (headerBell) headerBell.classList.add('vibrating');
 
-      // device vibrate if available
       if (navigator.vibrate) { try { navigator.vibrate([180, 80, 180]); } catch (e) {} }
 
-      // play sound
       if (typeof Tone !== 'undefined' && soundEnabled) {
         if (isGainer && highSynth) playSound(highSynth, 'C6', '16n');
         if (isLoser  && lowSynth)  playSound(lowSynth, 'C3', '16n');
@@ -145,18 +124,15 @@ document.addEventListener('DOMContentLoaded', () => {
       }, 1400);
     }
 
-    // clear bell when not highlighted
     if (!isGainer && !isLoser && rowBell) rowBell.classList.remove('vibrating');
   }
 
-  // --- Per-row chart initialization ---
   function initMiniChart(containerEl, stockSymbol, options = {}) {
     if (!containerEl || !stockSymbol) return;
     if (containerEl.dataset.chartInited) return;
     const width = options.width || containerEl.clientWidth || 280;
     const height = options.height || 120;
 
-    // prefer TradingView widget
     if (window.TradingView && typeof window.TradingView.widget === 'function') {
       try {
         const widgetOptions = {
@@ -199,7 +175,6 @@ document.addEventListener('DOMContentLoaded', () => {
         console.warn('Chartink iframe init failed', e);
       }
     } else {
-      // fallback: link to TradingView chart
       const a = document.createElement('a');
       a.href = `https://www.tradingview.com/chart/?symbol=NSE:${stockSymbol}`;
       a.target = '_blank';
@@ -210,12 +185,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // --- Minimal-diff stock renderer (reuses nodes, updates text only) ---
   function renderStockList(containerEl, items, type) {
     if (!containerEl) return;
     items = items || [];
 
-    // map existing nodes by symbol
     const existing = new Map();
     containerEl.querySelectorAll('.stock-card').forEach(n => {
       const sym = n.getAttribute('data-symbol');
@@ -223,7 +196,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function createCard(stock) {
-      // prepare safe fields
       const symbol = (stock.symbol || '').toString().trim();
       const displayName = (stock.name || stock.display_name || stock.company || '').toString().trim();
       const nameToShow = displayName || symbol;
@@ -283,7 +255,6 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       `;
 
-      // If original data lacked a readable name, mark card for CSS fallback
       if (!displayName) wrapper.setAttribute('data-force-visible', 'true');
 
       return wrapper;
@@ -291,14 +262,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const frag = document.createDocumentFragment();
 
-    // Iterate through incoming items in order and update/create nodes
     items.forEach(stock => {
       const key = (stock.symbol || '').toString().trim();
       if (!key) return;
       const node = existing.get(key);
 
       if (node) {
-        // Update in-place fields to avoid DOM reflow
         const nameEl = node.querySelector('.stock-name');
         const symEl = node.querySelector('.stock-symbol');
         const changeEl = node.querySelector('.stock-change');
@@ -313,7 +282,6 @@ document.addEventListener('DOMContentLoaded', () => {
           nameEl.textContent = nameToShow;
           nameEl.setAttribute('title', nameToShow);
         } else if (!nameEl) {
-          // If some older card lacks stock-name, add it
           const meta = node.querySelector('.stock-meta') || node;
           const newName = document.createElement('div');
           newName.className = 'stock-name';
@@ -335,7 +303,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (sectorEl && sectorEl.textContent !== (stock.sector || '')) sectorEl.textContent = (stock.sector || '');
 
-        // Manage signal badge presence
         const existingSignal = node.querySelector('.signal-badge');
         const shouldSignal = (type === 'gainer' && stock.open > 0 && stock.open === stock.low) || (type === 'loser' && stock.open > 0 && stock.open === stock.high);
         if (shouldSignal && !existingSignal) {
@@ -345,41 +312,31 @@ document.addEventListener('DOMContentLoaded', () => {
           existingSignal.remove();
         }
 
-        // Ensure chart exists for existing node
         const chartContainer = node.querySelector('.stock-chart-container');
-        if (chartContainer && !chartContainer.dataset.chartInited) {
-          initMiniChart(chartContainer, key, { width: chartContainer.clientWidth || 280, height: 120, interval: '5' });
-        }
+        if (chartContainer && !chartContainer.dataset.chartInited) initMiniChart(chartContainer, key, { width: chartContainer.clientWidth || 280, height: 120, interval: '5' });
 
-        // Highlight & vibrate if needed
         try { triggerHighlightVibrate(node, stock, type); } catch (e) { console.warn(e); }
 
         existing.delete(key);
         frag.appendChild(node);
 
       } else {
-        // Create new node
         const newNode = createCard(stock);
         frag.appendChild(newNode);
 
-        // init chart for new node
         const chartContainer = newNode.querySelector('.stock-chart-container');
         if (chartContainer) initMiniChart(chartContainer, stock.symbol, { width: 280, height: 120, interval: '5' });
 
-        // highlight/vibrate for new node
         try { triggerHighlightVibrate(newNode, stock, type); } catch (e) { console.warn(e); }
       }
     });
 
-    // Remove leftover nodes not present in new data
     existing.forEach(n => n.remove());
 
-    // Single DOM write
     containerEl.innerHTML = '';
     containerEl.appendChild(frag);
   }
 
-  // --- Fetch + render with guard ---
   async function updateFoDashboardData() {
     if (isUpdating) return;
     isUpdating = true;
@@ -399,13 +356,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // --- Event delegation for trade forms & clicks in main content ---
   if (mainContent) {
     mainContent.addEventListener('click', (ev) => {
       const btn = ev.target.closest('button, a');
       if (!btn) return;
 
-      // trade forms (buttons inside form)
       if (btn.closest('.trade-form') || btn.matches('.trade-form button')) {
         ev.preventDefault();
         const button = btn.closest('button') || btn;
@@ -432,12 +387,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         return;
       }
-
-      // clicking symbol hover could open TradingView tooltip or a popup - not handled here
     });
   }
 
-  // --- Hover pause/resume to freeze a card while interacting (safe) ---
   function startPolling() { if (!pollingHandle) pollingHandle = setInterval(updateFoDashboardData, POLLING_MS); }
   function stopPolling() { if (pollingHandle) { clearInterval(pollingHandle); pollingHandle = null; } }
 
@@ -453,10 +405,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }, true);
   }
 
-  // --- Start polling immediately ---
   updateFoDashboardData();
   startPolling();
 
-  // Expose update function for debugging if desired
   window.updateFoDashboardData = updateFoDashboardData;
 });

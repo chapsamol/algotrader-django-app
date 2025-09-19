@@ -2,7 +2,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>F&O Dashboard — Fixed</title>
+    <title>F&O Dashboard</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,35 +13,24 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
     <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
 
-    <!-- Minimal, targeted overrides to fix \"stock-name hidden\" issues.
-         These rules are written with high specificity and conservative !important fallbacks
-         so they will override most accidental rules in fo_dashboard.css without editing it.
-         Move to fo_dashboard.css if you prefer. -->
+    <!-- Small, safe inline rules: keep card display as block and ensure name visibility -->
     <style>
-      /* Preserve previous perf hints */
       .stock-card {
         backface-visibility: hidden;
         transform: translateZ(0);
         will-change: transform, opacity;
-      }
-      .stock-card .stock-change, .stock-card .stock-ltp, .stock-card .stock-highlow {
-        transition: none;
-      }
-
-      /* ===== Fix: make stock name visible and prevent clipping ===== */
-      .four-column-grid .card #fno-gainers .stock-card,
-      .four-column-grid .card #fno-losers .stock-card,
-      .stock-card {
+        display: block !important; /* IMPORTANT: keep block so inner .stock-row controls layout */
         position: relative !important;
-        display: flex !important;
-        align-items: center !important;
-        gap: 0.6rem !important;
         padding: 0.6rem 0.75rem !important;
         min-height: 48px !important;
         z-index: 1 !important;
-        color: var(--text-primary, #111) !important;
         background-clip: padding-box !important;
         overflow: visible !important;
+      }
+      .stock-card .stock-change,
+      .stock-card .stock-ltp,
+      .stock-card .stock-highlow {
+        transition: none;
       }
 
       .stock-card .stock-meta {
@@ -49,12 +38,11 @@
         flex-direction: column !important;
         flex: 1 1 auto !important;
         min-width: 0;
-        overflow: visible !important;
       }
 
       .stock-card .stock-name,
       .stock-card .stock-symbol {
-        color: var(--text-primary, #111) !important;
+        color: var(--md-sys-color-on-surface) !important;
         font-weight: 600 !important;
         font-size: 0.95rem !important;
         line-height: 1.1 !important;
@@ -73,18 +61,14 @@
         z-index: 2 !important;
       }
 
-      .stock-card .stock-name * {
-        display: inline !important;
-        visibility: visible !important;
-      }
-
-      .stock-card[data-force-visible="true"] .stock-name {
+      .stock-card[data-force-visible="true"] .stock-name,
+      .stock-card[data-force-visible="true"] .stock-symbol {
         display: block !important;
         visibility: visible !important;
         opacity: 1 !important;
       }
 
-      @media (max-width: 720px) {
+      @media (max-width:720px) {
         .stock-card .stock-name { max-width: 140px !important; }
       }
     </style>
@@ -107,9 +91,7 @@
 
   <nav class="user-info" aria-label="User actions">
     <a href="{% url 'dashboard' %}" class="btn-pill" title="Back to Dashboard"><i data-feather="home" class="icon"></i>Dashboard</a>
-
     <a href="{% url 'academy' %}" class="btn-pill" title="Academy"><i data-feather="book-open" class="icon"></i>Academy</a>
-
     <a href="{% url 'volatility_scanner' %}" class="btn-pill" title="Scanners"><i data-feather="search" class="icon"></i>Scanners</a>
 
     <div class="notification" id="notification-bell" title="Notifications" role="button" aria-pressed="false">
@@ -168,10 +150,10 @@
             </div>
         </div>
 
-        <!-- Example stock card template (commented). fo_dashboard.js should render cards like this. -->
+        <!-- Example stock card (commented). NOTE: do not use Django's {% static %} here to avoid manifest errors -->
         <!--
         <div class="stock-card" role="button" tabindex="0" data-symbol="RELIANCE">
-          <div class="stock-logo" aria-hidden="true"><img src="{% static 'images/ticker_placeholder.svg' %}" alt=""></div>
+          <div class="stock-logo" aria-hidden="true"><img src="/static/images/ticker_placeholder.svg" alt=""></div>
           <div class="stock-meta">
             <div class="stock-name">Reliance Industries</div>
             <div class="stock-symbol">RELIANCE</div>
@@ -194,14 +176,13 @@
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
 
-    <!-- Expose canonical endpoints and token on window so the inline script can read them -->
     <script>
       window.foDashboardDataUrl = "{% url 'get_fo_dashboard_data' %}";
       window.placeFoTradeUrl = "{% url 'place_manual_fo_trade' %}";
       window.csrfToken = "{{ csrf_token }}";
     </script>
 
-    <!-- Small defensive script: if stock-name is empty/hidden at render time, copy symbol into name so users still see text. -->
+    <!-- defensive one-time helper to populate missing .stock-name from symbol if present -->
     <script>
       document.addEventListener('DOMContentLoaded', () => {
         function unhideStockNames() {

@@ -1,5 +1,5 @@
 /* fo_dashboard.css
-   Full file (original styles + fixes to ensure stock/company name is visible)
+   Full site styles for F&O dashboard (include as static/css/fo_dashboard.css)
 */
 
 /* --- Google Material Design Inspired Color & Style System --- */
@@ -141,7 +141,6 @@ body{
 .stock-card + .stock-card { margin-top: 0.6rem; }
 
 /* --- Header --- */
-/* ===== Modern header redesign (paste into fo_dashboard.css) ===== */
 
 /* header container */
 .header {
@@ -393,7 +392,6 @@ body{
 .signal-badge.loser{ background: linear-gradient(90deg, rgba(255,107,107,0.10), rgba(255,107,107,0.03)); color:var(--md-sys-color-negative); border-color: rgba(255,107,107,0.12) }
 
 /* --- Highlight states (requested) --- */
-/* Gainer highlight: open == low */
 .stock-card.highlight-gainer{
   background: linear-gradient(90deg, rgba(32,209,166,0.06), rgba(32,209,166,0.02));
   border: 1px solid rgba(32,209,166,0.28);
@@ -407,7 +405,6 @@ body{
   100%{ box-shadow: 0 6px 18px rgba(32,209,166,0.06) }
 }
 
-/* Loser highlight: open == high */
 .stock-card.highlight-loser{
   background: linear-gradient(90deg, rgba(255,107,107,0.05), rgba(255,107,107,0.02));
   border: 1px solid rgba(255,107,107,0.25);
@@ -501,39 +498,35 @@ body{
 
 /* ===== Fix: ensure stock/company name is visible & not clipped ===== */
 .stock-name {
-  display: block;                        /* visible block row for the company name */
+  display: block;
   font-family: var(--font-primary);
   font-weight: 600;
   font-size: 0.98rem;
   line-height: 1.1;
-  color: var(--md-sys-color-on-surface) !important; /* force readable color */
+  color: var(--md-sys-color-on-surface) !important;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;                        /* let parent control width */
+  max-width: 100%;
   margin-bottom: 2px;
   visibility: visible !important;
   opacity: 1 !important;
-  text-indent: 0 !important;              /* undo any negative-indent tricks */
+  text-indent: 0 !important;
 }
 
-/* make sure symbol text doesn't steal visibility from name */
-.stock-title { 
-  /* the JS sets column layout inline for versions with .stock-name; keep this safe */
+.stock-title {
   align-items: flex-start;
   gap: 6px;
 }
 
-/* symbol area: allow symbol to truncate but not overlap the name */
 .symbol, .stock-symbol {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;             /* allow truncation when needed */
+  min-width: 0;
   max-width: 100%;
 }
 
-/* symbol-hover fallback: ensure it is truncated without hiding the name */
 .symbol .symbol-hover,
 .stock-symbol,
 .symbol-hover {
@@ -541,10 +534,9 @@ body{
   overflow: hidden;
   text-overflow: ellipsis;
   display: inline-block;
-  max-width: 220px;        /* same as existing rule, safe default */
+  max-width: 220px;
 }
 
-/* If some inline script accidentally set display:none or visibility:hidden, unhide */
 .stock-card[data-force-visible="true"] .stock-name,
 .stock-card[data-force-visible="true"] .stock-symbol {
   display: block !important;
@@ -552,7 +544,6 @@ body{
   opacity: 1 !important;
 }
 
-/* Small responsive adjustment for phones */
 @media (max-width: 720px) {
   .stock-name { max-width: calc(100% - 12px); font-size: 0.95rem; }
   .symbol .symbol-hover { max-width: 120px; }
