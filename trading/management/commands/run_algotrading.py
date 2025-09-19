@@ -409,25 +409,12 @@ class TradingClient:
                         if not stock_data:
                             continue
 
-                        # === Strict per-symbol fresh read from Redis ===
-                        try:
-                            latest_raw = redis_client.hget('live_ohlc_data', symbol)
-                            if latest_raw:
-                                latest_stock = json.loads(latest_raw.decode('utf-8') if isinstance(latest_raw, bytes) else latest_raw)
-                            else:
-                                # If per-symbol read failed, skip to avoid stale decisions
-                                logger.debug(f"ALGO ({self.account.user.username}): No per-symbol data for {symbol} in Redis. Skipping.")
-                                continue
-                        except Exception as e:
-                            logger.error(f"ALGO ({self.account.user.username}): Error parsing Redis data for {symbol}: {e}", exc_info=True)
-                            continue
-
                         # Use latest_stock values from Redis for strict checks
-                        ltp = latest_stock.get('ltp', 0)
-                        open_price = latest_stock.get('open', 0)
-                        high = latest_stock.get('high', float('-inf'))
-                        low = latest_stock.get('low', float('inf'))
-                        volume = latest_stock.get('volume', 0)
+                        ltp = stock_data.get('ltp', 0)
+                        open_price = stock_data.get('open', 0)
+                        high = stock_data.get('high', float('-inf'))
+                        low = stock_data.get('low', float('inf'))
+                        volume = stock_data.get('volume', 0)
 
                         is_breakout = ltp >= high
                         # keep your strict equality check for open == low
@@ -487,24 +474,13 @@ class TradingClient:
                         if not stock_data:
                             continue
 
-                        # === Strict per-symbol fresh read from Redis ===
-                        try:
-                            latest_raw = redis_client.hget('live_ohlc_data', symbol)
-                            if latest_raw:
-                                latest_stock = json.loads(latest_raw.decode('utf-8') if isinstance(latest_raw, bytes) else latest_raw)
-                            else:
-                                logger.debug(f"ALGO ({self.account.user.username}): No per-symbol data for {symbol} in Redis. Skipping.")
-                                continue
-                        except Exception as e:
-                            logger.error(f"ALGO ({self.account.user.username}): Error parsing Redis data for {symbol}: {e}", exc_info=True)
-                            continue
 
                         # Use latest_stock values from Redis for strict checks
-                        ltp = latest_stock.get('ltp', 0)
-                        open_price = latest_stock.get('open', 0)
-                        high = latest_stock.get('high', float('-inf'))
-                        low = latest_stock.get('low', float('inf'))
-                        volume = latest_stock.get('volume', 0)
+                        ltp = stock_data.get('ltp', 0)
+                        open_price = stock_data.get('open', 0)
+                        high = stock_data.get('high', float('-inf'))
+                        low = stock_data.get('low', float('inf'))
+                        volume = stock_data.get('volume', 0)
 
                         is_breakdown = ltp <= low
                         is_open_high = open_price > 0 and open_price == high
