@@ -7,7 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" type="text/css" href="{% static 'css/fo_dashboard.css' %}">
     <script src="https://unpkg.com/feather-icons"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
@@ -55,6 +55,11 @@
       <span class="badge" id="notification-count">3</span>
     </div>
 
+    <!-- New: Theme Toggle Button -->
+    <button id="theme-toggle" class="btn-pill" title="Toggle Theme" aria-label="Toggle light/dark mode">
+      <i data-feather="moon" class="icon theme-icon"></i> Theme
+    </button>
+
     <div class="dropdown">
       <button class="btn-pill" title="Help"><i data-feather="help-circle" class="icon"></i> Help</button>
       <div class="dropdown-content">
@@ -86,6 +91,26 @@
                 <span>7749995311</span>
             </div>
         </a>
+
+        <!-- New: Filter/Sort Section -->
+        <div class="filter-sort-section">
+          <label for="sort-gainers">Sort Gainers By:</label>
+          <select id="sort-gainers">
+            <option value="change">Change %</option>
+            <option value="ltp">LTP</option>
+          </select>
+          <label for="sort-losers">Sort Losers By:</label>
+          <select id="sort-losers">
+            <option value="change">Change %</option>
+            <option value="ltp">LTP</option>
+          </select>
+          <button id="apply-sort" class="btn">Apply</button>
+        </div>
+
+        <!-- New: Last Updated Indicator -->
+        <div id="last-updated" class="last-updated" style="text-align: center; margin-bottom: 1rem; font-size: 0.9rem; color: var(--md-sys-color-on-surface-variant);">
+          Last updated: Loading...
+        </div>
         
         <div class="four-column-grid">
             <div class="card">
@@ -109,7 +134,7 @@
         <div id="tv-tooltip"></div>
     </main>
     
-    <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
+    <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--md-sys-color-on-surface-variant); font-size: 0.9rem;">
         <div style="margin-bottom: 0.5rem;">
             <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Terms & Conditions</a>
             <a href="{% url 'privacy_policy' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Privacy Policy</a>
