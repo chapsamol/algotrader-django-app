@@ -2670,13 +2670,10 @@ def place_manual_fo_trade(request):
         kite = get_kite(primary_account)
         
         try:
-            # --- Place Future or Option Trade ---
             if trade_type == 'FUTURE':
-                # Logic for Futures is similar to Cash but with F&O instruments
                 instruments = kite.instruments("NFO")
                 today = date.today()
                 
-                # Find the nearest future expiry
                 future_instruments = [inst for inst in instruments if inst['name'] == symbol and inst['instrument_type'] == 'FUT' and inst['expiry'] >= today]
                 if not future_instruments:
                     raise Exception(f"No future contracts found for {symbol}.")
@@ -2715,7 +2712,6 @@ def place_manual_fo_trade(request):
                 stock_ltp_data = kite.ltp(f"NSE:{symbol}")
                 stock_ltp = stock_ltp_data[f"NSE:{symbol}"]["last_price"]
                 
-                # Use the utility function to find the best option contract
                 option_symbol, _, lot_size = find_best_option_contract(
                     primary_account,
                     symbol,
@@ -2735,11 +2731,13 @@ def place_manual_fo_trade(request):
                     
                 quantity = primary_account.manual_option_lots * lot_size
                 
+                transaction_type_from_form = request.POST.get('transaction_type')
+
                 order_id, final_status, avg_price, msg = place_option_order_with_retry(
                     kite,
                     tradingsymbol=option_symbol,
                     quantity=quantity,
-                    transaction_type=kite.TRANSACTION_TYPE_BUY,
+                    transaction_type=transaction_type_from_form,
                     product_type=kite.PRODUCT_MIS
                 )
                 
@@ -2747,7 +2745,7 @@ def place_manual_fo_trade(request):
                     AlgoTrade.objects.create(
                         account=primary_account,
                         symbol=option_symbol,
-                        transaction_type='BUY',
+                        transaction_type=transaction_type_from_form,
                         trade_type='OPTION',
                         quantity=quantity,
                         entry_order_id=order_id,
@@ -2755,7 +2753,7 @@ def place_manual_fo_trade(request):
                         entry_price=avg_price,
                         trade_group_id=uuid.uuid4().hex
                     )
-                    messages.success(request, f"Option BUY order for {option_symbol} executed.")
+                    messages.success(request, f"Option {transaction_type_from_form} order for {option_symbol} executed.")
                 else:
                     raise Exception(f"Order failed: {msg}")
                     
@@ -2769,12 +2767,13 @@ def fo_dashboard(request, extra_path=None):
     """Renders the dedicated F&O dashboard page."""
     context = {}
     return render(request, 'trading/fo_dashboard.html', context)
+
 @csrf_exempt
 def get_fo_dashboard_data(request):
     """
-    API endpoint to get the F&O dashboard data from Redis.
-    FIX: Now correctly filters a global list of top performers
-    to include only F&O-eligible stocks.
+    API endpoint to get the F&O dashboard data.
+    This function now prioritizes fetching data from Redis and falls back to
+    the database if the Redis cache is not available or empty.
     """
     data = {
         'top_sectors': [],
@@ -2784,43 +2783,79 @@ def get_fo_dashboard_data(request):
     }
     
     try:
-        # Fetch the complete, pre-calculated lists of top performers from Redis.
-        # These keys are assumed to be populated by a separate background process.
-        top_gainers_raw = redis_client.get('top_gainers')
-        top_losers_raw = redis_client.get('top_losers')
-        top_sectors_raw = redis_client.get('top_sectors')
-        bottom_sectors_raw = redis_client.get('bottom_sectors')
+        # First, attempt to fetch from Redis cache for quick retrieval
+        if redis_client:
+            top_sectors_raw = redis_client.get('top_sectors')
+            bottom_sectors_raw = redis_client.get('bottom_sectors')
+            fno_gainers_raw = redis_client.get('fno_gainers')
+            fno_losers_raw = redis_client.get('fno_losers')
 
-        # Deserialize the JSON data
-        all_gainers = json.loads(top_gainers_raw) if top_gainers_raw else []
-        all_losers = json.loads(top_losers_raw) if top_losers_raw else []
-        data['top_sectors'] = json.loads(top_sectors_raw) if top_sectors_raw else []
-        data['bottom_sectors'] = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
+            if top_sectors_raw and bottom_sectors_raw and fno_gainers_raw and fno_losers_raw:
+                data['top_sectors'] = json.loads(top_sectors_raw)
+                data['bottom_sectors'] = json.loads(bottom_sectors_raw)
+                data['fno_gainers'] = json.loads(fno_gainers_raw)
+                data['fno_losers'] = json.loads(fno_losers_raw)
+                logger.info("F&O dashboard data fetched from Redis cache.")
+                return JsonResponse(data)
+
+        # If cache is empty or not available, fall back to the database
+        logger.warning("Redis cache is empty or unavailable. Falling back to database query.")
         
-        # Filter the lists to include only F&O-eligible stocks
+        # Fetch the latest timestamp available in the CandleStick data
+        latest_timestamp = CandleStick.objects.aggregate(Max('timestamp'))['timestamp__max']
+        
+        if not latest_timestamp:
+            return JsonResponse(data)
+            
+        # Get all candles for the latest timestamp
+        latest_candles = CandleStick.objects.filter(timestamp=latest_timestamp)
+        
+        # Build lists of gainers and losers
+        all_stocks_data = []
+        for candle in latest_candles:
+            if candle.open and candle.open != 0:
+                change_pct = ((candle.close - candle.open) / candle.open) * 100
+            else:
+                change_pct = 0
+
+            stock_info = {
+                'symbol': candle.symbol,
+                'price': candle.close,
+                'open': candle.open,
+                'high': candle.high,
+                'low': candle.low,
+                'change': change_pct
+            }
+            all_stocks_data.append(stock_info)
+
+        # Filter for F&O stocks and categorize
         fno_gainers = [
-            stock for stock in all_gainers
-            if stock.get('symbol') in settings.SIMULATION_FNO_STOCKS
+            s for s in all_stocks_data 
+            if s['symbol'] in settings.SIMULATION_FNO_STOCKS and s['change'] >= 0
         ]
-        
         fno_losers = [
-            stock for stock in all_losers
-            if stock.get('symbol') in settings.SIMULATION_FNO_STOCKS
+            s for s in all_stocks_data 
+            if s['symbol'] in settings.SIMULATION_FNO_STOCKS and s['change'] < 0
         ]
-        
-        # Remove any stocks that appear in both lists (e.g., if a loser becomes a gainer)
-        gainer_symbols = {stock['symbol'] for stock in fno_gainers}
-        fno_losers = [stock for stock in fno_losers if stock['symbol'] not in gainer_symbols]
 
-        # Sort the lists and limit to the top 10 for display
-        fno_gainers.sort(key=lambda x: x.get('change', 0), reverse=True)
-        fno_losers.sort(key=lambda x: x.get('change', 0))
+        # Sort and limit the lists
+        fno_gainers.sort(key=lambda x: x['change'], reverse=True)
+        fno_losers.sort(key=lambda x: x['change'])
 
         data['fno_gainers'] = fno_gainers[:10]
         data['fno_losers'] = fno_losers[:10]
-
+        
+        # For sectors, since there is no database model, use the mock client as a last resort
+        top_sectors_raw = redis_client.get('top_sectors')
+        bottom_sectors_raw = redis_client.get('bottom_sectors')
+        if top_sectors_raw:
+            data['top_sectors'] = json.loads(top_sectors_raw)
+        if bottom_sectors_raw:
+            data['bottom_sectors'] = json.loads(bottom_sectors_raw)
+            
     except Exception as e:
-        logger.error(f"Error fetching F&O dashboard data: {e}")
-        return JsonResponse({'error': 'Failed to retrieve data'}, status=500)
+        logger.error(f"Error fetching F&O dashboard data: {e}", exc_info=True)
+        # Return an empty but valid JSON response so the client doesn't crash
+        return JsonResponse(data)
 
     return JsonResponse(data)
