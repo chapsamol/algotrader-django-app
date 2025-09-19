@@ -1,18 +1,19 @@
 // fo_dashboard.js
-// Non-flickering F&O dashboard with per-row TradingView chart, highlight & vibrate
-document.addEventListener('DOMContentLoaded', function () {
-
-  // One-time feather replacement for static icons
+// F&O dashboard: minimal-diff updates + per-row mini charts + highlight + vibration
+document.addEventListener('DOMContentLoaded', () => {
+  // Try one-time feather.replace for static header/icons
   if (typeof feather !== 'undefined') {
-    try { feather.replace(); } catch (e) { console.warn('feather.replace() error', e); }
+    try { feather.replace(); } catch (e) { console.warn('feather.replace() failed', e); }
   }
 
-  // --- Config injected by template ---
+  // --- Config (injected via template) ---
   const foDashboardDataUrl = window.foDashboardDataUrl;
   const placeFoTradeUrl = window.placeFoTradeUrl;
   const csrfToken = window.csrfToken;
+  // optional Chartink template: e.g. "https://chartink.com/screener/embed/{symbol}" or "https://chartink.com/screener/embed/{exchange_symbol}"
+  const foChartinkTemplate = window.foChartinkTemplate || null;
 
-  // --- DOM containers ---
+  // --- Containers ---
   const topGainingSectorsContainer = document.getElementById('top-gaining-sectors');
   const topFallingSectorsContainer = document.getElementById('top-falling-sectors');
   const fnoGainersContainer = document.getElementById('fno-gainers');
@@ -21,167 +22,203 @@ document.addEventListener('DOMContentLoaded', function () {
   const headerBell = document.getElementById('notification-bell');
 
   // --- Polling & guards ---
-  let dataPollingInterval = null;
-  const pollingIntervalMs = 5000;
+  const POLLING_MS = 5000;
+  let pollingHandle = null;
   let isUpdating = false;
 
-  // --- Tone (audio) setup ---
+  // --- Prevent repeated vibration spamming per symbol ---
+  // store last signaled timestamp (ms) per symbol; only vibrate again after SIGNAL_COOLDOWN_MS
+  const SIGNAL_COOLDOWN_MS = 60 * 1000; // 60s cooldown per symbol
+  const lastSignalAt = new Map();
+
+  // --- Tone / sound setup (optional) ---
   let soundEnabled = true;
   let highSynth = null, lowSynth = null;
   if (typeof Tone !== 'undefined') {
     try {
-      highSynth = new Tone.Synth({ oscillator:{type:'sine'}, envelope:{attack:0.01,decay:0.2,sustain:0.1,release:0.5} }).toDestination();
-      lowSynth  = new Tone.Synth({ oscillator:{type:'triangle'}, envelope:{attack:0.01,decay:0.2,sustain:0.1,release:0.5} }).toDestination();
-    } catch(e){ console.warn('Tone init failed', e); highSynth = lowSynth = null; }
+      highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+      lowSynth  = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+    } catch (e) { console.warn('Tone init failed', e); highSynth = lowSynth = null; }
+
     if (headerBell) {
       headerBell.addEventListener('click', (ev) => {
         soundEnabled = !soundEnabled;
         ev.currentTarget.classList.toggle('active', soundEnabled);
+        ev.currentTarget.classList.toggle('muted', !soundEnabled);
+        // quick feedback
         if (soundEnabled && highSynth) playSound(highSynth, 'C5', '8n');
         else if (!soundEnabled && lowSynth) playSound(lowSynth, 'C3', '8n');
       });
     }
-    document.body.addEventListener('click', () => { try { Tone.start(); } catch(e){} }, { once: true });
-  }
-  function playSound(synth, note='C5', duration='8n'){ if (!soundEnabled || !synth) return; try { synth.triggerAttackRelease(note, duration); } catch(e){} }
 
-  // --- Inline icon helper (avoid calling feather.replace repeatedly) ---
+    // Start Tone on first user gesture
+    document.body.addEventListener('click', () => { try { if (Tone && Tone.start) Tone.start(); } catch (e) {} }, { once: true });
+  }
+  function playSound(synth, note = 'C5', duration = '8n') { if (!synth || !soundEnabled) return; try { synth.triggerAttackRelease(note, duration); } catch (e) {} }
+
+  // --- Inline icon helper ---
   function createIconSvg(name) {
     if (window.feather && window.feather.icons && window.feather.icons[name]) {
-      try { return window.feather.icons[name].toSvg({ class: 'icon' }); } catch(e) { return `<i data-feather="${name}" class="icon"></i>`; }
+      try { return window.feather.icons[name].toSvg({ class: 'icon' }); }
+      catch (e) { return `<i data-feather="${name}" class="icon"></i>`; }
     }
     return `<i data-feather="${name}" class="icon"></i>`;
   }
-  const ICONS = { bell: createIconSvg('bell'), up: createIconSvg('trending-up'), down: createIconSvg('trending-down'), call: createIconSvg('arrow-up-right'), put: createIconSvg('arrow-down-right') };
+  const ICONS = {
+    bell: createIconSvg('bell'),
+    up: createIconSvg('trending-up'),
+    down: createIconSvg('trending-down'),
+    call: createIconSvg('arrow-up-right'),
+    put: createIconSvg('arrow-down-right'),
+    chart: createIconSvg('bar-chart-2'),
+  };
 
-  // --- Render sector lists (still block replace - sectors are stable) ---
+  // --- Render sector lists (block updates acceptable) ---
   function renderSectorList(container, items) {
     if (!container) return;
     let html = '';
     if (items && items.length) {
       items.forEach(s => {
-        const isPositive = (typeof s.change === 'number' && s.change >= 0);
-        const color = isPositive ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
-        const prefix = isPositive ? '+' : '';
+        const isPos = typeof s.change === 'number' && s.change >= 0;
+        const color = isPos ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+        const prefix = isPos ? '+' : '';
         html += `<div class="list-item"><span class="name">${s.symbol}</span><span class="change" style="color:${color}">${prefix}${(s.change||0).toFixed(2)}%</span></div>`;
       });
     } else html = '<p class="empty-state">No Data.</p>';
     container.innerHTML = html;
   }
 
-  // --- Highlight + vibrate function ---
+  // --- Highlight & vibration (with cooldown) ---
   function triggerHighlightVibrate(node, stock, type) {
+    const sym = stock.symbol;
     const prevG = node.classList.contains('highlight-gainer');
     const prevL = node.classList.contains('highlight-loser');
 
-    const isGainerSignal = (type === 'gainer' && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.low);
-    const isLoserSignal  = (type === 'loser'  && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.high);
+    const isGainer = (type === 'gainer' && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.low);
+    const isLoser  = (type === 'loser'  && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.high);
 
-    node.classList.toggle('highlight-gainer', !!isGainerSignal);
-    node.classList.toggle('highlight-loser', !!isLoserSignal);
+    node.classList.toggle('highlight-gainer', !!isGainer);
+    node.classList.toggle('highlight-loser', !!isLoser);
 
     const rowBell = node.querySelector('.stock-alert-bell');
+    const now = Date.now();
 
-    const newlyG = isGainerSignal && !prevG;
-    const newlyL = isLoserSignal && !prevL;
+    const newly = (isGainer && !prevG) || (isLoser && !prevL);
+    const lastAt = lastSignalAt.get(sym) || 0;
+    const allowed = (now - lastAt) > SIGNAL_COOLDOWN_MS;
 
-    if (newlyG || newlyL) {
+    if (newly && allowed) {
       if (rowBell) rowBell.classList.add('vibrating');
       if (headerBell) headerBell.classList.add('vibrating');
-      if (navigator.vibrate) { try { navigator.vibrate([180,80,180]); } catch(e){} }
+
+      // device vibrate if available
+      if (navigator.vibrate) { try { navigator.vibrate([180, 80, 180]); } catch (e) {} }
+
+      // play sound
       if (typeof Tone !== 'undefined' && soundEnabled) {
-        if (newlyG && highSynth) playSound(highSynth, 'C6', '16n');
-        if (newlyL && lowSynth) playSound(lowSynth, 'C3', '16n');
+        if (isGainer && highSynth) playSound(highSynth, 'C6', '16n');
+        if (isLoser  && lowSynth)  playSound(lowSynth, 'C3', '16n');
       }
-      setTimeout(()=>{ if (rowBell) rowBell.classList.remove('vibrating'); if (headerBell) headerBell.classList.remove('vibrating'); }, 1400);
-    } else if (!isGainerSignal && !isLoserSignal) {
-      if (rowBell) rowBell.classList.remove('vibrating');
+
+      lastSignalAt.set(sym, now);
+
+      setTimeout(() => {
+        if (rowBell) rowBell.classList.remove('vibrating');
+        if (headerBell) headerBell.classList.remove('vibrating');
+      }, 1400);
     }
+
+    // clear bell when not highlighted
+    if (!isGainer && !isLoser && rowBell) rowBell.classList.remove('vibrating');
   }
 
-  // --- TradingView Chart init per-card ---
-  // Creates a small trading chart inside containerEl with unique id.
-  // Note: heavy if you create hundreds of widgets; consider limiting to top N cards if needed.
-  function initTradingViewMiniChart(containerEl, symbol, opts = {}) {
-    // containerEl: DOM element where chart will be injected
-    // symbol: e.g. 'NSE:RELIANCE' or 'NSE:NIFTY'
-    // opts: { width, height, interval }
+  // --- Per-row chart initialization ---
+  // Uses TradingView widget if available. Fallback: Chartink iframe if foChartinkTemplate is provided.
+  function initMiniChart(containerEl, stockSymbol, options = {}) {
     if (!containerEl) return;
-    if (containerEl.dataset.tvInit) return; // already initialized
-
-    const width = opts.width || 280;
-    const height = opts.height || 120;
-    const interval = opts.interval || '5'; // 5-minute default
-
-    // create placeholder div with unique id
-    const id = `tv-${symbol.replace(/[:\/\s]/g,'_')}-${Math.random().toString(36).slice(2,8)}`;
-    const chartWrapper = document.createElement('div');
-    chartWrapper.id = id;
-    chartWrapper.style.width = `${width}px`;
-    chartWrapper.style.height = `${height}px`;
-    chartWrapper.className = 'tv-mini-chart';
-    containerEl.appendChild(chartWrapper);
-
-    // if TradingView library is loaded, create widget
+    if (containerEl.dataset.chartInited) return;
+    const width = options.width || containerEl.clientWidth || 280;
+    const height = options.height || options.height || 120;
+    // prefer TradingView widget
     if (window.TradingView && typeof window.TradingView.widget === 'function') {
       try {
-        new TradingView.widget({
-          "container_id": id,
-          "width": width,
-          "height": height,
-          "symbol": symbol,
-          "interval": interval,
-          "timezone": "Asia/Kolkata",
-          "theme": "dark",
-          "style": "1",
-          "locale": "en",
-          "enable_publishing": false,
-          "hide_side_toolbar": true,
-          "allow_symbol_change": false,
-          "withdateranges": false,
-          "details": false,
-          "hideideas": true,
-          "studies": [],
-        });
-        containerEl.dataset.tvInit = '1';
+        const widgetOptions = {
+          container_id: `tv-${stockSymbol.replace(/[:\/\s]/g,'_')}-${Math.random().toString(36).slice(2,7)}`,
+          width, height,
+          symbol: `NSE:${stockSymbol}`,
+          interval: options.interval || '5',
+          timezone: 'Asia/Kolkata',
+          theme: 'dark',
+          style: '1',
+          toolbar_bg: 'rgba(0,0,0,0)',
+          hide_side_toolbar: true,
+          allow_symbol_change: false,
+          details: false,
+          withdateranges: false,
+          studies: []
+        };
+        // create wrapper
+        const tvDiv = document.createElement('div');
+        tvDiv.id = widgetOptions.container_id;
+        tvDiv.style.width = `${width}px`;
+        tvDiv.style.height = `${height}px`;
+        containerEl.appendChild(tvDiv);
+        new TradingView.widget(widgetOptions);
+        containerEl.dataset.chartInited = 'tv';
       } catch (e) {
-        console.warn('TV widget init failed for', symbol, e);
+        console.warn('TradingView mini chart init failed for', stockSymbol, e);
+      }
+    } else if (foChartinkTemplate) {
+      // if Chartink template provided, replace placeholder
+      try {
+        // support placeholders: {symbol} or {exchange_symbol} (exchange default NSE)
+        let src = foChartinkTemplate.replace('{symbol}', stockSymbol).replace('{exchange_symbol}', `NSE:${stockSymbol}`);
+        const iframe = document.createElement('iframe');
+        iframe.src = src;
+        iframe.width = width;
+        iframe.height = height;
+        iframe.style.border = 'none';
+        iframe.setAttribute('loading', 'lazy');
+        containerEl.appendChild(iframe);
+        containerEl.dataset.chartInited = 'chartink';
+      } catch (e) {
+        console.warn('Chartink iframe init failed', e);
       }
     } else {
-      // Fallback: if TradingView not ready, insert a link or an iframe to Chartink/TradingView snapshot
-      // Example Chartink embed (uncomment and adapt your chartink URL if you prefer):
-      // const iframe = document.createElement('iframe');
-      // iframe.src = `https://chartink.com/screener/chart/${symbol.replace('NSE:','')}`; // adapt as needed
-      // iframe.width = width; iframe.height = height; iframe.style.border = 'none';
-      // containerEl.appendChild(iframe);
-      containerEl.dataset.tvInit = '0';
+      // fallback: link to TradingView chart
+      const a = document.createElement('a');
+      a.href = `https://www.tradingview.com/chart/?symbol=NSE:${stockSymbol}`;
+      a.target = '_blank';
+      a.textContent = 'Open Chart';
+      a.className = 'btn btn-secondary';
+      containerEl.appendChild(a);
+      containerEl.dataset.chartInited = 'link';
     }
   }
 
-  // --- Efficient stock list renderer (minimal diff) ---
-  function renderStockList(container, items, type) {
-    if (!container) return;
+  // --- Minimal-diff stock renderer (reuses nodes, updates text only) ---
+  function renderStockList(containerEl, items, type) {
+    if (!containerEl) return;
     items = items || [];
 
-    const existingNodes = new Map();
-    container.querySelectorAll('.stock-card').forEach(n => {
+    // existing nodes map
+    const existing = new Map();
+    containerEl.querySelectorAll('.stock-card').forEach(n => {
       const sym = n.getAttribute('data-symbol');
-      if (sym) existingNodes.set(sym, n);
+      if (sym) existing.set(sym, n);
     });
 
-    function createStockCard(stock, type) {
+    function createCard(stock) {
       const changeColor = (type === 'gainer') ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
       const changePrefix = (type === 'gainer') ? '+' : '';
       const signalBadge = (type === 'gainer' && stock.open > 0 && stock.open === stock.low) ? `<span class="signal-badge gainer">O=L</span>` :
                           (type === 'loser'  && stock.open > 0 && stock.open === stock.high) ? `<span class="signal-badge loser">O=H</span>` : '';
-
       const highLowText = (type === 'gainer') ? `H: ${(stock.high||0).toFixed(2)}` : `L: ${(stock.low||0).toFixed(2)}`;
 
       const wrapper = document.createElement('div');
       wrapper.className = 'stock-card';
       wrapper.setAttribute('data-symbol', stock.symbol);
 
-      // minimal structure: left = title/info; right = small tv chart container
       wrapper.innerHTML = `
         <div class="stock-row" style="display:flex;gap:12px;align-items:flex-start;">
           <div class="stock-meta" style="flex:1;">
@@ -199,36 +236,21 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="actions">
               <form class="trade-form" method="post" style="display:inline-block;">
                 <input type="hidden" name="symbol" value="${stock.symbol}">
-                <input type="hidden" name="transaction_type" value="BUY">
+                <input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
                 <input type="hidden" name="trade_type" value="FUTURE">
-                <button type="submit" class="btn btn-buy">${ICONS.up} Buy</button>
+                <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}">${ICONS.up} ${type === 'gainer' ? 'Buy' : 'Sell'}</button>
               </form>
               <form class="trade-form" method="post" style="display:inline-block;">
                 <input type="hidden" name="symbol" value="${stock.symbol}">
-                <input type="hidden" name="transaction_type" value="SELL">
-                <input type="hidden" name="trade_type" value="FUTURE">
-                <button type="submit" class="btn btn-sell">${ICONS.down} Sell</button>
-              </form>
-              <form class="trade-form" method="post" style="display:inline-block;">
-                <input type="hidden" name="symbol" value="${stock.symbol}">
+                <input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
                 <input type="hidden" name="transaction_type" value="BUY">
-                <input type="hidden" name="option_type" value="CE">
                 <input type="hidden" name="trade_type" value="OPTION">
-                <button type="submit" class="btn btn-primary">${ICONS.call} Call</button>
+                <button type="submit" class="btn btn-purple">${ICONS.call} ${type === 'gainer' ? 'Call' : 'Put'}</button>
               </form>
-              <form class="trade-form" method="post" style="display:inline-block;">
-                <input type="hidden" name="symbol" value="${stock.symbol}">
-                <input type="hidden" name="transaction_type" value="BUY">
-                <input type="hidden" name="option_type" value="PE">
-                <input type="hidden" name="trade_type" value="OPTION">
-                <button type="submit" class="btn btn-purple">${ICONS.put} Put</button>
-              </form>
+              <a class="btn btn-secondary" href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank">${ICONS.chart} Chart</a>
             </div>
           </div>
-
-          <div class="stock-chart-container" style="width:280px;flex:0 0 280px;">
-            <!-- TradingView chart will be appended here (init only once per row) -->
-          </div>
+          <div class="stock-chart-container" style="width:280px;flex:0 0 280px;"></div>
         </div>
       `;
       return wrapper;
@@ -238,144 +260,150 @@ document.addEventListener('DOMContentLoaded', function () {
 
     items.forEach(stock => {
       const key = stock.symbol;
-      const existingNode = existingNodes.get(key);
+      const node = existing.get(key);
 
-      if (existingNode) {
-        // update text fields only
-        const changeEl = existingNode.querySelector('.stock-change');
-        const ltpEl = existingNode.querySelector('.stock-ltp');
-        const highLowEl = existingNode.querySelector('.stock-highlow');
-        const sectorEl = existingNode.querySelector('.sector');
+      if (node) {
+        // update only text nodes
+        const changeEl = node.querySelector('.stock-change');
+        const ltpEl = node.querySelector('.stock-ltp');
+        const highLowEl = node.querySelector('.stock-highlow');
+        const sectorEl = node.querySelector('.sector');
 
-        const changePrefix = (type === 'gainer') ? '+' : '';
-        const desiredChange = `${changePrefix}${(stock.change||0).toFixed(2)}%`;
-        if (changeEl && changeEl.textContent !== desiredChange) changeEl.textContent = desiredChange;
+        const prefix = (type === 'gainer') ? '+' : '';
+        const changeText = `${prefix}${(stock.change||0).toFixed(2)}%`;
+        if (changeEl && changeEl.textContent !== changeText) changeEl.textContent = changeText;
 
-        const desiredLtp = `₹${(stock.ltp||0).toFixed(2)}`;
-        if (ltpEl && ltpEl.textContent !== desiredLtp) ltpEl.textContent = desiredLtp;
+        const ltpText = `₹${(stock.ltp||0).toFixed(2)}`;
+        if (ltpEl && ltpEl.textContent !== ltpText) ltpEl.textContent = ltpText;
 
-        const desiredHighLow = (type === 'gainer') ? `H: ${(stock.high||0).toFixed(2)}` : `L: ${(stock.low||0).toFixed(2)}`;
-        if (highLowEl && highLowEl.textContent !== desiredHighLow) highLowEl.textContent = desiredHighLow;
+        const hlText = (type === 'gainer') ? `H: ${(stock.high||0).toFixed(2)}` : `L: ${(stock.low||0).toFixed(2)}`;
+        if (highLowEl && highLowEl.textContent !== hlText) highLowEl.textContent = hlText;
 
         if (sectorEl && sectorEl.textContent !== (stock.sector || '')) sectorEl.textContent = (stock.sector || '');
 
-        // manage signal badge presence
-        const existingSignal = existingNode.querySelector('.signal-badge');
-        const shouldSignal = (type === 'gainer' && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.low) ||
-                             (type === 'loser'  && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.high);
+        // signal badge add/remove
+        const existingSignal = node.querySelector('.signal-badge');
+        const shouldSignal = (type === 'gainer' && stock.open > 0 && stock.open === stock.low) || (type === 'loser' && stock.open > 0 && stock.open === stock.high);
         if (shouldSignal && !existingSignal) {
-          const symDiv = existingNode.querySelector('.symbol');
+          const symDiv = node.querySelector('.symbol');
           if (symDiv) symDiv.insertAdjacentHTML('beforeend', (type === 'gainer') ? `<span class="signal-badge gainer">O=L</span>` : `<span class="signal-badge loser">O=H</span>`);
         } else if (!shouldSignal && existingSignal) {
           existingSignal.remove();
         }
 
-        // append in order
-        existingNodes.delete(key);
-        frag.appendChild(existingNode);
+        existing.delete(key);
+        frag.appendChild(node);
 
-        // ensure chart exists (init only if not done)
-        const chartContainer = existingNode.querySelector('.stock-chart-container');
-        if (chartContainer && !chartContainer.dataset.tvInit) {
-          initTradingViewMiniChart(chartContainer, `NSE:${stock.symbol}`, { width: chartContainer.clientWidth || 280, height: 120, interval: '5' });
+        // ensure chart exists
+        const chartContainer = node.querySelector('.stock-chart-container');
+        if (chartContainer && !chartContainer.dataset.chartInited) {
+          initMiniChart(chartContainer, stock.symbol, { width: chartContainer.clientWidth || 280, height: 120, interval: '5' });
         }
 
-        // trigger highlight/vibrate when new signal occurs
-        try { triggerHighlightVibrate(existingNode, stock, type); } catch(e) { console.warn(e); }
+        // highlight/vibrate if new
+        try { triggerHighlightVibrate(node, stock, type); } catch (e) { console.warn(e); }
 
       } else {
-        const newNode = createStockCard(stock, type);
+        const newNode = createCard(stock);
         frag.appendChild(newNode);
 
-        // init tv chart for new node (only once)
+        // init chart for new node
         const chartContainer = newNode.querySelector('.stock-chart-container');
-        if (chartContainer) {
-          initTradingViewMiniChart(chartContainer, `NSE:${stock.symbol}`, { width: 280, height: 120, interval: '5' });
-        }
+        if (chartContainer) initMiniChart(chartContainer, stock.symbol, { width: 280, height: 120, interval: '5' });
 
-        // trigger highlight/vibrate for new node if condition met
-        try { triggerHighlightVibrate(newNode, stock, type); } catch(e) { console.warn(e); }
+        // highlight/vibrate
+        try { triggerHighlightVibrate(newNode, stock, type); } catch (e) { console.warn(e); }
       }
     });
 
-    // remove nodes that no longer exist
-    existingNodes.forEach(n => n.remove());
+    // remove leftovers
+    existing.forEach(n => n.remove());
 
-    // one DOM operation
-    container.innerHTML = '';
-    container.appendChild(frag);
+    // single DOM operation
+    containerEl.innerHTML = '';
+    containerEl.appendChild(frag);
   }
 
-  // --- Fetch & render (safe) ---
+  // --- Fetch + render with guard ---
   async function updateFoDashboardData() {
     if (isUpdating) return;
     isUpdating = true;
     try {
-      const r = await fetch(foDashboardDataUrl);
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const data = await r.json();
+      const res = await fetch(foDashboardDataUrl);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
 
       renderSectorList(topGainingSectorsContainer, data.top_sectors);
       renderSectorList(topFallingSectorsContainer, data.bottom_sectors);
-      renderStockList(fnoGainersContainer, data.fno_gainers, 'gainer');
-      renderStockList(fnoLosersContainer, data.fno_losers, 'loser');
+      renderStockList(fnoGainersContainer, data.fno_gainers || [], 'gainer');
+      renderStockList(fnoLosersContainer, data.fno_losers || [], 'loser');
     } catch (e) {
-      console.error('F&O data fetch failed', e);
+      console.error('F&O fetch failed', e);
     } finally {
       isUpdating = false;
     }
   }
 
-  // --- Event delegation for trade buttons ---
+  // --- Event delegation for trade forms & clicks in main content ---
   if (mainContent) {
     mainContent.addEventListener('click', (ev) => {
-      const button = ev.target.closest('button');
-      if (!button) return;
-      if (button.closest('.trade-form')) {
+      const btn = ev.target.closest('button, a');
+      if (!btn) return;
+
+      // trade forms (buttons inside form)
+      if (btn.closest('.trade-form') || btn.matches('.trade-form button')) {
         ev.preventDefault();
-        handleManualTrade(button);
+        const button = btn.closest('button') || btn;
+        const form = button.closest('form') || button.closest('.trade-form') || button.closest('form.trade-form');
+        if (form) {
+          // emulate previous approach: use handleManualTrade or send AJAX depending on app
+          // We'll gather payload similar to other parts of app
+          const symbolInput = form.querySelector('input[name="symbol"]');
+          if (symbolInput) {
+            const payload = {
+              symbol: symbolInput.value,
+              trade_type: form.querySelector('input[name="trade_type"]')?.value || 'FUTURE',
+              option_type: form.querySelector('input[name="option_type"]')?.value || '',
+              transaction_type: form.querySelector('input[name="transaction_type"]')?.value || 'BUY'
+            };
+            // Post trade
+            fetch(placeFoTradeUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+              body: JSON.stringify(payload)
+            })
+            .then(r => r.json())
+            .then(d => { alert(d.message || 'Trade submitted'); })
+            .catch(err => { console.error('Trade error', err); alert('Failed to place trade'); });
+          }
+        }
+        return;
       }
+
+      // clicking symbol hover could open TradingView tooltip or a popup - not handled here
     });
   }
 
-  // --- Pause/resume on hover (safe) ---
-  function startPolling(){ if (!dataPollingInterval) dataPollingInterval = setInterval(updateFoDashboardData, pollingIntervalMs); }
-  function stopPolling(){ if (dataPollingInterval) { clearInterval(dataPollingInterval); dataPollingInterval = null; } }
+  // --- Hover pause/resume to freeze a card while interacting (safe) ---
+  function startPolling() { if (!pollingHandle) pollingHandle = setInterval(updateFoDashboardData, POLLING_MS); }
+  function stopPolling() { if (pollingHandle) { clearInterval(pollingHandle); pollingHandle = null; } }
 
   if (mainContent) {
-    mainContent.addEventListener('mouseenter', (ev)=> {
+    mainContent.addEventListener('mouseenter', (ev) => {
       const card = ev.target.closest('.stock-card');
       if (card) { card.classList.add('paused'); stopPolling(); }
     }, true);
-    mainContent.addEventListener('mouseleave', (ev)=> {
+
+    mainContent.addEventListener('mouseleave', (ev) => {
       const card = ev.target.closest('.stock-card');
       if (card) { card.classList.remove('paused'); startPolling(); }
     }, true);
   }
 
-  // --- Manual trade submit handler ---
-  function handleManualTrade(button) {
-    const form = button.closest('.trade-form');
-    if (!form) return;
-    const symbol = form.querySelector('input[name="symbol"]').value;
-    const transactionType = form.querySelector('input[name="transaction_type"]').value;
-    const tradeType = form.querySelector('input[name="trade_type"]').value;
-    const optionType = form.querySelector('input[name="option_type"]')?.value || '';
-
-    const payload = { symbol, trade_type: tradeType, option_type: optionType, transaction_type: transactionType };
-
-    fetch(placeFoTradeUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-      body: JSON.stringify(payload)
-    })
-    .then(res => res.json())
-    .then(d => { if (d && d.message) alert(d.message); else alert('Trade response received'); })
-    .catch(err => { console.error('manual trade error', err); alert('Failed to place trade'); });
-  }
-
-  // --- Start ---
+  // --- Start polling immediately ---
   updateFoDashboardData();
   startPolling();
 
+  // Expose update function for debugging if desired
+  window.updateFoDashboardData = updateFoDashboardData;
 });
