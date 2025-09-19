@@ -1,727 +1,93 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <title>F&O Dashboard</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>F&O Dashboard</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/fo_dashboard.css' %}">
     <script src="https://unpkg.com/feather-icons"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
-    
-    <style>
-        /* --- Google Material Design Inspired Color & Style System --- */
-        :root {
-            --md-sys-color-primary: #3A7CFD;
-            --md-sys-color-primary-hover: #5F95FE;
-            --md-sys-color-background: #1C1C23; /* Deep Charcoal */
-            --md-sys-color-surface: #262630; /* Lighter Charcoal for cards */
-            --md-sys-color-surface-variant: #3A3A4A; /* For borders and subtle UI elements */
-            --md-sys-color-on-primary: #FFFFFF;
-            --md-sys-color-on-surface: #F0F0F0; /* High-emphasis text */
-            --md-sys-color-on-surface-variant: #A0A0B0; /* Medium-emphasis text */
-            
-            --md-sys-color-positive: #26A69A; /* Calming Teal */
-            --md-sys-color-negative: #EF5350; /* Clear Red */
-            --md-sys-color-warning: #FFCA28; /* Amber */
-            
-            --font-primary: 'Poppins', sans-serif;
-            --font-secondary: 'Roboto', sans-serif;
-            --transition-speed: 0.25s;
-            --shadow-elevation-1: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24);
-            --shadow-elevation-2: 0 3px 6px rgba(0,0,0,0.16), 0 3px 6px rgba(0,0,0,0.23);
-
-            --border-color: var(--md-sys-color-surface-variant);
-            --text-secondary: var(--md-sys-color-on-surface-variant);
-            --accent-blue: var(--md-sys-color-primary);
-        }
-
-        /* --- Flashing Contact Button Styles --- */
-        .contact-flasher {
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            z-index: 1000;
-            display: flex;
-            align-items: center;
-            background: linear-gradient(45deg, hsla(194, 84%, 44%, 0.973), #59c971);
-            color: rgb(243, 250, 249);
-            padding: 10px 10px;
-            border-radius: 10px;
-            text-decoration: none;
-            font-family: var(--font-primary);
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-            transition: transform 0.3s ease;
-            animation: pulse 2s infinite;
-        }
-
-        .contact-flasher:hover {
-            transform: scale(1.02);
-            animation-play-state: paused;
-        }
-
-        .contact-flasher-icon {
-            margin-right: 10px;
-        }
-
-        .contact-flasher-icon svg {
-            width: 24px;
-            height: 24px;
-        }
-
-        .contact-flasher-text {
-            display: flex;
-            flex-direction: column;
-            line-height: 1.2;
-        }
-
-        .contact-flasher-text strong {
-            font-weight: 600;
-            font-size: 0.9rem;
-        }
-
-        .contact-flasher-text span {
-            font-weight: 500;
-            font-size: 1rem;
-        }
-
-        /* The pulsing animation */
-        @keyframes pulse {
-            0% {
-                box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.7);
-            }
-            70% {
-                box-shadow: 0 0 0 15px rgba(37, 211, 102, 0);
-            }
-            100% {
-                box-shadow: 0 0 0 0 rgba(37, 211, 102, 0);
-            }
-        }
-
-        /* --- Base & Reset --- */
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        html {
-            scroll-behavior: smooth;
-        }
-
-        body {
-            font-family: var(--font-secondary);
-            background-color: var(--md-sys-color-background);
-            color: var(--md-sys-color-on-surface);
-            min-height: 100vh;
-            font-size: 16px;
-            line-height: 1.6;
-            -webkit-font-smoothing: antialiased;
-            -moz-osx-font-smoothing: grayscale;
-        }
-
-        /* --- Layout --- */
-        .header {
-            background-color: var(--md-sys-color-surface);
-            padding: 1rem 2rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 1px solid var(--md-sys-color-surface-variant);
-            position: sticky;
-            top: 0;
-            z-index: 1000;
-        }
-
-        .main-content {
-            padding: 2rem;
-            max-width: 1920px;
-            margin: 0 auto;
-        }
-
-        .four-column-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-            gap: 1.5rem;
-            margin-bottom: 2rem;
-        }
-
-        /* --- Typography --- */
-        .header h1 {
-            font-family: var(--font-primary);
-            font-size: 1.75rem;
-            font-weight: 600;
-            color: var(--md-sys-color-on-surface);
-        }
-
-        .card-header {
-            font-family: var(--font-primary);
-            font-size: 1.25rem;
-            font-weight: 500;
-            padding-bottom: 1rem;
-            margin-bottom: 1.5rem;
-            border-bottom: 1px solid var(--md-sys-color-surface-variant);
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            color: var(--md-sys-color-on-surface);
-        }
-
-        /* --- Component: Card --- */
-        .card {
-            background-color: var(--md-sys-color-surface);
-            border-radius: 16px;
-            padding: 1.5rem;
-            border: 1px solid var(--md-sys-color-surface-variant);
-            box-shadow: none;
-            margin-bottom: 2rem;
-            transition: all var(--transition-speed) ease;
-        }
-
-        .card:hover {
-            transform: translateY(-4px);
-            box-shadow: var(--shadow-elevation-2);
-            border-color: var(--md-sys-color-primary);
-        }
-        
-        /* New CSS for stock card items */
-        .stock-card {
-            display: flex;
-            flex-direction: column;
-            gap: 0.5rem;
-            padding: 1rem;
-            border-radius: 12px;
-            background-color: var(--md-sys-color-background);
-            border: 1px solid var(--md-sys-color-surface-variant);
-            transition: all var(--transition-speed) ease;
-        }
-
-        .stock-card.gainer {
-            border-left: 4px solid var(--md-sys-color-positive);
-        }
-
-        .stock-card.loser {
-            border-left: 4px solid var(--md-sys-color-negative);
-        }
-        
-        /* New highlight for special conditions */
-        .stock-card.highlight {
-            animation: glow 1.5s infinite alternate;
-        }
-        
-        @keyframes glow {
-            from {
-                box-shadow: 0 0 5px var(--md-sys-color-warning), 0 0 10px var(--md-sys-color-warning);
-            }
-            to {
-                box-shadow: 0 0 15px var(--md-sys-color-warning), 0 0 20px var(--md-sys-color-warning);
-            }
-        }
-        
-        /* Special badge for Open=High/Low */
-        .special-badge {
-            font-size: 0.7rem;
-            font-weight: 600;
-            padding: 2px 8px;
-            border-radius: 9999px;
-            background-color: var(--md-sys-color-warning);
-            color: var(--md-sys-color-background);
-            margin-left: 0.5rem;
-        }
-
-        /* --- Component: Button --- */
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 0.5rem;
-            padding: 0.5rem 1rem;
-            border-radius: 8px;
-            border: 1px solid transparent;
-            cursor: pointer;
-            font-weight: 500;
-            font-size: 0.8rem;
-            font-family: var(--font-primary);
-            text-decoration: none;
-            transition: all var(--transition-speed) ease;
-            text-transform: uppercase;
-        }
-
-        .btn:hover {
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-elevation-1);
-        }
-
-        .btn:active {
-            transform: translateY(-1px) scale(0.98);
-            box-shadow: none;
-        }
-
-        .btn .icon {
-            width: 14px;
-            height: 14px;
-        }
-
-        .btn-primary { background-color: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); }
-        .btn-primary:hover { background-color: var(--md-sys-color-primary-hover); }
-        .btn-secondary { background-color: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); }
-        .btn-secondary:hover { background-color: #4A4A5A; }
-        .btn-buy { background-color: var(--md-sys-color-positive); color: var(--md-sys-color-on-primary); }
-        .btn-sell { background-color: var(--md-sys-color-negative); color: var(--md-sys-color-on-primary); }
-        .btn-telegram { background-color: #24A1DE; color: #fff; }
-        .btn-square-off { background-color: var(--md-sys-color-warning); color: var(--md-sys-color-background); }
-        .btn-purple { background-color: #8a2be2; color: #fff; }
-
-        /* --- Stock & Sector List Styling --- */
-        .stock-title { display: flex; justify-content: space-between; align-items: center; font-size: 1rem; font-weight: 500; margin-bottom: 0.5rem; }
-        .stock-title .symbol { font-family: var(--font-primary); font-weight: 600; font-size: 1rem; display: flex; align-items: center; gap: 0.5rem; }
-        .stock-title .symbol-hover { cursor: pointer; color: var(--md-sys-color-on-surface); transition: color var(--transition-speed) ease; }
-        .stock-title .symbol-hover:hover { color: var(--md-sys-color-primary); }
-
-        .stock-alert-bell {
-            transition: color var(--transition-speed) ease;
-            color: var(--md-sys-color-on-surface-variant);
-        }
-
-        .stock-alert-bell.vibrating {
-            color: var(--md-sys-color-warning);
-        }
-
-        .fno-badge, .signal-badge {
-            font-size: 0.7rem;
-            font-weight: 500;
-            color: var(--md-sys-color-on-surface-variant);
-            background-color: var(--md-sys-color-surface-variant);
-            padding: 2px 8px;
-            border-radius: 16px;
-            margin-left: 0.5rem;
-            vertical-align: middle;
-            border: 1px solid #4A4A5A;
-        }
-        .signal-badge.gainer { background-color: var(--md-sys-color-positive); color: var(--md-sys-color-on-primary); border: none; }
-        .signal-badge.loser { background-color: var(--md-sys-color-negative); color: var(--md-sys-color-on-primary); border: none; }
-
-
-        .stock-info { color: var(--md-sys-color-on-surface-variant); font-size: 0.8rem; margin-bottom: 0.75rem; }
-        .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-        .actions .btn { font-size: 0.75rem; padding: 0.5rem 0.75rem; }
-
-        .list-item { display: flex; justify-content: space-between; align-items: center; padding: 0.85rem 0.5rem; border-bottom: 1px solid var(--md-sys-color-surface-variant); transition: background-color var(--transition-speed); border-radius: 8px; }
-        .list-item:hover { background-color: var(--md-sys-color-background); }
-        .list-item:last-child { border-bottom: none; }
-        .list-item .name { font-weight: 500; }
-
-        /* --- Miscellaneous --- */
-        .positive-pnl { color: var(--md-sys-color-positive); }
-        .negative-pnl { color: var(--md-sys-color-negative); }
-        .empty-state { text-align: center; padding: 2.5rem; color: var(--md-sys-color-on-surface-variant); }
-        .header .user-info { display: flex; align-items: center; gap: 0.75rem; }
-        .header .user-info .username { font-weight: 500; color: var(--md-sys-color-on-surface-variant); }
-
-        /* --- Dropdown Menu Fix --- */
-        .dropdown { position: relative; display: inline-block; }
-        .dropdown-content { display: none; position: absolute; right: 0; background-color: var(--md-sys-color-surface); min-width: 200px; box-shadow: var(--shadow-elevation-2); z-index: 1001; border-radius: 12px; border: 1px solid var(--md-sys-color-surface-variant); overflow: hidden; padding: 0.5rem 0; }
-        .dropdown-content a { color: var(--md-sys-color-on-surface-variant); padding: 0.75rem 1.25rem; text-decoration: none; display: block; transition: all var(--transition-speed); }
-        .dropdown-content a:hover { background-color: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); }
-        .dropdown:hover .dropdown-content { display: block; }
-
-
-        /* --- Notification Bell Styles in Header --- */
-        #notification-bell.active { color: var(--md-sys-color-positive); }
-        #notification-bell.muted { color: var(--md-sys-color-on-surface-variant); }
-        #notification-bell.vibrating, .stock-alert-bell.vibrating {
-            animation: vibrate 0.5s linear infinite;
-            color: var(--md-sys-color-warning);
-        }
-        @keyframes vibrate {
-            0%, 100% { transform: translateX(0); }
-            25% { transform: translateX(-2px) rotate(-1deg); }
-            50% { transform: translateX(2px) rotate(1deg); }
-            75% { transform: translateX(-2px) rotate(-1deg); }
-        }
-
-
-        /* --- Responsiveness --- */
-        @media (max-width: 768px) {
-            body { font-size: 15px; }
-            .header { padding: 1rem; flex-direction: column; gap: 1rem; }
-            .header h1 { font-size: 1.5rem; }
-            .main-content { padding: 1rem; }
-            .card-header { font-size: 1.15rem; }
-            .grid-container, .four-column-grid, .account-settings-form, .algo-settings-form { grid-template-columns: 1fr; }
-            .overall-summary-card { flex-direction: column; align-items: stretch; }
-            .pnl-box { align-items: center; margin-bottom: 1rem; }
-            .btn-danger { width: 100%; }
-        }
-    </style>
+    <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
 </head>
 <body>
     <header class="header">
         <h1>F&O Trading Dashboard</h1>
         <nav class="user-info">
-            <a href="#" class="btn btn-secondary"><i data-feather="home" class="icon"></i> Back to Dashboard</a>
-            <a href="#" class="btn btn-secondary"><i data-feather="book-open" class="icon"></i> Academy</a>
-            <a href="#" class="btn btn-secondary"><i data-feather="search" class="icon"></i> Scanners</a>
+            <a href="{% url 'dashboard' %}" class="btn btn-secondary"><i data-feather="home" class="icon"></i> Back to Dashboard</a>
+            <a href="{% url 'academy' %}" class="btn btn-secondary"><i data-feather="book-open" class="icon"></i> Academy</a>
+            <a href="{% url 'volatility_scanner' %}" class="btn btn-secondary"><i data-feather="search" class="icon"></i> Scanners</a>
             <div class="dropdown">
                 <button class="btn btn-secondary"><i data-feather="help-circle" class="icon"></i> Help</button>
                 <div class="dropdown-content">
-                    <a href="#">User Guide</a>
-                    <a href="#">API Setup</a>
-                    <a href="#">Volatility Dashboard</a>
-                    <a href="#">Class Recordings</a>
-                    <a href="#">Contact Us</a>
+                    <a href="{% url 'user_guide' %}">User Guide</a>
+                    <a href="{% url 'api_setup_guide' %}">API Setup</a>
+                    <a href="{% url 'volatility_dashboard' %}">Volatility Dashboard</a>
+                    <a href="{% url 'class_recordings' %}">Class Recordings</a>
+                    <a href="{% url 'contact' %}">Contact Us</a>
                 </div>
             </div>
-            <button id="notification-bell" class="btn btn-secondary" title="Toggle Alert Sounds">
+            <button id="notification-bell" class="btn btn-secondary active" title="Toggle Alert Sounds">
                 <i data-feather="bell" class="icon"></i>
             </button>
-            <span class="username font-semibold">Username</span>
-            <form action="#" method="post">
+            <span class="username">{{ user.username }}</span>
+            <form action="{% url 'logout' %}" method="post">
+                {% csrf_token %}
                 <button type="submit" class="btn btn-secondary" title="Logout"><i data-feather="log-out" class="icon"></i></button>
             </form>
         </nav>
     </header>
 
     <main class="main-content">
-        <div class="flex justify-center my-4">
-            <a href="https://wa.me/917749995311" target="_blank" class="contact-flasher">
-                <div class="contact-flasher-icon">
-                    <i data-feather="phone-call"></i>
-                </div>
-                <div class="contact-flasher-text text-sm">
-                    <strong class="font-bold">For Doubts, Call/WhatsApp:</strong>
-                    <span>7749995311</span>
-                </div>
-            </a>
-        </div>
-        
-        <div id="messages-container" class="w-full max-w-lg mx-auto mb-4">
-            <!-- Messages will be injected here -->
-        </div>
-
-        <!-- Manual Trade Placement Form -->
-        <div class="flex justify-center p-4">
-            <div class="card w-full max-w-lg">
-                <h2 class="card-header text-blue-400">Manual F&O Trade</h2>
-                <form id="trade-form" action="#" method="post" class="space-y-4">
-                    <div>
-                        <label for="symbol" class="block text-gray-400">Symbol</label>
-                        <input type="text" id="symbol" name="symbol" class="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 text-gray-200 focus:ring-blue-500 focus:border-blue-500" placeholder="e.g., NIFTY" required>
-                    </div>
-                    <div>
-                        <label for="trade_type" class="block text-gray-400">Trade Type</label>
-                        <select id="trade_type" name="trade_type" class="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 text-gray-200 focus:ring-blue-500 focus:border-blue-500" required>
-                            <option value="">Select...</option>
-                            <option value="FUTURE">Future</option>
-                            <option value="OPTION">Option</option>
-                        </select>
-                    </div>
-                    <div id="option-type-div" class="hidden">
-                        <label for="option_type" class="block text-gray-400">Option Type</label>
-                        <select id="option_type" name="option_type" class="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 text-gray-200 focus:ring-blue-500 focus:border-blue-500">
-                            <option value="CE">Call (CE)</option>
-                            <option value="PE">Put (PE)</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="transaction_type" class="block text-gray-400">Transaction Type</label>
-                        <select id="transaction_type" name="transaction_type" class="w-full p-2 rounded-lg bg-gray-700 border border-gray-600 text-gray-200 focus:ring-blue-500 focus:border-blue-500" required>
-                            <option value="BUY">BUY</option>
-                            <option value="SELL">SELL</option>
-                        </select>
-                    </div>
-                    <div class="flex space-x-2">
-                        <button type="submit" class="w-full px-4 py-2 rounded-lg font-bold transition-colors duration-200 bg-green-600 hover:bg-green-700 text-white">Place Order</button>
-                    </div>
-                </form>
+        <a href="https://wa.me/917749995311" target="_blank" class="contact-flasher" style="position: relative; bottom: auto; right: auto; z-index: 1; margin: 0 0 1rem 0; justify-content: center; animation: none;">
+            <div class="contact-flasher-icon">
+                <i data-feather="phone-call"></i>
             </div>
-        </div>
-
+            <div class="contact-flasher-text">
+                <strong>For Doubts, Call/WhatsApp:</strong>
+                <span>7749995311</span>
+            </div>
+        </a>
+        
         <div class="four-column-grid">
             <div class="card">
-                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="pie-chart" class="icon"></i> Top Sectors (F&O)</h3>
-                <div id="top-gaining-sectors">
-                    <ul class="space-y-2">
-                        <li class="text-gray-500">Loading...</li>
-                    </ul>
-                </div>
+                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="pie-chart"></i> Top Sectors (F&O)</h3>
+                <div id="top-gaining-sectors"></div>
             </div>
             <div class="card">
-                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="pie-chart" class="icon"></i> Falling Sectors (F&O)</h3>
-                <div id="top-falling-sectors">
-                    <ul class="space-y-2">
-                        <li class="text-gray-500">Loading...</li>
-                    </ul>
-                </div>
+                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="pie-chart"></i> Falling Sectors (F&O)</h3>
+                <div id="top-falling-sectors"></div>
             </div>
             <div class="card">
-                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="trending-up" class="icon"></i> Top F&O Gainers</h3>
-                <div id="fno-gainers" class="space-y-2">
-                    <!-- Stock cards will be injected here -->
-                    <p class="empty-state text-gray-500">Loading...</p>
-                </div>
+                <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="trending-up"></i> Top F&O Gainers</h3>
+                <div id="fno-gainers"></div>
             </div>
             <div class="card">
-                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="trending-down" class="icon"></i> Top F&O Losers</h3>
-                <div id="fno-losers" class="space-y-2">
-                    <!-- Stock cards will be injected here -->
-                    <p class="empty-state text-gray-500">Loading...</p>
-                </div>
+                <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="trending-down"></i> Top F&O Losers</h3>
+                <div id="fno-losers"></div>
             </div>
         </div>
+
+        <div id="tv-tooltip"></div>
     </main>
     
-    <footer class="text-center p-8 mt-8 border-t border-gray-700 text-gray-400 text-sm">
-        <div class="mb-2">
-            <a href="#" class="mx-4 text-blue-400 hover:underline">Terms & Conditions</a>
-            <a href="#" class="mx-4 text-blue-400 hover:underline">Privacy Policy</a>
+    <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
+        <div style="margin-bottom: 0.5rem;">
+            <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Terms & Conditions</a>
+            <a href="{% url 'privacy_policy' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Privacy Policy</a>
         </div>
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
 
     <script>
-        // Placeholder for Django context variables
-        window.foDashboardDataUrl = "/api/fo_dashboard_data/";
-        window.placeFoTradeUrl = "/place_manual_fo_trade/";
-        window.csrfToken = "mock_csrf_token";
-        
-        document.addEventListener('DOMContentLoaded', () => {
-            // Initialize Feather Icons
-            feather.replace();
-
-            const messagesContainer = document.getElementById('messages-container');
-            const tradeForm = document.getElementById('trade-form');
-            const tradeTypeSelect = document.getElementById('trade_type');
-            const optionTypeDiv = document.getElementById('option-type-div');
-
-            const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-            const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-            let soundEnabled = true;
-
-            const bellIcon = document.getElementById('notification-bell');
-            if (bellIcon) {
-                bellIcon.addEventListener('click', (event) => {
-                    soundEnabled = !soundEnabled;
-                    event.currentTarget.classList.toggle('active', soundEnabled);
-                    playSound(soundEnabled ? highSynth : lowSynth, 'C4');
-                });
-            }
-            document.body.addEventListener('click', () => Tone.start(), { once: true });
-
-            function playSound(synth, note, duration = '8n') {
-                if (!soundEnabled) return;
-                synth.triggerAttackRelease(note, duration);
-                if (window.navigator && window.navigator.vibrate) {
-                    window.navigator.vibrate(200);
-                }
-            }
-
-            function showMessage(message, type) {
-                const msgEl = document.createElement('div');
-                msgEl.className = `p-3 my-2 rounded-lg font-semibold ${type === 'success' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`;
-                msgEl.textContent = message;
-                messagesContainer.innerHTML = '';
-                messagesContainer.appendChild(msgEl);
-            }
-            
-            // Show/hide option type dropdown based on trade type
-            tradeTypeSelect.addEventListener('change', () => {
-                if (tradeTypeSelect.value === 'OPTION') {
-                    optionTypeDiv.classList.remove('hidden');
-                } else {
-                    optionTypeDiv.classList.add('hidden');
-                }
-            });
-
-            // Handle form submission
-            tradeForm.addEventListener('submit', (e) => {
-                e.preventDefault();
-                const formData = new FormData(tradeForm);
-                const payload = {};
-                formData.forEach((value, key) => {
-                    payload[key] = value;
-                });
-                
-                // Add CSRF token from the window object
-                payload['csrfmiddlewaretoken'] = window.csrfToken;
-
-                fetch(window.placeFoTradeUrl, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': window.csrfToken,
-                    },
-                    body: JSON.stringify(payload),
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.message) {
-                        showMessage(data.message, 'success');
-                    } else if (data.error) {
-                        showMessage(data.error, 'error');
-                    } else {
-                        // If no specific message, assume success based on status
-                        showMessage('Order placed successfully!', 'success');
-                    }
-                })
-                .catch(error => {
-                    console.error('Error placing trade:', error);
-                    showMessage('A network error occurred while placing the trade.', 'error');
-                });
-            });
-
-            // --- FIX: RENDER FUNCTIONS FOR SMOOTH UPDATES ---
-            
-            // Function to render the simple sector lists without flickering
-            const renderSectorList = (elementId, items, className) => {
-                const listEl = document.getElementById(elementId);
-                if (!listEl) return;
-                
-                if (items.length === 0) {
-                    listEl.innerHTML = `<ul class="space-y-2"><li class="text-gray-500">No data available.</li></ul>`;
-                    return;
-                }
-
-                listEl.innerHTML = `
-                    <ul class="space-y-2">
-                    ${items.map(item => {
-                        const displaySymbol = item.symbol || item.name;
-                        const displayChange = item.change ? `${item.change.toFixed(2)}%` : '';
-
-                        return `
-                            <li class="list-item">
-                                <span class="font-medium text-gray-200">${displaySymbol}</span>
-                                <span class="font-bold text-lg list-item-${className}">${displayChange}</span>
-                            </li>
-                        `;
-                    }).join('')}
-                    </ul>
-                `;
-            };
-
-            // New function to render stock cards with minimal DOM manipulation
-            const renderStockCards = (elementId, items, type) => {
-                const container = document.getElementById(elementId);
-                if (!container) return;
-                
-                // Get current symbols on the page
-                const existingCards = container.querySelectorAll('.stock-card');
-                const existingSymbols = new Map(Array.from(existingCards).map(card => [card.dataset.symbol, card]));
-                
-                const newSymbols = new Set(items.map(item => item.symbol));
-                
-                // Update existing or add new cards
-                items.forEach(stock => {
-                    const existingCard = existingSymbols.get(stock.symbol);
-                    const isSpecialCondition = (type === 'positive' && stock.open === stock.low) || 
-                                               (type === 'negative' && stock.open === stock.high);
-                                               
-                    const badgeText = (type === 'positive' && isSpecialCondition) ? 'Open = Low' : 
-                                      (type === 'negative' && isSpecialCondition) ? 'Open = High' : '';
-
-                    if (existingCard) {
-                        // Update existing card values
-                        const changeEl = existingCard.querySelector('.change-pct');
-                        const ltpEl = existingCard.querySelector('.ltp-value');
-                        const specialBadgeEl = existingCard.querySelector('.special-badge');
-
-                        if (changeEl) changeEl.textContent = `${stock.change.toFixed(2)}%`;
-                        if (ltpEl) ltpEl.textContent = `${stock.price.toFixed(2)}`;
-                        
-                        // Update highlight and badge
-                        if (isSpecialCondition) {
-                            if (!existingCard.classList.contains('highlight')) {
-                                existingCard.classList.add('highlight');
-                                playSound(highSynth, 'C5'); // Alert for new highlight
-                            }
-                            if (!specialBadgeEl) {
-                                const badge = document.createElement('span');
-                                badge.className = 'special-badge';
-                                badge.textContent = badgeText;
-                                existingCard.querySelector('.stock-title').appendChild(badge);
-                            }
-                        } else {
-                            existingCard.classList.remove('highlight');
-                            if (specialBadgeEl) {
-                                specialBadgeEl.remove();
-                            }
-                        }
-
-                    } else {
-                        // Create and add new card
-                        const newCard = document.createElement('div');
-                        newCard.className = `stock-card ${type} ${isSpecialCondition ? 'highlight' : ''}`;
-                        newCard.dataset.symbol = stock.symbol;
-                        newCard.innerHTML = `
-                            <div class="stock-title">
-                                <span class="font-bold text-lg">${stock.symbol}</span>
-                                <span class="change-pct font-bold text-base ${type === 'positive' ? 'text-green-500' : 'text-red-500'}">${stock.change.toFixed(2)}%</span>
-                                ${isSpecialCondition ? `<span class="special-badge">${badgeText}</span>` : ''}
-                            </div>
-                            <div class="stock-info">
-                                LTP: ₹<span class="ltp-value">${stock.price.toFixed(2)}</span>
-                            </div>
-                            <div class="actions">
-                                <button class="btn btn-buy" data-trade-type="FUTURE" data-transaction-type="BUY" data-symbol="${stock.symbol}">Buy</button>
-                                <button class="btn btn-sell" data-trade-type="FUTURE" data-transaction-type="SELL" data-symbol="${stock.symbol}">Sell</button>
-                            </div>
-                        `;
-                        container.appendChild(newCard);
-                        if (isSpecialCondition) {
-                            playSound(highSynth, 'C5'); // Alert for new highlight
-                        }
-                    }
-                });
-                
-                // Remove cards that are no longer in the data
-                existingSymbols.forEach((card, symbol) => {
-                    if (!newSymbols.has(symbol)) {
-                        card.remove();
-                    }
-                });
-                
-                if (items.length === 0) {
-                    container.innerHTML = `<p class="empty-state text-gray-500">No F&O Stocks Found.</p>`;
-                }
-            };
-
-
-            // Fetch and display dashboard data
-            const fetchData = async () => {
-                try {
-                    const response = await fetch(window.foDashboardDataUrl);
-                    if (!response.ok) {
-                        throw new Error(`HTTP error! status: ${response.status}`);
-                    }
-                    const data = await response.json();
-                    
-                    // Call the new, non-flickering render function for stock cards
-                    renderStockCards('fno-gainers', data.fno_gainers, 'positive');
-                    renderStockCards('fno-losers', data.fno_losers, 'negative');
-
-                    // Use the original render function for the simple sector lists
-                    renderSectorList('top-gaining-sectors', data.top_sectors, 'positive');
-                    renderSectorList('top-falling-sectors', data.bottom_sectors, 'negative');
-
-                } catch (error) {
-                    console.error('Failed to fetch F&O dashboard data:', error);
-                    const lists = ['fno-gainers', 'fno-losers', 'top-gaining-sectors', 'top-falling-sectors'];
-                    lists.forEach(id => {
-                        const listEl = document.getElementById(id);
-                        if (listEl) {
-                            listEl.innerHTML = `<ul class="space-y-2"><li class="text-red-400">Failed to load data.</li></ul>`;
-                        }
-                    });
-                }
-            };
-
-            // Fetch data on page load and every 5 seconds
-            fetchData();
-            setInterval(fetchData, 5000);
-        });
+    // Expose canonical endpoints and token on window so fo_dashboard.js can read them
+    window.foDashboardDataUrl = "{% url 'get_fo_dashboard_data' %}";
+    window.placeFoTradeUrl = "{% url 'place_manual_fo_trade' %}";
+    window.csrfToken = "{{ csrf_token }}";
     </script>
+    <script src="{% static 'js/fo_dashboard.js' %}"></script>
 </body>
 </html>
