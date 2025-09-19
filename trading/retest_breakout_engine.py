@@ -13,7 +13,8 @@ import pandas as pd
 from django.conf import settings
 from django.db import transaction, OperationalError
 from django.utils import timezone
-
+from trading.models import Account, AlgoTrade, CandleStick
+from .utils import get_kite, get_redis_connection
 # Models (assumes same package layout; adjust import path if necessary)
 try:
     # when running as part of Django app package
