@@ -1,7 +1,3 @@
-/* fo_dashboard.css
-   Full site styles for F&O dashboard (include as static/css/fo_dashboard.css)
-*/
-
 /* --- Google Material Design Inspired Color & Style System --- */
 :root{
   --md-sys-color-primary: #3A7CFD;
@@ -36,111 +32,9 @@ body{
   -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
   padding-bottom:3.5rem;
 }
-/* --- Stock card horizontal layout fixes --- */
-
-/* row wrapper */
-.stock-row {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start; /* top-align meta and chart */
-  width: 100%;
-}
-
-/* left meta column */
-.stock-meta {
-  flex: 1 1 0%;
-  min-width: 0;              /* IMPORTANT: allows shrinking and text truncation */
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-/* title row inside meta: symbol left, change right */
-.stock-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-/* symbol area: allow symbol + badges to overflow/clip nicely */
-.symbol {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;               /* allow truncation of long names */
-}
-.symbol .symbol-hover {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: inline-block;
-  max-width: 220px;          /* tune as needed */
-}
-
-/* info line (sector/LTP/high-low) keep on single logical line as possible */
-.stock-info {
-  color: var(--md-sys-color-on-surface-variant);
-  font-size: 0.85rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* actions row: keep buttons inline and allow wrapping */
-.actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-/* ensure button inline layout */
-.actions .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-
-/* right chart column — fixed width so it doesn't expand vertically */
-.stock-chart-container {
-  flex: 0 0 280px;       /* fixed column width */
-  max-width: 280px;
-  min-width: 200px;      /* fallback for small screens, tune as needed */
-  height: 120px;         /* fixed height for the mini-chart */
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* content inside stock-chart-container (TradingView or iframe) should fill */
-.stock-chart-container > div,
-.stock-chart-container > iframe {
-  width: 100% !important;
-  height: 100% !important;
-  display: block;
-  border: 0;
-}
-
-/* card sizing: avoid large vertical growth */
-.stock-card {
-  display: block;
-  padding: 0.9rem;
-  border-radius: 12px;
-}
-
-/* small screens: stack vertically, chart full-width under meta */
-@media (max-width: 720px) {
-  .stock-row { flex-direction: column; }
-  .stock-chart-container { flex: 0 0 auto; max-width: 100%; min-width: 0; height: 180px; margin-top: 8px; }
-  .symbol .symbol-hover { max-width: 120px; } /* shorter on phones */
-}
-
-/* optional: slightly tighter layout for very long lists */
-.stock-card + .stock-card { margin-top: 0.6rem; }
 
 /* --- Header --- */
+/* ===== Modern header redesign (paste into fo_dashboard.css) ===== */
 
 /* header container */
 .header {
@@ -392,6 +286,7 @@ body{
 .signal-badge.loser{ background: linear-gradient(90deg, rgba(255,107,107,0.10), rgba(255,107,107,0.03)); color:var(--md-sys-color-negative); border-color: rgba(255,107,107,0.12) }
 
 /* --- Highlight states (requested) --- */
+/* Gainer highlight: open == low */
 .stock-card.highlight-gainer{
   background: linear-gradient(90deg, rgba(32,209,166,0.06), rgba(32,209,166,0.02));
   border: 1px solid rgba(32,209,166,0.28);
@@ -405,6 +300,7 @@ body{
   100%{ box-shadow: 0 6px 18px rgba(32,209,166,0.06) }
 }
 
+/* Loser highlight: open == high */
 .stock-card.highlight-loser{
   background: linear-gradient(90deg, rgba(255,107,107,0.05), rgba(255,107,107,0.02));
   border: 1px solid rgba(255,107,107,0.25);
@@ -494,57 +390,4 @@ body{
   .four-column-grid{ grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) }
   .symbol-hover{ font-size:0.95rem }
   .actions .btn{ font-size:0.72rem; padding:0.4rem 0.5rem }
-}
-
-/* ===== Fix: ensure stock/company name is visible & not clipped ===== */
-.stock-name {
-  display: block;
-  font-family: var(--font-primary);
-  font-weight: 600;
-  font-size: 0.98rem;
-  line-height: 1.1;
-  color: var(--md-sys-color-on-surface) !important;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-  margin-bottom: 2px;
-  visibility: visible !important;
-  opacity: 1 !important;
-  text-indent: 0 !important;
-}
-
-.stock-title {
-  align-items: flex-start;
-  gap: 6px;
-}
-
-.symbol, .stock-symbol {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.symbol .symbol-hover,
-.stock-symbol,
-.symbol-hover {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: inline-block;
-  max-width: 220px;
-}
-
-.stock-card[data-force-visible="true"] .stock-name,
-.stock-card[data-force-visible="true"] .stock-symbol {
-  display: block !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-}
-
-@media (max-width: 720px) {
-  .stock-name { max-width: calc(100% - 12px); font-size: 0.95rem; }
-  .symbol .symbol-hover { max-width: 120px; }
 }

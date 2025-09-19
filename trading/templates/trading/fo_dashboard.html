@@ -13,63 +13,16 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
     <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
 
-    <!-- Small, safe inline rules: keep card display as block and ensure name visibility -->
+    <!-- Small perf CSS tweak to reduce flicker -->
     <style>
+      /* Only a minimal hint — keep your main styles in fo_dashboard.css */
       .stock-card {
         backface-visibility: hidden;
         transform: translateZ(0);
         will-change: transform, opacity;
-        display: block !important; /* IMPORTANT: keep block so inner .stock-row controls layout */
-        position: relative !important;
-        padding: 0.6rem 0.75rem !important;
-        min-height: 48px !important;
-        z-index: 1 !important;
-        background-clip: padding-box !important;
-        overflow: visible !important;
       }
-      .stock-card .stock-change,
-      .stock-card .stock-ltp,
-      .stock-card .stock-highlow {
-        transition: none;
-      }
-
-      .stock-card .stock-meta {
-        display: flex !important;
-        flex-direction: column !important;
-        flex: 1 1 auto !important;
-        min-width: 0;
-      }
-
-      .stock-card .stock-name,
-      .stock-card .stock-symbol {
-        color: var(--md-sys-color-on-surface) !important;
-        font-weight: 600 !important;
-        font-size: 0.95rem !important;
-        line-height: 1.1 !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-        max-width: 240px !important;
-        visibility: visible !important;
-        opacity: 1 !important;
-        text-indent: 0 !important;
-      }
-
-      .stock-card .stock-logo,
-      .stock-card .icon {
-        flex: 0 0 auto !important;
-        z-index: 2 !important;
-      }
-
-      .stock-card[data-force-visible="true"] .stock-name,
-      .stock-card[data-force-visible="true"] .stock-symbol {
-        display: block !important;
-        visibility: visible !important;
-        opacity: 1 !important;
-      }
-
-      @media (max-width:720px) {
-        .stock-card .stock-name { max-width: 140px !important; }
+      .stock-card .stock-change, .stock-card .stock-ltp, .stock-card .stock-highlow {
+        transition: none; /* avoid transitions causing repaints on frequent updates */
       }
     </style>
 </head>
@@ -77,6 +30,7 @@
     <header class="header">
   <div class="brand" aria-label="brand">
     <div class="logo" title="AlgoTrader">
+      <!-- small svg logo or icon, keep feather if you want -->
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <rect x="3" y="3" width="18" height="18" rx="5" fill="url(#g)"></rect>
         <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#3A7CFD"/><stop offset="1" stop-color="#59C971"/></linearGradient></defs>
@@ -91,7 +45,9 @@
 
   <nav class="user-info" aria-label="User actions">
     <a href="{% url 'dashboard' %}" class="btn-pill" title="Back to Dashboard"><i data-feather="home" class="icon"></i>Dashboard</a>
+
     <a href="{% url 'academy' %}" class="btn-pill" title="Academy"><i data-feather="book-open" class="icon"></i>Academy</a>
+
     <a href="{% url 'volatility_scanner' %}" class="btn-pill" title="Scanners"><i data-feather="search" class="icon"></i>Scanners</a>
 
     <div class="notification" id="notification-bell" title="Notifications" role="button" aria-pressed="false">
@@ -150,21 +106,6 @@
             </div>
         </div>
 
-        <!-- Example stock card (commented). NOTE: do not use Django's {% static %} here to avoid manifest errors -->
-        <!--
-        <div class="stock-card" role="button" tabindex="0" data-symbol="RELIANCE">
-          <div class="stock-logo" aria-hidden="true"><img src="/static/images/ticker_placeholder.svg" alt=""></div>
-          <div class="stock-meta">
-            <div class="stock-name">Reliance Industries</div>
-            <div class="stock-symbol">RELIANCE</div>
-          </div>
-          <div class="stock-stats">
-            <div class="stock-ltp">3,456.50</div>
-            <div class="stock-change positive">+2.3%</div>
-          </div>
-        </div>
-        -->
-
         <div id="tv-tooltip"></div>
     </main>
     
@@ -176,40 +117,12 @@
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
 
+    <!-- Expose canonical endpoints and token on window so the inline script can read them -->
     <script>
       window.foDashboardDataUrl = "{% url 'get_fo_dashboard_data' %}";
       window.placeFoTradeUrl = "{% url 'place_manual_fo_trade' %}";
       window.csrfToken = "{{ csrf_token }}";
     </script>
-
-    <!-- defensive one-time helper to populate missing .stock-name from symbol if present -->
-    <script>
-      document.addEventListener('DOMContentLoaded', () => {
-        function unhideStockNames() {
-          document.querySelectorAll('.stock-card').forEach(card => {
-            const nameEl = card.querySelector('.stock-name');
-            const symEl = card.querySelector('.stock-symbol, .symbol-hover');
-            if ((!nameEl || !nameEl.textContent.trim()) && symEl && symEl.textContent.trim()) {
-              if (!nameEl) {
-                const meta = card.querySelector('.stock-meta') || card;
-                const newName = document.createElement('div');
-                newName.className = 'stock-name';
-                newName.textContent = symEl.textContent.trim();
-                meta.prepend(newName);
-              } else {
-                nameEl.textContent = symEl.textContent.trim();
-              }
-              card.setAttribute('data-force-visible', 'true');
-            }
-          });
-        }
-
-        unhideStockNames();
-        setTimeout(unhideStockNames, 500);
-        setTimeout(unhideStockNames, 1200);
-      });
-    </script>
-
     <script src="{% static 'js/fo_dashboard.js' %}"></script>
 </body>
 </html>
