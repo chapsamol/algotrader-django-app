@@ -1261,7 +1261,7 @@ import threading
 import time
 from datetime import time as datetime_time, datetime, timedelta
 
-import pytz  # pip install pytz
+import pytz
 from kiteconnect import KiteTicker, KiteConnect
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
