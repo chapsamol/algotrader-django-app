@@ -198,6 +198,7 @@ class TradingClient:
                         top_gaining_sector_names = {s['symbol'] for s in top_sectors[:self.account.top_n_sectors]}
                         
                         gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
+                        logger.info("gainer candidates: {gainer_candidates}")
                     
                     pipe = redis_client.pipeline()
                     pipe.delete(self.gainer_watchlist_key)
