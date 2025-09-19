@@ -1,64 +1,136 @@
-// This function ensures that all the HTML is loaded before the script runs.
 document.addEventListener('DOMContentLoaded', function() {
-    // Make sure the feather icons are replaced on load.
     if (typeof feather !== 'undefined') {
         feather.replace();
     }
 
-    // --- Core URLs and CSRF Token from Django template context ---
-    const foDashboardDataUrl = window.foDashboardDataUrl;
-    const placeFoTradeUrl = window.placeFoTradeUrl;
-    const csrfToken = window.csrfToken;
-
-    // --- UI Elements ---
-    const topGainingSectorsContainer = document.getElementById('top-gaining-sectors');
-    const topFallingSectorsContainer = document.getElementById('top-falling-sectors');
-    const fnoGainersContainer = document.getElementById('fno-gainers');
-    const fnoLosersContainer = document.getElementById('fno-losers');
-    const mainContent = document.querySelector('.main-content');
-    let dataPollingInterval;
-
-    // --- Sound and Notification Logic ---
+    const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+    const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
     let soundEnabled = true;
-    if (typeof Tone !== 'undefined') {
-        const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-        const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
 
-        const bellIcon = document.getElementById('notification-bell');
-        if (bellIcon) {
-            bellIcon.addEventListener('click', (event) => {
-                soundEnabled = !soundEnabled;
-                event.currentTarget.classList.toggle('active', soundEnabled);
-                playSound(soundEnabled ? highSynth : lowSynth, 'C4');
-            });
-        }
-        document.body.addEventListener('click', () => Tone.start(), { once: true });
+    const bellIcon = document.getElementById('notification-bell');
+    if (bellIcon) {
+        bellIcon.addEventListener('click', (event) => {
+            soundEnabled = !soundEnabled;
+            event.currentTarget.classList.toggle('active', soundEnabled);
+            playSound(soundEnabled ? highSynth : lowSynth, 'C4');
+        });
+    }
+    document.body.addEventListener('click', () => Tone.start(), { once: true });
 
-        function playSound(synth, note, duration = '8n') {
-            if (!soundEnabled) return;
-            synth.triggerAttackRelease(note, duration);
-            if (window.navigator && window.navigator.vibrate) {
-                window.navigator.vibrate(200);
-            }
+    function playSound(synth, note, duration = '8n') {
+        if (!soundEnabled) return;
+        synth.triggerAttackRelease(note, duration);
+        if (window.navigator && window.navigator.vibrate) {
+            window.navigator.vibrate(200);
         }
     }
 
+    // --- Hover-to-freeze logic ---
+    let isHovering = {};
 
-    // --- Data Fetching and Rendering ---
-    async function updateFoDashboardData() {
+    function setupHoverListeners(containerId) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+        container.addEventListener('mouseenter', () => isHovering[containerId] = true);
+        container.addEventListener('mouseleave', () => {
+            isHovering[containerId] = false;
+            updateDashboardData();
+        });
+    }
+
+    setupHoverListeners('top-trending-stocks');
+    setupHoverListeners('top-falling-stocks');
+
+    // --- Core Data Fetching Function ---
+    async function updateDashboardData() {
+        if (isHovering['top-trending-stocks'] || isHovering['top-falling-stocks']) {
+            return;
+        }
+
         try {
             const response = await fetch(foDashboardDataUrl);
             const data = await response.json();
-            renderSectorList(topGainingSectorsContainer, data.top_sectors);
-            renderSectorList(topFallingSectorsContainer, data.bottom_sectors);
-            renderStockList(fnoGainersContainer, data.fno_gainers, 'gainer');
-            renderStockList(fnoLosersContainer, data.fno_losers, 'loser');
+            renderStockList('top-trending-stocks', data.top_gainers, 'gainer');
+            renderStockList('top-falling-stocks', data.top_losers, 'loser');
+            renderSectorList('top-gaining-sectors', data.top_sectors);
+            renderSectorList('top-falling-sectors', data.bottom_sectors);
+            updateMarketStatus();
         } catch (error) {
             console.error("Failed to fetch F&O dashboard data:", error);
         }
     }
 
-    function renderSectorList(container, items) {
+    function renderStockList(containerId, items, type) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+
+        // Get a list of current symbols on the page
+        const existingSymbols = new Set(Array.from(container.querySelectorAll('.stock-card')).map(el => el.dataset.symbol));
+        const newSymbols = new Set(items.map(item => item.symbol));
+        const symbolsToRemove = Array.from(existingSymbols).filter(symbol => !newSymbols.has(symbol));
+
+        // Update existing cards
+        items.forEach(stock => {
+            const existingCard = container.querySelector(`.stock-card[data-symbol="${stock.symbol}"]`);
+            if (existingCard) {
+                const changePctEl = existingCard.querySelector('.change-pct');
+                const ltpValueEl = existingCard.querySelector('.ltp-value');
+                const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+                const changePrefix = type === 'gainer' ? '+' : '';
+
+                if (changePctEl) {
+                    changePctEl.style.color = changeColor;
+                    changePctEl.textContent = `${changePrefix}${stock.change.toFixed(2)}%`;
+                }
+                if (ltpValueEl) {
+                    ltpValueEl.textContent = `${stock.ltp.toFixed(2)}`;
+                }
+            } else {
+                // Add new cards if they don't exist
+                const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+                const changePrefix = type === 'gainer' ? '+' : '';
+                const highLowText = type === 'gainer' ? `H: ₹${stock.high}` : `L: ₹${stock.low}`;
+
+                const newCardHtml = `
+                    <div class="stock-card" data-symbol="${stock.symbol}" data-ltp="${stock.ltp}">
+                        <div class="stock-title">
+                            <div class="symbol">
+                                <span class="symbol-text">${stock.symbol}</span>
+                            </div>
+                            <span class="change-pct" style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
+                        </div>
+                        <p class="stock-info">
+                            LTP: ₹<span class="ltp-value">${stock.ltp.toFixed(2)}</span> | ${highLowText}
+                        </p>
+                        <div class="actions">
+                            <button class="btn btn-buy" data-trade-type="FUTURES" data-transaction-type="BUY" data-symbol="${stock.symbol}">Buy Futures</button>
+                            <button class="btn btn-sell" data-trade-type="FUTURES" data-transaction-type="SELL" data-symbol="${stock.symbol}">Sell Futures</button>
+                            <button class="btn btn-purple" data-trade-type="OPTIONS" data-option-type="CE" data-transaction-type="BUY" data-symbol="${stock.symbol}">Buy Call</button>
+                            <button class="btn btn-purple" data-trade-type="OPTIONS" data-option-type="PE" data-transaction-type="BUY" data-symbol="${stock.symbol}">Buy Put</button>
+                        </div>
+                    </div>`;
+                container.insertAdjacentHTML('beforeend', newCardHtml);
+            }
+        });
+
+        // Remove old cards
+        symbolsToRemove.forEach(symbol => {
+            const card = container.querySelector(`.stock-card[data-symbol="${symbol}"]`);
+            if (card) {
+                card.remove();
+            }
+        });
+
+        if (items.length === 0) {
+            container.innerHTML = '<p class="empty-state">No F&O Stocks Found.</p>';
+        }
+
+        feather.replace();
+    }
+
+
+    function renderSectorList(containerId, items) {
+        const container = document.getElementById(containerId);
         if (!container) return;
         let content = '';
         if (items && items.length > 0) {
@@ -77,110 +149,44 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         container.innerHTML = content;
     }
+    
+    function updateMarketStatus() {
+        const statusText = document.querySelector('#market-status-indicator .status-text');
+        const statusDot = document.querySelector('#market-status-indicator .status-dot');
 
-    function renderStockList(container, items, type) {
-        if (!container) return;
-        let content = '';
-        if (items && items.length > 0) {
-            items.forEach(stock => {
-                const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
-                const changePrefix = type === 'gainer' ? '+' : '';
-                let signalIndicator = '';
-                if (type === 'gainer' && stock.open > 0 && stock.open === stock.low) {
-                    signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
-                } else if (type === 'loser' && stock.open > 0 && stock.open === stock.high) {
-                    signalIndicator = `<span class="signal-badge loser">O=H</span>`;
+        if (!statusText || !statusDot) return;
+
+        fetch("/api/check_ws_status/")
+            .then(response => response.json())
+            .then(data => {
+                if (data.ready) {
+                    statusText.textContent = "Online";
+                    statusDot.style.backgroundColor = "var(--md-sys-color-positive)";
+                } else {
+                    statusText.textContent = "Offline";
+                    statusDot.style.backgroundColor = "var(--md-sys-color-negative)";
                 }
-                const highLowText = type === 'gainer' ? `H: ${stock.high.toFixed(2)}` : `L: ${stock.low.toFixed(2)}`;
-
-                content += `
-                    <div class="stock-card" data-symbol="${stock.symbol}">
-                        <div class="stock-title">
-                            <div class="symbol">
-                                <i data-feather="bell" class="icon stock-alert-bell"></i>
-                                <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>
-                                ${signalIndicator}
-                            </div>
-                            <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
-                        </div>
-                        <p class="stock-info">
-                            <span class="sector">${stock.sector}</span> | LTP: ₹${stock.ltp.toFixed(2)} | ${highLowText}
-                        </p>
-                        <div class="actions">
-                            <form class="trade-form" method="post">
-                                <input type="hidden" name="symbol" value="${stock.symbol}">
-                                <input type="hidden" name="transaction_type" value="BUY">
-                                <input type="hidden" name="trade_type" value="FUTURE">
-                                <button type="submit" class="btn btn-buy"><i data-feather="trending-up" class="icon"></i>Buy Future</button>
-                            </form>
-                            <form class="trade-form" method="post">
-                                <input type="hidden" name="symbol" value="${stock.symbol}">
-                                <input type="hidden" name="transaction_type" value="SELL">
-                                <input type="hidden" name="trade_type" value="FUTURE">
-                                <button type="submit" class="btn btn-sell"><i data-feather="trending-down" class="icon"></i>Sell Future</button>
-                            </form>
-                            <form class="trade-form" method="post">
-                                <input type="hidden" name="symbol" value="${stock.symbol}">
-                                <input type="hidden" name="transaction_type" value="BUY">
-                                <input type="hidden" name="option_type" value="CE">
-                                <input type="hidden" name="trade_type" value="OPTION">
-                                <button type="submit" class="btn btn-primary"><i data-feather="arrow-up-right" class="icon"></i>Call</button>
-                            </form>
-                            <form class="trade-form" method="post">
-                                <input type="hidden" name="symbol" value="${stock.symbol}">
-                                <input type="hidden" name="transaction_type" value="BUY">
-                                <input type="hidden" name="option_type" value="PE">
-                                <input type="hidden" name="trade_type" value="OPTION">
-                                <button type="submit" class="btn btn-purple"><i data-feather="arrow-down-right" class="icon"></i>Put</button>
-                            </form>
-                        </div>
-                    </div>`;
+            })
+            .catch(() => {
+                statusText.textContent = "Error";
+                statusDot.style.backgroundColor = "var(--md-sys-color-negative)";
             });
-        } else {
-            content = '<p class="empty-state">Market Closed or No Data.</p>';
-        }
-        container.innerHTML = content;
-        feather.replace();
     }
 
+    // --- Order Placement Logic ---
+    document.addEventListener('click', function(event) {
+        const button = event.target.closest('.btn-buy, .btn-sell, .btn-purple');
+        if (!button || !button.dataset.tradeType) return;
+        event.preventDefault();
 
-    // --- Event Delegation for all action buttons and hover effect ---
-    mainContent.addEventListener('click', function(event) {
-        const button = event.target.closest('button');
-        if (!button) return;
+        const tradeType = button.dataset.tradeType;
+        const transactionType = button.dataset.transactionType;
+        const optionType = button.dataset.optionType || null;
+        const symbol = button.dataset.symbol;
 
-        if (button.closest('.trade-form')) {
-            event.preventDefault();
-            handleManualTrade(button);
+        if (!confirm(`Are you sure you want to place a ${transactionType} order for ${symbol} (${tradeType})?`)) {
+            return;
         }
-    });
-
-    // --- Hover-to-freeze logic ---
-    if (mainContent) {
-        mainContent.addEventListener('mouseenter', (event) => {
-            const card = event.target.closest('.stock-card');
-            if (card) {
-                card.classList.add('paused');
-                clearInterval(dataPollingInterval); // Pause polling
-            }
-        }, true);
-        mainContent.addEventListener('mouseleave', (event) => {
-            const card = event.target.closest('.stock-card');
-            if (card) {
-                card.classList.remove('paused');
-                dataPollingInterval = setInterval(updateFoDashboardData, 5000); // Resume polling
-            }
-        }, true);
-    }
-
-
-    // --- Manual Trade Logic ---
-    function handleManualTrade(button) {
-        const form = button.closest('.trade-form');
-        const symbol = form.querySelector('input[name="symbol"]').value;
-        const transactionType = form.querySelector('input[name="transaction_type"]').value;
-        const tradeType = form.querySelector('input[name="trade_type"]').value;
-        const optionType = form.querySelector('input[name="option_type"]')?.value || '';
 
         const payload = {
             symbol: symbol,
@@ -189,26 +195,37 @@ document.addEventListener('DOMContentLoaded', function() {
             transaction_type: transactionType
         };
 
-        const targetUrl = placeFoTradeUrl;
-        
-        fetch(targetUrl, {
+        const originalHtml = button.innerHTML;
+        button.disabled = true;
+        button.innerHTML = '<i data-feather="loader" class="icon spin"></i> Wait...';
+        feather.replace();
+
+        fetch(placeFoTradeUrl, {
             method: 'POST',
             body: JSON.stringify(payload),
-            headers: { 
-                'Content-Type': 'application/json', 
-                'X-CSRFToken': csrfToken 
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
             }
         })
         .then(response => response.json())
         .then(data => {
             alert(data.message);
         })
-        .catch(error => console.error('Error placing manual trade:', error));
-    }
+        .catch(error => {
+            console.error('Error placing trade:', error);
+            alert('A network error occurred while placing the trade.');
+        })
+        .finally(() => {
+            button.disabled = false;
+            button.innerHTML = originalHtml;
+            feather.replace();
+        });
+    });
 
-
-    // --- Initial call and polling setup ---
-    updateFoDashboardData();
-    dataPollingInterval = setInterval(updateFoDashboardData, 5000);
-
+    // --- Initial call and polling ---
+    updateDashboardData();
+    updateMarketStatus();
+    setInterval(updateDashboardData, 5000);
+    setInterval(updateMarketStatus, 15000); // Check every 15 seconds
 });
