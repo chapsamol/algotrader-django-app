@@ -32,6 +32,109 @@ body{
   -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
   padding-bottom:3.5rem;
 }
+/* --- Stock card horizontal layout fixes --- */
+
+/* row wrapper */
+.stock-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start; /* top-align meta and chart */
+  width: 100%;
+}
+
+/* left meta column */
+.stock-meta {
+  flex: 1 1 0%;
+  min-width: 0;              /* IMPORTANT: allows shrinking and text truncation */
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* title row inside meta: symbol left, change right */
+.stock-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+/* symbol area: allow symbol + badges to overflow/clip nicely */
+.symbol {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;               /* allow truncation of long names */
+}
+.symbol .symbol-hover {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
+  max-width: 220px;          /* tune as needed */
+}
+
+/* info line (sector/LTP/high-low) keep on single logical line as possible */
+.stock-info {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* actions row: keep buttons inline and allow wrapping */
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ensure button inline layout */
+.actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+/* right chart column — fixed width so it doesn't expand vertically */
+.stock-chart-container {
+  flex: 0 0 280px;       /* fixed column width */
+  max-width: 280px;
+  min-width: 200px;      /* fallback for small screens, tune as needed */
+  height: 120px;         /* fixed height for the mini-chart */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* content inside stock-chart-container (TradingView or iframe) should fill */
+.stock-chart-container > div,
+.stock-chart-container > iframe {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+  border: 0;
+}
+
+/* card sizing: avoid large vertical growth */
+.stock-card {
+  display: block;
+  padding: 0.9rem;
+  border-radius: 12px;
+}
+
+/* small screens: stack vertically, chart full-width under meta */
+@media (max-width: 720px) {
+  .stock-row { flex-direction: column; }
+  .stock-chart-container { flex: 0 0 auto; max-width: 100%; min-width: 0; height: 180px; margin-top: 8px; }
+  .symbol .symbol-hover { max-width: 120px; } /* shorter on phones */
+}
+
+/* optional: slightly tighter layout for very long lists */
+.stock-card + .stock-card { margin-top: 0.6rem; }
 
 /* --- Header --- */
 /* ===== Modern header redesign (paste into fo_dashboard.css) ===== */
