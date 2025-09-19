@@ -1,214 +1,368 @@
-// This function ensures that all the HTML is loaded before the script runs.
-document.addEventListener('DOMContentLoaded', function() {
-    // Make sure the feather icons are replaced on load.
-    if (typeof feather !== 'undefined') {
-        feather.replace();
+// fo_dashboard.js
+// Integrated non-flickering updater + highlight + vibration
+document.addEventListener('DOMContentLoaded', function () {
+  // try one-time feather replace for static parts
+  if (typeof feather !== 'undefined') {
+    try { feather.replace(); } catch (e) { console.warn('feather.replace() failed', e); }
+  }
+
+  // config injected from Django template
+  const foDashboardDataUrl = window.foDashboardDataUrl;
+  const placeFoTradeUrl = window.placeFoTradeUrl;
+  const csrfToken = window.csrfToken;
+
+  // DOM containers
+  const topGainingSectorsContainer = document.getElementById('top-gaining-sectors');
+  const topFallingSectorsContainer = document.getElementById('top-falling-sectors');
+  const fnoGainersContainer = document.getElementById('fno-gainers');
+  const fnoLosersContainer = document.getElementById('fno-losers');
+  const mainContent = document.querySelector('.main-content');
+  const headerBell = document.getElementById('notification-bell');
+
+  // Polling control
+  let dataPollingInterval = null;
+  const pollingIntervalMs = 5000;
+
+  // overlap guard
+  let isUpdating = false;
+
+  // Tone / sound
+  let soundEnabled = true;
+  let highSynth = null;
+  let lowSynth = null;
+  if (typeof Tone !== 'undefined') {
+    try {
+      highSynth = new Tone.Synth({
+        oscillator: { type: 'sine' },
+        envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 }
+      }).toDestination();
+      lowSynth = new Tone.Synth({
+        oscillator: { type: 'triangle' },
+        envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 }
+      }).toDestination();
+    } catch (e) {
+      console.warn('Tone init failed', e);
+      highSynth = null; lowSynth = null;
     }
 
-    // --- Core URLs and CSRF Token from Django template context ---
-    const foDashboardDataUrl = window.foDashboardDataUrl;
-    const placeFoTradeUrl = window.placeFoTradeUrl;
-    const csrfToken = window.csrfToken;
-
-    // --- UI Elements ---
-    const topGainingSectorsContainer = document.getElementById('top-gaining-sectors');
-    const topFallingSectorsContainer = document.getElementById('top-falling-sectors');
-    const fnoGainersContainer = document.getElementById('fno-gainers');
-    const fnoLosersContainer = document.getElementById('fno-losers');
-    const mainContent = document.querySelector('.main-content');
-    let dataPollingInterval;
-
-    // --- Sound and Notification Logic ---
-    let soundEnabled = true;
-    if (typeof Tone !== 'undefined') {
-        const highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-        const lowSynth = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-
-        const bellIcon = document.getElementById('notification-bell');
-        if (bellIcon) {
-            bellIcon.addEventListener('click', (event) => {
-                soundEnabled = !soundEnabled;
-                event.currentTarget.classList.toggle('active', soundEnabled);
-                playSound(soundEnabled ? highSynth : lowSynth, 'C4');
-            });
-        }
-        document.body.addEventListener('click', () => Tone.start(), { once: true });
-
-        function playSound(synth, note, duration = '8n') {
-            if (!soundEnabled) return;
-            synth.triggerAttackRelease(note, duration);
-            if (window.navigator && window.navigator.vibrate) {
-                window.navigator.vibrate(200);
-            }
-        }
+    const bellIcon = document.getElementById('notification-bell');
+    if (bellIcon) {
+      bellIcon.addEventListener('click', (event) => {
+        soundEnabled = !soundEnabled;
+        event.currentTarget.classList.toggle('active', soundEnabled);
+        // optional immediate feedback
+        if (soundEnabled && highSynth) playSound(highSynth, 'C5');
+        else if (!soundEnabled && lowSynth) playSound(lowSynth, 'C3');
+      });
     }
 
+    // ensure Tone is started after first user gesture
+    document.body.addEventListener('click', () => {
+      if (Tone && Tone.start) { try { Tone.start(); } catch (e) {} }
+    }, { once: true });
+  }
 
-    // --- Data Fetching and Rendering ---
-    async function updateFoDashboardData() {
-        try {
-            const response = await fetch(foDashboardDataUrl);
-            const data = await response.json();
-            renderSectorList(topGainingSectorsContainer, data.top_sectors);
-            renderSectorList(topFallingSectorsContainer, data.bottom_sectors);
-            renderStockList(fnoGainersContainer, data.fno_gainers, 'gainer');
-            renderStockList(fnoLosersContainer, data.fno_losers, 'loser');
-        } catch (error) {
-            console.error("Failed to fetch F&O dashboard data:", error);
-        }
+  function playSound(synth, note = 'C5', duration = '8n') {
+    if (!soundEnabled || !synth) return;
+    try { synth.triggerAttackRelease(note, duration); } catch (e) { /* ignore */ }
+  }
+
+  // Inline feather icon SVG helper (so we avoid global replace on each update)
+  function createIconSvg(name) {
+    if (window.feather && window.feather.icons && window.feather.icons[name]) {
+      try {
+        return window.feather.icons[name].toSvg({ class: 'icon' });
+      } catch (e) {
+        return `<i data-feather="${name}" class="icon"></i>`;
+      }
+    }
+    return `<i data-feather="${name}" class="icon"></i>`;
+  }
+  const INLINE_ICONS = {
+    bell: createIconSvg('bell'),
+    up: createIconSvg('trending-up'),
+    down: createIconSvg('trending-down'),
+    call: createIconSvg('arrow-up-right'),
+    put: createIconSvg('arrow-down-right')
+  };
+
+  // --- Sector rendering (block updates ok) ---
+  function renderSectorList(container, items) {
+    if (!container) return;
+    let content = '';
+    if (items && items.length) {
+      items.forEach(sec => {
+        const isPositive = (typeof sec.change === 'number') && sec.change >= 0;
+        const color = isPositive ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+        const prefix = isPositive ? '+' : '';
+        content += `<div class="list-item"><span class="name">${sec.symbol}</span><span class="change" style="color:${color}">${prefix}${(sec.change || 0).toFixed(2)}%</span></div>`;
+      });
+    } else {
+      content = '<p class="empty-state">No Data.</p>';
+    }
+    container.innerHTML = content;
+  }
+
+  // Highlight + vibrate helper
+  function triggerHighlightVibrate(node, stock, type) {
+    const prevGainer = node.classList.contains('highlight-gainer');
+    const prevLoser = node.classList.contains('highlight-loser');
+
+    const isGainerSignal = (type === 'gainer' && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.low);
+    const isLoserSignal  = (type === 'loser'  && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.high);
+
+    // Toggle highlight classes (persist as long as condition true)
+    node.classList.toggle('highlight-gainer', !!isGainerSignal);
+    node.classList.toggle('highlight-loser', !!isLoserSignal);
+
+    // find per-row bell element
+    const rowBell = node.querySelector('.stock-alert-bell');
+
+    // if it newly became highlighted (wasn't before), trigger vibration + bell animation + optional sound
+    const newlyGainer = isGainerSignal && !prevGainer;
+    const newlyLoser = isLoserSignal && !prevLoser;
+
+    if (newlyGainer || newlyLoser) {
+      // add vibrating class to row bell and header bell (CSS animates)
+      if (rowBell) rowBell.classList.add('vibrating');
+      if (headerBell) headerBell.classList.add('vibrating');
+
+      // device vibration (mobile)
+      if (navigator.vibrate) {
+        try { navigator.vibrate([180, 80, 180]); } catch (e) { /* ignore */ }
+      }
+
+      // optional audio cue via Tone
+      if (typeof Tone !== 'undefined' && soundEnabled) {
+        // play a short high/low depending on gainer/loser
+        if (newlyGainer && highSynth) playSound(highSynth, 'C6', '16n');
+        if (newlyLoser && lowSynth) playSound(lowSynth, 'C3', '16n');
+      }
+
+      // remove vibrating class after a short time to avoid perpetual motion
+      setTimeout(() => {
+        if (rowBell) rowBell.classList.remove('vibrating');
+        if (headerBell) headerBell.classList.remove('vibrating');
+      }, 1400);
     }
 
-    function renderSectorList(container, items) {
-        if (!container) return;
-        let content = '';
-        if (items && items.length > 0) {
-            items.forEach(sector => {
-                const isPositive = sector.change >= 0;
-                const changeColor = isPositive ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
-                const changePrefix = isPositive ? '+' : '';
-                content += `
-                    <div class="list-item">
-                        <span class="name">${sector.symbol}</span>
-                        <span class="change" style="color: ${changeColor};">${changePrefix}${sector.change.toFixed(2)}%</span>
-                    </div>`;
-            });
-        } else {
-            content = '<p class="empty-state">No Data.</p>';
-        }
-        container.innerHTML = content;
+    // If highlight is no longer true, ensure bells are not vibrating
+    if (!isGainerSignal && !isLoserSignal) {
+      if (rowBell) rowBell.classList.remove('vibrating');
     }
+  }
 
-    function renderStockList(container, items, type) {
-        if (!container) return;
-        let content = '';
-        if (items && items.length > 0) {
-            items.forEach(stock => {
-                const changeColor = type === 'gainer' ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
-                const changePrefix = type === 'gainer' ? '+' : '';
-                let signalIndicator = '';
-                if (type === 'gainer' && stock.open > 0 && stock.open === stock.low) {
-                    signalIndicator = `<span class="signal-badge gainer">O=L</span>`;
-                } else if (type === 'loser' && stock.open > 0 && stock.open === stock.high) {
-                    signalIndicator = `<span class="signal-badge loser">O=H</span>`;
-                }
-                const highLowText = type === 'gainer' ? `H: ${stock.high.toFixed(2)}` : `L: ${stock.low.toFixed(2)}`;
+  // --- Efficient stock list renderer (minimal diff) ---
+  function renderStockList(container, items, type) {
+    if (!container) return;
+    items = items || [];
 
-                content += `
-                    <div class="stock-card" data-symbol="${stock.symbol}">
-                        <div class="stock-title">
-                            <div class="symbol">
-                                <i data-feather="bell" class="icon stock-alert-bell"></i>
-                                <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>
-                                ${signalIndicator}
-                            </div>
-                            <span style="color: ${changeColor}; font-weight: 600;">${changePrefix}${stock.change.toFixed(2)}%</span>
-                        </div>
-                        <p class="stock-info">
-                            <span class="sector">${stock.sector}</span> | LTP: ₹${stock.ltp.toFixed(2)} | ${highLowText}
-                        </p>
-                        <div class="actions">
-                            <form class="trade-form" method="post">
-                                <input type="hidden" name="symbol" value="${stock.symbol}">
-                                <input type="hidden" name="transaction_type" value="BUY">
-                                <input type="hidden" name="trade_type" value="FUTURE">
-                                <button type="submit" class="btn btn-buy"><i data-feather="trending-up" class="icon"></i>Buy Future</button>
-                            </form>
-                            <form class="trade-form" method="post">
-                                <input type="hidden" name="symbol" value="${stock.symbol}">
-                                <input type="hidden" name="transaction_type" value="SELL">
-                                <input type="hidden" name="trade_type" value="FUTURE">
-                                <button type="submit" class="btn btn-sell"><i data-feather="trending-down" class="icon"></i>Sell Future</button>
-                            </form>
-                            <form class="trade-form" method="post">
-                                <input type="hidden" name="symbol" value="${stock.symbol}">
-                                <input type="hidden" name="transaction_type" value="BUY">
-                                <input type="hidden" name="option_type" value="CE">
-                                <input type="hidden" name="trade_type" value="OPTION">
-                                <button type="submit" class="btn btn-primary"><i data-feather="arrow-up-right" class="icon"></i>Call</button>
-                            </form>
-                            <form class="trade-form" method="post">
-                                <input type="hidden" name="symbol" value="${stock.symbol}">
-                                <input type="hidden" name="transaction_type" value="BUY">
-                                <input type="hidden" name="option_type" value="PE">
-                                <input type="hidden" name="trade_type" value="OPTION">
-                                <button type="submit" class="btn btn-purple"><i data-feather="arrow-down-right" class="icon"></i>Put</button>
-                            </form>
-                        </div>
-                    </div>`;
-            });
-        } else {
-            content = '<p class="empty-state">Market Closed or No Data.</p>';
-        }
-        container.innerHTML = content;
-        feather.replace();
-    }
-
-
-    // --- Event Delegation for all action buttons and hover effect ---
-    mainContent.addEventListener('click', function(event) {
-        const button = event.target.closest('button');
-        if (!button) return;
-
-        if (button.closest('.trade-form')) {
-            event.preventDefault();
-            handleManualTrade(button);
-        }
+    // map existing nodes to preserve identity & avoid reflows
+    const existingNodes = new Map();
+    container.querySelectorAll('.stock-card').forEach(n => {
+      const s = n.getAttribute('data-symbol');
+      if (s) existingNodes.set(s, n);
     });
 
-    // --- Hover-to-freeze logic ---
-    if (mainContent) {
-        mainContent.addEventListener('mouseenter', (event) => {
-            const card = event.target.closest('.stock-card');
-            if (card) {
-                card.classList.add('paused');
-                clearInterval(dataPollingInterval); // Pause polling
-            }
-        }, true);
-        mainContent.addEventListener('mouseleave', (event) => {
-            const card = event.target.closest('.stock-card');
-            if (card) {
-                card.classList.remove('paused');
-                dataPollingInterval = setInterval(updateFoDashboardData, 5000); // Resume polling
-            }
-        }, true);
+    // helper to create new node
+    function createStockCard(stock, type) {
+      const changeColor = (type === 'gainer') ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
+      const changePrefix = (type === 'gainer') ? '+' : '';
+      const signalBadge = (type === 'gainer' && stock.open > 0 && stock.open === stock.low) ? `<span class="signal-badge gainer">O=L</span>`
+                        : (type === 'loser' && stock.open > 0 && stock.open === stock.high) ? `<span class="signal-badge loser">O=H</span>` : '';
+
+      const highLowText = (type === 'gainer') ? `H: ${(stock.high || 0).toFixed(2)}` : `L: ${(stock.low || 0).toFixed(2)}`;
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'stock-card';
+      wrapper.setAttribute('data-symbol', stock.symbol);
+
+      // Note: bell is wrapped with .stock-alert-bell so CSS animation can target it
+      wrapper.innerHTML = `
+        <div class="stock-title">
+          <div class="symbol">
+            <span class="stock-alert-bell">${INLINE_ICONS.bell}</span>
+            <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>
+            ${signalBadge}
+          </div>
+          <span class="stock-change" style="color:${changeColor}; font-weight:600;">${changePrefix}${(stock.change||0).toFixed(2)}%</span>
+        </div>
+        <p class="stock-info">
+          <span class="sector">${stock.sector || ''}</span> | LTP: <span class="stock-ltp">₹${(stock.ltp||0).toFixed(2)}</span> | <span class="stock-highlow">${highLowText}</span>
+        </p>
+        <div class="actions">
+          <form class="trade-form" method="post">
+            <input type="hidden" name="symbol" value="${stock.symbol}">
+            <input type="hidden" name="transaction_type" value="BUY">
+            <input type="hidden" name="trade_type" value="FUTURE">
+            <button type="submit" class="btn btn-buy">${INLINE_ICONS.up} Buy</button>
+          </form>
+          <form class="trade-form" method="post">
+            <input type="hidden" name="symbol" value="${stock.symbol}">
+            <input type="hidden" name="transaction_type" value="SELL">
+            <input type="hidden" name="trade_type" value="FUTURE">
+            <button type="submit" class="btn btn-sell">${INLINE_ICONS.down} Sell</button>
+          </form>
+          <form class="trade-form" method="post">
+            <input type="hidden" name="symbol" value="${stock.symbol}">
+            <input type="hidden" name="transaction_type" value="BUY">
+            <input type="hidden" name="option_type" value="CE">
+            <input type="hidden" name="trade_type" value="OPTION">
+            <button type="submit" class="btn btn-primary">${INLINE_ICONS.call} Call</button>
+          </form>
+          <form class="trade-form" method="post">
+            <input type="hidden" name="symbol" value="${stock.symbol}">
+            <input type="hidden" name="transaction_type" value="BUY">
+            <input type="hidden" name="option_type" value="PE">
+            <input type="hidden" name="trade_type" value="OPTION">
+            <button type="submit" class="btn btn-purple">${INLINE_ICONS.put} Put</button>
+          </form>
+        </div>
+      `;
+      return wrapper;
     }
 
+    const frag = document.createDocumentFragment();
 
-    // --- Manual Trade Logic ---
-    function handleManualTrade(button) {
-        const form = button.closest('.trade-form');
-        const symbol = form.querySelector('input[name="symbol"]').value;
-        const transactionType = form.querySelector('input[name="transaction_type"]').value;
-        const tradeType = form.querySelector('input[name="trade_type"]').value;
-        const optionType = form.querySelector('input[name="option_type"]')?.value || '';
+    items.forEach(stock => {
+      const key = stock.symbol;
+      const existingNode = existingNodes.get(key);
 
-        const payload = {
-            symbol: symbol,
-            trade_type: tradeType,
-            option_type: optionType,
-            transaction_type: transactionType
-        };
+      if (existingNode) {
+        // update only text nodes to avoid re-create
+        const changeEl = existingNode.querySelector('.stock-change');
+        const ltpEl = existingNode.querySelector('.stock-ltp');
+        const highLowEl = existingNode.querySelector('.stock-highlow');
+        const sectorEl = existingNode.querySelector('.sector');
 
-        const targetUrl = placeFoTradeUrl;
-        
-        fetch(targetUrl, {
-            method: 'POST',
-            body: JSON.stringify(payload),
-            headers: { 
-                'Content-Type': 'application/json', 
-                'X-CSRFToken': csrfToken 
-            }
-        })
-        .then(response => response.json())
-        .then(data => {
-            alert(data.message);
-        })
-        .catch(error => console.error('Error placing manual trade:', error));
+        const changePrefix = (type === 'gainer') ? '+' : '';
+        const desiredChange = `${changePrefix}${(stock.change||0).toFixed(2)}%`;
+        if (changeEl && changeEl.textContent !== desiredChange) changeEl.textContent = desiredChange;
+
+        const desiredLtp = `₹${(stock.ltp||0).toFixed(2)}`;
+        if (ltpEl && ltpEl.textContent !== desiredLtp) ltpEl.textContent = desiredLtp;
+
+        const desiredHighLow = (type === 'gainer') ? `H: ${(stock.high||0).toFixed(2)}` : `L: ${(stock.low||0).toFixed(2)}`;
+        if (highLowEl && highLowEl.textContent !== desiredHighLow) highLowEl.textContent = desiredHighLow;
+
+        if (sectorEl && sectorEl.textContent !== (stock.sector || '')) sectorEl.textContent = (stock.sector || '');
+
+        // manage signal badge without re-create
+        const existingSignal = existingNode.querySelector('.signal-badge');
+        const shouldSignal = (type === 'gainer' && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.low) ||
+                             (type === 'loser' && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.high);
+        if (shouldSignal && !existingSignal) {
+          const symDiv = existingNode.querySelector('.symbol');
+          if (symDiv) symDiv.insertAdjacentHTML('beforeend', (type === 'gainer') ? `<span class="signal-badge gainer">O=L</span>` : `<span class="signal-badge loser">O=H</span>`);
+        } else if (!shouldSignal && existingSignal) {
+          existingSignal.remove();
+        }
+
+        // append node and remove from map
+        existingNodes.delete(key);
+        frag.appendChild(existingNode);
+
+        // apply highlight/vibrate behavior (only trigger vibrate when it becomes highlighted newly)
+        try { triggerHighlightVibrate(existingNode, stock, type); } catch (e) { console.warn(e); }
+
+      } else {
+        const newNode = createStockCard(stock, type);
+        frag.appendChild(newNode);
+
+        // apply highlight/vibrate to the newly created node
+        try { triggerHighlightVibrate(newNode, stock, type); } catch (e) { console.warn(e); }
+      }
+    });
+
+    // remove leftover nodes that were not present in new data
+    existingNodes.forEach(node => node.remove());
+
+    // one DOM insertion to minimize reflow
+    container.innerHTML = '';
+    container.appendChild(frag);
+  }
+
+  // fetch + render with overlap protection
+  async function updateFoDashboardData() {
+    if (isUpdating) return;
+    isUpdating = true;
+    try {
+      const response = await fetch(foDashboardDataUrl);
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+
+      renderSectorList(topGainingSectorsContainer, data.top_sectors);
+      renderSectorList(topFallingSectorsContainer, data.bottom_sectors);
+      renderStockList(fnoGainersContainer, data.fno_gainers, 'gainer');
+      renderStockList(fnoLosersContainer, data.fno_losers, 'loser');
+    } catch (err) {
+      console.error('Failed to fetch F&O dashboard data:', err);
+    } finally {
+      isUpdating = false;
     }
+  }
 
+  // event delegation for trade buttons
+  if (mainContent) {
+    mainContent.addEventListener('click', function (event) {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.closest('.trade-form')) {
+        event.preventDefault();
+        handleManualTrade(button);
+      }
+    });
+  }
 
-    // --- Initial call and polling setup ---
-    updateFoDashboardData();
-    dataPollingInterval = setInterval(updateFoDashboardData, 5000);
+  // safe hover pause/resume logic
+  const startPolling = () => {
+    if (!dataPollingInterval) dataPollingInterval = setInterval(updateFoDashboardData, pollingIntervalMs);
+  };
+  const stopPolling = () => {
+    if (dataPollingInterval) { clearInterval(dataPollingInterval); dataPollingInterval = null; }
+  };
 
+  if (mainContent) {
+    mainContent.addEventListener('mouseenter', (ev) => {
+      const card = ev.target.closest('.stock-card');
+      if (card) {
+        card.classList.add('paused');
+        stopPolling();
+      }
+    }, true);
+
+    mainContent.addEventListener('mouseleave', (ev) => {
+      const card = ev.target.closest('.stock-card');
+      if (card) {
+        card.classList.remove('paused');
+        // resume if not already polling
+        startPolling();
+      }
+    }, true);
+  }
+
+  // manual trade handler
+  function handleManualTrade(button) {
+    const form = button.closest('.trade-form');
+    if (!form) return;
+    const symbol = form.querySelector('input[name="symbol"]').value;
+    const transactionType = form.querySelector('input[name="transaction_type"]').value;
+    const tradeType = form.querySelector('input[name="trade_type"]').value;
+    const optionType = form.querySelector('input[name="option_type"]')?.value || '';
+
+    const payload = { symbol, trade_type: tradeType, option_type: optionType, transaction_type: transactionType };
+
+    fetch(placeFoTradeUrl, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken }
+    })
+    .then(r => r.json())
+    .then(d => { if (d && d.message) alert(d.message); else alert('Trade response received.'); })
+    .catch(e => { console.error('Error placing manual trade:', e); alert('Failed to place trade.'); });
+  }
+
+  // initial fetch + start polling
+  updateFoDashboardData();
+  startPolling();
 });
