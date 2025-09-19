@@ -34,21 +34,189 @@ body{
 }
 
 /* --- Header --- */
-.header{
-  background: linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
-  padding:1rem 1.5rem;
-  display:flex;align-items:center;justify-content:space-between;
-  gap:1rem;border-bottom:1px solid var(--border-color);
-  position: sticky; top:0; z-index:1200;
-  backdrop-filter: blur(6px);
+/* ===== Modern header redesign (paste into fo_dashboard.css) ===== */
+
+/* header container */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1.25rem;
+  position: sticky;
+  top: 0;
+  z-index: 1400;
+  background: linear-gradient(180deg, rgba(12,14,18,0.75), rgba(12,14,18,0.55));
+  backdrop-filter: blur(8px) saturate(120%);
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.45);
 }
-.header h1{
-  font-family:var(--font-primary);
-  font-size:1.5rem; font-weight:700; letter-spacing:0.2px;
+
+/* brand / logo area */
+.header .brand {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+.header .brand .logo {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:44px;
+  height:44px;
+  border-radius:10px;
+  background: linear-gradient(135deg, rgba(58,124,253,0.18), rgba(58,124,253,0.06));
+  box-shadow: 0 4px 14px rgba(58,124,253,0.06);
+  border:1px solid rgba(255,255,255,0.03);
+}
+.header .brand h1 {
+  font-family: var(--font-primary);
+  font-size:1.05rem;
+  font-weight:700;
   color:var(--md-sys-color-on-surface);
+  letter-spacing:0.2px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
 }
-.header .user-info{display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap}
-.header .user-info .username{font-weight:600;color:var(--md-sys-color-on-surface-variant);margin-left:6px}
+
+/* search area (center) */
+.header .search {
+  flex: 1 1 420px;
+  display:flex;
+  max-width:720px;
+  align-items:center;
+  justify-content:center;
+}
+.header .search input {
+  width:100%;
+  max-width:640px;
+  background: linear-gradient(180deg, rgba(255,255,255,0.012), rgba(255,255,255,0.006));
+  border:1px solid rgba(255,255,255,0.03);
+  padding:8px 12px;
+  border-radius:12px;
+  color:var(--md-sys-color-on-surface-variant);
+  font-family:var(--font-secondary);
+  font-size:0.92rem;
+  outline:none;
+  transition: box-shadow var(--transition-speed), border-color var(--transition-speed), transform var(--transition-speed);
+}
+.header .search input::placeholder { color: rgba(255,255,255,0.18); }
+.header .search input:focus {
+  box-shadow: 0 8px 28px rgba(58,124,253,0.08);
+  border-color: var(--md-sys-color-primary);
+  color:var(--md-sys-color-on-surface);
+  transform: translateY(-1px);
+}
+
+/* right-side nav */
+.header .user-info {
+  display:flex;
+  align-items:center;
+  gap:0.6rem;
+  flex-wrap:nowrap;
+  min-width: 0;
+}
+
+/* pill buttons (used for nav items) */
+.header .btn-pill {
+  display:inline-flex;
+  align-items:center;
+  gap:0.45rem;
+  padding:8px 10px;
+  border-radius:999px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+  color: var(--md-sys-color-on-surface);
+  border:1px solid rgba(255,255,255,0.03);
+  font-weight:600;
+  font-size:0.84rem;
+  transition: transform 180ms ease, box-shadow 180ms ease, background 180ms ease;
+  cursor:pointer;
+}
+.header .btn-pill:hover { transform: translateY(-3px); box-shadow: 0 10px 28px rgba(6,10,22,0.45); border-color: rgba(58,124,253,0.16); }
+.header .btn-pill i.icon { width:16px; height:16px; opacity:0.95; }
+
+/* notification bell with badge */
+.notification {
+  position: relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  padding:8px;
+  border-radius:10px;
+  border:1px solid rgba(255,255,255,0.03);
+  background: linear-gradient(180deg, rgba(255,255,255,0.008), rgba(255,255,255,0.006));
+  cursor:pointer;
+}
+.notification .badge {
+  position:absolute;
+  top:4px;
+  right:4px;
+  min-width:18px;
+  height:18px;
+  padding:0 5px;
+  border-radius:999px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  font-size:0.65rem;
+  font-weight:700;
+  color:#111;
+  background: var(--md-sys-color-positive);
+  box-shadow: 0 4px 10px rgba(0,0,0,0.35);
+  border: 1px solid rgba(255,255,255,0.06);
+}
+
+/* username + avatar */
+.header .user {
+  display:flex; align-items:center; gap:0.6rem;
+  padding-left:6px;
+}
+.header .avatar {
+  width:36px; height:36px; border-radius:50%;
+  background: linear-gradient(135deg, rgba(255,255,255,0.03), rgba(255,255,255,0.01));
+  display:flex;align-items:center;justify-content:center;
+  border:1px solid rgba(255,255,255,0.03);
+  font-weight:700;color:var(--md-sys-color-on-surface-variant);
+  font-family:var(--font-primary);
+}
+.header .username {
+  font-weight:600; font-size:0.92rem; color:var(--md-sys-color-on-surface-variant);
+  max-width: 140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+
+/* dropdown polished */
+.dropdown { position:relative; }
+.dropdown .btn-pill { padding-right:12px; }
+.dropdown-content {
+  display:none; position:absolute; right:0; top:calc(100% + 8px);
+  background: linear-gradient(180deg, rgba(17,17,22,0.96), rgba(12,12,17,0.98));
+  border-radius:10px; padding:6px 6px; min-width:200px;
+  box-shadow: 0 18px 40px rgba(0,0,0,0.6); border:1px solid rgba(255,255,255,0.03);
+  overflow:hidden; z-index:1500;
+}
+.dropdown-content a { display:block; padding:10px 12px; color:var(--md-sys-color-on-surface-variant); text-decoration:none; border-radius:8px; font-weight:600; }
+.dropdown-content a:hover { background: rgba(255,255,255,0.02); color:var(--md-sys-color-on-surface); }
+.dropdown:hover .dropdown-content { display:block; }
+
+/* responsive: small screens */
+@media (max-width: 880px) {
+  .header { padding:0.75rem 0.9rem; gap:0.6rem; }
+  .header .search { display:none; } /* hide wide search on small screens */
+  .header .brand h1 { font-size:1rem; }
+  .header .user .username { display:none; } /* hide username to save space */
+  .header .btn-pill { padding:7px 8px; font-size:0.82rem; }
+  .notification .badge { right:2px; top:2px; min-width:16px; height:16px; font-size:0.6rem; }
+}
+
+@media (max-width: 420px) {
+  .header { flex-direction: column; align-items:flex-start; gap:0.6rem; padding:0.6rem; }
+  .header .brand { width:100%; justify-content:space-between; }
+  .header .user-info { width:100%; justify-content:space-between; }
+  .header .brand h1 { font-size:0.95rem; }
+}
+
 
 /* --- Main layout & Grid --- */
 .main-content{padding:1.25rem;max-width:1400px;margin:0 auto}
