@@ -17,12 +17,11 @@ from django.utils import timezone
 # Models (assumes same package layout; adjust import path if necessary)
 try:
     # when running as part of Django app package
-    from .models import Account, AlgoTrade, CandleStick
-    from .data_prepration_engine import CandleDataEngine  # matches the filename we used earlier
+    from .data_preparation_engine import CandleDataEngine  # corrected filename
 except Exception:
     # fallback (module name variations)
     from trading.models import Account, AlgoTrade, CandleStick
-    from trading.data_prepration_engine import CandleDataEngine
+    from trading.data_preparation_engine import CandleDataEngine
 
 from .utils import get_kite, get_redis_connection
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_not_exception_type
