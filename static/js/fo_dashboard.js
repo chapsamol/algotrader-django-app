@@ -1,5 +1,9 @@
-// fo_dashboard.js
-// F&O dashboard: minimal-diff updates + per-row mini charts + highlight + vibration
+// fo_dashboard.js (fixed)
+// Minimal, robust F&O dashboard renderer: ensures company names are visible,
+// updates in-place, initializes per-row mini-charts, and preserves original UX.
+
+'use strict';
+
 document.addEventListener('DOMContentLoaded', () => {
   // Try one-time feather.replace for static header/icons
   if (typeof feather !== 'undefined') {
@@ -10,7 +14,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const foDashboardDataUrl = window.foDashboardDataUrl;
   const placeFoTradeUrl = window.placeFoTradeUrl;
   const csrfToken = window.csrfToken;
-  // optional Chartink template: e.g. "https://chartink.com/screener/embed/{symbol}" or "https://chartink.com/screener/embed/{exchange_symbol}"
   const foChartinkTemplate = window.foChartinkTemplate || null;
 
   // --- Containers ---
@@ -27,7 +30,6 @@ document.addEventListener('DOMContentLoaded', () => {
   let isUpdating = false;
 
   // --- Prevent repeated vibration spamming per symbol ---
-  // store last signaled timestamp (ms) per symbol; only vibrate again after SIGNAL_COOLDOWN_MS
   const SIGNAL_COOLDOWN_MS = 60 * 1000; // 60s cooldown per symbol
   const lastSignalAt = new Map();
 
@@ -36,8 +38,14 @@ document.addEventListener('DOMContentLoaded', () => {
   let highSynth = null, lowSynth = null;
   if (typeof Tone !== 'undefined') {
     try {
-      highSynth = new Tone.Synth({ oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
-      lowSynth  = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } }).toDestination();
+      highSynth = new Tone.Synth({
+        oscillator: { type: 'sine' },
+        envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 }
+      }).toDestination();
+      lowSynth  = new Tone.Synth({
+        oscillator: { type: 'triangle' },
+        envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 }
+      }).toDestination();
     } catch (e) { console.warn('Tone init failed', e); highSynth = lowSynth = null; }
 
     if (headerBell) {
@@ -45,7 +53,6 @@ document.addEventListener('DOMContentLoaded', () => {
         soundEnabled = !soundEnabled;
         ev.currentTarget.classList.toggle('active', soundEnabled);
         ev.currentTarget.classList.toggle('muted', !soundEnabled);
-        // quick feedback
         if (soundEnabled && highSynth) playSound(highSynth, 'C5', '8n');
         else if (!soundEnabled && lowSynth) playSound(lowSynth, 'C3', '8n');
       });
@@ -82,18 +89,28 @@ document.addEventListener('DOMContentLoaded', () => {
         const isPos = typeof s.change === 'number' && s.change >= 0;
         const color = isPos ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
         const prefix = isPos ? '+' : '';
-        html += `<div class="list-item"><span class="name">${s.symbol}</span><span class="change" style="color:${color}">${prefix}${(s.change||0).toFixed(2)}%</span></div>`;
+        html += `<div class="list-item"><span class="name">${escapeHtml(s.symbol)}</span><span class="change" style="color:${color}">${prefix}${(s.change||0).toFixed(2)}%</span></div>`;
       });
     } else html = '<p class="empty-state">No Data.</p>';
     container.innerHTML = html;
   }
 
+  // simple escape helper for inserted strings (defensive)
+  function escapeHtml(str) {
+    if (str == null) return '';
+    return String(str).replace(/[&<>"']/g, function (m) {
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m];
+    });
+  }
+
   // --- Highlight & vibration (with cooldown) ---
   function triggerHighlightVibrate(node, stock, type) {
+    if (!node || !stock || !stock.symbol) return;
     const sym = stock.symbol;
     const prevG = node.classList.contains('highlight-gainer');
     const prevL = node.classList.contains('highlight-loser');
 
+    // criteria: open == low => gainer signal, open == high => loser signal (as requested)
     const isGainer = (type === 'gainer' && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.low);
     const isLoser  = (type === 'loser'  && typeof stock.open === 'number' && stock.open > 0 && stock.open === stock.high);
 
@@ -133,12 +150,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // --- Per-row chart initialization ---
-  // Uses TradingView widget if available. Fallback: Chartink iframe if foChartinkTemplate is provided.
   function initMiniChart(containerEl, stockSymbol, options = {}) {
-    if (!containerEl) return;
+    if (!containerEl || !stockSymbol) return;
     if (containerEl.dataset.chartInited) return;
     const width = options.width || containerEl.clientWidth || 280;
-    const height = options.height || options.height || 120;
+    const height = options.height || 120;
+
     // prefer TradingView widget
     if (window.TradingView && typeof window.TradingView.widget === 'function') {
       try {
@@ -157,7 +174,6 @@ document.addEventListener('DOMContentLoaded', () => {
           withdateranges: false,
           studies: []
         };
-        // create wrapper
         const tvDiv = document.createElement('div');
         tvDiv.id = widgetOptions.container_id;
         tvDiv.style.width = `${width}px`;
@@ -169,9 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
         console.warn('TradingView mini chart init failed for', stockSymbol, e);
       }
     } else if (foChartinkTemplate) {
-      // if Chartink template provided, replace placeholder
       try {
-        // support placeholders: {symbol} or {exchange_symbol} (exchange default NSE)
         let src = foChartinkTemplate.replace('{symbol}', stockSymbol).replace('{exchange_symbol}', `NSE:${stockSymbol}`);
         const iframe = document.createElement('iframe');
         iframe.src = src;
@@ -201,7 +215,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!containerEl) return;
     items = items || [];
 
-    // existing nodes map
+    // map existing nodes by symbol
     const existing = new Map();
     containerEl.querySelectorAll('.stock-card').forEach(n => {
       const sym = n.getAttribute('data-symbol');
@@ -209,6 +223,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     function createCard(stock) {
+      // prepare safe fields
+      const symbol = (stock.symbol || '').toString().trim();
+      const displayName = (stock.name || stock.display_name || stock.company || '').toString().trim();
+      const nameToShow = displayName || symbol;
       const changeColor = (type === 'gainer') ? 'var(--md-sys-color-positive)' : 'var(--md-sys-color-negative)';
       const changePrefix = (type === 'gainer') ? '+' : '';
       const signalBadge = (type === 'gainer' && stock.open > 0 && stock.open === stock.low) ? `<span class="signal-badge gainer">O=L</span>` :
@@ -217,57 +235,93 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const wrapper = document.createElement('div');
       wrapper.className = 'stock-card';
-      wrapper.setAttribute('data-symbol', stock.symbol);
+      wrapper.setAttribute('data-symbol', symbol);
 
       wrapper.innerHTML = `
         <div class="stock-row" style="display:flex;gap:12px;align-items:flex-start;">
-          <div class="stock-meta" style="flex:1;">
-            <div class="stock-title">
-              <div class="symbol" style="display:flex;align-items:center;gap:8px;">
-                <span class="stock-alert-bell">${ICONS.bell}</span>
-                <span class="symbol-hover" data-symbol="NSE:${stock.symbol}">${stock.symbol}</span>
-                ${signalBadge}
+          <div class="stock-meta" style="flex:1;min-width:0;">
+            <div class="stock-title" style="display:flex;flex-direction:column;gap:4px;">
+              <div class="stock-name" title="${escapeHtml(nameToShow)}">${escapeHtml(nameToShow)}</div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <div class="symbol" style="display:flex;align-items:center;gap:8px;">
+                  <span class="stock-alert-bell" aria-hidden="true">${ICONS.bell}</span>
+                  <span class="stock-symbol symbol-hover" data-symbol="NSE:${escapeHtml(symbol)}">${escapeHtml(symbol)}</span>
+                  ${signalBadge}
+                </div>
+                <div style="margin-left:auto;">
+                  <span class="stock-change" style="color:${changeColor}; font-weight:600;">${changePrefix}${(stock.change||0).toFixed(2)}%</span>
+                </div>
               </div>
-              <span class="stock-change" style="color:${changeColor}; font-weight:600;">${changePrefix}${(stock.change||0).toFixed(2)}%</span>
             </div>
-            <p class="stock-info">
-              <span class="sector">${stock.sector || ''}</span> | LTP: <span class="stock-ltp">₹${(stock.ltp||0).toFixed(2)}</span> | <span class="stock-highlow">${highLowText}</span>
+
+            <p class="stock-info" style="margin:6px 0 0;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              <span class="sector">${escapeHtml(stock.sector || '')}</span>
+              <span class="sep"> | </span>
+              LTP: <span class="stock-ltp">₹${(stock.ltp||0).toFixed(2)}</span>
+              <span class="sep"> | </span>
+              <span class="stock-highlow">${escapeHtml(highLowText)}</span>
             </p>
-            <div class="actions">
+
+            <div class="actions" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
               <form class="trade-form" method="post" style="display:inline-block;">
-                <input type="hidden" name="symbol" value="${stock.symbol}">
+                <input type="hidden" name="symbol" value="${escapeHtml(symbol)}">
                 <input type="hidden" name="transaction_type" value="${type === 'gainer' ? 'BUY' : 'SELL'}">
                 <input type="hidden" name="trade_type" value="FUTURE">
                 <button type="submit" class="btn ${type === 'gainer' ? 'btn-buy' : 'btn-sell'}">${ICONS.up} ${type === 'gainer' ? 'Buy' : 'Sell'}</button>
               </form>
               <form class="trade-form" method="post" style="display:inline-block;">
-                <input type="hidden" name="symbol" value="${stock.symbol}">
+                <input type="hidden" name="symbol" value="${escapeHtml(symbol)}">
                 <input type="hidden" name="option_type" value="${type === 'gainer' ? 'CE' : 'PE'}">
                 <input type="hidden" name="transaction_type" value="BUY">
                 <input type="hidden" name="trade_type" value="OPTION">
                 <button type="submit" class="btn btn-purple">${ICONS.call} ${type === 'gainer' ? 'Call' : 'Put'}</button>
               </form>
-              <a class="btn btn-secondary" href="https://www.tradingview.com/chart/?symbol=NSE:${stock.symbol}" target="_blank">${ICONS.chart} Chart</a>
+              <a class="btn btn-secondary" href="https://www.tradingview.com/chart/?symbol=NSE:${escapeHtml(symbol)}" target="_blank">${ICONS.chart} Chart</a>
             </div>
           </div>
           <div class="stock-chart-container" style="width:280px;flex:0 0 280px;"></div>
         </div>
       `;
+
+      // If original data lacked a readable name, mark card for CSS fallback
+      if (!displayName) wrapper.setAttribute('data-force-visible', 'true');
+
       return wrapper;
     }
 
     const frag = document.createDocumentFragment();
 
+    // Iterate through incoming items in order and update/create nodes
     items.forEach(stock => {
-      const key = stock.symbol;
+      const key = (stock.symbol || '').toString().trim();
+      if (!key) return;
       const node = existing.get(key);
 
       if (node) {
-        // update only text nodes
+        // Update in-place fields to avoid DOM reflow
+        const nameEl = node.querySelector('.stock-name');
+        const symEl = node.querySelector('.stock-symbol');
         const changeEl = node.querySelector('.stock-change');
         const ltpEl = node.querySelector('.stock-ltp');
         const highLowEl = node.querySelector('.stock-highlow');
         const sectorEl = node.querySelector('.sector');
+
+        const displayName = (stock.name || stock.display_name || stock.company || '').toString().trim();
+        const nameToShow = displayName || key;
+
+        if (nameEl && nameEl.textContent !== nameToShow) {
+          nameEl.textContent = nameToShow;
+          nameEl.setAttribute('title', nameToShow);
+        } else if (!nameEl) {
+          // If some older card lacks stock-name, add it
+          const meta = node.querySelector('.stock-meta') || node;
+          const newName = document.createElement('div');
+          newName.className = 'stock-name';
+          newName.textContent = nameToShow;
+          meta.prepend(newName);
+        }
+
+        if (symEl && symEl.textContent !== key) symEl.textContent = key;
 
         const prefix = (type === 'gainer') ? '+' : '';
         const changeText = `${prefix}${(stock.change||0).toFixed(2)}%`;
@@ -281,7 +335,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (sectorEl && sectorEl.textContent !== (stock.sector || '')) sectorEl.textContent = (stock.sector || '');
 
-        // signal badge add/remove
+        // Manage signal badge presence
         const existingSignal = node.querySelector('.signal-badge');
         const shouldSignal = (type === 'gainer' && stock.open > 0 && stock.open === stock.low) || (type === 'loser' && stock.open > 0 && stock.open === stock.high);
         if (shouldSignal && !existingSignal) {
@@ -291,19 +345,20 @@ document.addEventListener('DOMContentLoaded', () => {
           existingSignal.remove();
         }
 
+        // Ensure chart exists for existing node
+        const chartContainer = node.querySelector('.stock-chart-container');
+        if (chartContainer && !chartContainer.dataset.chartInited) {
+          initMiniChart(chartContainer, key, { width: chartContainer.clientWidth || 280, height: 120, interval: '5' });
+        }
+
+        // Highlight & vibrate if needed
+        try { triggerHighlightVibrate(node, stock, type); } catch (e) { console.warn(e); }
+
         existing.delete(key);
         frag.appendChild(node);
 
-        // ensure chart exists
-        const chartContainer = node.querySelector('.stock-chart-container');
-        if (chartContainer && !chartContainer.dataset.chartInited) {
-          initMiniChart(chartContainer, stock.symbol, { width: chartContainer.clientWidth || 280, height: 120, interval: '5' });
-        }
-
-        // highlight/vibrate if new
-        try { triggerHighlightVibrate(node, stock, type); } catch (e) { console.warn(e); }
-
       } else {
+        // Create new node
         const newNode = createCard(stock);
         frag.appendChild(newNode);
 
@@ -311,15 +366,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const chartContainer = newNode.querySelector('.stock-chart-container');
         if (chartContainer) initMiniChart(chartContainer, stock.symbol, { width: 280, height: 120, interval: '5' });
 
-        // highlight/vibrate
+        // highlight/vibrate for new node
         try { triggerHighlightVibrate(newNode, stock, type); } catch (e) { console.warn(e); }
       }
     });
 
-    // remove leftovers
+    // Remove leftover nodes not present in new data
     existing.forEach(n => n.remove());
 
-    // single DOM operation
+    // Single DOM write
     containerEl.innerHTML = '';
     containerEl.appendChild(frag);
   }
@@ -329,7 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isUpdating) return;
     isUpdating = true;
     try {
-      const res = await fetch(foDashboardDataUrl);
+      const res = await fetch(foDashboardDataUrl, { cache: 'no-store' });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
 
@@ -356,8 +411,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const button = btn.closest('button') || btn;
         const form = button.closest('form') || button.closest('.trade-form') || button.closest('form.trade-form');
         if (form) {
-          // emulate previous approach: use handleManualTrade or send AJAX depending on app
-          // We'll gather payload similar to other parts of app
           const symbolInput = form.querySelector('input[name="symbol"]');
           if (symbolInput) {
             const payload = {
@@ -366,7 +419,7 @@ document.addEventListener('DOMContentLoaded', () => {
               option_type: form.querySelector('input[name="option_type"]')?.value || '',
               transaction_type: form.querySelector('input[name="transaction_type"]')?.value || 'BUY'
             };
-            // Post trade
+
             fetch(placeFoTradeUrl, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
