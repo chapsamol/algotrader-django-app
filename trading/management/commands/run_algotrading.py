@@ -437,7 +437,7 @@ class TradingClient:
                                 open_low_diff_ok = False
 
                         # Final LONG decision
-                        if is_breakout and is_open_low and volume > 2500 and meets_pct_condition and open_low_diff_ok:
+                        if is_breakout and (is_open_low or open_low_diff_ok) and volume > 2500 and meets_pct_condition:
                             logger.info(
                                 f"ALGO ({self.account.user.username}): BUY for {symbol} triggered. "
                                 f"open={open_price}, high={high}, low={low}, ltp={ltp}, open_low_diff_pct={(open_price-low)/open_price if open_price>0 else None}"
@@ -501,7 +501,7 @@ class TradingClient:
                                 open_high_diff_ok = False
 
                         # Final SHORT decision
-                        if is_breakdown and is_open_high and volume > 2500 and meets_pct_condition and open_high_diff_ok:
+                        if is_breakdown and (is_open_high or open_high_diff_ok) and volume > 2500 and meets_pct_condition:
                             limits = circuit_limits.get(symbol)
                             if limits and ltp <= limits.get('lower', -float('inf')):
                                 logger.warning(f"ALGO ({self.account.user.username}): SELL for {symbol} blocked. Stock at lower circuit.")

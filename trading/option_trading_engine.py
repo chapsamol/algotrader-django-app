@@ -274,7 +274,7 @@ class OptionsTradingClient:
                             open_low_diff_ok = False
 
                     # Original breakout checks plus new tolerance
-                    if data['open'] == data['low'] and data['ltp'] >= data['high'] and data['volume'] > 2500 and open_low_diff_ok:
+                    if (data['open'] == data['low'] or open_low_diff_ok) and data['ltp'] >= data['high'] and data['volume'] > 2500:
                         limits = circuit_limits.get(symbol, {})
                         if data['ltp'] >= limits.get('upper', float('inf')):
                             continue
@@ -311,7 +311,7 @@ class OptionsTradingClient:
                             open_high_diff_ok = False
 
                     # Original breakdown checks plus new tolerance
-                    if data['open'] == data['high'] and data['ltp'] <= data['low'] and data['volume'] > 2500 and open_high_diff_ok:
+                    if (data['open'] == data['high'] or open_high_diff_ok) and data['ltp'] <= data['low'] and data['volume'] > 2500:
                         limits = circuit_limits.get(symbol, {})
                         if data['ltp'] <= limits.get('lower', -float('inf')):
                             continue
