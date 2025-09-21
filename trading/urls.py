@@ -59,6 +59,7 @@ urlpatterns = [
     path('update_options_trading_settings/<int:account_id>/', views.update_options_trading_settings, name='update_options_trading_settings'),
     # --- NEW: URL for updating retest breakout settings ---
     path('update_retest_settings/<int:account_id>/', views.update_retest_settings, name='update_retest_settings'),
+    path('update_btst_settings/<int:account_id>/', views.update_btst_settings, name='update_btst_settings'),
 
     path('place_order/single_option/', views.place_single_option_sell, name='place_single_option_sell'),
     path('place_basket_order/', views.place_basket_order, name='place_basket_order'),
@@ -147,5 +148,6 @@ urlpatterns = [
     # path('api/btst/batches/', views.btst_manage_batches, name='btst_manage_batches'),
     path('api/btst/deploy/<str:symbol>/<int:batch_id>/', views.btst_deploy_trade, name='btst_deploy_trade'),
     path('api/btst/square_off/<str:symbol>/<int:batch_id>/', views.btst_square_off_trade, name='btst_square_off_trade'),
+    
 
 ]

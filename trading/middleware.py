@@ -310,6 +310,7 @@ class SubscriptionCheckMiddleware:
             '/update_user_algotrading_settings/',
             '/update_options_trading_settings/',
             '/update_retest_settings/',
+            '/update_btst_settings/',
             '/place_order/cash/',
             '/place_order/option/',
             '/place_basket_order/',
