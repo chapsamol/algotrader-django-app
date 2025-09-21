@@ -258,7 +258,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 headers: { 'X-CSRFToken': csrfToken }
             });
             await handleApiResponse(response);
-            await fetchBatches();
+            await fetchBatches(); // Re-fetch all batches to update the UI
         }
         
         const manageBtn = e.target.closest('.manage-members-btn');
@@ -381,7 +381,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 let userContent = `<span>${user.username}</span>`;
                 if (user.batches.length > 0) {
                     const batchNames = user.batches.join(', ');
-                    userContent += `<span class="user-badge" title="Member of: ${batchNames}">Member of: ${batchNames}</span>`;
+                    userContent += `<span class="user-badge" title="Member of: ${batchNames}">${batchNames}</span>`;
                     li.classList.add('existing-member');
                 }
                 
@@ -391,7 +391,7 @@ document.addEventListener('DOMContentLoaded', function() {
                           <i data-feather="plus"></i> Add
                        </button>`;
 
-                li.innerHTML = userContent + buttonContent;
+                li.innerHTML = `<div class="flex items-center space-x-2">${userContent}</div> ${buttonContent}`;
                 allUsersList.appendChild(li);
             });
         } else {
