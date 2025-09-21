@@ -274,7 +274,7 @@ class SubscriptionCheckMiddleware:
             reverse('custom_solutions'), reverse('submit_inquiry'),
             reverse('terms_and_conditions'), reverse('privacy_policy'),
             reverse('user_guide'), reverse('api_setup_guide'),reverse('contact'),
-            reverse('callback'),reverse('fo_dashboard')
+            reverse('callback'),reverse('fo_dashboard'),reverse('btst_dashboard'),
         ]
 
         always_allowed_prefixes = [
