@@ -109,6 +109,22 @@
                 </div>
             </div>
         </div>
+
+        <!-- NEW: Modal for managing batch members -->
+        <div id="manage-batch-modal" class="modal-overlay">
+            <div class="modal-content">
+                <h2 class="modal-title">Manage Members for <span id="managed-batch-name"></span></h2>
+                <div class="user-list-container">
+                    <h4>Add Users</h4>
+                    <ul id="all-users-list">
+                        <!-- All non-superuser users will be listed here by JS -->
+                    </ul>
+                </div>
+                <div class="actions">
+                    <button id="close-manage-batch-modal" class="btn btn-secondary">Close</button>
+                </div>
+            </div>
+        </div>
     </main>
 
     <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">

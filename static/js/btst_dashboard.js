@@ -18,12 +18,17 @@ document.addEventListener('DOMContentLoaded', function() {
     const newBatchNameInput = document.getElementById('new-batch-name');
     const confirmCreateBatchBtn = document.getElementById('confirm-create-batch');
     const cancelCreateBatchBtn = document.getElementById('cancel-create-batch');
+    const manageBatchModal = document.getElementById('manage-batch-modal');
+    const managedBatchNameSpan = document.getElementById('managed-batch-name');
+    const allUsersList = document.getElementById('all-users-list');
+    const closeManageBatchModalBtn = document.getElementById('close-manage-batch-modal');
 
     // --- API Endpoints ---
     const api = {
         watchlist: '/api/btst/watchlist/',
         search: '/api/btst/search_symbols/',
         batches: '/api/btst/batches/',
+        addMember: '/api/btst/batches/add_member/',
         deploy: '/api/btst/deploy/',
         squareOff: '/api/btst/square_off/'
     };
@@ -32,6 +37,8 @@ document.addEventListener('DOMContentLoaded', function() {
     let watchlist = [];
     let batches = [];
     let openPositions = [];
+    let allUsers = [];
+    let currentBatchId = null;
 
     // --- Utility Functions ---
     const handleApiResponse = async (response) => {
@@ -111,12 +118,13 @@ document.addEventListener('DOMContentLoaded', function() {
         deployBatchSelect.innerHTML = '<option value="">-- Select a Batch --</option>';
         if (batches.length > 0) {
             batches.forEach(batch => {
+                const memberCount = batch.members ? batch.members.length : 0;
                 const li = document.createElement('li');
                 li.innerHTML = `
-                    <span>${batch.name}</span>
+                    <span>${batch.name} (${memberCount} users)</span>
                     <div class="batch-actions">
-                        <button class="btn btn-secondary btn-sm edit-batch" data-batch-id="${batch.id}">
-                            <i data-feather="edit"></i>
+                        <button class="btn btn-secondary btn-sm manage-members-btn" data-batch-id="${batch.id}" data-batch-name="${batch.name}">
+                            <i data-feather="users"></i> Manage Members
                         </button>
                         <button class="btn btn-sell btn-sm delete-batch" data-batch-id="${batch.id}">
                             <i data-feather="trash-2"></i>
@@ -135,11 +143,22 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         feather.replace();
     };
+    
+    // Function to fetch all non-superuser users
+    const fetchAllUsers = async () => {
+        // This endpoint needs to be created in views.py
+        const response = await fetch('/api/all_users/'); 
+        const data = await response.json();
+        if (data && data.users) {
+            allUsers = data.users;
+        }
+    };
 
     // --- Trade Functions ---
     const fetchOpenPositions = async () => {
-        const response = await fetch(api.watchlist);
-        const data = await handleApiResponse(response);
+        // This endpoint should return only open positions, not watchlist
+        const response = await fetch('/api/btst/open_positions/'); // This endpoint needs to be created in views.py
+        const data = await response.json();
         if (data && data.open_positions) {
             openPositions = data.open_positions;
             renderOpenPositions();
@@ -236,7 +255,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({ symbol, batch_id: batchId })
             });
             await handleApiResponse(response);
-            // Refresh positions after deployment
             await fetchOpenPositions();
         } else {
             handleLog('Please select a symbol and a batch to deploy a trade.', 'error');
@@ -258,7 +276,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({ symbol, batch_id: batchId })
             });
             await handleApiResponse(response);
-            // Refresh positions after squaring off
             await fetchOpenPositions();
         }
     });
@@ -292,6 +309,66 @@ document.addEventListener('DOMContentLoaded', function() {
             handleLog('Batch name cannot be empty.', 'error');
         }
     });
+    
+    // New event listeners for managing batches
+    batchListContainer.addEventListener('click', (e) => {
+        const manageBtn = e.target.closest('.manage-members-btn');
+        if (manageBtn) {
+            currentBatchId = manageBtn.dataset.batchId;
+            managedBatchNameSpan.textContent = manageBtn.dataset.batchName;
+            renderAllUsers();
+            manageBatchModal.style.display = 'flex';
+        }
+    });
+
+    closeManageBatchModalBtn.addEventListener('click', () => {
+        manageBatchModal.style.display = 'none';
+    });
+
+    allUsersList.addEventListener('click', async (e) => {
+        const addBtn = e.target.closest('.add-user-to-batch-btn');
+        if (addBtn) {
+            const userId = addBtn.dataset.userId;
+            const response = await fetch(api.addMember, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ batch_id: currentBatchId, user_id: userId })
+            });
+            const data = await handleApiResponse(response);
+            if (data.status === 'success') {
+                // Refresh batches and users list
+                await fetchBatches();
+                renderAllUsers(); 
+            }
+        }
+    });
+
+    const renderAllUsers = () => {
+        const currentBatch = batches.find(b => b.id == currentBatchId);
+        const memberIds = new Set(currentBatch.members.map(m => m.id));
+        allUsersList.innerHTML = '';
+
+        allUsers.forEach(user => {
+            if (!memberIds.has(user.id)) {
+                const li = document.createElement('li');
+                li.className = 'user-item';
+                li.innerHTML = `
+                    <span>${user.username}</span>
+                    <button class="btn btn-primary btn-sm add-user-to-batch-btn" data-user-id="${user.id}">
+                        <i data-feather="plus"></i> Add
+                    </button>
+                `;
+                allUsersList.appendChild(li);
+            }
+        });
+        if (allUsersList.children.length === 0) {
+            allUsersList.innerHTML = '<li class="empty-state">All users are already in this batch.</li>';
+        }
+        feather.replace();
+    };
 
     // --- Symbol Search functionality ---
     symbolSearchInput.addEventListener('input', async () => {
@@ -300,22 +377,33 @@ document.addEventListener('DOMContentLoaded', function() {
             const response = await fetch(`${api.search}?query=${query}`);
             const data = await response.json();
             if (data && data.symbols) {
-                // Render search results as a dropdown or list
-                // This is a placeholder for your UI implementation
-                // For now, let's just log them to the console
-                console.log("Search results:", data.symbols);
+                renderSearchResults(data.symbols);
             }
+        } else {
+            renderSearchResults([]);
         }
     });
 
+    const renderSearchResults = (symbols) => {
+        // You would typically render this in a dropdown or a separate list.
+        // For this example, we'll just log to console and set a temporary state.
+        searchResults = symbols;
+        console.log("Search results:", searchResults);
+    };
+
     // --- Initial Data Fetch ---
-    const initDashboard = () => {
-        fetchWatchlist();
-        fetchBatches();
-        fetchOpenPositions();
-        // Set up polling to refresh data every 10 seconds
+    const initDashboard = async () => {
+        await fetchWatchlist();
+        await fetchBatches();
+        await fetchAllUsers();
+        // The fetchOpenPositions() call needs to be fixed on the server-side to return only open positions
+        // await fetchOpenPositions(); 
+
+        // Temporarily, we'll just log an empty state since the API is not yet available
+        renderOpenPositions();
+
         setInterval(() => {
-            fetchOpenPositions();
+            // Awaiting fetchOpenPositions(); once the API is fixed
         }, 10000);
     };
 

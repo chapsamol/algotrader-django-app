@@ -21,7 +21,7 @@ urlpatterns = [
     
     # --- CORRECTED: Security and 2FA URLs ---
     path('setup-2fa/', views.setup_2fa_view, name='setup_2fa'),
-    path('otp-verify/', views.otp_verify_view, name='otp_verify'), # Standardized name
+    path('otp-verify/', views.otp_verify_view, name='otp_verify'),
     path('admin_login/', views.admin_login, name='admin_login'),
     path('admin_otp_verify/', views.admin_otp_verify, name='admin_otp_verify'),
     path('verify-phrase/', views.admin_secret_phrase_verify_view, name='admin_phrase_verify'),
@@ -31,7 +31,6 @@ urlpatterns = [
     path('password_reset/', views.forgot_password_step1, name='password_reset'),
     path('password_reset/verify_secret/<uuid:token>/', views.password_reset_verify_secret, name='password_reset_verify_secret'),
     path('password_reset/setup_2fa/<uuid:token>/', views.password_reset_setup_2fa, name='password_reset_setup_2fa'),
-    # --- FIX: Renamed to avoid conflicts with Django's default auth URLs ---
     path('password_reset/confirm/<uuid:token>/', views.custom_password_reset_confirm, name='custom_password_reset_confirm'),
     path('password_reset/done/', views.password_reset_done, name='password_reset_done'),
     
@@ -55,9 +54,7 @@ urlpatterns = [
     path('callback/', views.callback, name='callback'),
     path('update_settings/<int:account_id>/', views.update_trading_settings, name='update_trading_settings'),
     path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
-    # --- NEW: URL for updating options settings ---
     path('update_options_trading_settings/<int:account_id>/', views.update_options_trading_settings, name='update_options_trading_settings'),
-    # --- NEW: URL for updating retest breakout settings ---
     path('update_retest_settings/<int:account_id>/', views.update_retest_settings, name='update_retest_settings'),
     path('update_btst_settings/<int:account_id>/', views.update_btst_settings, name='update_btst_settings'),
 
@@ -72,32 +69,24 @@ urlpatterns = [
     path('api/check_ws_status/', views.check_ws_status, name='check_ws_status'),
     path('api/volatility_scanner_data/', views.get_volatility_scanner_data, name='get_volatility_scanner_data'),
     path('api/live_scanner_data/', views.get_live_scanner_data, name='get_live_scanner_data'),
-    path('api/toggle_algo_status/<int:account_id>/<str:engine_type>/', views.toggle_algo_status, name='toggle_algo_status'), # <-- THIS LINE IS THE FIX
+    path('api/toggle_algo_status/<int:account_id>/<str:engine_type>/', views.toggle_algo_status, name='toggle_algo_status'),
 
-# --- NEW: Analysis Hub & Backtester URLs ---
     path('api/get_overall_pnl/', views.get_overall_pnl, name='get_overall_pnl'),
     path('api/square_off_all/', views.square_off_all_trades, name='square_off_all_trades'),
 
     # Main page for the Analysis Hub
     path('backtester/', views.backtester_view, name='backtester'),
 
-    # API endpoint for the live Nifty 50 leaderboard
     path('api/live_nifty50_data/', views.get_live_nifty50_data, name='get_live_nifty50_data'),
 
-    # API endpoint for the Nifty 500 performance scanner
     path('api/nifty500_performance_data/', views.get_nifty500_performance_data, name='get_nifty500_performance_data'),
 
-    # URL to trigger the 5 EMA backtest job
     path('backtester/run_5ema/', views.run_5ema_backtest_view, name='run_5ema_backtest'),
 
-    # API endpoint for the frontend to poll for a job's status
     path('api/backtest_status/<str:job_id>/', views.check_backtest_status, name='check_backtest_status'),
 
-    # URL to download the final CSV report for a completed backtest
     path('backtester/download/<str:job_id>/', views.download_backtest_result, name='download_backtest_result'),
     path('api/stop_backtest/<str:job_id>/', views.stop_backtest_job, name='stop_backtest_job'),
-    # path('backtester/run_5ema/', views.run_5ema_backtest_view, name='run_5ema_backtest'),
-
     
     # --- Other Feature URLs ---
     path('send_telegram/', views.send_telegram_view, name='send_telegram'),
@@ -114,41 +103,37 @@ urlpatterns = [
     path('terms-and-conditions/', views.terms_and_conditions_view, name='terms_and_conditions'),
     path('documentation/user-guide/', views.user_guide_view, name='user_guide'),
     path('documentation/api-setup/', views.api_setup_guide_view, name='api_setup_guide'),
-    # --- Chartink Scanner URLs ---
     path('chartink-scanner/', views.chartink_scanner_view, name='chartink_scanner'),
     path('api/toggle_strategy_status/<int:strategy_id>/', views.toggle_strategy_status, name='toggle_strategy_status'),
-    # --- NEW: URLs for Editing and Deleting Strategies ---
     path('chartink-scanner/edit/<int:strategy_id>/', views.chartink_scanner_view, name='edit_chartink_strategy'),
     path('chartink-scanner/delete/<int:strategy_id>/', views.delete_chartink_strategy, name='delete_chartink_strategy'),
     path('class-recordings/delete/<int:recording_id>/', views.delete_recording, name='delete_recording'),
-    # --- Live Trade Tracker URLs (Superuser Only) ---
     path('live_tracker/', views.live_tracker_view, name='live_tracker'),
     path('api/place_manual_trade/', views.place_manual_trade, name='place_manual_trade'),
     path('api/get_tracked_ltp/', views.get_tracked_trades_ltp, name='get_tracked_ltp'),
-# --- FIX: Add the missing URL for squaring off all trades ---
     path('api/square_off_all/', views.square_off_all_trades, name='square_off_all_trades'),
     path('api/get_overall_pnl/', views.get_overall_pnl, name='get_overall_pnl'),
 
-
-    # path('place_tracker_trade/', views.place_tracker_trade, name='place_tracker_trade'),
-    # path('api/get_live_tracker_data/', views.get_live_tracker_data, name='get_live_tracker_data'),
     path('api/square_off_tracker_trade/<int:trade_id>/', views.square_off_tracker_trade, name='square_off_tracker_trade'),
     path('api/square_off_all_tracker_trades/', views.square_off_all_tracker_trades, name='square_off_all_tracker_trades'),
 
-    # --- NEW: F&O Dashboard URLs ---
     path('fo_dashboard/', views.fo_dashboard, name='fo_dashboard'),
     path('api/fo_dashboard_data/', views.get_fo_dashboard_data, name='get_fo_dashboard_data'),
     path('place_manual_fo_trade/', views.place_manual_fo_trade, name='place_manual_fo_trade'),
     path('fo_dashboard/<str:extra_path>/', views.fo_dashboard, name='fo_dashboard_with_path'),
-    # --- NEW: BTST Trading Engine URLs ---
+    
     path('btst_dashboard/', views.btst_dashboard_view, name='btst_dashboard'),
     
-    # --- FIX: Use a single, RESTful API endpoint for watchlist management ---
+    # Consolidated watchlist API endpoint
     path('api/btst/watchlist/', views.btst_watchlist_api, name='btst_watchlist_api'),
+    # API endpoint for searching symbols
     path('api/btst/search_symbols/', views.btst_search_symbols, name='btst_search_symbols'),
     
+    # NEW: Consolidated batch API endpoint for GET and POST
     path('api/btst/batches/', views.btst_manage_batches, name='btst_manage_batches'),
+    # NEW: API endpoint for adding a user to a batch
+    path('api/btst/batches/add_member/', views.btst_add_member_to_batch, name='btst_add_member_to_batch'),
+    
     path('api/btst/deploy/<str:symbol>/<int:batch_id>/', views.btst_deploy_trade, name='btst_deploy_trade'),
     path('api/btst/square_off/<str:symbol>/<int:batch_id>/', views.btst_square_off_trade, name='btst_square_off_trade'),
-
 ]

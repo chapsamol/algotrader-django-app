@@ -41,7 +41,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import render, get_object_or_404, redirect
 
 from .models import (
-    Account, Trade, SimulationTrade, LicenseKey, AlgoTrade, ClassRecording,
+    Account, User, Trade, SimulationTrade, LicenseKey, AlgoTrade, ClassRecording,
     LiveTrackedTrade, UserBatch, BTSTTrade, CandleStick, UserProfile, ChartinkStrategy
 )
 from .utils import (
@@ -2159,19 +2159,37 @@ def get_fo_dashboard_data(request):
     return JsonResponse(data)
 
 
-# Mock data for BTST Stock Universe for demonstration purposes
-# This should be replaced with your actual data in settings.py
+# Mock Kite API client for demonstration purposes
+class KiteClientMock:
+    EXCHANGE_NSE = "NSE"
+    VARIETY_REGULAR = "regular"
+    TRANSACTION_TYPE_BUY = "BUY"
+    PRODUCT_CNC = "CNC"
+    ORDER_TYPE_MARKET = "MARKET"
+
+    def ltp(self, instrument_token):
+        return {
+            "NSE:INFY": {"last_price": 1500.0},
+            "NSE:TCS": {"last_price": 3800.0},
+            "NSE:RELIANCE": {"last_price": 2500.0},
+        }.get(instrument_token, {"last_price": None})
+
+    def place_order(self, *args, **kwargs):
+        return "1234567890"
+
+
 try:
+    # Use the BTST stock universe from settings.py
     BTST_STOCK_UNIVERSE = settings.BTST_STOCK_UNIVERSE
 except AttributeError:
-    # A sample list to allow the code to run
+    # Fallback list if the setting is not found
     BTST_STOCK_UNIVERSE = [
         'TCS', 'INFY', 'HCLTECH', 'WIPRO', 'RELIANCE', 'HDFCBANK',
         'ICICIBANK', 'HDFC', 'BAJFINANCE', 'LT', 'ITC', 'TITAN'
     ]
 
+# --- BTST Dashboard Views ---
 
-# --- New BTST-specific Views ---
 @login_required
 @user_passes_test(is_superuser_only)
 def btst_dashboard_view(request):
@@ -2193,11 +2211,16 @@ def btst_dashboard_view(request):
         messages.error(request, "Failed to load the BTST dashboard. Please check the logs.")
         return redirect('dashboard')
 
+# --- API Views ---
+
 @login_required
 @user_passes_test(is_superuser_only)
 @require_http_methods(["GET"])
 def btst_search_symbols(request):
-    """API to search for symbols within the predefined universe."""
+    """
+    API to search for symbols within the predefined universe.
+    The symbols returned exclude any already in the superuser's watchlist.
+    """
     query = request.GET.get('query', '')
     logger.info(f"BTST: Superuser searching for symbols with query: '{query}'.")
     try:
@@ -2224,7 +2247,7 @@ def btst_search_symbols(request):
 @require_http_methods(["GET", "POST", "DELETE"])
 def btst_watchlist_api(request):
     """
-    API to manage the BTST watchlist using a Django Model.
+    Consolidated API to manage the BTST watchlist using a Django Model.
     GET: Retrieves the current watchlist.
     POST: Adds a new symbol.
     DELETE: Deletes a symbol.
@@ -2274,30 +2297,86 @@ def btst_watchlist_api(request):
 
 @login_required
 @user_passes_test(is_superuser_only)
-def btst_get_watchlist_and_batches(request):
+@require_http_methods(["GET", "POST"])
+def btst_manage_batches(request):
     """
-    Consolidated API to fetch all data for the BTST dashboard in one go.
+    API for managing BTST batches.
+    GET: Returns a list of all batches and their members.
+    POST: Creates a new batch.
+    """
+    if request.method == "GET":
+        try:
+            batches = UserBatch.objects.all().prefetch_related('members').values('id', 'name', 'members__username', 'members__id')
+            
+            # Reformat the data to group members by batch
+            batches_data = {}
+            for batch in batches:
+                batch_id = batch['id']
+                if batch_id not in batches_data:
+                    batches_data[batch_id] = {
+                        'id': batch_id,
+                        'name': batch['name'],
+                        'members': []
+                    }
+                if batch['members__id']:
+                    batches_data[batch_id]['members'].append({
+                        'id': batch['members__id'],
+                        'username': batch['members__username']
+                    })
+            
+            return JsonResponse({'batches': list(batches_data.values())})
+        except Exception as e:
+            logger.error(f"BTST: Error fetching batches: {e}", exc_info=True)
+            return JsonResponse({'status': 'error', 'message': 'Failed to fetch batches.'}, status=500)
+
+    elif request.method == "POST":
+        try:
+            data = json.loads(request.body)
+            name = data.get('name', '').strip()
+            if not name:
+                return JsonResponse({'status': 'error', 'message': 'Batch name cannot be empty.'}, status=400)
+            
+            # Check for unique name
+            if UserBatch.objects.filter(name=name).exists():
+                return JsonResponse({'status': 'error', 'message': f'A batch named "{name}" already exists.'}, status=409)
+
+            new_batch = UserBatch.objects.create(name=name)
+            logger.info(f"BTST: Superuser {request.user.username} created a new batch: {new_batch.name}")
+            return JsonResponse({'status': 'success', 'message': f'Batch "{name}" created successfully.', 'id': new_batch.id}, status=201)
+        
+        except json.JSONDecodeError:
+            return JsonResponse({'status': 'error', 'message': 'Invalid JSON in request body.'}, status=400)
+        except Exception as e:
+            logger.error(f"BTST: Error creating new batch: {e}", exc_info=True)
+            return JsonResponse({'status': 'error', 'message': 'An internal server error occurred.'}, status=500)
+
+@login_required
+@user_passes_test(is_superuser_only)
+@require_POST
+def btst_add_member_to_batch(request):
+    """
+    API to add a user to a batch.
     """
     try:
-        try:
-            watchlist_obj = BTSTWatchlist.objects.get(user=request.user)
-            watchlist_symbols = watchlist_obj.symbols
-        except ObjectDoesNotExist:
-            watchlist_symbols = []
+        data = json.loads(request.body)
+        batch_id = data.get('batch_id')
+        user_id = data.get('user_id')
 
-        batches = UserBatch.objects.all().prefetch_related('members').values('id', 'name')
-        
-        open_trades = BTSTTrade.objects.filter(status='OPEN').values('symbol', 'transaction_type', 'quantity', 'entry_price', 'batch__name', 'account__user__username')
-        
-        return JsonResponse({
-            'watchlist': watchlist_symbols,
-            'batches': list(batches),
-            'open_trades': list(open_trades)
-        })
+        if not batch_id or not user_id:
+            return JsonResponse({'status': 'error', 'message': 'Batch ID and User ID are required.'}, status=400)
+
+        batch = get_object_or_404(UserBatch, id=batch_id)
+        user = get_object_or_404(User, id=user_id)
+
+        batch.members.add(user)
+        logger.info(f"BTST: Added user {user.username} to batch {batch.name}")
+        return JsonResponse({'status': 'success', 'message': f'User {user.username} added to batch {batch.name}.'}, status=200)
+
+    except json.JSONDecodeError:
+        return JsonResponse({'status': 'error', 'message': 'Invalid JSON in request body.'}, status=400)
     except Exception as e:
-        logger.error(f"BTST: Error fetching dashboard data: {e}", exc_info=True)
-        return JsonResponse({'status': 'error', 'message': 'Failed to fetch dashboard data.'}, status=500)
-
+        logger.error(f"BTST: Error adding member to batch: {e}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': 'An internal server error occurred.'}, status=500)
 
 @login_required
 @user_passes_test(is_superuser_only)
@@ -2322,7 +2401,6 @@ def btst_deploy_trade(request):
         
         success_list, error_list = [], []
         
-        # Fetch the current LTP for the stock to calculate quantity
         try:
             kite_master = get_kite(request.user.accounts.first())
             ltp_data = kite_master.ltp(f"NSE:{symbol}")
@@ -2347,7 +2425,7 @@ def btst_deploy_trade(request):
                     tradingsymbol=symbol,
                     transaction_type=kite_client.TRANSACTION_TYPE_BUY,
                     quantity=quantity,
-                    product=kite_client.PRODUCT_CNC, # CNC for BTST
+                    product=kite_client.PRODUCT_CNC,
                     order_type=kite_client.ORDER_TYPE_MARKET
                 )
                 
@@ -2413,7 +2491,7 @@ def btst_square_off_trade(request):
                     tradingsymbol=trade.symbol,
                     transaction_type=kite_client.TRANSACTION_TYPE_SELL,
                     quantity=trade.quantity,
-                    product=kite_client.PRODUCT_CNC, # CNC for BTST
+                    product=kite_client.PRODUCT_CNC,
                     order_type=kite_client.ORDER_TYPE_MARKET
                 )
                 
@@ -2436,19 +2514,3 @@ def btst_square_off_trade(request):
     except Exception as e:
         logger.error(f"BTST: Critical error during square off: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'Internal server error during square off.'}, status=500)
-
-
-@login_required
-@require_http_methods(["GET"])
-def btst_manage_batches(request):
-    """
-    Handles the "view only" logic for managing BTST batches.
-    Fetches and displays data without allowing modifications.
-    """
-    try:
-        batches = UserBatch.objects.all().prefetch_related('members').values('id', 'name')
-        batches_data = list(batches)
-        
-        return JsonResponse({'batches': batches_data})
-    except Exception as e:
-        return JsonResponse({'error': str(e)}, status=500)
