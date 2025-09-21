@@ -2190,6 +2190,8 @@ except AttributeError:
 
 # --- BTST Dashboard Views ---
 
+# --- BTST Dashboard Views ---
+
 @login_required
 @user_passes_test(is_superuser_only)
 def btst_dashboard_view(request):
@@ -2297,18 +2299,18 @@ def btst_watchlist_api(request):
 
 @login_required
 @user_passes_test(is_superuser_only)
-@require_http_methods(["GET", "POST"])
-def btst_manage_batches(request):
+@require_http_methods(["GET", "POST", "DELETE"])
+def btst_manage_batches(request, batch_id=None):
     """
     API for managing BTST batches.
     GET: Returns a list of all batches and their members.
     POST: Creates a new batch.
+    DELETE: Deletes a batch.
     """
     if request.method == "GET":
         try:
             batches = UserBatch.objects.all().prefetch_related('members').values('id', 'name', 'members__username', 'members__id')
             
-            # Reformat the data to group members by batch
             batches_data = {}
             for batch in batches:
                 batch_id = batch['id']
@@ -2336,7 +2338,6 @@ def btst_manage_batches(request):
             if not name:
                 return JsonResponse({'status': 'error', 'message': 'Batch name cannot be empty.'}, status=400)
             
-            # Check for unique name
             if UserBatch.objects.filter(name=name).exists():
                 return JsonResponse({'status': 'error', 'message': f'A batch named "{name}" already exists.'}, status=409)
 
@@ -2349,6 +2350,21 @@ def btst_manage_batches(request):
         except Exception as e:
             logger.error(f"BTST: Error creating new batch: {e}", exc_info=True)
             return JsonResponse({'status': 'error', 'message': 'An internal server error occurred.'}, status=500)
+    
+    elif request.method == "DELETE":
+        try:
+            if not batch_id:
+                return JsonResponse({'status': 'error', 'message': 'Batch ID is required for deletion.'}, status=400)
+                
+            batch = get_object_or_404(UserBatch, id=batch_id)
+            batch_name = batch.name
+            batch.delete()
+            logger.info(f"BTST: Superuser {request.user.username} deleted batch: {batch_name}")
+            return JsonResponse({'status': 'success', 'message': f'Batch "{batch_name}" deleted successfully.'}, status=200)
+        
+        except Exception as e:
+            logger.error(f"BTST: Error deleting batch {batch_id}: {e}", exc_info=True)
+            return JsonResponse({'status': 'error', 'message': 'An internal server error occurred during deletion.'}, status=500)
 
 @login_required
 @user_passes_test(is_superuser_only)
@@ -2367,6 +2383,9 @@ def btst_add_member_to_batch(request):
 
         batch = get_object_or_404(UserBatch, id=batch_id)
         user = get_object_or_404(User, id=user_id)
+        
+        if batch.members.filter(id=user_id).exists():
+            return JsonResponse({'status': 'warning', 'message': f'User {user.username} is already a member of this batch.'}, status=200)
 
         batch.members.add(user)
         logger.info(f"BTST: Added user {user.username} to batch {batch.name}")
@@ -2377,6 +2396,21 @@ def btst_add_member_to_batch(request):
     except Exception as e:
         logger.error(f"BTST: Error adding member to batch: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'An internal server error occurred.'}, status=500)
+
+@login_required
+@user_passes_test(is_superuser_only)
+@require_http_methods(["GET"])
+def get_all_regular_users(request):
+    """
+    API to get a list of all non-superuser users.
+    This is used to populate the "Add User to Batch" modal.
+    """
+    try:
+        users = User.objects.filter(is_superuser=False).values('id', 'username')
+        return JsonResponse({'users': list(users)})
+    except Exception as e:
+        logger.error(f"BTST: Error fetching regular users: {e}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': 'Failed to fetch user list.'}, status=500)
 
 @login_required
 @user_passes_test(is_superuser_only)
@@ -2455,7 +2489,6 @@ def btst_deploy_trade(request):
         logger.error(f"BTST: Critical error during trade deployment: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'Internal server error during trade deployment.'}, status=500)
 
-
 @login_required
 @user_passes_test(is_superuser_only)
 @require_POST
@@ -2514,3 +2547,19 @@ def btst_square_off_trade(request):
     except Exception as e:
         logger.error(f"BTST: Critical error during square off: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'Internal server error during square off.'}, status=500)
+
+@login_required
+@user_passes_test(is_superuser_only)
+@require_http_methods(["GET"])
+def btst_get_open_positions(request):
+    """
+    API to get all open BTST positions.
+    """
+    try:
+        open_positions = BTSTTrade.objects.filter(status='OPEN').values(
+            'id', 'symbol', 'entry_price', 'quantity', 'batch_id', 'batch__name'
+        )
+        return JsonResponse({'open_positions': list(open_positions)})
+    except Exception as e:
+        logger.error(f"BTST: Error fetching open positions: {e}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': 'Failed to fetch open positions.'}, status=500)

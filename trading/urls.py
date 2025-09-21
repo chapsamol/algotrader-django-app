@@ -129,11 +129,18 @@ urlpatterns = [
     # API endpoint for searching symbols
     path('api/btst/search_symbols/', views.btst_search_symbols, name='btst_search_symbols'),
     
-    # NEW: Consolidated batch API endpoint for GET and POST
+    # NEW: Consolidated batch API endpoint for GET, POST, and DELETE
     path('api/btst/batches/', views.btst_manage_batches, name='btst_manage_batches'),
+    path('api/btst/batches/<int:batch_id>/', views.btst_manage_batches, name='btst_delete_batch'),
     # NEW: API endpoint for adding a user to a batch
     path('api/btst/batches/add_member/', views.btst_add_member_to_batch, name='btst_add_member_to_batch'),
     
+    # NEW: API endpoint to get a list of all regular users
+    path('api/all_users/', views.get_all_regular_users, name='get_all_regular_users'),
+    
     path('api/btst/deploy/<str:symbol>/<int:batch_id>/', views.btst_deploy_trade, name='btst_deploy_trade'),
     path('api/btst/square_off/<str:symbol>/<int:batch_id>/', views.btst_square_off_trade, name='btst_square_off_trade'),
+    
+    # NEW: API endpoint to get open positions
+    path('api/btst/open_positions/', views.btst_get_open_positions, name='btst_get_open_positions'),
 ]

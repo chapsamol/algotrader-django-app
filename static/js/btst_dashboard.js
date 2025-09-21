@@ -30,7 +30,9 @@ document.addEventListener('DOMContentLoaded', function() {
         batches: '/api/btst/batches/',
         addMember: '/api/btst/batches/add_member/',
         deploy: '/api/btst/deploy/',
-        squareOff: '/api/btst/square_off/'
+        squareOff: '/api/btst/square_off/',
+        openPositions: '/api/btst/open_positions/',
+        allUsers: '/api/all_users/',
     };
 
     // --- Global State ---
@@ -71,10 +73,12 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- Watchlist Functions ---
     const fetchWatchlist = async () => {
         const response = await fetch(api.watchlist);
-        const data = await handleApiResponse(response);
-        if (data && data.watchlist) {
+        const data = await response.json();
+        if (response.ok) {
             watchlist = data.watchlist;
             renderWatchlist();
+        } else {
+            handleLog(`Failed to fetch watchlist: ${data.message}`, 'error');
         }
     };
 
@@ -106,10 +110,12 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- Batch Functions ---
     const fetchBatches = async () => {
         const response = await fetch(api.batches);
-        const data = await handleApiResponse(response);
-        if (data && data.batches) {
+        const data = await response.json();
+        if (response.ok) {
             batches = data.batches;
             renderBatches();
+        } else {
+            handleLog(`Failed to fetch batches: ${data.message}`, 'error');
         }
     };
 
@@ -124,7 +130,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <span>${batch.name} (${memberCount} users)</span>
                     <div class="batch-actions">
                         <button class="btn btn-secondary btn-sm manage-members-btn" data-batch-id="${batch.id}" data-batch-name="${batch.name}">
-                            <i data-feather="users"></i> Manage Members
+                            <i data-feather="users"></i> Manage
                         </button>
                         <button class="btn btn-sell btn-sm delete-batch" data-batch-id="${batch.id}">
                             <i data-feather="trash-2"></i>
@@ -144,24 +150,25 @@ document.addEventListener('DOMContentLoaded', function() {
         feather.replace();
     };
     
-    // Function to fetch all non-superuser users
     const fetchAllUsers = async () => {
-        // This endpoint needs to be created in views.py
-        const response = await fetch('/api/all_users/'); 
+        const response = await fetch(api.allUsers);
         const data = await response.json();
-        if (data && data.users) {
+        if (response.ok) {
             allUsers = data.users;
+        } else {
+            handleLog(`Failed to fetch user list: ${data.message}`, 'error');
         }
     };
 
     // --- Trade Functions ---
     const fetchOpenPositions = async () => {
-        // This endpoint should return only open positions, not watchlist
-        const response = await fetch('/api/btst/open_positions/'); // This endpoint needs to be created in views.py
+        const response = await fetch(api.openPositions);
         const data = await response.json();
-        if (data && data.open_positions) {
+        if (response.ok) {
             openPositions = data.open_positions;
             renderOpenPositions();
+        } else {
+            handleLog(`Failed to fetch open positions: ${data.message}`, 'error');
         }
     };
 
@@ -240,6 +247,27 @@ document.addEventListener('DOMContentLoaded', function() {
             await fetchWatchlist();
         }
     });
+    
+    batchListContainer.addEventListener('click', async (e) => {
+        const deleteBtn = e.target.closest('.delete-batch');
+        if (deleteBtn) {
+            const batchId = deleteBtn.dataset.batchId;
+            const response = await fetch(`${api.batches}${batchId}/`, {
+                method: 'DELETE',
+                headers: { 'X-CSRFToken': csrfToken }
+            });
+            await handleApiResponse(response);
+            await fetchBatches();
+        }
+        
+        const manageBtn = e.target.closest('.manage-members-btn');
+        if (manageBtn) {
+            currentBatchId = manageBtn.dataset.batchId;
+            managedBatchNameSpan.textContent = manageBtn.dataset.batchName;
+            renderAllUsers();
+            manageBatchModal.style.display = 'flex';
+        }
+    });
 
     deployTradeBtn.addEventListener('click', async () => {
         const symbol = deploySymbolSelect.value;
@@ -310,17 +338,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
     
-    // New event listeners for managing batches
-    batchListContainer.addEventListener('click', (e) => {
-        const manageBtn = e.target.closest('.manage-members-btn');
-        if (manageBtn) {
-            currentBatchId = manageBtn.dataset.batchId;
-            managedBatchNameSpan.textContent = manageBtn.dataset.batchName;
-            renderAllUsers();
-            manageBatchModal.style.display = 'flex';
-        }
-    });
-
     closeManageBatchModalBtn.addEventListener('click', () => {
         manageBatchModal.style.display = 'none';
     });
@@ -339,7 +356,6 @@ document.addEventListener('DOMContentLoaded', function() {
             });
             const data = await handleApiResponse(response);
             if (data.status === 'success') {
-                // Refresh batches and users list
                 await fetchBatches();
                 renderAllUsers(); 
             }
@@ -350,22 +366,26 @@ document.addEventListener('DOMContentLoaded', function() {
         const currentBatch = batches.find(b => b.id == currentBatchId);
         const memberIds = new Set(currentBatch.members.map(m => m.id));
         allUsersList.innerHTML = '';
-
-        allUsers.forEach(user => {
-            if (!memberIds.has(user.id)) {
-                const li = document.createElement('li');
-                li.className = 'user-item';
-                li.innerHTML = `
-                    <span>${user.username}</span>
-                    <button class="btn btn-primary btn-sm add-user-to-batch-btn" data-user-id="${user.id}">
-                        <i data-feather="plus"></i> Add
-                    </button>
-                `;
-                allUsersList.appendChild(li);
+        
+        if (allUsers.length > 0) {
+            const nonMembers = allUsers.filter(user => !memberIds.has(user.id));
+            if (nonMembers.length > 0) {
+                nonMembers.forEach(user => {
+                    const li = document.createElement('li');
+                    li.className = 'user-item';
+                    li.innerHTML = `
+                        <span>${user.username}</span>
+                        <button class="btn btn-primary btn-sm add-user-to-batch-btn" data-user-id="${user.id}">
+                            <i data-feather="plus"></i> Add
+                        </button>
+                    `;
+                    allUsersList.appendChild(li);
+                });
+            } else {
+                allUsersList.innerHTML = '<li class="empty-state">All users are already in this batch.</li>';
             }
-        });
-        if (allUsersList.children.length === 0) {
-            allUsersList.innerHTML = '<li class="empty-state">All users are already in this batch.</li>';
+        } else {
+            allUsersList.innerHTML = '<li class="empty-state">No regular users available to add.</li>';
         }
         feather.replace();
     };
@@ -376,34 +396,24 @@ document.addEventListener('DOMContentLoaded', function() {
         if (query.length > 1) {
             const response = await fetch(`${api.search}?query=${query}`);
             const data = await response.json();
-            if (data && data.symbols) {
-                renderSearchResults(data.symbols);
+            if (response.ok) {
+                // For demonstration, we'll just log this. In a real app, you would display this in a dropdown.
+                console.log("Search results:", data.symbols);
+            } else {
+                handleLog(`Search failed: ${data.message}`, 'error');
             }
-        } else {
-            renderSearchResults([]);
         }
     });
-
-    const renderSearchResults = (symbols) => {
-        // You would typically render this in a dropdown or a separate list.
-        // For this example, we'll just log to console and set a temporary state.
-        searchResults = symbols;
-        console.log("Search results:", searchResults);
-    };
 
     // --- Initial Data Fetch ---
     const initDashboard = async () => {
         await fetchWatchlist();
         await fetchBatches();
         await fetchAllUsers();
-        // The fetchOpenPositions() call needs to be fixed on the server-side to return only open positions
-        // await fetchOpenPositions(); 
-
-        // Temporarily, we'll just log an empty state since the API is not yet available
-        renderOpenPositions();
+        await fetchOpenPositions(); 
 
         setInterval(() => {
-            // Awaiting fetchOpenPositions(); once the API is fixed
+            fetchOpenPositions();
         }, 10000);
     };
 
