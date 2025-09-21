@@ -33,7 +33,7 @@ document.addEventListener('DOMContentLoaded', function() {
         squareOff: '/api/btst/square_off/',
         openPositions: '/api/btst/open_positions/',
         allUsers: '/api/all_users/',
-        reconcile: '/api/btst/reconcile/' // NEW API endpoint for reconciliation
+        reconcile: '/api/btst/reconcile/'
     };
 
     // --- Global State ---
@@ -373,22 +373,27 @@ document.addEventListener('DOMContentLoaded', function() {
         allUsersList.innerHTML = '';
         
         if (allUsers.length > 0) {
-            const nonMembers = allUsers.filter(user => !memberIds.has(user.id));
-            if (nonMembers.length > 0) {
-                nonMembers.forEach(user => {
-                    const li = document.createElement('li');
-                    li.className = 'user-item';
-                    li.innerHTML = `
-                        <span>${user.username}</span>
-                        <button class="btn btn-primary btn-sm add-user-to-batch-btn" data-user-id="${user.id}">
-                            <i data-feather="plus"></i> Add
-                        </button>
-                    `;
-                    allUsersList.appendChild(li);
-                });
-            } else {
-                allUsersList.innerHTML = '<li class="empty-state">All users are already in this batch.</li>';
-            }
+            allUsers.forEach(user => {
+                const isMember = memberIds.has(user.id);
+                const li = document.createElement('li');
+                li.className = 'user-item flex justify-between items-center space-x-2';
+                
+                let userContent = `<span>${user.username}</span>`;
+                if (user.batches.length > 0) {
+                    const batchNames = user.batches.join(', ');
+                    userContent += `<span class="user-badge" title="Member of: ${batchNames}">Member of: ${batchNames}</span>`;
+                    li.classList.add('existing-member');
+                }
+                
+                const buttonContent = isMember 
+                    ? '<span class="text-sm text-gray-500">Already in this batch</span>'
+                    : `<button class="btn btn-primary btn-sm add-user-to-batch-btn" data-user-id="${user.id}">
+                          <i data-feather="plus"></i> Add
+                       </button>`;
+
+                li.innerHTML = userContent + buttonContent;
+                allUsersList.appendChild(li);
+            });
         } else {
             allUsersList.innerHTML = '<li class="empty-state">No regular users available to add.</li>';
         }

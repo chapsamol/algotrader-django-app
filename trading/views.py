@@ -2188,8 +2188,6 @@ except AttributeError:
         'ICICIBANK', 'HDFC', 'BAJFINANCE', 'LT', 'ITC', 'TITAN'
     ]
 
-# --- BTST Dashboard Views ---
-
 @login_required
 @user_passes_test(is_superuser_only)
 def btst_dashboard_view(request):
@@ -2369,13 +2367,25 @@ def btst_add_member_to_batch(request):
         logger.error(f"BTST: Error adding member to batch: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'An internal server error occurred.'}, status=500)
 
+# --- REVISED: Get all users with their batch memberships ---
 @login_required
 @user_passes_test(is_superuser_only)
 @require_http_methods(["GET"])
 def get_all_regular_users(request):
     try:
-        users = User.objects.filter(is_superuser=False).values('id', 'username')
-        return JsonResponse({'users': list(users)})
+        # Fetch all non-superuser users
+        all_users = User.objects.filter(is_superuser=False).prefetch_related('btst_batches')
+        
+        users_data = []
+        for user in all_users:
+            batches_list = [batch.name for batch in user.btst_batches.all()]
+            users_data.append({
+                'id': user.id,
+                'username': user.username,
+                'batches': batches_list
+            })
+            
+        return JsonResponse({'users': users_data})
     except Exception as e:
         logger.error(f"BTST: Error fetching regular users: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'Failed to fetch user list.'}, status=500)
