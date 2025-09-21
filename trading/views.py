@@ -64,6 +64,7 @@ from django.contrib.auth.models import User
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from django.views.decorators.http import require_http_methods
 from django.http import JsonResponse, HttpResponse
+from .websockets import get_instrument_map_from_cache
 
 
 logger = logging.getLogger(__name__)
@@ -2188,8 +2189,6 @@ except AttributeError:
         'ICICIBANK', 'HDFC', 'BAJFINANCE', 'LT', 'ITC', 'TITAN'
     ]
 
-# --- BTST Dashboard Views ---
-
 @login_required
 @user_passes_test(is_superuser_only)
 def btst_dashboard_view(request):
@@ -2208,27 +2207,36 @@ def btst_dashboard_view(request):
         messages.error(request, "Failed to load the BTST dashboard. Please check the logs.")
         return redirect('dashboard')
 
-# --- API Views ---
 
 @login_required
 @user_passes_test(is_superuser_only)
 @require_http_methods(["GET"])
 def btst_search_symbols(request):
-    query = request.GET.get('query', '')
+    query = request.GET.get('query', '').upper()
     logger.info(f"BTST: Superuser searching for symbols with query: '{query}'.")
-    try:
-        try:
-            watchlist_obj = BTSTWatchlist.objects.get(user=request.user)
-            current_watchlist = set(watchlist_obj.symbols)
-        except ObjectDoesNotExist:
-            current_watchlist = set()
+    
+    if len(query) < 2:
+        return JsonResponse({'symbols': []})
 
+    try:
+        watchlist_obj, created = BTSTWatchlist.objects.get_or_create(user=request.user)
+        current_watchlist = set(watchlist_obj.symbols)
+        
+        instrument_map = get_instrument_map_from_cache()
+        
+        all_symbols = set(BTST_STOCK_UNIVERSE)
+        
+        if instrument_map:
+            for token, data in instrument_map.items():
+                if data.get('exchange') == 'NSE' and 'symbol' in data:
+                    all_symbols.add(data['symbol'])
+        
         matching_symbols = [
-            s for s in BTST_STOCK_UNIVERSE
-            if query.upper() in s and s not in current_watchlist
+            s for s in sorted(list(all_symbols))
+            if s.startswith(query) and s not in current_watchlist
         ]
         
-        return JsonResponse({'symbols': sorted(matching_symbols)})
+        return JsonResponse({'symbols': matching_symbols})
     except Exception as e:
         logger.error(f"BTST: Error searching for symbols: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'Failed to search for symbols.'}, status=500)
@@ -2369,13 +2377,11 @@ def btst_add_member_to_batch(request):
         logger.error(f"BTST: Error adding member to batch: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'An internal server error occurred.'}, status=500)
 
-# --- REVISED: Get all users with their batch memberships ---
 @login_required
 @user_passes_test(is_superuser_only)
 @require_http_methods(["GET"])
 def get_all_regular_users(request):
     try:
-        # Fetch all non-superuser users
         all_users = User.objects.filter(is_superuser=False).prefetch_related('btst_batches')
         
         users_data = []
@@ -2532,11 +2538,9 @@ def btst_get_open_positions(request):
         logger.error(f"BTST: Error fetching open positions: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'Failed to fetch open positions.'}, status=500)
 
-# --- NEW: Reconciliation Command Logic (Example) ---
 def reconcile_btst_trades_command():
     logger.info("Starting BTST trade reconciliation...")
 
-    # Step 1: Reconcile PENDING_ENTRY trades with Kite orders API
     pending_entries = BTSTTrade.objects.filter(status='PENDING_ENTRY')
     for trade in pending_entries:
         try:
@@ -2545,7 +2549,6 @@ def reconcile_btst_trades_command():
                 logger.error(f"Kite client not initialized for user {trade.account.user.username}. Skipping entry reconciliation.")
                 continue
 
-            # Fetch a specific order by its ID
             order_data = kite_client.order_history(order_id=trade.entry_order_id)
             
             if not order_data:
@@ -2567,7 +2570,6 @@ def reconcile_btst_trades_command():
         except Exception as e:
             logger.error(f"Error during reconciliation of entry trade {trade.id}: {e}", exc_info=True)
 
-    # Step 2: Reconcile PENDING_EXIT trades with Kite orders API
     pending_exits = BTSTTrade.objects.filter(status='PENDING_EXIT')
     for trade in pending_exits:
         try:
