@@ -2188,6 +2188,8 @@ except AttributeError:
         'ICICIBANK', 'HDFC', 'BAJFINANCE', 'LT', 'ITC', 'TITAN'
     ]
 
+# --- BTST Dashboard Views ---
+
 @login_required
 @user_passes_test(is_superuser_only)
 def btst_dashboard_view(request):

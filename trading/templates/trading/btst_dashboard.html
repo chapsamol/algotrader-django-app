@@ -34,6 +34,7 @@
                     <h3 class="card-header">BTST Watchlist</h3>
                     <div class="search-container">
                         <input type="text" id="symbol-search" placeholder="Search F&O stock symbol...">
+                        <div id="symbol-search-results" class="search-results-dropdown"></div>
                         <button id="add-to-watchlist-btn" class="btn btn-primary">Add to Watchlist</button>
                     </div>
                     <div class="watchlist-container">
@@ -110,7 +111,7 @@
             </div>
         </div>
 
-        <!-- NEW: Modal for managing batch members -->
+        <!-- Modal for managing batch members -->
         <div id="manage-batch-modal" class="modal-overlay">
             <div class="modal-content">
                 <h2 class="modal-title">Manage Members for <span id="managed-batch-name"></span></h2>

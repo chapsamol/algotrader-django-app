@@ -2,6 +2,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- UI Elements ---
     const appContainer = document.getElementById('btst-app-container');
     const symbolSearchInput = document.getElementById('symbol-search');
+    const symbolSearchResults = document.getElementById('symbol-search-results');
     const addToWatchlistBtn = document.getElementById('add-to-watchlist-btn');
     const watchlistContainer = document.getElementById('btst-watchlist');
     const createBatchBtn = document.getElementById('create-batch-btn');
@@ -69,6 +70,15 @@ document.addEventListener('DOMContentLoaded', function() {
         logItem.innerHTML = `<span class="log-timestamp">[${timestamp}]</span> <span class="log-status ${statusClass}">${status.toUpperCase()}</span>: ${message}`;
         tradeLogContainer.appendChild(logItem);
         tradeLogContainer.scrollTop = tradeLogContainer.scrollHeight;
+    };
+    
+    // Simple debounce function for the search input
+    const debounce = (func, delay) => {
+        let timeoutId;
+        return (...args) => {
+            clearTimeout(timeoutId);
+            timeoutId = setTimeout(() => func.apply(this, args), delay);
+        };
     };
 
     // --- Watchlist Functions ---
@@ -214,8 +224,7 @@ document.addEventListener('DOMContentLoaded', function() {
     };
 
     // --- Event Listeners ---
-    addToWatchlistBtn.addEventListener('click', async () => {
-        const symbol = symbolSearchInput.value.toUpperCase().trim();
+    const handleAddSymbol = async (symbol) => {
         if (symbol) {
             const response = await fetch(api.watchlist, {
                 method: 'POST',
@@ -228,9 +237,15 @@ document.addEventListener('DOMContentLoaded', function() {
             await handleApiResponse(response);
             await fetchWatchlist();
             symbolSearchInput.value = '';
+            symbolSearchResults.style.display = 'none'; // Hide dropdown after adding
         } else {
             handleLog('Please enter a symbol to add.', 'error');
         }
+    };
+
+    addToWatchlistBtn.addEventListener('click', async () => {
+        const symbol = symbolSearchInput.value.toUpperCase().trim();
+        handleAddSymbol(symbol);
     });
     
     watchlistContainer.addEventListener('click', async (e) => {
@@ -284,7 +299,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({ symbol, batch_id: batchId })
             });
             await handleApiResponse(response);
-            // After deployment, trigger the reconciliation manually for demonstration
             await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
             await fetchOpenPositions();
         } else {
@@ -307,7 +321,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({ symbol, batch_id: batchId })
             });
             await handleApiResponse(response);
-            // After squaring off, trigger the reconciliation manually
             await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
             await fetchOpenPositions();
         }
@@ -401,16 +414,52 @@ document.addEventListener('DOMContentLoaded', function() {
     };
 
     // --- Symbol Search functionality ---
-    symbolSearchInput.addEventListener('input', async () => {
-        const query = symbolSearchInput.value.trim();
+    const handleSearch = debounce(async (query) => {
         if (query.length > 1) {
             const response = await fetch(`${api.search}?query=${query}`);
             const data = await response.json();
             if (response.ok) {
-                console.log("Search results:", data.symbols);
+                renderSearchResults(data.symbols);
             } else {
                 handleLog(`Search failed: ${data.message}`, 'error');
             }
+        } else {
+            symbolSearchResults.innerHTML = '';
+            symbolSearchResults.style.display = 'none';
+        }
+    }, 300);
+
+    const renderSearchResults = (symbols) => {
+        symbolSearchResults.innerHTML = '';
+        if (symbols.length > 0) {
+            const ul = document.createElement('ul');
+            symbols.forEach(symbol => {
+                const li = document.createElement('li');
+                li.textContent = symbol;
+                li.addEventListener('click', () => {
+                    symbolSearchInput.value = symbol;
+                    symbolSearchResults.innerHTML = '';
+                    symbolSearchResults.style.display = 'none';
+                    symbolSearchInput.focus();
+                });
+                ul.appendChild(li);
+            });
+            symbolSearchResults.appendChild(ul);
+            symbolSearchResults.style.display = 'block';
+        } else {
+            symbolSearchResults.innerHTML = '<p class="empty-state">No symbols found.</p>';
+            symbolSearchResults.style.display = 'block';
+        }
+    };
+    
+    symbolSearchInput.addEventListener('input', (e) => {
+        const query = e.target.value.trim();
+        handleSearch(query);
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.search-container')) {
+            symbolSearchResults.style.display = 'none';
         }
     });
 
@@ -421,11 +470,7 @@ document.addEventListener('DOMContentLoaded', function() {
         await fetchAllUsers();
         await fetchOpenPositions(); 
 
-        // In a real production environment, this reconciliation would be a scheduled task, not a setInterval.
-        // For demonstration, we will poll the open positions list.
         setInterval(async () => {
-            // In a real setup, we would call a reconciliation endpoint here
-            // For now, let's just refresh the positions list to see changes.
             await fetchOpenPositions();
         }, 10000);
     };
