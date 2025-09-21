@@ -2190,14 +2190,9 @@ except AttributeError:
 
 # --- BTST Dashboard Views ---
 
-# --- BTST Dashboard Views ---
-
 @login_required
 @user_passes_test(is_superuser_only)
 def btst_dashboard_view(request):
-    """
-    Renders the dedicated BTST dashboard for the superuser.
-    """
     logger.info(f"BTST: Superuser {request.user.username} is accessing the BTST dashboard.")
     try:
         batches = UserBatch.objects.all().prefetch_related('members__profile')
@@ -2219,21 +2214,15 @@ def btst_dashboard_view(request):
 @user_passes_test(is_superuser_only)
 @require_http_methods(["GET"])
 def btst_search_symbols(request):
-    """
-    API to search for symbols within the predefined universe.
-    The symbols returned exclude any already in the superuser's watchlist.
-    """
     query = request.GET.get('query', '')
     logger.info(f"BTST: Superuser searching for symbols with query: '{query}'.")
     try:
-        # Get the current watchlist to exclude symbols already added
         try:
             watchlist_obj = BTSTWatchlist.objects.get(user=request.user)
             current_watchlist = set(watchlist_obj.symbols)
         except ObjectDoesNotExist:
             current_watchlist = set()
 
-        # Filter the universe based on the query and exclude items already in the watchlist
         matching_symbols = [
             s for s in BTST_STOCK_UNIVERSE
             if query.upper() in s and s not in current_watchlist
@@ -2248,12 +2237,6 @@ def btst_search_symbols(request):
 @user_passes_test(is_superuser_only)
 @require_http_methods(["GET", "POST", "DELETE"])
 def btst_watchlist_api(request):
-    """
-    Consolidated API to manage the BTST watchlist using a Django Model.
-    GET: Retrieves the current watchlist.
-    POST: Adds a new symbol.
-    DELETE: Deletes a symbol.
-    """
     try:
         watchlist_obj, created = BTSTWatchlist.objects.get_or_create(user=request.user)
 
@@ -2301,16 +2284,9 @@ def btst_watchlist_api(request):
 @user_passes_test(is_superuser_only)
 @require_http_methods(["GET", "POST", "DELETE"])
 def btst_manage_batches(request, batch_id=None):
-    """
-    API for managing BTST batches.
-    GET: Returns a list of all batches and their members.
-    POST: Creates a new batch.
-    DELETE: Deletes a batch.
-    """
     if request.method == "GET":
         try:
             batches = UserBatch.objects.all().prefetch_related('members').values('id', 'name', 'members__username', 'members__id')
-            
             batches_data = {}
             for batch in batches:
                 batch_id = batch['id']
@@ -2325,7 +2301,6 @@ def btst_manage_batches(request, batch_id=None):
                         'id': batch['members__id'],
                         'username': batch['members__username']
                     })
-            
             return JsonResponse({'batches': list(batches_data.values())})
         except Exception as e:
             logger.error(f"BTST: Error fetching batches: {e}", exc_info=True)
@@ -2370,9 +2345,6 @@ def btst_manage_batches(request, batch_id=None):
 @user_passes_test(is_superuser_only)
 @require_POST
 def btst_add_member_to_batch(request):
-    """
-    API to add a user to a batch.
-    """
     try:
         data = json.loads(request.body)
         batch_id = data.get('batch_id')
@@ -2401,10 +2373,6 @@ def btst_add_member_to_batch(request):
 @user_passes_test(is_superuser_only)
 @require_http_methods(["GET"])
 def get_all_regular_users(request):
-    """
-    API to get a list of all non-superuser users.
-    This is used to populate the "Add User to Batch" modal.
-    """
     try:
         users = User.objects.filter(is_superuser=False).values('id', 'username')
         return JsonResponse({'users': list(users)})
@@ -2416,9 +2384,6 @@ def get_all_regular_users(request):
 @user_passes_test(is_superuser_only)
 @require_POST
 def btst_deploy_trade(request):
-    """
-    Deploys a BTST trade (CNC order) for a selected stock to all users in a batch.
-    """
     data = json.loads(request.body)
     symbol = data.get('symbol')
     batch_id = data.get('batch_id')
@@ -2435,18 +2400,15 @@ def btst_deploy_trade(request):
         
         success_list, error_list = [], []
         
-        try:
-            kite_master = get_kite(request.user.accounts.first())
-            ltp_data = kite_master.ltp(f"NSE:{symbol}")
-            ltp = ltp_data.get(f"NSE:{symbol}", {}).get('last_price')
-            if not ltp:
-                raise Exception("Could not fetch live price for symbol.")
-        except Exception as e:
-            return JsonResponse({'status': 'error', 'message': f"Failed to get live price for {symbol}: {e}"}, status=500)
-            
         for account in batch_members_accounts:
             try:
                 kite_client = get_kite(account)
+                
+                ltp_data = kite_client.ltp(f"NSE:{symbol}")
+                ltp = ltp_data.get(f"NSE:{symbol}", {}).get('last_price')
+                if not ltp:
+                    raise Exception("Could not fetch live price for symbol.")
+
                 trade_capital = account.btst_capital
                 quantity = math.floor(trade_capital / ltp)
                 
@@ -2469,9 +2431,8 @@ def btst_deploy_trade(request):
                         symbol=symbol,
                         transaction_type='BUY',
                         quantity=quantity,
-                        entry_price=ltp,
-                        entry_order_id=order_id,
                         status='PENDING_ENTRY',
+                        entry_order_id=order_id,
                         batch=batch
                     )
                 success_list.append(f"Trade for {account.user.username} placed. Order ID: {order_id}")
@@ -2489,13 +2450,11 @@ def btst_deploy_trade(request):
         logger.error(f"BTST: Critical error during trade deployment: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'Internal server error during trade deployment.'}, status=500)
 
+
 @login_required
 @user_passes_test(is_superuser_only)
 @require_POST
 def btst_square_off_trade(request):
-    """
-    Squares off a specific BTST trade for all users in a batch.
-    """
     data = json.loads(request.body)
     symbol = data.get('symbol')
     batch_id = data.get('batch_id')
@@ -2523,7 +2482,7 @@ def btst_square_off_trade(request):
                     exchange=kite_client.EXCHANGE_NSE,
                     tradingsymbol=trade.symbol,
                     transaction_type=kite_client.TRANSACTION_TYPE_SELL,
-                    quantity=trade.quantity,
+                    quantity=trade.filled_quantity,
                     product=kite_client.PRODUCT_CNC,
                     order_type=kite_client.ORDER_TYPE_MARKET
                 )
@@ -2552,14 +2511,85 @@ def btst_square_off_trade(request):
 @user_passes_test(is_superuser_only)
 @require_http_methods(["GET"])
 def btst_get_open_positions(request):
-    """
-    API to get all open BTST positions.
-    """
     try:
         open_positions = BTSTTrade.objects.filter(status='OPEN').values(
-            'id', 'symbol', 'entry_price', 'quantity', 'batch_id', 'batch__name'
+            'id', 'symbol', 'filled_quantity', 'entry_price', 'batch_id', 'batch__name'
         )
         return JsonResponse({'open_positions': list(open_positions)})
     except Exception as e:
         logger.error(f"BTST: Error fetching open positions: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'Failed to fetch open positions.'}, status=500)
+
+# --- NEW: Reconciliation Command Logic (Example) ---
+def reconcile_btst_trades_command():
+    logger.info("Starting BTST trade reconciliation...")
+
+    # Step 1: Reconcile PENDING_ENTRY trades with Kite orders API
+    pending_entries = BTSTTrade.objects.filter(status='PENDING_ENTRY')
+    for trade in pending_entries:
+        try:
+            kite_client = get_kite(trade.account)
+            if not kite_client:
+                logger.error(f"Kite client not initialized for user {trade.account.user.username}. Skipping entry reconciliation.")
+                continue
+
+            # Fetch a specific order by its ID
+            order_data = kite_client.order_history(order_id=trade.entry_order_id)
+            
+            if not order_data:
+                logger.warning(f"Order ID {trade.entry_order_id} not found for user {trade.account.user.username}. Skipping.")
+                continue
+
+            order_status = order_data[0]['status']
+            if order_status == 'COMPLETE':
+                trade.status = 'OPEN'
+                trade.filled_quantity = order_data[0]['filled_quantity']
+                trade.entry_price = order_data[0]['average_price']
+                trade.entry_time = datetime.datetime.now()
+                trade.save()
+                logger.info(f"Trade {trade.id} for {trade.symbol} reconciled to OPEN. Filled: {trade.filled_quantity} @ {trade.entry_price}")
+            elif order_status in ['REJECTED', 'CANCELLED']:
+                trade.status = 'REJECTED_ENTRY'
+                trade.save()
+                logger.warning(f"Trade {trade.id} for {trade.symbol} rejected/cancelled by broker. Status updated.")
+        except Exception as e:
+            logger.error(f"Error during reconciliation of entry trade {trade.id}: {e}", exc_info=True)
+
+    # Step 2: Reconcile PENDING_EXIT trades with Kite orders API
+    pending_exits = BTSTTrade.objects.filter(status='PENDING_EXIT')
+    for trade in pending_exits:
+        try:
+            kite_client = get_kite(trade.account)
+            if not kite_client:
+                logger.error(f"Kite client not initialized for user {trade.account.user.username}. Skipping exit reconciliation.")
+                continue
+
+            order_data = kite_client.order_history(order_id=trade.exit_order_id)
+            
+            if not order_data:
+                logger.warning(f"Exit Order ID {trade.exit_order_id} not found for user {trade.account.user.username}. Skipping.")
+                continue
+
+            order_status = order_data[0]['status']
+            if order_status == 'COMPLETE':
+                trade.status = 'CLOSED'
+                trade.exit_price = order_data[0]['average_price']
+                trade.exit_time = datetime.datetime.now()
+                trade.save()
+                logger.info(f"Trade {trade.id} for {trade.symbol} successfully squared off and closed.")
+            elif order_status == 'REJECTED':
+                trade.status = 'OPEN'
+                trade.exit_order_id = None
+                trade.save()
+                logger.warning(f"Exit order for trade {trade.id} was rejected. Status reverted to OPEN.")
+        except Exception as e:
+            logger.error(f"Error during reconciliation of exit trade {trade.id}: {e}", exc_info=True)
+
+    logger.info("BTST trade reconciliation complete.")
+
+@login_required
+@user_passes_test(is_superuser_only)
+@require_http_methods(["POST"])
+def btst_run_reconciliation(request):
+    reconcile_btst_trades_command()
+    return JsonResponse({'status': 'success', 'message': 'Reconciliation task triggered. Check logs for details.'})

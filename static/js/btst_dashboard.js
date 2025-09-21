@@ -33,6 +33,7 @@ document.addEventListener('DOMContentLoaded', function() {
         squareOff: '/api/btst/square_off/',
         openPositions: '/api/btst/open_positions/',
         allUsers: '/api/all_users/',
+        reconcile: '/api/btst/reconcile/' // NEW API endpoint for reconciliation
     };
 
     // --- Global State ---
@@ -193,9 +194,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         <tr>
                             <td>${trade.symbol}</td>
                             <td>₹${trade.entry_price.toFixed(2)}</td>
-                            <td>${trade.quantity}</td>
-                            <td>${trade.batch_name}</td>
-                            <td><span class="status-${trade.status.toLowerCase()}">${trade.status}</span></td>
+                            <td>${trade.filled_quantity}</td>
+                            <td>${trade.batch__name}</td>
+                            <td><span class="status-open">${trade.status}</span></td>
                             <td>
                                 <button class="btn btn-danger btn-sm square-off-btn" data-symbol="${trade.symbol}" data-batch-id="${trade.batch_id}">
                                     <i data-feather="x-circle"></i> Square Off
@@ -283,6 +284,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({ symbol, batch_id: batchId })
             });
             await handleApiResponse(response);
+            // After deployment, trigger the reconciliation manually for demonstration
+            await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
             await fetchOpenPositions();
         } else {
             handleLog('Please select a symbol and a batch to deploy a trade.', 'error');
@@ -304,6 +307,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({ symbol, batch_id: batchId })
             });
             await handleApiResponse(response);
+            // After squaring off, trigger the reconciliation manually
+            await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
             await fetchOpenPositions();
         }
     });
@@ -397,7 +402,6 @@ document.addEventListener('DOMContentLoaded', function() {
             const response = await fetch(`${api.search}?query=${query}`);
             const data = await response.json();
             if (response.ok) {
-                // For demonstration, we'll just log this. In a real app, you would display this in a dropdown.
                 console.log("Search results:", data.symbols);
             } else {
                 handleLog(`Search failed: ${data.message}`, 'error');
@@ -412,8 +416,12 @@ document.addEventListener('DOMContentLoaded', function() {
         await fetchAllUsers();
         await fetchOpenPositions(); 
 
-        setInterval(() => {
-            fetchOpenPositions();
+        // In a real production environment, this reconciliation would be a scheduled task, not a setInterval.
+        // For demonstration, we will poll the open positions list.
+        setInterval(async () => {
+            // In a real setup, we would call a reconciliation endpoint here
+            // For now, let's just refresh the positions list to see changes.
+            await fetchOpenPositions();
         }, 10000);
     };
 

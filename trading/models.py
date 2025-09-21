@@ -39,6 +39,7 @@ class ClassRecording(models.Model):
     def __str__(self):
         return f"{self.course.title} - {self.title}"
 
+# --- NEW: Model for BTST User Batches ---
 class UserBatch(models.Model):
     """
     A batch is a group of regular users who will receive the same BTST trades.
@@ -51,22 +52,36 @@ class UserBatch(models.Model):
     def __str__(self):
         return f"Batch: {self.name}"
 
+# --- UPDATED: Model for BTST Trades with Reconciliation Statuses ---
 class BTSTTrade(models.Model):
-    """Represents a single trade executed by the BTST engine."""
+    """
+    Represents a single BTST trade executed by the engine.
+    The status field is crucial for the reconciliation process.
+    """
+    STATUS_CHOICES = [
+        ('PENDING_ENTRY', 'Pending Entry'),
+        ('OPEN', 'Open Position'),
+        ('PENDING_EXIT', 'Pending Exit'),
+        ('CLOSED', 'Closed'),
+        ('REJECTED_ENTRY', 'Rejected Entry'),
+        ('REJECTED_EXIT', 'Rejected Exit')
+    ]
+
     account = models.ForeignKey('Account', on_delete=models.CASCADE, related_name='btst_trades', null=True)
     symbol = models.CharField(max_length=50)
-    transaction_type = models.CharField(max_length=4)
+    transaction_type = models.CharField(max_length=4) # 'BUY' or 'SELL'
     quantity = models.PositiveIntegerField()
-    filled_quantity = models.PositiveIntegerField(default=0)
-    entry_price = models.FloatField()
+    filled_quantity = models.PositiveIntegerField(default=0) # New field to handle partial fills
+    entry_price = models.FloatField(null=True, blank=True)
     exit_price = models.FloatField(null=True, blank=True)
-    status = models.CharField(max_length=20, default='PENDING_ENTRY', db_index=True)
-    entry_order_id = models.CharField(max_length=50, db_index=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING_ENTRY', db_index=True)
+    entry_order_id = models.CharField(max_length=50, db_index=True, null=True, blank=True)
     exit_order_id = models.CharField(max_length=50, null=True, blank=True, db_index=True)
     entry_time = models.DateTimeField(auto_now_add=True)
     exit_time = models.DateTimeField(null=True, blank=True)
     pnl = models.FloatField(default=0.0)
     
+    # Store the ID of the batch that initiated this trade
     batch = models.ForeignKey(UserBatch, on_delete=models.SET_NULL, null=True, blank=True, related_name='trades')
     
     def __str__(self):
@@ -80,6 +95,7 @@ class Account(models.Model):
     ]
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='accounts')
     account_name = models.CharField(max_length=100, default='Unnamed Account')
+    # Correctly use encrypt() with TextField for unlimited length and allow nulls
     api_key = encrypt(models.TextField(blank=True, null=True))
     api_secret = encrypt(models.TextField(blank=True, null=True))
     access_token = encrypt(models.TextField(blank=True, null=True))
@@ -94,10 +110,12 @@ class Account(models.Model):
     brokerage_points_per_trade = models.FloatField(default=40.0, verbose_name="Brokerage (Points)")
     is_2fa_enabled = models.BooleanField(default=False)
 
+    # Manual Dashboard Trading Settings
     trade_capital = models.PositiveIntegerField(default=10000, verbose_name="Manual Cash Capital")
     manual_option_lots = models.PositiveIntegerField(default=1, verbose_name="Manual Option Lots")
     manual_option_strike_percentage = models.FloatField(default=4.0, verbose_name="Manual Strike %")
     
+    # Options Trading Engine Settings
     is_option_trading_active = models.BooleanField(default=False, verbose_name="Enable Options Trading Engine")
     option_wallet = models.PositiveIntegerField(default=150000, verbose_name="Options Wallet (₹)", help_text="Total capital limit for all option trades for the day.")
     option_lots = models.PositiveIntegerField(default=1, verbose_name="Lots per Trade")
@@ -121,14 +139,15 @@ class Account(models.Model):
     option_gainer_change_threshold = models.FloatField(default=5.0, help_text="Max % change for a stock to be considered a CALL option candidate.")
     option_loser_change_threshold = models.FloatField(default=-5.0, help_text="Min % change for a stock to be considered a PUT option candidate.")
 
+    # Persistent Option Trade Counts
     option_last_trade_date = models.DateField(default=date.today)
     option_call_trades_today = models.PositiveIntegerField(default=0)
     option_put_trades_today = models.PositiveIntegerField(default=0)
-    
+    # --- NEW: Retest Breakout Engine Settings ---
     is_retest_active = models.BooleanField(default=False, verbose_name="Enable Retest Breakout Engine")
     retest_capital = models.PositiveIntegerField(default=25000, verbose_name="Capital per Trade (₹)")
     retest_max_total_trades = models.PositiveIntegerField(default=3, verbose_name="Max Total Trades/Day")
-    retest_max_buy_trades = models.PositiveIntegerField(default=3, verbose_name="Max Buy Trades/Day")
+    retest_max_buy_trades = models.PositiveIntegerField(default=3, verbose_name="Max Buy Trades/Day") # Retest engine is only for long trades
     retest_trades_today = models.PositiveIntegerField(default=0)
     retest_last_trade_date = models.DateField(default=date.today)
     retest_timeframe = models.PositiveIntegerField(default=5, verbose_name="Candle Timeframe (mins)")
@@ -146,6 +165,7 @@ class Account(models.Model):
     retest_loser_change_threshold = models.FloatField(default=-5.0, verbose_name="Min % Change for Entry")
     retest_use_sharia_compliant_stocks = models.BooleanField(default=False, verbose_name="Use Sharia-Compliant Filter")
     
+    # --- NEW: BTST Trading Engine Settings ---
     is_btst_active = models.BooleanField(default=False, verbose_name="Enable BTST Trading")
     btst_capital = models.PositiveIntegerField(default=15000, verbose_name="Capital per Trade (₹)")
     btst_timeframe = models.CharField(max_length=10, verbose_name="Candle Timeframe", choices=[('1hour', '1 Hour'), ('1day', '1 Day'), ('1week', '1 Week')], default='1day')
@@ -158,8 +178,10 @@ class Account(models.Model):
     btst_adx_max = models.PositiveIntegerField(default=70, verbose_name="ADX Upper Limit (5-70)")
     btst_consolidation_breakout = models.BooleanField(default=False, verbose_name="Consolidation Breakout")
     
+    # Subscription
     subscription_expiry = models.DateTimeField(null=True, blank=True)
 
+    # User-specific Telegram Settings
     telegram_bot_token = models.CharField(max_length=100, blank=True, null=True)
     telegram_chat_id = models.CharField(max_length=100, blank=True, null=True)
     cash_target_percentage = models.FloatField(default=5.0)
@@ -167,37 +189,46 @@ class Account(models.Model):
     telegram_option_target_percentage = models.FloatField(default=80.0, verbose_name="Telegram Option Target %")
     telegram_option_sl_percentage = models.FloatField(default=20.0, verbose_name="Telegram Option SL %")
 
+
+    # Algotrading Settings (now per-account)
     algotrading_capital = models.PositiveIntegerField(default=10000, help_text="Capital per trade for this account's bot.")
     algotrading_target_percentage = models.FloatField(default=2.0)
     algotrading_stoploss_percentage = models.FloatField(default=1.0)
     algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
     enforce_full_order = models.BooleanField(default=True, verbose_name="Enforce Full Order Execution", help_text="If enabled, partially filled orders will be squared off immediately.")
 
+    # Trade Limits
     max_total_trades_per_day = models.PositiveIntegerField(default=4)
     max_buy_trades_per_day = models.PositiveIntegerField(default=2)
     max_sell_trades_per_day = models.PositiveIntegerField(default=2)
 
+    # Entry Filters
     top_n_candidates = models.PositiveIntegerField(default=10, help_text="Number of top gainers/losers to consider.")
     gainer_change_threshold = models.FloatField(default=5.0, help_text="Max % change for a stock to be considered a buy candidate.")
     loser_change_threshold = models.FloatField(default=-5.0, help_text="Min % change for a stock to be considered a sell candidate.")
+    # --- NEW FIELD FOR SHARIA FILTER ---
     use_sharia_compliant_stocks = models.BooleanField(
         default=False,
         verbose_name="Use Sharia-Compliant Stock Filter",
         help_text="Only trade stocks from the pre-defined Sharia-compliant list."
     )
+    # Sector Filters
     use_sector_filter = models.BooleanField(default=False, help_text="Only trade stocks from top-moving sectors.")
     top_n_sectors = models.PositiveIntegerField(default=2, help_text="Number of top gaining/falling sectors to consider.")
 
+    # Timing
     trading_start_time = models.TimeField(default=time(9, 15, 0))
     trading_end_time = models.TimeField(default=time(15, 15, 0))
     long_entry_start_time = models.TimeField(default=time(9, 15, 10))
     short_entry_start_time = models.TimeField(default=time(9, 15, 0))
     
+    # Exit Strategy
     use_index_exit = models.BooleanField(default=False, help_text="Exit trades based on index performance instead of stock performance.")
     index_target_percentage = models.FloatField(default=1.0)
     index_stoploss_percentage = models.FloatField(default=0.5)
     index_trailing_stoploss_percentage = models.FloatField(default=0.3)
 
+    # Granular Expiry Dates for Features
     dashboard_expiry = models.DateTimeField(null=True, blank=True)
     algotrading_expiry = models.DateTimeField(null=True, blank=True)
     chartink_algo_expiry = models.DateTimeField(null=True, blank=True)
@@ -205,7 +236,13 @@ class Account(models.Model):
 
     purchased_courses = models.ManyToManyField(Course, blank=True)
 
+    # New fields for Secret Question password reset
     secret_question = models.CharField(max_length=255, choices=SECRET_QUESTION_CHOICES, blank=True, null=True)
+    # secret_answer = models.CharField(max_length=128, blank=True, null=True)   # Will store a hash
+    
+    # # New field for the superuser's secret recovery phrase
+    # secret_phrase = models.CharField(max_length=255, null=True, blank=True, help_text="A securely hashed version of the superuser's 15-word recovery phrase.")
+    # --- THE FIX: Use the correct field name and allow it to be null ---
     secret_answer_hash = models.CharField(max_length=128, null=True, blank=True)
     secret_phrase = encrypt(models.TextField(null=True, blank=True))
     def set_secret_phrase(self, raw_phrase):
@@ -240,6 +277,7 @@ class Account(models.Model):
         if self.subscription_expiry and self.is_subscription_active:
             return (self.subscription_expiry - timezone.now()).days
         return 0
+
 
 class LicenseKey(models.Model):
     PLAN_CHOICES = [
@@ -302,16 +340,17 @@ class SimulationTrade(models.Model):
     def __str__(self):
         return f"{self.user.username} - {self.symbol} - {self.status}"
 
+# --- NEW: Dedicated model for the Live Trade Tracker ---
 class LiveTrackedTrade(models.Model):
     """Represents a single simulated trade for the superuser's live tracker."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, limit_choices_to={'is_superuser': True})
     symbol = models.CharField(max_length=100)
-    trade_type = models.CharField(max_length=10)
-    option_type = models.CharField(max_length=2, blank=True, null=True)
-    transaction_type = models.CharField(max_length=4, default='BUY')
+    trade_type = models.CharField(max_length=10) # 'CASH' or 'OPTION'
+    option_type = models.CharField(max_length=2, blank=True, null=True) # 'CE' or 'PE'
+    transaction_type = models.CharField(max_length=4, default='BUY') # 'BUY' or 'SELL'
     entry_price = models.FloatField()
     exit_price = models.FloatField(null=True, blank=True)
-    status = models.CharField(max_length=20, default='LIVE_TRACKING')
+    status = models.CharField(max_length=20, default='LIVE_TRACKING') # LIVE_TRACKING, CLOSED
     pnl = models.FloatField(default=0.0)
     entry_time = models.DateTimeField(auto_now_add=True)
     exit_time = models.DateTimeField(null=True, blank=True)
@@ -332,7 +371,7 @@ class AlgoTrade(models.Model):
     status = models.CharField(max_length=20, default='PENDING_ENTRY',db_index=True)
     entry_order_id = models.CharField(max_length=50,db_index=True)
     exit_order_id = models.CharField(max_length=50, null=True, blank=True,db_index=True)
-    trade_type = models.CharField(max_length=10, default='CASH',db_index=True)
+    trade_type = models.CharField(max_length=10, default='CASH',db_index=True) 
     entry_time = models.DateTimeField(auto_now_add=True)
     exit_time = models.DateTimeField(null=True, blank=True)
     pnl = models.FloatField(default=0.0)
@@ -420,6 +459,8 @@ class ChartinkStrategy(models.Model):
         verbose_name = "Chartink Strategy"
         verbose_name_plural = "Chartink Strategies"
 
+# FIX: Add a new model for CandleStick data, which the data preparation engine expects.
+# It is unique on symbol, timeframe, and timestamp.
 class CandleStick(models.Model):
     symbol = models.CharField(max_length=50, db_index=True)
     timeframe = models.PositiveIntegerField(db_index=True)
@@ -439,6 +480,7 @@ class UserSummary(User):
         verbose_name = 'User Trading Summary'
         verbose_name_plural = 'User Trading Summaries'
 
+# --- NEW: Model for BTST Watchlist ---
 class BTSTWatchlist(models.Model):
     """
     A watchlist for BTST symbols, managed by the superuser.

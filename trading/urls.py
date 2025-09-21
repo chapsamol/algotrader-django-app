@@ -19,15 +19,12 @@ urlpatterns = [
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
     
-    # --- CORRECTED: Security and 2FA URLs ---
+    # --- Security and 2FA URLs ---
     path('setup-2fa/', views.setup_2fa_view, name='setup_2fa'),
     path('otp-verify/', views.otp_verify_view, name='otp_verify'),
     path('admin_login/', views.admin_login, name='admin_login'),
     path('admin_otp_verify/', views.admin_otp_verify, name='admin_otp_verify'),
     path('verify-phrase/', views.admin_secret_phrase_verify_view, name='admin_phrase_verify'),
-
-    
-    # --- NEW: Multi-Step Password Reset URLs ---
     path('password_reset/', views.forgot_password_step1, name='password_reset'),
     path('password_reset/verify_secret/<uuid:token>/', views.password_reset_verify_secret, name='password_reset_verify_secret'),
     path('password_reset/setup_2fa/<uuid:token>/', views.password_reset_setup_2fa, name='password_reset_setup_2fa'),
@@ -39,13 +36,7 @@ urlpatterns = [
     path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
     path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
     path('api/clear_2fa_success_flag/', views.clear_2fa_success_flag, name='clear_2fa_success_flag'),
-
     
-    # Superuser password reset flow remains the same
-    path('password-reset/superuser/step1/', views.superuser_password_reset_step1_totp, name='superuser_password_reset_step1'),
-    path('password-reset/superuser/step2/', views.superuser_password_reset_step2_phrase, name='superuser_password_reset_step2'),
-    path('password-reset/superuser/step3/', views.superuser_password_reset_step3_confirm, name='superuser_password_reset_step3'),
-
     # --- Account and Trading URLs ---
     path('accounts/add/', views.add_account, name='add_account'),
     path('accounts/edit/<int:account_id>/', views.edit_account, name='edit_account'),
@@ -70,21 +61,15 @@ urlpatterns = [
     path('api/volatility_scanner_data/', views.get_volatility_scanner_data, name='get_volatility_scanner_data'),
     path('api/live_scanner_data/', views.get_live_scanner_data, name='get_live_scanner_data'),
     path('api/toggle_algo_status/<int:account_id>/<str:engine_type>/', views.toggle_algo_status, name='toggle_algo_status'),
-
     path('api/get_overall_pnl/', views.get_overall_pnl, name='get_overall_pnl'),
     path('api/square_off_all/', views.square_off_all_trades, name='square_off_all_trades'),
 
     # Main page for the Analysis Hub
     path('backtester/', views.backtester_view, name='backtester'),
-
     path('api/live_nifty50_data/', views.get_live_nifty50_data, name='get_live_nifty50_data'),
-
     path('api/nifty500_performance_data/', views.get_nifty500_performance_data, name='get_nifty500_performance_data'),
-
     path('backtester/run_5ema/', views.run_5ema_backtest_view, name='run_5ema_backtest'),
-
     path('api/backtest_status/<str:job_id>/', views.check_backtest_status, name='check_backtest_status'),
-
     path('backtester/download/<str:job_id>/', views.download_backtest_result, name='download_backtest_result'),
     path('api/stop_backtest/<str:job_id>/', views.stop_backtest_job, name='stop_backtest_job'),
     
@@ -113,7 +98,6 @@ urlpatterns = [
     path('api/get_tracked_ltp/', views.get_tracked_trades_ltp, name='get_tracked_ltp'),
     path('api/square_off_all/', views.square_off_all_trades, name='square_off_all_trades'),
     path('api/get_overall_pnl/', views.get_overall_pnl, name='get_overall_pnl'),
-
     path('api/square_off_tracker_trade/<int:trade_id>/', views.square_off_tracker_trade, name='square_off_tracker_trade'),
     path('api/square_off_all_tracker_trades/', views.square_off_all_tracker_trades, name='square_off_all_tracker_trades'),
 
@@ -138,9 +122,12 @@ urlpatterns = [
     # NEW: API endpoint to get a list of all regular users
     path('api/all_users/', views.get_all_regular_users, name='get_all_regular_users'),
     
-    path('api/btst/deploy/<str:symbol>/<int:batch_id>/', views.btst_deploy_trade, name='btst_deploy_trade'),
-    path('api/btst/square_off/<str:symbol>/<int:batch_id>/', views.btst_square_off_trade, name='btst_square_off_trade'),
+    path('api/btst/deploy/', views.btst_deploy_trade, name='btst_deploy_trade'),
+    path('api/btst/square_off/', views.btst_square_off_trade, name='btst_square_off_trade'),
     
     # NEW: API endpoint to get open positions
     path('api/btst/open_positions/', views.btst_get_open_positions, name='btst_get_open_positions'),
+    
+    # NEW: API endpoint to manually run the reconciliation task for testing purposes
+    path('api/btst/reconcile/', views.btst_run_reconciliation, name='btst_run_reconciliation'),
 ]
