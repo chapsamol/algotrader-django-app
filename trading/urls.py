@@ -148,6 +148,11 @@ urlpatterns = [
     # path('api/btst/batches/', views.btst_manage_batches, name='btst_manage_batches'),
     path('api/btst/deploy/<str:symbol>/<int:batch_id>/', views.btst_deploy_trade, name='btst_deploy_trade'),
     path('api/btst/square_off/<str:symbol>/<int:batch_id>/', views.btst_square_off_trade, name='btst_square_off_trade'),
+      # URL for viewing the BTST batches.
+    path('api/btst/batches/', views.btst_manage_batches, name='btst_manage_batches'),
+    
+    # NEW: URL for managing the BTST watchlist.
+    path('api/btst/watchlist/', views.btst_manage_watchlist, name='btst_manage_watchlist'),
     
 
 ]

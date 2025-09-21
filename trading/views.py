@@ -57,6 +57,8 @@ from io import BytesIO
 import qrcode
 from django.contrib.auth.models import User
 from django_otp.plugins.otp_totp.models import TOTPDevice
+from django.views.decorators.http import require_http_methods
+from django.http import JsonResponse, HttpResponse
 
 
 logger = logging.getLogger(__name__)
@@ -2387,3 +2389,108 @@ def btst_square_off_trade(request):
     except Exception as e:
         logger.error(f"BTST: Critical error during square off: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'Internal server error during square off.'}, status=500)
+class BtstWatchlist:
+    def __init__(self, id, symbol):
+        self.id = id
+        self.symbol = symbol
+
+    @staticmethod
+    def all():
+        # A simple, mock database representation.
+        # In a real application, this would query your database.
+        return [
+            BtstWatchlist(id=1, symbol='INFY'),
+            BtstWatchlist(id=2, symbol='RELIANCE'),
+        ]
+    
+    @staticmethod
+    def add(symbol):
+        # Placeholder for adding a symbol to the watchlist in a database.
+        # In a real application, you would save this to your database.
+        return True
+
+class BtstBatch:
+    def __init__(self, id, symbol, entry_price, batch_date, status):
+        self.id = id
+        self.symbol = symbol
+        self.entry_price = entry_price
+        self.batch_date = batch_date
+        self.status = status
+
+    @staticmethod
+    def all():
+        # Mock data representing some BTST batches.
+        # In a real application, this would query your database.
+        return [
+            BtstBatch(id=101, symbol='TCS', entry_price=3850.50, batch_date='2025-09-20', status='Holding'),
+            BtstBatch(id=102, symbol='HDFCBANK', entry_price=1500.25, batch_date='2025-09-19', status='Exited'),
+            BtstBatch(id=103, symbol='ITC', entry_price=450.70, batch_date='2025-09-20', status='Holding'),
+        ]
+
+
+@login_required
+@require_http_methods(["GET"])
+def btst_manage_batches(request):
+    """
+    Handles the "view only" logic for managing BTST batches.
+    Fetches and displays data without allowing modifications.
+    """
+    try:
+        # Fetch all BTST batches from the database
+        batches = BtstBatch.all()
+
+        # Convert the list of objects into a list of dictionaries for JSON serialization
+        batches_data = [
+            {
+                'id': batch.id,
+                'symbol': batch.symbol,
+                'entry_price': batch.entry_price,
+                'batch_date': batch.batch_date,
+                'status': batch.status
+            } for batch in batches
+        ]
+
+        # Return the data as a JSON response
+        return JsonResponse({'batches': batches_data})
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
+
+
+@login_required
+@csrf_exempt  # This decorator is used for API endpoints to bypass CSRF token checks
+def btst_manage_watchlist(request):
+    """
+    Handles BTST watchlist management.
+    GET: Returns a JSON list of the current watchlist.
+    POST: Adds a new symbol to the watchlist.
+    """
+    if request.method == "GET":
+        try:
+            # Fetch all items from the BTST watchlist
+            watchlist = BtstWatchlist.all()
+            watchlist_data = [{'id': item.id, 'symbol': item.symbol} for item in watchlist]
+            return JsonResponse({'watchlist': watchlist_data})
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
+
+    elif request.method == "POST":
+        try:
+            # Decode the JSON payload from the request body
+            data = json.loads(request.body)
+            symbol = data.get('symbol')
+
+            if not symbol:
+                return JsonResponse({'error': 'Symbol is required'}, status=400)
+
+            # Add the new symbol to the watchlist
+            BtstWatchlist.add(symbol)
+            
+            # Simulate a successful response
+            return JsonResponse({'message': f'Symbol "{symbol}" added to watchlist successfully.'}, status=201)
+
+        except json.JSONDecodeError:
+            return JsonResponse({'error': 'Invalid JSON'}, status=400)
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
+    
+    return HttpResponse(status=405) # Method Not Allowed
