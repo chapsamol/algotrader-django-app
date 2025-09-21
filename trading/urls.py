@@ -114,7 +114,7 @@ urlpatterns = [
     path('terms-and-conditions/', views.terms_and_conditions_view, name='terms_and_conditions'),
     path('documentation/user-guide/', views.user_guide_view, name='user_guide'),
     path('documentation/api-setup/', views.api_setup_guide_view, name='api_setup_guide'),
-     # --- Chartink Scanner URLs ---
+    # --- Chartink Scanner URLs ---
     path('chartink-scanner/', views.chartink_scanner_view, name='chartink_scanner'),
     path('api/toggle_strategy_status/<int:strategy_id>/', views.toggle_strategy_status, name='toggle_strategy_status'),
     # --- NEW: URLs for Editing and Deleting Strategies ---
@@ -135,24 +135,20 @@ urlpatterns = [
     path('api/square_off_tracker_trade/<int:trade_id>/', views.square_off_tracker_trade, name='square_off_tracker_trade'),
     path('api/square_off_all_tracker_trades/', views.square_off_all_tracker_trades, name='square_off_all_tracker_trades'),
 
-     # --- NEW: F&O Dashboard URLs ---
+    # --- NEW: F&O Dashboard URLs ---
     path('fo_dashboard/', views.fo_dashboard, name='fo_dashboard'),
     path('api/fo_dashboard_data/', views.get_fo_dashboard_data, name='get_fo_dashboard_data'),
     path('place_manual_fo_trade/', views.place_manual_fo_trade, name='place_manual_fo_trade'),
     path('fo_dashboard/<str:extra_path>/', views.fo_dashboard, name='fo_dashboard_with_path'),
     # --- NEW: BTST Trading Engine URLs ---
     path('btst_dashboard/', views.btst_dashboard_view, name='btst_dashboard'),
+    
+    # --- FIX: Use a single, RESTful API endpoint for watchlist management ---
+    path('api/btst/watchlist/', views.btst_watchlist_api, name='btst_watchlist_api'),
     path('api/btst/search_symbols/', views.btst_search_symbols, name='btst_search_symbols'),
-    path('api/btst/watchlist/add/', views.btst_add_to_watchlist, name='btst_add_to_watchlist'),
-    path('api/btst/watchlist/delete/<str:symbol>/', views.btst_delete_from_watchlist, name='btst_delete_from_watchlist'),
-    # path('api/btst/batches/', views.btst_manage_batches, name='btst_manage_batches'),
+    
+    path('api/btst/batches/', views.btst_manage_batches, name='btst_manage_batches'),
     path('api/btst/deploy/<str:symbol>/<int:batch_id>/', views.btst_deploy_trade, name='btst_deploy_trade'),
     path('api/btst/square_off/<str:symbol>/<int:batch_id>/', views.btst_square_off_trade, name='btst_square_off_trade'),
-      # URL for viewing the BTST batches.
-    path('api/btst/batches/', views.btst_manage_batches, name='btst_manage_batches'),
-    
-    # NEW: URL for managing the BTST watchlist.
-    path('api/btst/watchlist/', views.btst_manage_watchlist, name='btst_manage_watchlist'),
-    
 
 ]

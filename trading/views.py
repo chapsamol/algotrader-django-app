@@ -34,6 +34,11 @@ from django_ratelimit.decorators import ratelimit
 from django.db import transaction, OperationalError
 from django.db.models import Max
 from django.views.decorators.http import require_POST
+from .models import User, UserBatch, BTSTTrade, Account, BTSTWatchlist
+from django.views.decorators.http import require_POST, require_http_methods
+from .forms import BTSTSettingsForm
+from django.core.exceptions import ObjectDoesNotExist
+from django.shortcuts import render, get_object_or_404, redirect
 
 from .models import (
     Account, Trade, SimulationTrade, LicenseKey, AlgoTrade, ClassRecording,
@@ -2154,6 +2159,18 @@ def get_fo_dashboard_data(request):
     return JsonResponse(data)
 
 
+# Mock data for BTST Stock Universe for demonstration purposes
+# This should be replaced with your actual data in settings.py
+try:
+    BTST_STOCK_UNIVERSE = settings.BTST_STOCK_UNIVERSE
+except AttributeError:
+    # A sample list to allow the code to run
+    BTST_STOCK_UNIVERSE = [
+        'TCS', 'INFY', 'HCLTECH', 'WIPRO', 'RELIANCE', 'HDFCBANK',
+        'ICICIBANK', 'HDFC', 'BAJFINANCE', 'LT', 'ITC', 'TITAN'
+    ]
+
+
 # --- New BTST-specific Views ---
 @login_required
 @user_passes_test(is_superuser_only)
@@ -2163,12 +2180,11 @@ def btst_dashboard_view(request):
     """
     logger.info(f"BTST: Superuser {request.user.username} is accessing the BTST dashboard.")
     try:
-        # Pass the UserBatch form to the template for adding members
         batches = UserBatch.objects.all().prefetch_related('members__profile')
         context = {
             'batches': batches,
             'all_users': User.objects.filter(is_superuser=False).select_related('profile'),
-            'stock_universe': sorted(settings.BTST_STOCK_UNIVERSE),
+            'stock_universe': sorted(BTST_STOCK_UNIVERSE),
             'btst_settings_form': BTSTSettingsForm(instance=request.user.accounts.first()),
         }
         return render(request, 'trading/btst_dashboard.html', context)
@@ -2179,16 +2195,24 @@ def btst_dashboard_view(request):
 
 @login_required
 @user_passes_test(is_superuser_only)
-@require_POST
+@require_http_methods(["GET"])
 def btst_search_symbols(request):
-    query = request.POST.get('query', '')
+    """API to search for symbols within the predefined universe."""
+    query = request.GET.get('query', '')
     logger.info(f"BTST: Superuser searching for symbols with query: '{query}'.")
     try:
-        watchlist_key = f"btst_watchlist:{request.user.id}"
-        current_watchlist = redis_client.smembers(watchlist_key) or set()
-        current_watchlist = {s.decode('utf-8') for s in current_watchlist}
-        
-        matching_symbols = [s for s in settings.BTST_STOCK_UNIVERSE if query.upper() in s and s not in current_watchlist]
+        # Get the current watchlist to exclude symbols already added
+        try:
+            watchlist_obj = BTSTWatchlist.objects.get(user=request.user)
+            current_watchlist = set(watchlist_obj.symbols)
+        except ObjectDoesNotExist:
+            current_watchlist = set()
+
+        # Filter the universe based on the query and exclude items already in the watchlist
+        matching_symbols = [
+            s for s in BTST_STOCK_UNIVERSE
+            if query.upper() in s and s not in current_watchlist
+        ]
         
         return JsonResponse({'symbols': sorted(matching_symbols)})
     except Exception as e:
@@ -2197,36 +2221,56 @@ def btst_search_symbols(request):
 
 @login_required
 @user_passes_test(is_superuser_only)
-@require_POST
-def btst_add_to_watchlist(request):
-    """API to add a symbol to the BTST watchlist for the superuser."""
-    symbol = request.POST.get('symbol')
-    if not symbol:
-        return JsonResponse({'status': 'error', 'message': 'Symbol not provided.'})
+@require_http_methods(["GET", "POST", "DELETE"])
+def btst_watchlist_api(request):
+    """
+    API to manage the BTST watchlist using a Django Model.
+    GET: Retrieves the current watchlist.
+    POST: Adds a new symbol.
+    DELETE: Deletes a symbol.
+    """
     try:
-        watchlist_key = f"btst_watchlist:{request.user.id}"
-        if redis_client.sadd(watchlist_key, symbol):
-            return JsonResponse({'status': 'ok', 'message': f'{symbol} added to watchlist.'})
-        else:
-            return JsonResponse({'status': 'error', 'message': f'{symbol} is already in the watchlist.'})
+        watchlist_obj, created = BTSTWatchlist.objects.get_or_create(user=request.user)
+
+        if request.method == "GET":
+            return JsonResponse({'watchlist': watchlist_obj.symbols})
+
+        elif request.method == "POST":
+            data = json.loads(request.body)
+            symbol = data.get('symbol', '').upper().strip()
+            if not symbol:
+                return JsonResponse({'status': 'error', 'message': 'Symbol not provided.'}, status=400)
+            
+            if symbol not in BTST_STOCK_UNIVERSE:
+                return JsonResponse({'status': 'error', 'message': f'Symbol "{symbol}" is not in the BTST universe.'}, status=400)
+                
+            if symbol in watchlist_obj.symbols:
+                return JsonResponse({'status': 'warning', 'message': f'{symbol} is already in the watchlist.'}, status=200)
+
+            watchlist_obj.symbols.append(symbol)
+            watchlist_obj.save()
+            logger.info(f"BTST: Superuser {request.user.username} added {symbol} to watchlist.")
+            return JsonResponse({'status': 'success', 'message': f'{symbol} added to watchlist.'}, status=201)
+
+        elif request.method == "DELETE":
+            data = json.loads(request.body)
+            symbol = data.get('symbol', '').upper().strip()
+            if not symbol:
+                return JsonResponse({'status': 'error', 'message': 'Symbol not provided.'}, status=400)
+            
+            if symbol in watchlist_obj.symbols:
+                watchlist_obj.symbols.remove(symbol)
+                watchlist_obj.save()
+                logger.info(f"BTST: Superuser {request.user.username} removed {symbol} from watchlist.")
+                return JsonResponse({'status': 'success', 'message': f'{symbol} removed from watchlist.'}, status=200)
+            else:
+                return JsonResponse({'status': 'warning', 'message': f'{symbol} is not in the watchlist.'}, status=404)
+    
+    except json.JSONDecodeError:
+        return JsonResponse({'status': 'error', 'message': 'Invalid JSON in request body.'}, status=400)
     except Exception as e:
-        logger.error(f"BTST: Error adding {symbol} to watchlist: {e}", exc_info=True)
-        return JsonResponse({'status': 'error', 'message': 'Failed to add to watchlist.'}, status=500)
-
-
-@login_required
-@user_passes_test(is_superuser_only)
-@require_POST
-def btst_delete_from_watchlist(request, symbol):
-    """API to delete a symbol from the BTST watchlist for the superuser."""
-    try:
-        watchlist_key = f"btst_watchlist:{request.user.id}"
-        redis_client.srem(watchlist_key, symbol)
-        return JsonResponse({'status': 'ok', 'message': f'{symbol} removed from watchlist.'})
-    except Exception as e:
-        logger.error(f"BTST: Error deleting {symbol} from watchlist: {e}", exc_info=True)
-        return JsonResponse({'status': 'error', 'message': 'Failed to remove from watchlist.'}, status=500)
-
+        logger.error(f"BTST: API error - {request.method} request failed: {e}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': 'An internal server error occurred.'}, status=500)
 
 @login_required
 @user_passes_test(is_superuser_only)
@@ -2235,9 +2279,12 @@ def btst_get_watchlist_and_batches(request):
     Consolidated API to fetch all data for the BTST dashboard in one go.
     """
     try:
-        watchlist_key = f"btst_watchlist:{request.user.id}"
-        watchlist_symbols = [s.decode('utf-8') for s in redis_client.smembers(watchlist_key) or []]
-        
+        try:
+            watchlist_obj = BTSTWatchlist.objects.get(user=request.user)
+            watchlist_symbols = watchlist_obj.symbols
+        except ObjectDoesNotExist:
+            watchlist_symbols = []
+
         batches = UserBatch.objects.all().prefetch_related('members').values('id', 'name')
         
         open_trades = BTSTTrade.objects.filter(status='OPEN').values('symbol', 'transaction_type', 'quantity', 'entry_price', 'batch__name', 'account__user__username')
@@ -2389,43 +2436,6 @@ def btst_square_off_trade(request):
     except Exception as e:
         logger.error(f"BTST: Critical error during square off: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'Internal server error during square off.'}, status=500)
-class BtstWatchlist:
-    def __init__(self, id, symbol):
-        self.id = id
-        self.symbol = symbol
-
-    @staticmethod
-    def all():
-        # A simple, mock database representation.
-        # In a real application, this would query your database.
-        return [
-            BtstWatchlist(id=1, symbol='INFY'),
-            BtstWatchlist(id=2, symbol='RELIANCE'),
-        ]
-    
-    @staticmethod
-    def add(symbol):
-        # Placeholder for adding a symbol to the watchlist in a database.
-        # In a real application, you would save this to your database.
-        return True
-
-class BtstBatch:
-    def __init__(self, id, symbol, entry_price, batch_date, status):
-        self.id = id
-        self.symbol = symbol
-        self.entry_price = entry_price
-        self.batch_date = batch_date
-        self.status = status
-
-    @staticmethod
-    def all():
-        # Mock data representing some BTST batches.
-        # In a real application, this would query your database.
-        return [
-            BtstBatch(id=101, symbol='TCS', entry_price=3850.50, batch_date='2025-09-20', status='Holding'),
-            BtstBatch(id=102, symbol='HDFCBANK', entry_price=1500.25, batch_date='2025-09-19', status='Exited'),
-            BtstBatch(id=103, symbol='ITC', entry_price=450.70, batch_date='2025-09-20', status='Holding'),
-        ]
 
 
 @login_required
@@ -2436,61 +2446,9 @@ def btst_manage_batches(request):
     Fetches and displays data without allowing modifications.
     """
     try:
-        # Fetch all BTST batches from the database
-        batches = BtstBatch.all()
-
-        # Convert the list of objects into a list of dictionaries for JSON serialization
-        batches_data = [
-            {
-                'id': batch.id,
-                'symbol': batch.symbol,
-                'entry_price': batch.entry_price,
-                'batch_date': batch.batch_date,
-                'status': batch.status
-            } for batch in batches
-        ]
-
-        # Return the data as a JSON response
+        batches = UserBatch.objects.all().prefetch_related('members').values('id', 'name')
+        batches_data = list(batches)
+        
         return JsonResponse({'batches': batches_data})
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
-
-
-@login_required
-@csrf_exempt  # This decorator is used for API endpoints to bypass CSRF token checks
-def btst_manage_watchlist(request):
-    """
-    Handles BTST watchlist management.
-    GET: Returns a JSON list of the current watchlist.
-    POST: Adds a new symbol to the watchlist.
-    """
-    if request.method == "GET":
-        try:
-            # Fetch all items from the BTST watchlist
-            watchlist = BtstWatchlist.all()
-            watchlist_data = [{'id': item.id, 'symbol': item.symbol} for item in watchlist]
-            return JsonResponse({'watchlist': watchlist_data})
-        except Exception as e:
-            return JsonResponse({'error': str(e)}, status=500)
-
-    elif request.method == "POST":
-        try:
-            # Decode the JSON payload from the request body
-            data = json.loads(request.body)
-            symbol = data.get('symbol')
-
-            if not symbol:
-                return JsonResponse({'error': 'Symbol is required'}, status=400)
-
-            # Add the new symbol to the watchlist
-            BtstWatchlist.add(symbol)
-            
-            # Simulate a successful response
-            return JsonResponse({'message': f'Symbol "{symbol}" added to watchlist successfully.'}, status=201)
-
-        except json.JSONDecodeError:
-            return JsonResponse({'error': 'Invalid JSON'}, status=400)
-        except Exception as e:
-            return JsonResponse({'error': str(e)}, status=500)
-    
-    return HttpResponse(status=405) # Method Not Allowed

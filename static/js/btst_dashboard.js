@@ -22,6 +22,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // --- API Endpoints ---
     const api = {
         watchlist: '/api/btst/watchlist/',
+        search: '/api/btst/search_symbols/',
         batches: '/api/btst/batches/',
         deploy: '/api/btst/deploy/',
         squareOff: '/api/btst/square_off/'
@@ -34,14 +35,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // --- Utility Functions ---
     const handleApiResponse = async (response) => {
+        const data = await response.json();
         if (response.ok) {
-            const data = await response.json();
             handleLog(data.message, data.status);
             return data;
         } else {
-            const errorText = await response.text();
-            handleLog(`API Error: ${errorText}`, 'error');
-            throw new Error(`API Error: ${errorText}`);
+            handleLog(`API Error: ${data.message}`, 'error');
+            throw new Error(`API Error: ${data.message}`);
         }
     };
 
@@ -113,7 +113,7 @@ document.addEventListener('DOMContentLoaded', function() {
             batches.forEach(batch => {
                 const li = document.createElement('li');
                 li.innerHTML = `
-                    <span>${batch.name} (${batch.members.length} users)</span>
+                    <span>${batch.name}</span>
                     <div class="batch-actions">
                         <button class="btn btn-secondary btn-sm edit-batch" data-batch-id="${batch.id}">
                             <i data-feather="edit"></i>
@@ -127,7 +127,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 const option = document.createElement('option');
                 option.value = batch.id;
-                option.textContent = `${batch.name} (${batch.members.length} users)`;
+                option.textContent = batch.name;
                 deployBatchSelect.appendChild(option);
             });
         } else {
@@ -205,13 +205,17 @@ document.addEventListener('DOMContentLoaded', function() {
             handleLog('Please enter a symbol to add.', 'error');
         }
     });
-
+    
     watchlistContainer.addEventListener('click', async (e) => {
         if (e.target.closest('.delete-symbol')) {
             const symbol = e.target.closest('.delete-symbol').dataset.symbol;
-            const response = await fetch(`${api.watchlist}${symbol}/`, {
+            const response = await fetch(api.watchlist, {
                 method: 'DELETE',
-                headers: { 'X-CSRFToken': csrfToken }
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ symbol })
             });
             await handleApiResponse(response);
             await fetchWatchlist();
@@ -223,9 +227,13 @@ document.addEventListener('DOMContentLoaded', function() {
         const batchId = deployBatchSelect.value;
         if (symbol && batchId) {
             handleLog(`Deploying trade for ${symbol} to batch ${batchId}...`, 'info');
-            const response = await fetch(`${api.deploy}${symbol}/${batchId}/`, {
+            const response = await fetch(api.deploy, {
                 method: 'POST',
-                headers: { 'X-CSRFToken': csrfToken }
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ symbol, batch_id: batchId })
             });
             await handleApiResponse(response);
             // Refresh positions after deployment
@@ -241,9 +249,13 @@ document.addEventListener('DOMContentLoaded', function() {
             const symbol = btn.dataset.symbol;
             const batchId = btn.dataset.batchId;
             handleLog(`Squaring off positions for ${symbol} in batch ${batchId}...`, 'info');
-            const response = await fetch(`${api.squareOff}${symbol}/${batchId}/`, {
+            const response = await fetch(api.squareOff, {
                 method: 'POST',
-                headers: { 'X-CSRFToken': csrfToken }
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ symbol, batch_id: batchId })
             });
             await handleApiResponse(response);
             // Refresh positions after squaring off
@@ -281,6 +293,21 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
+    // --- Symbol Search functionality ---
+    symbolSearchInput.addEventListener('input', async () => {
+        const query = symbolSearchInput.value.trim();
+        if (query.length > 1) {
+            const response = await fetch(`${api.search}?query=${query}`);
+            const data = await response.json();
+            if (data && data.symbols) {
+                // Render search results as a dropdown or list
+                // This is a placeholder for your UI implementation
+                // For now, let's just log them to the console
+                console.log("Search results:", data.symbols);
+            }
+        }
+    });
+
     // --- Initial Data Fetch ---
     const initDashboard = () => {
         fetchWatchlist();
@@ -289,7 +316,6 @@ document.addEventListener('DOMContentLoaded', function() {
         // Set up polling to refresh data every 10 seconds
         setInterval(() => {
             fetchOpenPositions();
-            // We only need to fetch watchlist and batches once per session unless modified
         }, 10000);
     };
 
