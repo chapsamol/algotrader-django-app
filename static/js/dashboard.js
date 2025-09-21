@@ -103,7 +103,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const trackingModeSwitch = document.getElementById('tracking-mode-switch');
     const dematContainer = document.getElementById('demat-positions-container');
     const trackingContainer = document.getElementById('live-tracking-table-container');
-    const trackingTableBody = document.querySelector('#superuser-tracking-table tbody');
+    const trackingTableBody = document.querySelector('#live-tracker-trades');
 
     if (trackingModeSwitch) {
         trackingModeSwitch.addEventListener('change', function() {
@@ -215,7 +215,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function updateTrackedPrices() {
-        if (!trackingModeSwitch || !trackingModeSwitch.checked || !trackingContainer) return;
+        if (!trackingModeSwitch || !trackingModeSwitch.checked || !trackingTableBody) return;
 
         fetch(getTrackedLtpUrl)
             .then(response => response.ok ? response.json() : Promise.reject('Network error'))
@@ -229,6 +229,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             <tr>
                                 <td>${trade.symbol}</td>
                                 <td>${trade.transaction_type} ${trade.trade_type} ${trade.option_type || ''}</td>
+                                <td>${trade.quantity}</td>
                                 <td>${trade.entry_price.toFixed(2)}</td>
                                 <td>${trade.ltp.toFixed(2)}</td>
                                 <td class="${pnlColor}">${trade.pnl.toFixed(2)}</td>
@@ -237,13 +238,13 @@ document.addEventListener('DOMContentLoaded', function() {
                         trackingTableBody.insertAdjacentHTML('beforeend', rowHTML);
                     });
                 } else {
-                    trackingTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">No active tracked positions.</td></tr>';
+                    trackingTableBody.innerHTML = '<tr><td colspan="7" class="empty-state">No active tracked positions.</td></tr>';
                 }
                 feather.replace();
             })
             .catch(error => {
                 console.error('Error fetching tracked prices:', error);
-                if (trackingTableBody) trackingTableBody.innerHTML = '<tr><td colspan="6" class="empty-state">Error loading live data.</td></tr>';
+                if (trackingTableBody) trackingTableBody.innerHTML = '<tr><td colspan="7" class="empty-state">Error loading live data.</td></tr>';
             });
     }
 
@@ -459,13 +460,23 @@ document.addEventListener('DOMContentLoaded', function() {
         const pnlValueEl = document.getElementById('overall-pnl-value');
         if (!pnlValueEl) return;
         const isTracking = trackingModeSwitch ? trackingModeSwitch.checked : false;
-        const url = isTracking ? getTrackedLtpUrl : getOverallPnlUrl;
+        const url = isTracking ? getTrackedLtpUrl : dashboardDataUrl;
         
         try {
             const response = await fetch(url);
             const data = await response.json();
-            const pnl = parseFloat(isTracking ? data.total_pnl : data.overall_pnl);
             
+            let pnl;
+            if (isTracking) {
+                pnl = data.total_pnl;
+            } else {
+                let totalPnlFromTrades = 0;
+                for (const groupId in data.grouped_trades) {
+                    totalPnlFromTrades += data.grouped_trades[groupId].pnl;
+                }
+                pnl = totalPnlFromTrades;
+            }
+
             pnlValueEl.textContent = `₹${pnl.toFixed(2)}`;
             pnlValueEl.className = 'pnl-value';
             if (pnl > 0) pnlValueEl.classList.add('positive-pnl');

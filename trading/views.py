@@ -148,6 +148,8 @@ def signup_view(request):
             login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             logger.info(f"New user {user.username} signed up and logged in")
             return redirect('dashboard')
+        else:
+            form = CustomSignupForm()
     else:
         form = CustomSignupForm()
     return render(request, 'registration/signup.html', {'form': form})
@@ -572,6 +574,8 @@ def chartink_scanner_view(request, strategy_id=None):
 
 @login_required
 def delete_chartink_strategy(request, strategy_id):
+    if not request.user.is_superuser:
+        return redirect('chartink_scanner')
     if request.method == 'POST':
         strategy = get_object_or_404(ChartinkStrategy, id=strategy_id, user=request.user)
         strategy_name = strategy.strategy_name
@@ -990,7 +994,7 @@ def callback(request):
             except Account.DoesNotExist:
                 account = None
         if account:
-            kite = KiteConnect(api_key=account.api_key)
+            kite = get_kite(account)
             data = kite.generate_session(request_token, api_secret=account.api_secret)
             if account.user == request.user:
                 account.access_token = data['access_token']
@@ -1046,16 +1050,29 @@ def get_tracked_trades_ltp(request):
         pnl_key = f"live_tracker_pnl:{request.user.id}:{datetime.now(pytz.timezone('Asia/Kolkata')).date().isoformat()}"
         total_pnl = float(redis_client.get(pnl_key) or 0.0)
         live_trades_data = []
+        unrealized_pnl = 0
         if open_live_trades.exists():
             live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
             for trade in open_live_trades:
                 ltp = live_ohlc_data.get(trade.symbol, {}).get('ltp', trade.entry_price)
-                pnl = (ltp - trade.entry_price) if trade.transaction_type == 'BUY' else (trade.entry_price - ltp)
-                total_pnl += pnl
-                live_trades_data.append({'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type, 'trade_type': trade.trade_type, 'option_type': trade.option_type, 'entry_price': trade.entry_price, 'ltp': ltp, 'pnl': pnl})
+                
+                # Corrected P&L calculation using trade.quantity
+                if trade.transaction_type == 'BUY':
+                    pnl = (ltp - trade.entry_price) * trade.quantity
+                else:
+                    pnl = (trade.entry_price - ltp) * trade.quantity
+                
+                unrealized_pnl += pnl
+                live_trades_data.append({
+                    'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
+                    'trade_type': trade.trade_type, 'option_type': trade.option_type,
+                    'entry_price': trade.entry_price, 'ltp': ltp, 'pnl': pnl,
+                    'quantity': trade.quantity
+                })
+        total_pnl = total_pnl + unrealized_pnl if unrealized_pnl is not None else total_pnl
         return JsonResponse({'trades': live_trades_data, 'total_pnl': total_pnl})
     except Exception as e:
-        logger.error(f"Error fetching tracked LTPs for superuser: {e}")
+        logger.error(f"Error fetching tracked LTPs for superuser: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
 
 
@@ -1118,14 +1135,17 @@ def place_manual_trade(request):
             stock_live_data = live_ohlc_data.get(symbol)
             if not stock_live_data or not stock_live_data.get('ltp'): raise Exception(f"Live LTP for '{symbol}' not found.")
             stock_ltp = stock_live_data['ltp']
-            trade_symbol, entry_price = symbol, stock_ltp
+            trade_symbol, entry_price, quantity = symbol, stock_ltp, 0
             if trade_type == 'OPTION':
-                trade_symbol, _, _ = find_best_option_contract(primary_account, symbol, stock_ltp, option_type, primary_account.manual_option_strike_percentage)
+                trade_symbol, _, lot_size = find_best_option_contract(primary_account, symbol, stock_ltp, option_type, primary_account.manual_option_strike_percentage)
                 if not trade_symbol: raise Exception(f"No valid option contracts for '{symbol}'.")
                 instrument_map = json.loads(redis_client.get('instrument_map') or '{}')
                 entry_price = get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data)
+                quantity = primary_account.manual_option_lots * lot_size
+            else:
+                quantity = 1 # Assuming 1 unit for cash tracking
             if not entry_price or entry_price <= 0: raise Exception(f"Could not get a valid entry price for {trade_symbol}.")
-            LiveTrackedTrade.objects.create(user=user, symbol=trade_symbol, trade_type=trade_type, option_type=option_type, transaction_type=transaction_type, entry_price=entry_price, status='LIVE_TRACKING')
+            LiveTrackedTrade.objects.create(user=user, symbol=trade_symbol, trade_type=trade_type, option_type=option_type, transaction_type=transaction_type, entry_price=entry_price, status='LIVE_TRACKING', quantity=quantity)
             return JsonResponse({'status': 'ok', 'message': f"Started tracking {trade_symbol}."})
         else:
             if not is_market_open(): return JsonResponse({'status': 'error', 'message': "Market is closed."}, status=400)
@@ -1423,20 +1443,24 @@ def get_live_tracker_data(request):
             live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
             for trade in open_live_trades:
                 ltp = live_ohlc_data.get(trade.symbol, {}).get('ltp', trade.entry_price)
+                
+                # Corrected P&L calculation for tracked trades
                 if trade.transaction_type == 'BUY':
-                    pnl = (ltp - trade.entry_price)
+                    pnl = (ltp - trade.entry_price) * trade.quantity
                 else:
-                    pnl = (trade.entry_price - ltp)
+                    pnl = (trade.entry_price - ltp) * trade.quantity
+                
                 unrealized_pnl += pnl
                 live_trades_data.append({
                     'id': trade.id, 'symbol': trade.symbol, 'transaction_type': trade.transaction_type,
                     'trade_type': trade.trade_type, 'option_type': trade.option_type,
                     'entry_price': trade.entry_price, 'ltp': ltp, 'pnl': pnl,
+                    'quantity': trade.quantity
                 })
         total_pnl = realized_pnl + unrealized_pnl
         return JsonResponse({'trades': live_trades_data, 'total_pnl': total_pnl})
     except Exception as e:
-        logger.error(f"Error fetching live tracker data: {e}")
+        logger.error(f"Error fetching live tracker data: {e}", exc_info=True)
         return JsonResponse({'error': 'Could not fetch live data'}, status=500)
 
 
@@ -1449,10 +1473,13 @@ def square_off_tracker_trade(request, trade_id):
         live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
         ltp = live_ohlc_data.get(trade.symbol, {}).get('ltp', trade.entry_price)
         trade.exit_price = ltp
+        
+        # Corrected P&L calculation
         if trade.transaction_type == 'BUY':
-            trade.pnl = (trade.exit_price - trade.entry_price)
+            trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity
         else:
-            trade.pnl = (trade.entry_price - trade.exit_price)
+            trade.pnl = (trade.entry_price - trade.exit_price) * trade.quantity
+            
         trade.exit_time = timezone.now()
         trade.status = 'CLOSED'
         trade.exit_reason = 'Manual Square Off'
@@ -1479,10 +1506,13 @@ def square_off_all_tracker_trades(request):
         for trade in trades_to_close:
             ltp = live_ohlc_data.get(trade.symbol, {}).get('ltp', trade.entry_price)
             trade.exit_price = ltp
+            
+            # Corrected P&L calculation
             if trade.transaction_type == 'BUY':
-                trade.pnl = (trade.exit_price - trade.entry_price)
+                trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity
             else:
-                trade.pnl = (trade.entry_price - trade.exit_price)
+                trade.pnl = (trade.entry_price - trade.exit_price) * trade.quantity
+                
             total_pnl_from_batch += trade.pnl
             trade.exit_time = timezone.now()
             trade.status = 'CLOSED'
@@ -1574,7 +1604,8 @@ def send_telegram_view(request):
             messages.success(request, "Alert sent to your Telegram channel!")
         except Exception as e:
             messages.error(request, f"Alert generation failed: {e}")
-    return redirect('dashboard')
+            logger.error(f"Alert generation failed: {e}", exc_info=True)
+        return redirect('dashboard')
 
 
 @login_required
@@ -2089,7 +2120,7 @@ def place_manual_fo_trade(request):
         except Exception as e:
             messages.error(request, f"Error placing trade: {e}")
             logger.error(f"Manual F&O Trade Failed: {e}", exc_info=True)
-    return redirect('fo_dashboard')
+        return redirect('fo_dashboard')
 
 def fo_dashboard(request, extra_path=None):
     context = {}

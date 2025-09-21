@@ -355,6 +355,8 @@ class LiveTrackedTrade(models.Model):
     entry_time = models.DateTimeField(auto_now_add=True)
     exit_time = models.DateTimeField(null=True, blank=True)
     exit_reason = models.CharField(max_length=50, blank=True, null=True)
+    quantity = models.PositiveIntegerField(default=1) # The quantity of the trade, in units.
+
 
     def __str__(self):
         return f"[Tracked] {self.user.username} - {self.symbol} - {self.status}"

@@ -81,6 +81,7 @@
             <p style="color: var(--md-sys-color-on-primary); margin: 0;">
                 Expires in <strong>{{ primary_account.days_until_expiry }} day{{ primary_account.days_until_expiry|pluralize }}</strong>.
             </p>
+            <a href="{% url 'subscription' %}" class="btn btn-secondary">View Premium Plans</a>
         </div>
         {% endif %}
         <!-- --- Live Trade Tracker Toggle (Superuser Only) --- -->
@@ -146,16 +147,21 @@
                         <tr>
                             <th>Symbol</th>
                             <th>Type</th>
+                            <th>Qty</th>
                             <th>Entry Price</th>
                             <th>LTP</th>
                             <th>P&L</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="live-tracker-trades">
                         <!-- Rows will be dynamically added by dashboard.js -->
                     </tbody>
                 </table>
+            </div>
+             <div id="live-tracker-total-pnl" class="mt-4 text-xl font-bold"></div>
+             <div class="mt-4 text-center">
+                <button id="square-off-all-tracker-btn" class="btn btn-danger">Square Off All Tracked Trades</button>
             </div>
         </div>
         {% endif %}
