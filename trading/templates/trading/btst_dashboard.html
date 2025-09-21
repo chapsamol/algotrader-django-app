@@ -1,0 +1,130 @@
+{% load static %}
+{% if user.is_superuser %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>BTST Trading Dashboard</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/btst_dashboard.css' %}">
+    <script src="https://unpkg.com/feather-icons"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+</head>
+<body>
+    <header class="header">
+        <h1>BTST Trading Engine</h1>
+        <nav class="user-info">
+            <a href="{% url 'dashboard' %}" class="btn btn-secondary"><i data-feather="home" class="icon"></i> Back to Dashboard</a>
+            <span class="username">{{ user.username }}</span>
+            <form action="{% url 'logout' %}" method="post">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-secondary" title="Logout"><i data-feather="log-out" class="icon"></i></button>
+            </form>
+        </nav>
+    </header>
+
+    <main class="main-content">
+        <div id="btst-app-container">
+            <!-- Left Column: Search, Watchlist, Batch Management -->
+            <div class="column">
+                <div class="card">
+                    <h3 class="card-header">BTST Watchlist</h3>
+                    <div class="search-container">
+                        <input type="text" id="symbol-search" placeholder="Search F&O stock symbol...">
+                        <button id="add-to-watchlist-btn" class="btn btn-primary">Add to Watchlist</button>
+                    </div>
+                    <div class="watchlist-container">
+                        <ul id="btst-watchlist">
+                            <!-- Watchlist items will be added here by JS -->
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="card mt-4">
+                    <h3 class="card-header">Manage User Batches</h3>
+                    <div class="batch-management-container">
+                        <div class="batch-list-header">
+                            <h4>Batches</h4>
+                            <button id="create-batch-btn" class="btn btn-primary btn-sm">Create New Batch</button>
+                        </div>
+                        <ul id="user-batch-list">
+                            <!-- Batches will be rendered here by JS -->
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Trade Deployment & Live Log -->
+            <div class="column">
+                <div class="card">
+                    <h3 class="card-header">Deploy BTST Trade</h3>
+                    <div class="deploy-container">
+                        <div class="form-group">
+                            <label for="deploy-symbol-select">Select Symbol from Watchlist:</label>
+                            <select id="deploy-symbol-select">
+                                <option value="">-- Select a Symbol --</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="deploy-batch-select">Select Target Batch:</label>
+                            <select id="deploy-batch-select">
+                                <option value="">-- Select a Batch --</option>
+                            </select>
+                        </div>
+                        <button id="deploy-trade-btn" class="btn btn-primary mt-3">Deploy Trade to Batch</button>
+                        <div id="deployment-status" class="mt-2"></div>
+                    </div>
+                </div>
+                
+                <div class="card mt-4">
+                    <h3 class="card-header">Live Trade Log</h3>
+                    <div class="log-container">
+                        <ul id="trade-log">
+                            <!-- Live log messages will be appended here by JS -->
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="card mt-4">
+                    <h3 class="card-header">Open BTST Positions</h3>
+                    <div id="open-positions-container">
+                        <p class="empty-state">No open positions to display.</p>
+                        <!-- Open positions will be listed here with square-off buttons -->
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Modal for creating a new batch -->
+        <div id="create-batch-modal" class="modal-overlay">
+            <div class="modal-content">
+                <h2 class="modal-title">Create New Batch</h2>
+                <input type="text" id="new-batch-name" placeholder="Enter batch name">
+                <div class="actions">
+                    <button id="cancel-create-batch" class="btn btn-secondary">Cancel</button>
+                    <button id="confirm-create-batch" class="btn btn-primary">Create</button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
+        <div style="margin-bottom: 0.5rem;">
+            <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Terms & Conditions</a>
+            <a href="{% url 'privacy_policy' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Privacy Policy</a>
+        </div>
+        <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
+    </footer>
+
+    <script>
+        const csrfToken = "{{ csrf_token }}";
+    </script>
+    <script src="{% static 'js/btst_dashboard.js' %}"></script>
+</body>
+</html>
+{% else %}
+    <p>You do not have permission to view this page. Only superusers can access the BTST Dashboard.</p>
+{% endif %}

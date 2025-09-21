@@ -1,13 +1,13 @@
-# trading/forms.py
 import re
 
 from django import forms
 from django.contrib.auth.forms import UserCreationForm, AuthenticationForm, SetPasswordForm
 from django.contrib.auth.password_validation import validate_password
 from django_otp.plugins.otp_totp.models import TOTPDevice
-from .models import Account, User, CustomAlgoInquiry
+from .models import Account, User, CustomAlgoInquiry, UserProfile, UserBatch
 import bleach
-from django.conf import settings # <-- Import Django settings
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from .models import ChartinkStrategy
 PLACEHOLDER_SECRET = '••••••••••••••••••••SECRET••••••••••••••••••••'
 
@@ -41,7 +41,6 @@ class AccountForm(forms.ModelForm):
 class TradingSettingsForm(forms.ModelForm):
     class Meta:
         model = Account
-        # --- FIX: Renamed fields to use 'manual_' prefix ---
         fields = [
             'trade_capital', 'manual_option_lots', 'manual_option_strike_percentage',
             'telegram_bot_token', 'telegram_chat_id', 'cash_target_percentage',
@@ -59,36 +58,6 @@ class TradingSettingsForm(forms.ModelForm):
             'telegram_option_sl_percentage': 'Telegram Opt SL (%)',
         }
 
-# class CustomSignupForm(UserCreationForm):
-#     phone_number = forms.CharField(
-#         max_length=15, 
-#         required=True,
-#         help_text="Enter a valid 10-digit phone number.",
-#         widget=forms.TextInput(attrs={'placeholder': 'e.g. 1234567890'})
-#     )
-#     secret_question = forms.ChoiceField(choices=Account.SECRET_QUESTION_CHOICES, required=True)
-#     secret_answer = forms.CharField(widget=forms.TextInput, required=True, label="Your Answer")
-
-#     class Meta(UserCreationForm.Meta):
-#         model = User
-#         fields = ("username",)
-#         field_classes = {'username': forms.EmailField}
-
-#     def __init__(self, *args, **kwargs):
-#         super().__init__(*args, **kwargs)
-#         self.fields['username'].label = "Email Address"
-#         self.fields['username'].help_text = "This will be your username."
-#         self.field_order = [
-#             'username', 'password', 'password2',
-#             'secret_question', 'secret_answer'
-#         ]
-
-#     def save(self, commit=True):
-#         user = super().save(commit=False)
-#         user.email = self.cleaned_data["username"]
-#         if commit:
-#             user.save()
-#         return user
 class CustomSignupForm(UserCreationForm):
     phone_number = forms.CharField(
         max_length=15, 
@@ -110,14 +79,12 @@ class CustomSignupForm(UserCreationForm):
         self.fields['username'].help_text = "This will be your username."
         self.field_order = [
             'username', 'password', 'password2',
-            'phone_number', # Added phone number field here
+            'phone_number',
             'secret_question', 'secret_answer'
         ]
     
     def clean_phone_number(self):
-        # A custom validator to ensure the phone number is in a valid format.
         phone_number = self.cleaned_data.get('phone_number')
-        # This regex checks for a string of 10 to 15 digits.
         if not re.match(r'^\d{10,15}$', phone_number):
             raise ValidationError("Please enter a valid phone number with 10 to 15 digits.")
         return phone_number
@@ -128,6 +95,7 @@ class CustomSignupForm(UserCreationForm):
         if commit:
             user.save()
         return user
+
 class CustomAuthenticationForm(AuthenticationForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -137,7 +105,6 @@ class ForgotPasswordStep1Form(forms.Form):
     username = forms.CharField(max_length=150, label="Username (Your Email Address)")
 
 class ForgotPasswordSecretAnswerForm(forms.Form):
-    """A simple form to verify only the user's secret answer."""
     secret_answer = forms.CharField(widget=forms.TextInput, required=True, label="Your Secret Answer")
 
     def __init__(self, user, *args, **kwargs):
@@ -151,11 +118,7 @@ class ForgotPasswordSecretAnswerForm(forms.Form):
             raise forms.ValidationError("Your secret answer is incorrect.", code='invalid_answer')
         return answer
 
-# --- NEW: A custom, secure form for setting a new password ---
 class CustomSetPasswordForm(forms.Form):
-    """
-    A custom form for setting a new password, independent of Django's token-based system.
-    """
     new_password1 = forms.CharField(
         label="New password",
         widget=forms.PasswordInput,
@@ -189,11 +152,7 @@ class CustomSetPasswordForm(forms.Form):
         self.user.save()
         return self.user
 
-# --- MODIFIED: This form now inherits from our new custom form ---
 class ForgotPasswordSetPasswordForm(CustomSetPasswordForm):
-    """
-    Extends the custom password form to also validate the OTP token.
-    """
     otp_token = forms.CharField(required=True, label="6-Digit Authenticator Code")
 
     def clean_otp_token(self):
@@ -230,13 +189,12 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'is_algotrading_active', 
             'algotrading_capital',
             'enforce_full_order',
-             'max_total_trades_per_day', 'max_buy_trades_per_day', 'max_sell_trades_per_day',
+            'max_total_trades_per_day', 'max_buy_trades_per_day', 'max_sell_trades_per_day',
             'top_n_candidates', 'gainer_change_threshold', 'loser_change_threshold',
             'use_sharia_compliant_stocks',
             'use_sector_filter', 'top_n_sectors',
             'trading_start_time', 'trading_end_time', 'long_entry_start_time', 'short_entry_start_time',
             'use_index_exit', 'index_target_percentage', 'index_stoploss_percentage', 'index_trailing_stoploss_percentage',
-            'algotrading_target_percentage', 'algotrading_stoploss_percentage', 'algotrading_trailing_stoploss_percentage',
             'pnl_exit_enabled', 'pnl_profit_target_percentage', 'pnl_stoploss_percentage', 'brokerage_points_per_trade',
         ]
         widgets = {
@@ -277,12 +235,11 @@ class OptionsTradingSettingsForm(forms.ModelForm):
             'option_strike_percentage',
             'option_max_total_trades',
             'option_max_call_trades',
-            'option_max_lot_size_limit', # --- NEW FIELD ADDED HERE ---
+            'option_max_lot_size_limit',
             'option_max_put_trades',
             'option_target_percentage',
             'option_sl_percentage',
             'option_trailing_sl_percentage',
-            # --- NEW: P&L and Time fields added ---
             'option_pnl_exit_enabled',
             'option_pnl_profit_target',
             'option_pnl_stop_loss',
@@ -290,7 +247,6 @@ class OptionsTradingSettingsForm(forms.ModelForm):
             'option_call_start_time',
             'option_put_start_time',
             'option_trading_end_time',
-             # --- NEW: Add the advanced filter fields ---
             'option_use_sector_filter',
             'option_top_n_sectors',
             'option_gainer_change_threshold',
@@ -306,7 +262,6 @@ class OptionsTradingSettingsForm(forms.ModelForm):
             'option_trading_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
         }
 
-# --- NEW: Retest Breakout Settings Form ---
 class RetestBreakoutSettingsForm(forms.ModelForm):
     """A form to configure the retest breakout trading engine."""
     class Meta:
@@ -348,7 +303,41 @@ class RetestBreakoutSettingsForm(forms.ModelForm):
             'retest_gainer_change_threshold': 'Max % Change for Entry',
             'retest_use_sharia_compliant_stocks': 'Use Sharia-Compliant Filter',
         }
-
+class BTSTSettingsForm(forms.ModelForm):
+    """
+    A form for users to configure their BTST trading settings on the dashboard.
+    All fields are for user reference, except 'btst_capital'.
+    """
+    class Meta:
+        model = Account
+        fields = [
+            'is_btst_active', 'btst_capital',
+            'btst_timeframe', 'btst_rsi_min', 'btst_rsi_max',
+            'btst_bollinger_upper_cross', 'btst_bollinger_lower_cross',
+            'btst_ltp_cross_resistance', 'btst_adx_min', 'btst_adx_max',
+            'btst_consolidation_breakout'
+        ]
+        widgets = {
+            'is_btst_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'btst_bollinger_upper_cross': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'btst_bollinger_lower_cross': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'btst_ltp_cross_resistance': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'btst_consolidation_breakout': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'btst_timeframe': forms.Select(attrs={'class': 'form-select'}),
+        }
+        labels = {
+            'is_btst_active': 'Enable BTST Trading',
+            'btst_capital': 'Capital per Trade (₹)',
+            'btst_timeframe': 'Candle Timeframe',
+            'btst_rsi_min': 'RSI Lower Limit (10-95)',
+            'btst_rsi_max': 'RSI Upper Limit (10-95)',
+            'btst_bollinger_upper_cross': 'Upper Bollinger Band Cross',
+            'btst_bollinger_lower_cross': 'Lower Bollinger Band Cross',
+            'btst_ltp_cross_resistance': 'LTP Crosses Old Resistance',
+            'btst_adx_min': 'ADX Lower Limit (5-70)',
+            'btst_adx_max': 'ADX Upper Limit (5-70)',
+            'btst_consolidation_breakout': 'Consolidation Breakout',
+        }
 class CustomAlgoInquiryForm(forms.ModelForm):
     class Meta:
         model = CustomAlgoInquiry
@@ -369,18 +358,9 @@ class CustomAlgoInquiryForm(forms.ModelForm):
             'email': 'Your Email Address'
         }
     def clean_strategy_requirements(self):
-        """
-        Strips any dangerous HTML tags from the user's input,
-        ensuring only plain text is saved to the database.
-        """
         data = self.cleaned_data['strategy_requirements']
-        # bleach.clean() removes all HTML tags by default
         return bleach.clean(data)
 class ChartinkStrategyForm(forms.ModelForm):
-    """
-    A form for creating and updating Chartink-based trading strategies.
-    """
-    # Multiple choice field for index symbols
     selected_indices = forms.MultipleChoiceField(
         choices=[(symbol, symbol) for symbol in settings.INDEX_SYMBOLS],
         widget=forms.CheckboxSelectMultiple,
@@ -425,9 +405,5 @@ class ChartinkStrategyForm(forms.ModelForm):
 
 
     def clean_chartink_conditions(self):
-        """
-        Strips any dangerous HTML tags from the user's input.
-        """
         data = self.cleaned_data.get('chartink_conditions', '')
-        # bleach.clean() removes all HTML tags by default, preventing XSS attacks.
         return bleach.clean(data)

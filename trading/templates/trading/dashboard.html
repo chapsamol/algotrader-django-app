@@ -53,7 +53,7 @@
     </header>
 
     <main class="main-content">
-         <!-- NEW: Contact Banner (Moved to top) -->
+        <!-- NEW: Contact Banner (Moved to top) -->
         <a href="https://wa.me/917749995311" target="_blank" class="contact-flasher" style="position: relative; bottom: auto; right: auto; z-index: 1; margin: 0 0 1rem 0; justify-content: center; animation: none;">
             <div class="contact-flasher-icon">
                 <i data-feather="phone-call"></i>
@@ -79,7 +79,7 @@
             </p>
         </div>
         {% endif %}
-         <!-- --- Live Trade Tracker Toggle (Superuser Only) --- -->
+        <!-- --- Live Trade Tracker Toggle (Superuser Only) --- -->
         {% if user.is_superuser %}
         <div class="card" id="superuser-mode-selector">
             <div class="mode-toggle-container">
@@ -135,8 +135,8 @@
         <!-- --- FIX: NEW Live Tracking Table for Superuser (initially hidden) --- -->
         {% if user.is_superuser %}
         <div id="live-tracking-table-container" class="card" style="display: none;">
-             <h3 class="card-header"><i data-feather="crosshair"></i> Open Positions (Tracking Mode)</h3>
-             <div class="table-container">
+            <h3 class="card-header"><i data-feather="crosshair"></i> Open Positions (Tracking Mode)</h3>
+            <div class="table-container">
                 <table id="superuser-tracking-table">
                     <thead>
                         <tr>
@@ -152,7 +152,7 @@
                         <!-- Rows will be dynamically added by dashboard.js -->
                     </tbody>
                 </table>
-             </div>
+            </div>
         </div>
         {% endif %}
 
@@ -258,7 +258,7 @@
 
                 <details style="margin-top: 1rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Options Trading Settings</summary>
-                     <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
+                    <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
                     <form class="ajax-form" action="{% url 'update_options_trading_settings' account.id %}" method="POST" data-feedback-id="feedback-options-{{ account.id }}" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_options_forms|get_item:account.id %}
@@ -300,7 +300,7 @@
                                 <div class="form-group">{{ form.option_pnl_profit_target.label_tag }} {{ form.option_pnl_profit_target }}</div>
                                 <div class="form-group">{{ form.option_pnl_stop_loss.label_tag }} {{ form.option_pnl_stop_loss }}</div>
                             </fieldset>
-                             <fieldset class="algo-settings-fieldset"><legend>Timing</legend>
+                            <fieldset class="algo-settings-fieldset"><legend>Timing</legend>
                                 <div class="form-group">{{ form.option_trading_start_time.label_tag }} {{ form.option_trading_start_time }}</div>
                                 <div class="form-group">{{ form.option_call_start_time.label_tag }} {{ form.option_call_start_time }}</div>
                                 <div class="form-group">{{ form.option_put_start_time.label_tag }} {{ form.option_put_start_time }}</div>
@@ -311,6 +311,51 @@
                             <button type="submit" class="btn btn-primary">Save Options Settings</button>
                         </div>
                         <div id="feedback-options-{{ account.id }}" class="feedback-message"></div>
+                        {% endwith %}
+                    </form>
+                </details>
+                <!-- --- NEW: BTST Trading Settings --- -->
+                <details style="margin-top: 1rem;">
+                    <summary style="font-family: var(--font-primary); font-weight: 600;">BTST Trading Settings</summary>
+                    <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
+                    <form class="ajax-form" action="{% url 'update_btst_settings' account.id %}" method="POST" data-feedback-id="feedback-btst-{{ account.id }}" style="margin-top: 1rem;">
+                        {% csrf_token %}
+                        {% with form=account_btst_forms|get_item:account.id %}
+                        <div class="algo-settings-form">
+                            <fieldset class="algo-settings-fieldset"><legend>Activation & Capital</legend>
+                                <div class="form-group checkbox-group">
+                                    {{ form.is_btst_active.label_tag }}
+                                    <label class="switch">
+                                        {{ form.is_btst_active }}
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <div class="form-group">{{ form.btst_capital.label_tag }} {{ form.btst_capital }}</div>
+                            </fieldset>
+                            <fieldset class="algo-settings-fieldset"><legend>Strategy Settings</legend>
+                                <div class="form-group">{{ form.btst_timeframe.label_tag }} {{ form.btst_timeframe }}</div>
+                                <div class="form-group">{{ form.btst_rsi_min.label_tag }} {{ form.btst_rsi_min }}</div>
+                                <div class="form-group">{{ form.btst_rsi_max.label_tag }} {{ form.btst_rsi_max }}</div>
+                                <div class="form-group">{{ form.btst_adx_min.label_tag }} {{ form.btst_adx_min }}</div>
+                                <div class="form-group">{{ form.btst_adx_max.label_tag }} {{ form.btst_adx_max }}</div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.btst_bollinger_upper_cross.label_tag }} {{ form.btst_bollinger_upper_cross }}
+                                </div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.btst_bollinger_lower_cross.label_tag }} {{ form.btst_bollinger_lower_cross }}
+                                </div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.btst_ltp_cross_resistance.label_tag }} {{ form.btst_ltp_cross_resistance }}
+                                </div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.btst_consolidation_breakout.label_tag }} {{ form.btst_consolidation_breakout }}
+                                </div>
+                            </fieldset>
+                        </div>
+                        <div style="margin-top: 1.5rem; text-align: right;">
+                            <button type="submit" class="btn btn-primary">Save BTST Settings</button>
+                        </div>
+                        <div id="feedback-btst-{{ account.id }}" class="feedback-message"></div>
                         {% endwith %}
                     </form>
                 </details>
