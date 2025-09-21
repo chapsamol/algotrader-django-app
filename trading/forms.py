@@ -194,6 +194,11 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'use_sharia_compliant_stocks',
             'use_sector_filter', 'top_n_sectors',
             'trading_start_time', 'trading_end_time', 'long_entry_start_time', 'short_entry_start_time',
+            
+            # <-- ADD THESE three fields so they will render in the form/template
+            'algotrading_target_percentage',
+            'algotrading_stoploss_percentage',
+            'algotrading_trailing_stoploss_percentage',
             'use_index_exit', 'index_target_percentage', 'index_stoploss_percentage', 'index_trailing_stoploss_percentage',
             'pnl_exit_enabled', 'pnl_profit_target_percentage', 'pnl_stoploss_percentage', 'brokerage_points_per_trade',
         ]
