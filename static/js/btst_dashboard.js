@@ -13,6 +13,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const deploymentStatusDiv = document.getElementById('deployment-status');
     const tradeLogContainer = document.getElementById('trade-log');
     const openPositionsContainer = document.getElementById('open-positions-container');
+    const pendingTradesContainer = document.getElementById('pending-trades-container');
+    const reconcileTradesBtn = document.getElementById('reconcile-trades-btn');
 
     // --- Modals ---
     const createBatchModal = document.getElementById('create-batch-modal');
@@ -34,21 +36,23 @@ document.addEventListener('DOMContentLoaded', function() {
         squareOff: '/api/btst/square_off/',
         openPositions: '/api/btst/open_positions/',
         allUsers: '/api/all_users/',
-        reconcile: '/api/btst/reconcile/'
+        reconcile: '/api/btst/reconcile/',
+        log: '/api/btst/log/'
     };
 
     // --- Global State ---
     let watchlist = [];
     let batches = [];
-    let openPositions = [];
+    let openTrades = [];
+    let pendingTrades = [];
     let allUsers = [];
     let currentBatchId = null;
 
     // --- Utility Functions ---
     const handleApiResponse = async (response) => {
         const data = await response.json();
-        if (response.ok) {
-            handleLog(data.message, data.status);
+        // The logging is now handled by the server, so we don't log here
+        if (response.ok || response.status === 207) {
             return data;
         } else {
             handleLog(`API Error: ${data.message}`, 'error');
@@ -56,20 +60,50 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     };
 
-    const handleLog = (message, status = 'info') => {
-        const logItem = document.createElement('li');
-        const timestamp = new Date().toLocaleTimeString();
+    const handleLog = async (message, status = 'info') => {
+        try {
+            await fetch(api.log, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ message, status })
+            });
+        } catch (error) {
+            console.error("Failed to save log to server:", error);
+        }
+        // Also render it to the DOM immediately for real-time feedback
+        renderLogToDOM({ message, status, timestamp: new Date().toISOString() });
+    };
+    
+    const renderLogToDOM = (logItem) => {
+        const li = document.createElement('li');
+        const timestamp = new Date(logItem.timestamp).toLocaleTimeString();
         let statusClass = '';
-        if (status === 'success') {
+        if (logItem.status === 'success') {
             statusClass = 'log-success';
-        } else if (status === 'error') {
+        } else if (logItem.status === 'error') {
             statusClass = 'log-error';
-        } else if (status === 'warning') {
+        } else if (logItem.status === 'warning') {
             statusClass = 'log-warning';
         }
-        logItem.innerHTML = `<span class="log-timestamp">[${timestamp}]</span> <span class="log-status ${statusClass}">${status.toUpperCase()}</span>: ${message}`;
-        tradeLogContainer.appendChild(logItem);
+        li.innerHTML = `<span class="log-timestamp">[${timestamp}]</span> <span class="log-status ${statusClass}">${logItem.status.toUpperCase()}</span>: ${logItem.message}`;
+        tradeLogContainer.appendChild(li);
         tradeLogContainer.scrollTop = tradeLogContainer.scrollHeight;
+    };
+
+    const fetchAllLogs = async () => {
+        try {
+            const response = await fetch(api.log);
+            if (response.ok) {
+                const data = await response.json();
+                tradeLogContainer.innerHTML = ''; // Clear existing logs before rendering
+                data.logs.forEach(log => renderLogToDOM(log));
+            }
+        } catch (error) {
+            console.error("Failed to fetch logs:", error);
+        }
     };
     
     // Simple debounce function for the search input
@@ -172,39 +206,41 @@ document.addEventListener('DOMContentLoaded', function() {
     };
 
     // --- Trade Functions ---
-    const fetchOpenPositions = async () => {
+    const fetchAndRenderTrades = async () => {
         const response = await fetch(api.openPositions);
         const data = await response.json();
         if (response.ok) {
-            openPositions = data.open_positions;
+            openTrades = data.trades.filter(trade => trade.status === 'OPEN');
+            pendingTrades = data.trades.filter(trade => trade.status === 'PENDING_ENTRY');
             renderOpenPositions();
+            renderPendingTrades();
         } else {
-            handleLog(`Failed to fetch open positions: ${data.message}`, 'error');
+            handleLog(`Failed to fetch positions: ${data.message}`, 'error');
         }
     };
-
+    
     const renderOpenPositions = () => {
         openPositionsContainer.innerHTML = '';
-        if (openPositions.length > 0) {
+        if (openTrades.length > 0) {
             const table = document.createElement('table');
             table.classList.add('positions-table');
             table.innerHTML = `
                 <thead>
                     <tr>
                         <th>Symbol</th>
+                        <th>Qty</th>
                         <th>Entry Price</th>
-                        <th>Quantity</th>
                         <th>Batch</th>
                         <th>Status</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
-                    ${openPositions.map(trade => `
+                    ${openTrades.map(trade => `
                         <tr>
                             <td>${trade.symbol}</td>
-                            <td>₹${trade.entry_price.toFixed(2)}</td>
                             <td>${trade.filled_quantity}</td>
+                            <td>₹${trade.entry_price.toFixed(2)}</td>
                             <td>${trade.batch__name}</td>
                             <td><span class="status-open">${trade.status}</span></td>
                             <td>
@@ -223,6 +259,38 @@ document.addEventListener('DOMContentLoaded', function() {
         feather.replace();
     };
 
+    const renderPendingTrades = () => {
+        pendingTradesContainer.innerHTML = '';
+        if (pendingTrades.length > 0) {
+            const table = document.createElement('table');
+            table.classList.add('positions-table');
+            table.innerHTML = `
+                <thead>
+                    <tr>
+                        <th>Symbol</th>
+                        <th>Qty</th>
+                        <th>Batch</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${pendingTrades.map(trade => `
+                        <tr>
+                            <td>${trade.symbol}</td>
+                            <td>${trade.quantity}</td>
+                            <td>${trade.batch__name}</td>
+                            <td><span class="status-pending">PENDING</span></td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            `;
+            pendingTradesContainer.appendChild(table);
+        } else {
+            pendingTradesContainer.innerHTML = '<p class="empty-state">No pending trades.</p>';
+        }
+        feather.replace();
+    };
+
     // --- Event Listeners ---
     const handleAddSymbol = async (symbol) => {
         if (symbol) {
@@ -234,7 +302,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 },
                 body: JSON.stringify({ symbol })
             });
-            await handleApiResponse(response);
+            const data = await handleApiResponse(response);
+            await handleLog(data.message, data.status);
             await fetchWatchlist();
             symbolSearchInput.value = '';
             symbolSearchResults.style.display = 'none'; // Hide dropdown after adding
@@ -259,7 +328,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 },
                 body: JSON.stringify({ symbol })
             });
-            await handleApiResponse(response);
+            const data = await handleApiResponse(response);
+            await handleLog(data.message, data.status);
             await fetchWatchlist();
         }
     });
@@ -272,7 +342,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 method: 'DELETE',
                 headers: { 'X-CSRFToken': csrfToken }
             });
-            await handleApiResponse(response);
+            const data = await handleApiResponse(response);
+            await handleLog(data.message, data.status);
             await fetchBatches(); // Re-fetch all batches to update the UI
         }
         
@@ -289,7 +360,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const symbol = deploySymbolSelect.value;
         const batchId = deployBatchSelect.value;
         if (symbol && batchId) {
-            handleLog(`Deploying trade for ${symbol} to batch ${batchId}...`, 'info');
+            await handleLog(`Deploying trade for ${symbol} to batch ${batchId}...`, 'info');
             const response = await fetch(api.deploy, {
                 method: 'POST',
                 headers: {
@@ -298,9 +369,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 },
                 body: JSON.stringify({ symbol, batch_id: batchId })
             });
-            await handleApiResponse(response);
+            const data = await handleApiResponse(response);
+            await handleLog(data.message, data.status);
+            // Manually trigger reconciliation and fetch new positions
             await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
-            await fetchOpenPositions();
+            await fetchAndRenderTrades();
         } else {
             handleLog('Please select a symbol and a batch to deploy a trade.', 'error');
         }
@@ -311,7 +384,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const btn = e.target.closest('.square-off-btn');
             const symbol = btn.dataset.symbol;
             const batchId = btn.dataset.batchId;
-            handleLog(`Squaring off positions for ${symbol} in batch ${batchId}...`, 'info');
+            await handleLog(`Squaring off positions for ${symbol} in batch ${batchId}...`, 'info');
             const response = await fetch(api.squareOff, {
                 method: 'POST',
                 headers: {
@@ -320,10 +393,20 @@ document.addEventListener('DOMContentLoaded', function() {
                 },
                 body: JSON.stringify({ symbol, batch_id: batchId })
             });
-            await handleApiResponse(response);
+            const data = await handleApiResponse(response);
+            await handleLog(data.message, data.status);
+            // Manually trigger reconciliation and fetch new positions
             await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
-            await fetchOpenPositions();
+            await fetchAndRenderTrades();
         }
+    });
+    
+    reconcileTradesBtn.addEventListener('click', async () => {
+        await handleLog('Manually triggering reconciliation...', 'info');
+        const response = await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
+        const data = await handleApiResponse(response);
+        await handleLog(data.message, 'success');
+        await fetchAndRenderTrades();
     });
 
     // --- Modal Event Listeners ---
@@ -347,7 +430,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 },
                 body: JSON.stringify({ name })
             });
-            await handleApiResponse(response);
+            const data = await handleApiResponse(response);
+            await handleLog(data.message, data.status);
             await fetchBatches();
             createBatchModal.style.display = 'none';
             newBatchNameInput.value = '';
@@ -373,6 +457,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({ batch_id: currentBatchId, user_id: userId })
             });
             const data = await handleApiResponse(response);
+            await handleLog(data.message, data.status);
             if (data.status === 'success') {
                 await fetchBatches();
                 renderAllUsers(); 
@@ -465,14 +550,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // --- Initial Data Fetch ---
     const initDashboard = async () => {
+        await fetchAllLogs();
         await fetchWatchlist();
         await fetchBatches();
         await fetchAllUsers();
-        await fetchOpenPositions(); 
-
+        await fetchAndRenderTrades(); 
+        
+        // Polling to keep the dashboard updated
         setInterval(async () => {
-            await fetchOpenPositions();
-        }, 10000);
+            await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
+            await fetchAndRenderTrades();
+        }, 30000); // Poll every 30 seconds
     };
 
     initDashboard();

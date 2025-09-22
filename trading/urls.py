@@ -141,7 +141,7 @@ urlpatterns = [
     path('place_manual_fo_trade/', views.place_manual_fo_trade, name='place_manual_fo_trade'),
     path('fo_dashboard/<str:extra_path>/', views.fo_dashboard, name='fo_dashboard_with_path'),
 
-     # --- NEW: BTST Trading Engine URLs ---
+    # --- NEW: BTST Trading Engine URLs ---
     path('btst_dashboard/', views.btst_dashboard_view, name='btst_dashboard'),
     path('api/btst/search_symbols/', views.btst_search_symbols, name='btst_search_symbols'),
     
@@ -158,5 +158,6 @@ urlpatterns = [
     path('api/btst/open_positions/', views.btst_get_open_positions, name='btst_get_open_positions'),
     path('api/all_users/', views.get_all_regular_users, name='get_all_regular_users'),
     path('api/btst/reconcile/', views.btst_run_reconciliation, name='btst_run_reconciliation'),
+    path('api/btst/log/', views.btst_log_api, name='btst_log_api'),
 
 ]

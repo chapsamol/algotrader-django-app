@@ -42,7 +42,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 
 from .models import (
     Account, User, Trade, SimulationTrade, LicenseKey, AlgoTrade, ClassRecording,
-    LiveTrackedTrade, UserBatch, BTSTTrade, CandleStick, UserProfile, ChartinkStrategy
+    LiveTrackedTrade, UserBatch, BTSTTrade, CandleStick, UserProfile, ChartinkStrategy,BTSTLog,BTSTWatchlist
 )
 from .utils import (
     is_market_open, get_kite, get_strike_step, send_telegram_message,
@@ -2587,10 +2587,11 @@ def btst_square_off_trade(request):
 @require_http_methods(["GET"])
 def btst_get_open_positions(request):
     try:
-        open_positions = BTSTTrade.objects.filter(status='OPEN').values(
-            'id', 'symbol', 'filled_quantity', 'entry_price', 'batch_id', 'batch__name'
+        # Fetch trades that are either pending entry or open
+        open_positions = BTSTTrade.objects.filter(status__in=['OPEN', 'PENDING_ENTRY']).values(
+            'id', 'symbol', 'quantity', 'filled_quantity', 'entry_price', 'status', 'batch_id', 'batch__name', 'entry_time'
         )
-        return JsonResponse({'open_positions': list(open_positions)})
+        return JsonResponse({'trades': list(open_positions)})
     except Exception as e:
         logger.error(f"BTST: Error fetching open positions: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'Failed to fetch open positions.'}, status=500)
@@ -2660,7 +2661,41 @@ def reconcile_btst_trades_command():
 
 @login_required
 @user_passes_test(is_superuser_only)
+@require_http_methods(["GET", "POST"])
+def btst_log_api(request):
+    if request.method == "POST":
+        try:
+            data = json.loads(request.body)
+            message = data.get('message')
+            status = data.get('status', 'info')
+            if message:
+                BTSTLog.objects.create(message=message, status=status)
+                return JsonResponse({'status': 'ok', 'message': 'Log saved successfully.'}, status=201)
+            return JsonResponse({'status': 'error', 'message': 'Message is required.'}, status=400)
+        except json.JSONDecodeError:
+            return JsonResponse({'status': 'error', 'message': 'Invalid JSON in request body.'}, status=400)
+        except Exception as e:
+            logger.error(f"BTST: Failed to save log: {e}", exc_info=True)
+            return JsonResponse({'status': 'error', 'message': 'An internal server error occurred.'}, status=500)
+            
+    elif request.method == "GET":
+        try:
+            logs = list(BTSTLog.objects.all().values('message', 'status', 'timestamp'))
+            # Format timestamp for better readability on the frontend
+            for log in logs:
+                log['timestamp'] = log['timestamp'].isoformat()
+            return JsonResponse({'logs': logs})
+        except Exception as e:
+            logger.error(f"BTST: Failed to fetch logs: {e}", exc_info=True)
+            return JsonResponse({'status': 'error', 'message': 'Failed to fetch logs.'}, status=500)
+
+@login_required
+@user_passes_test(is_superuser_only)
 @require_http_methods(["POST"])
 def btst_run_reconciliation(request):
-    reconcile_btst_trades_command()
-    return JsonResponse({'status': 'success', 'message': 'Reconciliation task triggered. Check logs for details.'})
+    try:
+        reconcile_btst_trades_command()
+        return JsonResponse({'status': 'success', 'message': 'Reconciliation task triggered.'})
+    except Exception as e:
+        logger.error(f"BTST: Error manually running reconciliation: {e}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': 'Failed to trigger reconciliation.'}, status=500)

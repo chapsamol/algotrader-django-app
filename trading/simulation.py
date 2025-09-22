@@ -190,7 +190,6 @@ class SimulationBot:
 
             investment = entry_price * lot_size
             target = entry_price * 2.0  # 100% target
-            stop_loss = entry_price * 0.89
 
             with transaction.atomic():
                 trade = SimulationTrade.objects.create(
@@ -203,7 +202,6 @@ class SimulationBot:
                     high_water_mark=entry_price,
                     investment_amount=investment,
                     target_price=target,
-                    stop_loss_price=stop_loss,
                 )
                 self.open_trades_cache[trade.id] = trade
                 # Store the underlying symbol to prevent re-trading
@@ -216,7 +214,7 @@ class SimulationBot:
 
     def monitor_and_manage_trades(self):
         """
-        Monitors open trades for exit conditions (target, SL, TSL, and day's high/low).
+        Monitors open trades for exit conditions (target and day's high/low).
         """
         if not self.open_trades_cache:
             return
@@ -245,18 +243,11 @@ class SimulationBot:
             stock_day_high = stock_live_data['high']
             stock_day_low = stock_live_data['low']
 
-            trade.high_water_mark = max(trade.high_water_mark, option_ltp)
-            trailing_sl_price = trade.high_water_mark * 0.95
-
             should_exit, exit_reason = False, ""
             
             # --- Check Exit Conditions ---
             if option_ltp >= trade.target_price:
                 should_exit, exit_reason = True, "100% Premium Target Hit"
-            elif option_ltp <= trade.stop_loss_price:
-                should_exit, exit_reason = True, "Stop Loss Hit"
-            elif option_ltp <= trailing_sl_price:
-                should_exit, exit_reason = True, "Trailing SL Hit"
             # --- NEW: Check for underlying stock's day high/low breakout ---
             elif trade.option_type == 'CE' and stock_ltp <= stock_day_low:
                 should_exit, exit_reason = True, "Underlying Stock Day Low Broken"
@@ -265,7 +256,6 @@ class SimulationBot:
             
             if should_exit:
                 self.exit_trade(trade, option_ltp, exit_reason)
-                trade.trailing_stop_loss_price = trailing_sl_price # Store the final TSL value
 
     def exit_trade(self, trade, exit_price, reason):
         """Exits a single trade and updates the database, using a Redis lock."""
@@ -355,8 +345,8 @@ class SimulationBot:
                     top_sectors = json.loads(top_sectors_raw) if top_sectors_raw else []
                     bottom_sectors = json.loads(bottom_sectors_raw) if bottom_sectors_raw else []
 
-                    top_gaining_sector_names = {s['symbol'] for s in top_sectors[:2]}
-                    top_losing_sector_names = {s['symbol'] for s in bottom_sectors[:2]}
+                    top_gaining_sector_names = {s['symbol'] for s in top_sectors[:3]}
+                    top_losing_sector_names = {s['symbol'] for s in bottom_sectors[:3]}
 
                     fno_stocks = set(settings.SIMULATION_FNO_STOCKS)
                     traded_today_raw = self.redis_client.smembers(self.traded_symbols_key)

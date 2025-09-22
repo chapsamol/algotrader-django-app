@@ -82,6 +82,7 @@
                 
                 <div class="card mt-4">
                     <h3 class="card-header">Live Trade Log</h3>
+                    <button id="reconcile-trades-btn" class="btn btn-secondary btn-sm">Reconcile Now</button>
                     <div class="log-container">
                         <ul id="trade-log">
                             <!-- Live log messages will be appended here by JS -->
@@ -91,9 +92,16 @@
 
                 <div class="card mt-4">
                     <h3 class="card-header">Open BTST Positions</h3>
-                    <div id="open-positions-container">
+                    <div id="open-positions-container" class="positions-container">
                         <p class="empty-state">No open positions to display.</p>
                         <!-- Open positions will be listed here with square-off buttons -->
+                    </div>
+                </div>
+
+                <div class="card mt-4">
+                    <h3 class="card-header">Pending BTST Trades</h3>
+                    <div id="pending-trades-container" class="positions-container">
+                        <p class="empty-state">No pending trades to display.</p>
                     </div>
                 </div>
             </div>
