@@ -2618,7 +2618,7 @@ def reconcile_btst_trades_command():
                 trade.status = 'OPEN'
                 trade.filled_quantity = order_data[0]['filled_quantity']
                 trade.entry_price = order_data[0]['average_price']
-                trade.entry_time = datetime.datetime.now()
+                trade.entry_time = timezone.now() # FIX: Use timezone.now()
                 trade.save()
                 logger.info(f"Trade {trade.id} for {trade.symbol} reconciled to OPEN. Filled: {trade.filled_quantity} @ {trade.entry_price}")
             elif order_status in ['REJECTED', 'CANCELLED']:
@@ -2646,7 +2646,7 @@ def reconcile_btst_trades_command():
             if order_status == 'COMPLETE':
                 trade.status = 'CLOSED'
                 trade.exit_price = order_data[0]['average_price']
-                trade.exit_time = datetime.datetime.now()
+                trade.exit_time = timezone.now() # FIX: Use timezone.now()
                 trade.save()
                 logger.info(f"Trade {trade.id} for {trade.symbol} successfully squared off and closed.")
             elif order_status == 'REJECTED':
