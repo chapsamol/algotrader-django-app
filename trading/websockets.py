@@ -473,8 +473,8 @@ class LiveTickerManager:
             pipe.set('top_sectors', json.dumps(_sanitize_for_json(indices[:10])))
             pipe.set('bottom_sectors', json.dumps(_sanitize_for_json(indices[-10:][::-1])))
 
-            pipe.set('fno_gainers', json.dumps(_sanitize_for_json(fno_stocks[:10])))
-            pipe.set('fno_losers', json.dumps(_sanitize_for_json(fno_stocks[-10:][::-1])))
+            pipe.set('fno_gainers', json.dumps(_sanitize_for_json(fno_stocks[:15])))
+            pipe.set('fno_losers', json.dumps(_sanitize_for_json(fno_stocks[-15:][::-1])))
 
             retest_symbols = [v.get('symbol') for v in fno_stocks]
             pipe.set('retest_symbols', json.dumps(_sanitize_for_json(retest_symbols)))
