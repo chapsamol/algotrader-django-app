@@ -247,6 +247,7 @@ class OptionsTradingClient:
 
         if now_time >= self.account.option_call_start_time:
             gainers = self._get_redis_json('top_gainers', [])
+            logger.info(f"SCAN_SIGNALS for call option not filtered ({self.username}): Retrieved {len(gainers)} top gainers from Redis.")
             call_candidates = self._filter_candidates(gainers, 'CE')
             logger.info(f"SCAN_SIGNALS for call option trading ({self.username}): Found {len(call_candidates)} call candidates from top gainers.")
             for stock in call_candidates:
