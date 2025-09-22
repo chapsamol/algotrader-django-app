@@ -2599,6 +2599,7 @@ def btst_get_open_positions(request):
 def reconcile_btst_trades_command():
     logger.info("Starting BTST trade reconciliation...")
 
+    # Reconciliation for Pending Entries
     pending_entries = BTSTTrade.objects.filter(status='PENDING_ENTRY')
     for trade in pending_entries:
         try:
@@ -2606,28 +2607,56 @@ def reconcile_btst_trades_command():
             if not kite_client:
                 logger.error(f"Kite client not initialized for user {trade.account.user.username}. Skipping entry reconciliation.")
                 continue
-
-            order_data = kite_client.order_history(order_id=trade.entry_order_id)
             
-            if not order_data:
-                logger.warning(f"Order ID {trade.entry_order_id} not found for user {trade.account.user.username}. Skipping.")
+            # Use a flag to prevent further processing if the trade is found
+            trade_reconciled = False
+
+            # First, check positions for intraday trades
+            positions_data = kite_client.positions().get('positions', [])
+            for position in positions_data:
+                if position.get('tradingsymbol') == trade.symbol and position.get('quantity') == trade.quantity:
+                    trade.status = 'OPEN'
+                    trade.filled_quantity = position.get('quantity')
+                    trade.entry_price = position.get('average_price')
+                    trade.entry_time = timezone.now()
+                    trade.save()
+                    logger.info(f"Reconciled trade {trade.id} for {trade.symbol} found in positions. Status updated to OPEN.")
+                    trade_reconciled = True
+                    break
+            
+            if trade_reconciled:
                 continue
 
-            order_status = order_data[0]['status']
-            if order_status == 'COMPLETE':
+            # If not found in positions, check holdings for delivery trades
+            holdings_data = kite_client.positions().get('holdings', [])
+            for holding in holdings_data:
+                if holding.get('tradingsymbol') == trade.symbol and holding.get('quantity') == trade.quantity:
+                    trade.status = 'OPEN'
+                    trade.filled_quantity = holding.get('quantity')
+                    trade.entry_price = holding.get('average_price')
+                    trade.entry_time = timezone.now()
+                    trade.save()
+                    logger.info(f"Reconciled trade {trade.id} for {trade.symbol} found in holdings. Status updated to OPEN.")
+                    trade_reconciled = True
+                    break
+
+            if trade_reconciled:
+                continue
+            
+            # Final fallback: Check order history for quick updates (for when positions/holdings lag)
+            order_data = kite_client.order_history(order_id=trade.entry_order_id)
+            if order_data and order_data[0]['status'] == 'COMPLETE':
                 trade.status = 'OPEN'
                 trade.filled_quantity = order_data[0]['filled_quantity']
                 trade.entry_price = order_data[0]['average_price']
-                trade.entry_time = timezone.now() # FIX: Use timezone.now()
+                trade.entry_time = timezone.now()
                 trade.save()
-                logger.info(f"Trade {trade.id} for {trade.symbol} reconciled to OPEN. Filled: {trade.filled_quantity} @ {trade.entry_price}")
-            elif order_status in ['REJECTED', 'CANCELLED']:
-                trade.status = 'REJECTED_ENTRY'
-                trade.save()
-                logger.warning(f"Trade {trade.id} for {trade.symbol} rejected/cancelled by broker. Status updated.")
+                logger.info(f"Reconciled trade {trade.id} for {trade.symbol} via order history. Status updated to OPEN.")
+                
         except Exception as e:
             logger.error(f"Error during reconciliation of entry trade {trade.id}: {e}", exc_info=True)
 
+    # Reconciliation for Pending Exits
     pending_exits = BTSTTrade.objects.filter(status='PENDING_EXIT')
     for trade in pending_exits:
         try:
@@ -2646,7 +2675,7 @@ def reconcile_btst_trades_command():
             if order_status == 'COMPLETE':
                 trade.status = 'CLOSED'
                 trade.exit_price = order_data[0]['average_price']
-                trade.exit_time = timezone.now() # FIX: Use timezone.now()
+                trade.exit_time = timezone.now()
                 trade.save()
                 logger.info(f"Trade {trade.id} for {trade.symbol} successfully squared off and closed.")
             elif order_status == 'REJECTED':
