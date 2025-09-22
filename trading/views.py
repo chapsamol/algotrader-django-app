@@ -64,7 +64,7 @@ from django.contrib.auth.models import User
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from django.views.decorators.http import require_http_methods
 from django.http import JsonResponse, HttpResponse
-from .websockets import get_instrument_map_from_cache
+# from .websockets import get_instrument_map_from_cache
 
 
 logger = logging.getLogger(__name__)
@@ -2295,20 +2295,20 @@ def btst_search_symbols(request):
     try:
         watchlist_obj, created = BTSTWatchlist.objects.get_or_create(user=request.user)
         current_watchlist = set(watchlist_obj.symbols)
+        matching_symbols=current_watchlist
+        # instrument_map = get_instrument_map_from_cache()
         
-        instrument_map = get_instrument_map_from_cache()
+        # all_symbols = set(BTST_STOCK_UNIVERSE)
         
-        all_symbols = set(BTST_STOCK_UNIVERSE)
+        # if instrument_map:
+        #     for token, data in instrument_map.items():
+        #         if data.get('exchange') == 'NSE' and 'symbol' in data:
+        #             all_symbols.add(data['symbol'])
         
-        if instrument_map:
-            for token, data in instrument_map.items():
-                if data.get('exchange') == 'NSE' and 'symbol' in data:
-                    all_symbols.add(data['symbol'])
-        
-        matching_symbols = [
-            s for s in sorted(list(all_symbols))
-            if s.startswith(query) and s not in current_watchlist
-        ]
+        # matching_symbols = [
+        #     s for s in sorted(list(all_symbols))
+        #     if s.startswith(query) and s not in current_watchlist
+        # ]
         
         return JsonResponse({'symbols': matching_symbols})
     except Exception as e:
