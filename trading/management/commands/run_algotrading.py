@@ -242,14 +242,14 @@ class TradingClient:
             # initial bulk fetch (keeps behavior same as before)
             live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
             if not live_ohlc_data:
-                return  # Exit early if no live data is available
+                return  # Exit early if no live data is available
 
             now_time = datetime.now(IST).time()
             currently_monitored = self._get_redis_set(self.monitored_symbols_key)
 
             # Percentage thresholds
-            LONG_PCT_THRESHOLD = 0.002    # 0.2%
-            SHORT_PCT_THRESHOLD = -0.002  # -0.2%
+            LONG_PCT_THRESHOLD = 0.002    # 0.2%
+            SHORT_PCT_THRESHOLD = -0.002  # -0.2%
             # Strict open-vs-low/high tolerance (0.08%)
             OPEN_LOW_HIGH_MAX_DIFF_PCT = 0.0008
 
