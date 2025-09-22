@@ -201,9 +201,8 @@ def send_telegram_message(message, bot_token=None, chat_id=None):
     except Exception as e:
         print(f"Error sending Telegram message: {e}")
 
-def get_option_ltp(trade_symbol, instrument_map, live_ohlc_data):
+def get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data):
     """
-    FIX: Removed primary_account argument, now uses get_live_kite_client().
     Fetches the Last Traded Price (LTP) for a given option symbol.
 
     This function follows a cache-first, then API-fallback strategy:
@@ -214,6 +213,7 @@ def get_option_ltp(trade_symbol, instrument_map, live_ohlc_data):
         instrument for future real-time updates.
 
     Args:
+        primary_account (Account): The user's master account object.
         trade_symbol (str): The trading symbol of the option contract (e.g., 'NIFTY25SEP17500CE').
         instrument_map (dict): A dictionary mapping instrument tokens to instrument data.
         live_ohlc_data (dict): The current snapshot of live price data from Redis.
@@ -230,11 +230,7 @@ def get_option_ltp(trade_symbol, instrument_map, live_ohlc_data):
     else:
         logger.warning(f"LTP for {trade_symbol} not in cache. Fetching from API.")
         try:
-            kite = get_live_kite_client()
-            if not kite:
-                logger.error(f"Failed to get Kite client for fetching {trade_symbol}.")
-                return 0
-
+            kite = get_kite(primary_account)
             # The API expects the exchange prefix (e.g., "NFO:BANKNIFTY...")
             api_instrument = f"NFO:{trade_symbol}"
             
@@ -248,21 +244,17 @@ def get_option_ltp(trade_symbol, instrument_map, live_ohlc_data):
                 # We need the instrument_map for this part
                 instrument_token = None
                 for token, inst_data in instrument_map.items():
-                    # FIX: Correctly check the 'symbol' key from the instrument_map, not 'tradingsymbol'
-                    if inst_data.get('symbol') == trade_symbol:
+                    if inst_data.get('tradingsymbol') == trade_symbol:
                         instrument_token = token
                         break
                 
                 if instrument_token:
                     logger.info(f"Publishing subscribe request for token: {instrument_token}")
-                    # FIX: Check for Redis client before publishing
-                    redis_client_for_publish = get_redis_connection()
-                    if redis_client_for_publish:
-                        redis_client_for_publish.publish('subscribe_tokens', json.dumps([int(instrument_token)]))
+                    redis_client.publish('subscribe_tokens', json.dumps([int(instrument_token)]))
                 else:
                     logger.warning(f"Could not find instrument token for {trade_symbol} to subscribe.")
             else:
-                logger.error(f"API did not return LTP data for {trade_symbol}")
+                 logger.error(f"API did not return LTP data for {trade_symbol}")
 
         except Exception as e:
             logger.error(f"Error fetching LTP from API for {trade_symbol}: {e}", exc_info=True)
