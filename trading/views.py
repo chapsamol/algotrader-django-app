@@ -2234,23 +2234,6 @@ def get_fo_dashboard_data(request):
     return JsonResponse(data)
 
 
-# Mock Kite API client for demonstration purposes
-class KiteClientMock:
-    EXCHANGE_NSE = "NSE"
-    VARIETY_REGULAR = "regular"
-    TRANSACTION_TYPE_BUY = "BUY"
-    PRODUCT_CNC = "CNC"
-    ORDER_TYPE_MARKET = "MARKET"
-
-    def ltp(self, instrument_token):
-        return {
-            "NSE:INFY": {"last_price": 1500.0},
-            "NSE:TCS": {"last_price": 3800.0},
-            "NSE:RELIANCE": {"last_price": 2500.0},
-        }.get(instrument_token, {"last_price": None})
-
-    def place_order(self, *args, **kwargs):
-        return "1234567890"
 
 
 try:
@@ -2296,19 +2279,19 @@ def btst_search_symbols(request):
         watchlist_obj, created = BTSTWatchlist.objects.get_or_create(user=request.user)
         current_watchlist = set(watchlist_obj.symbols)
         matching_symbols=current_watchlist
-        # instrument_map = get_instrument_map_from_cache()
+        instrument_map = get_instrument_map_from_cache()
         
-        # all_symbols = set(BTST_STOCK_UNIVERSE)
+        all_symbols = set(BTST_STOCK_UNIVERSE)
         
-        # if instrument_map:
-        #     for token, data in instrument_map.items():
-        #         if data.get('exchange') == 'NSE' and 'symbol' in data:
-        #             all_symbols.add(data['symbol'])
+        if instrument_map:
+            for token, data in instrument_map.items():
+                if data.get('exchange') == 'NSE' and 'symbol' in data:
+                    all_symbols.add(data['symbol'])
         
-        # matching_symbols = [
-        #     s for s in sorted(list(all_symbols))
-        #     if s.startswith(query) and s not in current_watchlist
-        # ]
+        matching_symbols = [
+            s for s in sorted(list(all_symbols))
+            if s.startswith(query) and s not in current_watchlist
+        ]
         
         return JsonResponse({'symbols': matching_symbols})
     except Exception as e:
