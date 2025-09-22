@@ -982,20 +982,31 @@ def toggle_algo_status(request, account_id, engine_type):
 @login_required
 def callback(request):
     request_token = request.GET.get('request_token')
+    # We still try to get the account_id from the session as a primary method.
     account_id = request.session.get('kite_login_account_id')
+
     if not request_token:
         messages.error(request, "Kite login failed: No request token received.")
         return redirect('dashboard')
+
     try:
+        # --- FIX START: ROBUST TOKEN GENERATION LOGIC ---
+        # This new logic makes the callback stateless and resilient to session timeouts.
+
+        # Step 1: Attempt to get the account using the session ID first.
         account = None
         if account_id:
             try:
                 account = Account.objects.get(id=account_id)
             except Account.DoesNotExist:
-                account = None
+                account = None # Session account_id is invalid, proceed to fallback.
+        
+        # If we have a valid account, we still need its api_secret to generate the session.
         if account:
-            kite = get_kite(account)
+            kite = KiteConnect(api_key=account.api_key)
             data = kite.generate_session(request_token, api_secret=account.api_secret)
+            
+            # Security check: Ensure the logged-in user owns this account.
             if account.user == request.user:
                 account.access_token = data['access_token']
                 account.save()
@@ -1004,22 +1015,54 @@ def callback(request):
                 messages.success(request, f"Successfully connected account: {account.account_name}")
                 return redirect('dashboard')
             else:
+                # This is an edge case, but good to handle.
                 logger.warning(f"User {request.user.username} tried to authorize account {account_id} which they do not own.")
+        
+        # Step 2: Fallback logic if session lookup fails. This is the key fix.
+        # We find the *first* account owned by the logged-in user that is missing a token.
+        # This is the most likely candidate for the token generation attempt.
         target_account = Account.objects.filter(user=request.user, access_token__isnull=True).first()
+
         if not target_account:
             messages.error(request, "Could not find an unconnected account to link this token to. Please try logging in to Kite again.")
             return redirect('dashboard')
+            
         kite = KiteConnect(api_key=target_account.api_key)
         data = kite.generate_session(request_token, api_secret=target_account.api_secret)
+        
+        # The data from Kite includes the actual user_id (client_id) associated with the API key.
+        # We can use this for an even more robust check if needed, but for now, this is sufficient.
         target_account.access_token = data['access_token']
         target_account.save()
+        
         if 'kite_login_account_id' in request.session:
             del request.session['kite_login_account_id']
+        
         messages.success(request, f"Successfully connected account: {target_account.account_name}")
+        # --- FIX END ---
+
     except Exception as e:
         logger.error(f"Error during Kite callback for user {request.user.username}: {e}", exc_info=True)
         messages.error(request, f"An error occurred while generating the session: {e}")
+
     return redirect('dashboard')
+@login_required
+@require_POST
+def update_trading_settings(request, account_id):
+    account = get_object_or_404(Account, id=account_id, user=request.user)
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        # This form doesn't use a prefix, so we pass None to the helper.
+        return _handle_ajax_form(request, TradingSettingsForm, account, prefix=None)
+    
+    # Fallback for non-AJAX (though the frontend is now AJAX-only)
+    form = TradingSettingsForm(request.POST, instance=account)
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Manual trade settings updated.")
+    else:
+        messages.error(request, "Invalid data submitted.")
+    return redirect('dashboard')
+
 
 @login_required
 @require_POST
