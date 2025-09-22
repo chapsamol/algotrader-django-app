@@ -17,7 +17,7 @@ from django.utils import timezone
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_not_exception_type
 from kiteconnect.exceptions import TokenException, GeneralException, OrderException
 from trading.option_trading_engine import OptionsTradingClient
-from trading.retest_breakout_engine import RetestBreakoutClient # <-- Import the retest client
+
 
 # --- Logger Setup ---
 logger = logging.getLogger(__name__)
@@ -31,8 +31,6 @@ running_client_threads = {}
 master_lock = threading.Lock()
 running_option_client_threads = {}
 master_option_lock = threading.Lock()
-running_retest_client_threads = {}
-master_retest_lock = threading.Lock()
 shutdown_event = threading.Event()
 def is_trading_window_open(account):
     """
@@ -62,7 +60,7 @@ class TradingClient:
         self.exiting_trades_key = f"exiting_trades:{self.account.id}"
         self.monitored_symbols_key = f"monitored_symbols:{self.account.id}"
         self.traded_symbols_key = f"traded_symbols:{self.account.id}:{today_in_india}"
-        self.limit_reached_key = f"trade_limit_reached:{self.account.id}:{today_in_india}"
+        self.limit_reached_key = f"trade_limit_reached:{self.account.id}"
         self.token_expired_key = f"token_expired:{self.account.id}"
         self.daily_pnl_key = f"daily_pnl:{self.account.id}:{today_in_india.isoformat()}"
         self.last_daily_check = None
@@ -227,144 +225,6 @@ class TradingClient:
             except Exception as e:
                 logger.error(f"ALGO ({self.account.user.username}): Error populating watchlist: {e}", exc_info=True)
                 time.sleep(5)
-    # def check_for_breakouts(self, today_traded_symbols, limit_flags, circuit_limits):
-    #     """
-    #     Checks for breakout conditions using a single fresh data fetch.
-    #     Added: For LONG trades, ltp must be >= +0.2% of day's open.
-    #         For SHORT trades, ltp must be <= -0.2% of day's open.
-    #     """
-    #     try:
-    #         if 'TOTAL' in limit_flags:
-    #             return
-
-    #         live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
-    #         if not live_ohlc_data:
-    #             return  # Exit early if no live data is available
-
-    #         now_time = datetime.now(IST).time()
-    #         # NEW: Fetch currently monitored symbols to prevent race conditions.
-    #         currently_monitored = self._get_redis_set(self.monitored_symbols_key)
-
-    #         # Define the percentage thresholds as fractions.
-    #         LONG_PCT_THRESHOLD = 0.002    # 0.2%
-    #         SHORT_PCT_THRESHOLD = -0.002  # -0.2%
-
-    #         # --- Enforce Long Entry Start Time ---
-    #         if now_time >= self.account.long_entry_start_time:
-    #             if 'BUY' not in limit_flags:
-    #                 gainer_symbols_raw = redis_client.hkeys(self.gainer_watchlist_key)
-    #                 gainer_symbols = {s.decode('utf-8') if isinstance(s, bytes) else s for s in gainer_symbols_raw}
-    #                 for symbol in gainer_symbols:
-    #                     # FIXED: Add check for symbols already being processed by another thread.
-    #                     if symbol in today_traded_symbols or symbol in currently_monitored:
-    #                         continue
-
-    #                     # --- NEW: SHARIA COMPLIANCE CHECK ---
-    #                     # If the filter is on, skip any stock not in our approved list.
-    #                     if self.account.use_sharia_compliant_stocks and symbol not in self.sharia_stocks:
-    #                         continue
-
-    #                     stock_data = live_ohlc_data.get(symbol)
-    #                     if not stock_data:
-    #                         continue
-
-    #                     # Safely get values using .get() to prevent errors
-    #                     ltp = stock_data.get('ltp', 0)
-    #                     open_price = stock_data.get('open', 0)
-    #                     is_breakout = ltp >= stock_data.get('high', float('inf'))
-    #                     # REVERTED: Strict equality check for open == low (no tolerance)
-    #                     is_open_low = open_price > 0 and open_price == stock_data.get('low')
-    #                     volume = stock_data.get('volume', 0)
-
-    #                     # --- New Percentage Logic ---
-    #                     pct_move_from_open = None
-    #                     # CRITICAL: This check prevents ZeroDivisionError if open_price is 0.
-    #                     if open_price > 0:
-    #                         pct_move_from_open = (ltp - open_price) / open_price
-
-    #                     # This check is robust, handling cases where the calculation couldn't be done.
-    #                     meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open >= LONG_PCT_THRESHOLD)
-
-    #                     # All conditions, including the new one, must be met.
-    #                     if is_breakout and is_open_low and volume > 2500 and meets_pct_condition:
-    #                         logger.info(
-    #                             f"ALGO ({self.account.user.username}): BUY for {symbol} triggered. "
-    #                             f"open={open_price}, high={stock_data.get('high')}, low={stock_data.get('low')}, ltp={ltp}"
-    #                         )
-    #                         limits = circuit_limits.get(symbol)
-    #                         if limits and ltp >= limits.get('upper', float('inf')):
-    #                             logger.warning(f"ALGO ({self.account.user.username}): BUY for {symbol} blocked. Stock at upper circuit.")
-    #                             continue
-                            
-    #                         # FIXED: Atomically add the symbol to the monitored set to prevent a second thread from trading it.
-    #                         if redis_client.sadd(self.monitored_symbols_key, symbol):
-    #                             if self.check_and_increment_trade_count('BUY'):
-    #                                 self.place_algo_trade(symbol, ltp, 'BUY')
-    #                                 redis_client.hdel(self.gainer_watchlist_key, symbol)
-    #                             else:
-    #                                 logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit reached.")
-    #                                 redis_client.sadd(self.limit_reached_key, 'BUY')
-    #                                 self._check_total_limit()
-    #                                 # Since we didn't place a trade, remove the symbol from the monitored set.
-    #                                 redis_client.srem(self.monitored_symbols_key, symbol)
-    #                         else:
-    #                             logger.info(f"ALGO ({self.account.user.username}): {symbol} is already being monitored. Skipping.")
-
-    #         # --- Enforce Short Entry Start Time ---
-    #         if now_time >= self.account.short_entry_start_time:
-    #             if 'SELL' not in limit_flags:
-    #                 loser_symbols_raw = redis_client.hkeys(self.loser_watchlist_key)
-    #                 loser_symbols = {s.decode('utf-8') if isinstance(s, bytes) else s for s in loser_symbols_raw}
-    #                 for symbol in loser_symbols:
-    #                     # FIXED: Add check for symbols already being processed by another thread.
-    #                     if symbol in today_traded_symbols or symbol in currently_monitored:
-    #                         continue
-                        
-    #                     # --- NEW: SHARIA COMPLIANCE CHECK ---
-    #                     # Also apply the filter for short selling candidates.
-    #                     if self.account.use_sharia_compliant_stocks and symbol not in self.sharia_stocks:
-    #                         continue
-
-    #                     stock_data = live_ohlc_data.get(symbol)
-    #                     if not stock_data:
-    #                         continue
-
-    #                     ltp = stock_data.get('ltp', 0)
-    #                     open_price = stock_data.get('open', 0)
-    #                     is_breakdown = ltp <= stock_data.get('low', -float('inf'))
-    #                     # REVERTED: Strict equality check for open == high (no tolerance)
-    #                     is_open_high = open_price > 0 and open_price == stock_data.get('high')
-    #                     volume = stock_data.get('volume', 0)
-
-    #                     # --- New Percentage Logic ---
-    #                     pct_move_from_open = None
-    #                     if open_price > 0:
-    #                         pct_move_from_open = (ltp - open_price) / open_price
-
-    #                     meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open <= SHORT_PCT_THRESHOLD)
-
-    #                     if is_breakdown and is_open_high and volume > 2500 and meets_pct_condition:
-    #                         limits = circuit_limits.get(symbol)
-    #                         if limits and ltp <= limits.get('lower', -float('inf')):
-    #                             logger.warning(f"ALGO ({self.account.user.username}): SELL for {symbol} blocked. Stock at lower circuit.")
-    #                             continue
-
-    #                         # FIXED: Atomically add the symbol to the monitored set to prevent a second thread from trading it.
-    #                         if redis_client.sadd(self.monitored_symbols_key, symbol):
-    #                             if self.check_and_increment_trade_count('SELL'):
-    #                                 self.place_algo_trade(symbol, ltp, 'SELL')
-    #                                 redis_client.hdel(self.loser_watchlist_key, symbol)
-    #                             else:
-    #                                 logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit reached.")
-    #                                 redis_client.sadd(self.limit_reached_key, 'SELL')
-    #                                 self._check_total_limit()
-    #                                 # Since we didn't place a trade, remove the symbol from the monitored set.
-    #                                 redis_client.srem(self.monitored_symbols_key, symbol)
-    #                         else:
-    #                             logger.info(f"ALGO ({self.account.user.username}): {symbol} is already being monitored. Skipping.")
-
-    #     except Exception as e:
-    #         logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
     def check_for_breakouts(self, today_traded_symbols, limit_flags, circuit_limits):
         """
         Checks for breakout conditions using a single fresh data fetch for the list,
@@ -382,14 +242,14 @@ class TradingClient:
             # initial bulk fetch (keeps behavior same as before)
             live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
             if not live_ohlc_data:
-                return  # Exit early if no live data is available
+                return  # Exit early if no live data is available
 
             now_time = datetime.now(IST).time()
             currently_monitored = self._get_redis_set(self.monitored_symbols_key)
 
             # Percentage thresholds
-            LONG_PCT_THRESHOLD = 0.002    # 0.2%
-            SHORT_PCT_THRESHOLD = -0.002  # -0.2%
+            LONG_PCT_THRESHOLD = 0.002    # 0.2%
+            SHORT_PCT_THRESHOLD = -0.002  # -0.2%
             # Strict open-vs-low/high tolerance (0.08%)
             OPEN_LOW_HIGH_MAX_DIFF_PCT = 0.0008
 
@@ -913,7 +773,6 @@ class Command(BaseCommand):
             except Exception as e:
                 self.stdout.write(self.style.ERROR(f"CRITICAL: Failed to build NFO instrument cache on startup: {e}"))
                 self.stdout.write(self.style.ERROR("The Options Trading Engine will not be able to start any clients."))
-        # --- NEW: Self-healing check for CandleDataEngine ---
         # The CandleDataEngine is now assumed to be a separate, persistent service.
         # It's no longer initialized here.
         # You should be running it via the `run_services.py` command.
@@ -997,40 +856,7 @@ class Command(BaseCommand):
                             future = executor.submit(client_instance.run)
                             running_option_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
                         
-                    # --- Retest Breakout Clients ---
-                    with master_retest_lock:
-                        potential_retest_accounts = Account.objects.filter(is_retest_active=True, access_token__isnull=False)
-                        active_retest_accounts = [acc for acc in potential_retest_accounts if acc.access_token and acc.access_token.strip()]
-                        active_retest_ids = {acc.id for acc in active_retest_accounts}
-
-                        # Stop threads for deactivated accounts
-                        for account_id, client_data in list(running_retest_client_threads.items()):
-                            if account_id not in active_retest_ids or not client_data['instance'].is_running:
-                                self.stdout.write(f"Stopping RETEST thread for deactivated account {account_id}...")
-                                client_data['instance'].is_running = False
-                                del running_retest_client_threads[account_id]
-
-                        # Launch new threads
-                        retest_clients_to_launch = []
-                        for account in active_retest_accounts:
-                            if account.id not in running_retest_client_threads:
-                                try:
-                                    self.stdout.write(f"Initializing RETEST client for {account.user.username}...")
-                                    # Fix: Don't pass the candle_engine instance
-                                    client_instance = RetestBreakoutClient(account)
-                                    if client_instance.is_running:
-                                        retest_clients_to_launch.append(client_instance)
-                                    else:
-                                        self.stdout.write(self.style.WARNING(f"Skipping RETEST thread for {account.user.username} due to initialization issue."))
-                                except Exception as e:
-                                    logger.error(f"Failed to initialize RETEST client for account {account.id}: {e}", exc_info=True)
-                            
-                        for client_instance in retest_clients_to_launch:
-                            self.stdout.write(f"Submitting RETEST thread for account {client_instance.account.id}...")
-                            future = executor.submit(client_instance.run)
-                            running_retest_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
-
-                    self.stdout.write(f"Currently managing {len(running_client_threads)} cash, {len(running_option_client_threads)} option, and {len(running_retest_client_threads)} retest clients.")
+                    self.stdout.write(f"Currently managing {len(running_client_threads)} cash, {len(running_option_client_threads)} option clients.")
 
                 except Exception as e:
                     logger.error(f"ALGO: Error in main client management loop: {e}", exc_info=True)
@@ -1042,8 +868,5 @@ class Command(BaseCommand):
                 client_data['instance'].is_running = False
             for client_data in running_option_client_threads.values():
                 client_data['instance'].is_running = False
-            for client_data in running_retest_client_threads.values():
-                client_data['instance'].is_running = False
                 
             self.stdout.write(self.style.SUCCESS("All threads have been shut down. Exiting."))
-
