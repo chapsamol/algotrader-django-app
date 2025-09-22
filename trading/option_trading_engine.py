@@ -248,6 +248,7 @@ class OptionsTradingClient:
         if now_time >= self.account.option_call_start_time:
             gainers = self._get_redis_json('top_gainers', [])
             call_candidates = self._filter_candidates(gainers, 'CE')
+            logger.info(f"SCAN_SIGNALS for call option trading ({self.username}): Found {len(call_candidates)} call candidates from top gainers.")
             for stock in call_candidates:
                 symbol = stock.get('symbol')
                 if not symbol:
@@ -285,6 +286,7 @@ class OptionsTradingClient:
         if now_time >= self.account.option_put_start_time:
             losers = self._get_redis_json('top_losers', [])
             put_candidates = self._filter_candidates(losers, 'PE')
+            logger.info(f"SCAN_SIGNALS for put option trading ({self.username}): Found {len(put_candidates)} put candidates from top losers.")
             for stock in put_candidates:
                 symbol = stock.get('symbol')
                 if not symbol:
