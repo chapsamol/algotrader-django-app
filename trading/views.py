@@ -2484,12 +2484,24 @@ def btst_deploy_trade(request):
                 if not ltp:
                     raise Exception("Could not fetch live price for symbol.")
 
-                trade_capital = account.btst_capital
+                trade_capital = account.btst_capital or 0
                 quantity = math.floor(trade_capital / ltp)
                 
                 if quantity == 0:
                     raise Exception("Insufficient capital for BTST trade.")
                 
+                # Step 1: Create a database record with a PENDING_ORDER status
+                trade = BTSTTrade.objects.create(
+                    account=account,
+                    symbol=symbol,
+                    transaction_type='BUY',
+                    quantity=quantity,
+                    status='PENDING_ORDER',
+                    batch=batch
+                )
+                logger.info(f"BTST: Placing order for {account.user.username} qty={quantity} symbol={symbol} (trade_id={trade.id})")
+
+                # Step 2: Place the external order
                 order_id = kite_client.place_order(
                     variety=kite_client.VARIETY_REGULAR,
                     exchange=kite_client.EXCHANGE_NSE,
@@ -2499,20 +2511,26 @@ def btst_deploy_trade(request):
                     product=kite_client.PRODUCT_CNC,
                     order_type=kite_client.ORDER_TYPE_MARKET
                 )
+
+                # Step 3: Update the trade record with the order ID and new status
+                trade.entry_order_id = order_id
+                trade.status = 'PENDING_ENTRY'
+                trade.save(update_fields=['entry_order_id', 'status'])
                 
-                with transaction.atomic():
-                    BTSTTrade.objects.create(
-                        account=account,
-                        symbol=symbol,
-                        transaction_type='BUY',
-                        quantity=quantity,
-                        status='PENDING_ENTRY',
-                        entry_order_id=order_id,
-                        batch=batch
-                    )
+                logger.info(f"BTST: Order placed for {account.user.username}. order_id={order_id}, trade_id={trade.id}")
                 success_list.append(f"Trade for {account.user.username} placed. Order ID: {order_id}")
+
             except Exception as e:
+                # If an error occurs, try to update the trade status to FAILED
+                try:
+                    if 'trade' in locals() and trade.id:
+                        trade.status = 'FAILED'
+                        trade.save(update_fields=['status'])
+                except Exception:
+                    logger.exception("Failed to update trade status to FAILED")
+
                 error_list.append(f"Failed for {account.user.username}: {e}")
+                logger.exception(f"BTST: Error while placing trade for {account.user.username}: {e}")
         
         message = f"BTST Deploy for {symbol} to batch {batch.name} complete. Successes: {len(success_list)}, Failures: {len(error_list)}."
         logger.info(f"BTST: {message}")
@@ -2611,24 +2629,33 @@ def reconcile_btst_trades_command():
             # Use a flag to prevent further processing if the trade is found
             trade_reconciled = False
 
-            # First, check positions for intraday trades
-            positions_data = kite_client.positions().get('positions', [])
-            for position in positions_data:
-                if position.get('tradingsymbol') == trade.symbol and position.get('quantity') == trade.quantity:
+            # Fetch all positions and holdings to check all possible locations
+            positions_data = kite_client.positions()
+            
+            # The correct keys from Kite's API are 'day' and 'net'
+            intraday_positions = positions_data.get('day', [])
+            holdings_data = positions_data.get('net', [])
+            
+            logger.info(f"Checking for trade {trade.symbol} with quantity {trade.quantity}...")
+            
+            # First, check intraday positions for Day T trades
+            for position in intraday_positions:
+                if (position.get('tradingsymbol') == trade.symbol and 
+                    position.get('quantity') == trade.quantity):
+                    
                     trade.status = 'OPEN'
                     trade.filled_quantity = position.get('quantity')
                     trade.entry_price = position.get('average_price')
                     trade.entry_time = timezone.now()
                     trade.save()
-                    logger.info(f"Reconciled trade {trade.id} for {trade.symbol} found in positions. Status updated to OPEN.")
+                    logger.info(f"Reconciled trade {trade.id} found in intraday positions. Status updated to OPEN.")
                     trade_reconciled = True
                     break
             
             if trade_reconciled:
                 continue
 
-            # If not found in positions, check holdings for delivery trades
-            holdings_data = kite_client.positions().get('holdings', [])
+            # If not found in positions, check holdings for Day T+1 trades
             for holding in holdings_data:
                 if holding.get('tradingsymbol') == trade.symbol and holding.get('quantity') == trade.quantity:
                     trade.status = 'OPEN'
@@ -2636,14 +2663,14 @@ def reconcile_btst_trades_command():
                     trade.entry_price = holding.get('average_price')
                     trade.entry_time = timezone.now()
                     trade.save()
-                    logger.info(f"Reconciled trade {trade.id} for {trade.symbol} found in holdings. Status updated to OPEN.")
+                    logger.info(f"Reconciled trade {trade.id} found in holdings. Status updated to OPEN.")
                     trade_reconciled = True
                     break
-
+            
             if trade_reconciled:
                 continue
-            
-            # Final fallback: Check order history for quick updates (for when positions/holdings lag)
+
+            # Fallback: Check order history for a 'COMPLETE' status
             order_data = kite_client.order_history(order_id=trade.entry_order_id)
             if order_data and order_data[0]['status'] == 'COMPLETE':
                 trade.status = 'OPEN'
@@ -2651,7 +2678,7 @@ def reconcile_btst_trades_command():
                 trade.entry_price = order_data[0]['average_price']
                 trade.entry_time = timezone.now()
                 trade.save()
-                logger.info(f"Reconciled trade {trade.id} for {trade.symbol} via order history. Status updated to OPEN.")
+                logger.info(f"Reconciled trade {trade.id} via order history. Status updated to OPEN.")
                 
         except Exception as e:
             logger.error(f"Error during reconciliation of entry trade {trade.id}: {e}", exc_info=True)
