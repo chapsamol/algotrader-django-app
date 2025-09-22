@@ -196,7 +196,6 @@ class TradingClient:
                         top_gaining_sector_names = {s['symbol'] for s in top_sectors[:self.account.top_n_sectors]}
                         
                         gainer_candidates = [g for g in gainer_candidates if g.get('sector') in top_gaining_sector_names]
-                        logger.info(f"ALGO ({self.account.user.username}): Populated gainer watchlist with Sectorial filter ({len(gainer_candidates)} stocks): {[g['symbol'] for g in gainer_candidates]}")
 
                     pipe = redis_client.pipeline()
                     pipe.delete(self.gainer_watchlist_key)
