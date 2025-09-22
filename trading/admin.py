@@ -426,7 +426,7 @@ class UserSummaryAdmin(admin.ModelAdmin):
 
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
-    list_display = ('user', 'account_name', 'is_master', 'is_retest_active', 'is_btst_active', 'algotrading_expiry')
+    list_display = ('user', 'account_name', 'is_master', 'is_retest_active', 'is_btst_active', 'algotrading_expiry','is_option_trading_active')
     list_filter = ('is_master', 'is_algotrading_active', 'is_option_trading_active', 'is_retest_active', 'is_btst_active')
     search_fields = ('user__username', 'account_name')
     change_form_template = 'admin/trading/account/change_form.html'
