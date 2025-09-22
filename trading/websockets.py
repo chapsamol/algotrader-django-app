@@ -121,67 +121,6 @@ def _sanitize_for_json(obj):
     except Exception:
         return str(obj)
 
-
-# -----------------------
-# Historical helper for previous trading day OHLC
-# -----------------------
-def _fetch_historical_data_for_day(kite, instruments):
-    """
-    Build a mapping: {symbol: {'open':, 'high':, 'low':, 'close':, 'timestamp': ISO}}
-    using 5-minute historical candles across previous trading day (09:15 IST -> 15:30 IST).
-    This helper is called at cache time and may be rate/time intensive.
-    """
-    result = {}
-    try:
-        today_ist = datetime.now(IST).date()
-        prev_day = today_ist - timedelta(days=1)
-        while prev_day.weekday() >= 5:
-            prev_day -= timedelta(days=1)
-
-        from_time_ist = IST.localize(datetime.combine(prev_day, datetime_time(9, 15)))
-        to_time_ist = IST.localize(datetime.combine(prev_day, datetime_time(15, 30)))
-        from_time_utc = from_time_ist.astimezone(timezone.utc)
-        to_time_utc = to_time_ist.astimezone(timezone.utc)
-
-        logger.info(f"WEBSOCKET_CACHE: Fetching prev-day candles for {prev_day.isoformat()} ({from_time_utc.isoformat()} -> {to_time_utc.isoformat()})")
-
-        symbol_to_token = {inst['tradingsymbol']: inst['instrument_token'] for inst in instruments}
-
-        for symbol, token in symbol_to_token.items():
-            try:
-                # Try to fetch 5min candles; if fails skip that symbol
-                candles = []
-                try:
-                    candles = kite.historical_data(token, from_time_utc, to_time_utc, "5minute") or []
-                except Exception as e:
-                    logger.debug(f"WEBSOCKET_CACHE: historical_data(5min) failed for {symbol}: {e}")
-
-                if not candles:
-                    continue
-
-                day_open = candles[0].get('open')
-                day_close = candles[-1].get('close')
-                highs = [c.get('high') for c in candles if 'high' in c]
-                lows = [c.get('low') for c in candles if 'low' in c]
-                day_high = max(highs) if highs else None
-                day_low = min(lows) if lows else None
-                raw_ts = candles[-1].get('date') if isinstance(candles[-1], dict) else None
-                iso_ts = _normalize_timestamp_to_iso(raw_ts)
-
-                result[symbol] = {
-                    'open': day_open,
-                    'high': day_high,
-                    'low': day_low,
-                    'close': day_close,
-                    'timestamp': iso_ts,
-                }
-            except Exception as e:
-                logger.debug(f"WEBSOCKET_CACHE: skipped {symbol} due to: {e}")
-    except Exception:
-        logger.exception("WEBSOCKET_CACHE: Failed fetching historical day data.")
-    return result
-
-
 # -----------------------
 # Cache builder (retry-protected)
 # -----------------------
@@ -229,11 +168,11 @@ def cache_instruments_for_day():
         except Exception as e:
             logger.warning(f"WEBSOCKET_CACHE: kite.quote() failed: {e}")
 
-    previous_day_ohlc = _fetch_historical_data_for_day(kite, all_instruments)
+    # Historical data fetching removed as per request
+    previous_day_data = {}
 
     instrument_map = {}
     circuit_limits = {}
-    previous_day_data = previous_day_ohlc or {}
 
     for inst in all_instruments:
         try:
@@ -549,11 +488,12 @@ class LiveTickerManager:
             logger.warning("WEBSOCKET: Instrument map not found. Attempting to build it now...")
             try:
                 cache_instruments_for_day()
-                if not self._load_instruments_from_cache():
-                    logger.critical("WEBSOCKET: CRITICAL FAILURE. Could not build or load instrument cache.")
-                    return
             except Exception:
                 logger.exception("WEBSOCKET: CRITICAL FAILURE during cache rebuild.")
+                return
+
+            if not self._load_instruments_from_cache():
+                logger.critical("WEBSOCKET: CRITICAL FAILURE. Could not build or load instrument cache.")
                 return
 
         while True:
