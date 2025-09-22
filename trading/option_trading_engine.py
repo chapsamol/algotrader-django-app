@@ -236,7 +236,7 @@ class OptionsTradingClient:
         ot_logger.info(f"RUN_LOOP ({self.username}): Thread stopped.")
         
     def scan_for_new_trade_signals(self, live_ohlc_data, circuit_limits):
-        live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
+        # live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
         fno_stocks = set(getattr(settings, 'SIMULATION_FNO_STOCKS', []))
         traded_today = self._get_redis_set(self.traded_symbols_key)
         now_time = datetime.now(IST).time()
