@@ -2433,6 +2433,32 @@ def btst_add_member_to_batch(request):
     except Exception as e:
         logger.error(f"BTST: Error adding member to batch: {e}", exc_info=True)
         return JsonResponse({'status': 'error', 'message': 'An internal server error occurred.'}, status=500)
+        
+@login_required
+@user_passes_test(is_superuser_only)
+@require_POST
+def btst_remove_member_from_batch(request):
+    try:
+        data = json.loads(request.body)
+        batch_id = data.get('batch_id')
+        user_id = data.get('user_id')
+        
+        if not batch_id or not user_id:
+            return JsonResponse({'status': 'error', 'message': 'Batch ID and User ID are required.'}, status=400)
+            
+        batch = get_object_or_404(UserBatch, id=batch_id)
+        user = get_object_or_404(User, id=user_id)
+        
+        batch.members.remove(user)
+        logger.info(f"BTST: Removed user {user.username} from batch {batch.name}")
+        return JsonResponse({'status': 'success', 'message': f'User {user.username} removed from batch {batch.name}.'}, status=200)
+
+    except json.JSONDecodeError:
+        return JsonResponse({'status': 'error', 'message': 'Invalid JSON in request body.'}, status=400)
+    except Exception as e:
+        logger.error(f"BTST: Error removing member from batch: {e}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': 'An internal server error occurred.'}, status=500)
+
 
 @login_required
 @user_passes_test(is_superuser_only)
@@ -2476,6 +2502,7 @@ def btst_deploy_trade(request):
         success_list, error_list = [], []
         
         for account in batch_members_accounts:
+            trade = None # Initialize trade variable
             try:
                 kite_client = get_kite(account)
                 
@@ -2491,31 +2518,32 @@ def btst_deploy_trade(request):
                     raise Exception("Insufficient capital for BTST trade.")
                 
                 # Step 1: Create a database record with a PENDING_ORDER status
-                trade = BTSTTrade.objects.create(
-                    account=account,
-                    symbol=symbol,
-                    transaction_type='BUY',
-                    quantity=quantity,
-                    status='PENDING_ORDER',
-                    batch=batch
-                )
-                logger.info(f"BTST: Placing order for {account.user.username} qty={quantity} symbol={symbol} (trade_id={trade.id})")
+                with transaction.atomic():
+                    trade = BTSTTrade.objects.create(
+                        account=account,
+                        symbol=symbol,
+                        transaction_type='BUY',
+                        quantity=quantity,
+                        status='PENDING_ORDER',
+                        batch=batch
+                    )
+                    logger.info(f"BTST: Placing order for {account.user.username} qty={quantity} symbol={symbol} (trade_id={trade.id})")
 
-                # Step 2: Place the external order
-                order_id = kite_client.place_order(
-                    variety=kite_client.VARIETY_REGULAR,
-                    exchange=kite_client.EXCHANGE_NSE,
-                    tradingsymbol=symbol,
-                    transaction_type=kite_client.TRANSACTION_TYPE_BUY,
-                    quantity=quantity,
-                    product=kite_client.PRODUCT_CNC,
-                    order_type=kite_client.ORDER_TYPE_MARKET
-                )
+                    # Step 2: Place the external order
+                    order_id = kite_client.place_order(
+                        variety=kite_client.VARIETY_REGULAR,
+                        exchange=kite_client.EXCHANGE_NSE,
+                        tradingsymbol=symbol,
+                        transaction_type=kite_client.TRANSACTION_TYPE_BUY,
+                        quantity=quantity,
+                        product=kite_client.PRODUCT_CNC,
+                        order_type=kite_client.ORDER_TYPE_MARKET
+                    )
 
-                # Step 3: Update the trade record with the order ID and new status
-                trade.entry_order_id = order_id
-                trade.status = 'PENDING_ENTRY'
-                trade.save(update_fields=['entry_order_id', 'status'])
+                    # Step 3: Update the trade record with the order ID and new status
+                    trade.entry_order_id = order_id
+                    trade.status = 'PENDING_ENTRY'
+                    trade.save(update_fields=['entry_order_id', 'status'])
                 
                 logger.info(f"BTST: Order placed for {account.user.username}. order_id={order_id}, trade_id={trade.id}")
                 success_list.append(f"Trade for {account.user.username} placed. Order ID: {order_id}")
@@ -2523,7 +2551,7 @@ def btst_deploy_trade(request):
             except Exception as e:
                 # If an error occurs, try to update the trade status to FAILED
                 try:
-                    if 'trade' in locals() and trade.id:
+                    if trade and trade.id:
                         trade.status = 'FAILED'
                         trade.save(update_fields=['status'])
                 except Exception:
@@ -2549,18 +2577,60 @@ def btst_deploy_trade(request):
 @require_POST
 def btst_square_off_trade(request):
     data = json.loads(request.body)
-    symbol = data.get('symbol')
-    batch_id = data.get('batch_id')
+    trade_id = data.get('trade_id')
 
-    if not symbol or not batch_id:
-        return JsonResponse({'status': 'error', 'message': 'Symbol and Batch ID are required.'}, status=400)
+    if not trade_id:
+        return JsonResponse({'status': 'error', 'message': 'Trade ID is required.'}, status=400)
     
     try:
-        batch = get_object_or_404(UserBatch, id=batch_id)
-        trades_to_close = BTSTTrade.objects.filter(symbol=symbol, batch=batch, status='OPEN')
+        trade = get_object_or_404(BTSTTrade, id=trade_id)
+        
+        if trade.status != 'OPEN':
+             return JsonResponse({'status': 'warning', 'message': f'Trade {trade.id} is not open and cannot be squared off.'}, status=200)
+
+        kite_client = get_kite(trade.account)
+        if not kite_client:
+            raise Exception(f"Account for {trade.account.user.username} not connected.")
+
+        order_id = kite_client.place_order(
+            variety=kite_client.VARIETY_REGULAR,
+            exchange=kite_client.EXCHANGE_NSE,
+            tradingsymbol=trade.symbol,
+            transaction_type=kite_client.TRANSACTION_TYPE_SELL,
+            quantity=trade.filled_quantity,
+            product=kite_client.PRODUCT_CNC,
+            order_type=kite_client.ORDER_TYPE_MARKET
+        )
+        
+        with transaction.atomic():
+            trade.status = 'PENDING_EXIT'
+            trade.exit_order_id = order_id
+            trade.save()
+        
+        message = f"Square off order for trade {trade.id} placed successfully. Order ID: {order_id}."
+        logger.info(f"BTST: {message}")
+        return JsonResponse({'status': 'ok', 'message': message})
+
+    except Exception as e:
+        logger.error(f"BTST: Critical error during individual square off: {e}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': 'Internal server error during square off.'}, status=500)
+
+
+@login_required
+@user_passes_test(is_superuser_only)
+@require_POST
+def btst_square_off_all_symbol_trades(request):
+    data = json.loads(request.body)
+    symbol = data.get('symbol')
+
+    if not symbol:
+        return JsonResponse({'status': 'error', 'message': 'Symbol is required.'}, status=400)
+    
+    try:
+        trades_to_close = BTSTTrade.objects.filter(symbol=symbol, status='OPEN')
         
         if not trades_to_close.exists():
-            return JsonResponse({'status': 'ok', 'message': f'No open BTST positions for {symbol} in batch {batch.name}.'})
+            return JsonResponse({'status': 'ok', 'message': f'No open BTST positions for {symbol}.'})
 
         success_count, error_list = 0, []
         
@@ -2587,9 +2657,9 @@ def btst_square_off_trade(request):
                 
                 success_count += 1
             except Exception as e:
-                error_list.append(f"Failed for {trade.account.user.username}: {e}")
+                error_list.append(f"Failed for user {trade.account.user.username}, trade {trade.id}: {e}")
         
-        message = f"Square off for {symbol} in batch {batch.name} complete. Successes: {success_count}, Failures: {len(error_list)}."
+        message = f"Bulk square off for {symbol} complete. Successes: {success_count}, Failures: {len(error_list)}."
         logger.info(f"BTST: {message}")
 
         if error_list:
@@ -2597,8 +2667,9 @@ def btst_square_off_trade(request):
         return JsonResponse({'status': 'ok', 'message': message})
 
     except Exception as e:
-        logger.error(f"BTST: Critical error during square off: {e}", exc_info=True)
-        return JsonResponse({'status': 'error', 'message': 'Internal server error during square off.'}, status=500)
+        logger.error(f"BTST: Critical error during bulk square off: {e}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': 'Internal server error during bulk square off.'}, status=500)
+
 
 @login_required
 @user_passes_test(is_superuser_only)
@@ -2606,7 +2677,7 @@ def btst_square_off_trade(request):
 def btst_get_open_positions(request):
     try:
         # Fetch trades that are either pending entry or open
-        open_positions = BTSTTrade.objects.filter(status__in=['OPEN', 'PENDING_ENTRY']).values(
+        open_positions = BTSTTrade.objects.filter(status__in=['OPEN', 'PENDING_ENTRY', 'PENDING_EXIT']).values(
             'id', 'symbol', 'quantity', 'filled_quantity', 'entry_price', 'status', 'batch_id', 'batch__name', 'entry_time'
         )
         return JsonResponse({'trades': list(open_positions)})
@@ -2620,68 +2691,64 @@ def reconcile_btst_trades_command():
     # Reconciliation for Pending Entries
     pending_entries = BTSTTrade.objects.filter(status='PENDING_ENTRY')
     for trade in pending_entries:
+        kite_client = None # Initialize client outside try block
         try:
             kite_client = get_kite(trade.account)
             if not kite_client:
                 logger.error(f"Kite client not initialized for user {trade.account.user.username}. Skipping entry reconciliation.")
                 continue
             
-            # Use a flag to prevent further processing if the trade is found
             trade_reconciled = False
+            
+            # Use a retry loop to handle API latency
+            for i in range(3): # Attempt up to 3 times
+                try:
+                    positions_data = kite_client.positions()
+                    intraday_positions = positions_data.get('day', [])
+                    net_positions = positions_data.get('net', [])
 
-            # Fetch all positions and holdings to check all possible locations
-            positions_data = kite_client.positions()
-            
-            # The correct keys from Kite's API are 'day' and 'net'
-            intraday_positions = positions_data.get('day', [])
-            holdings_data = positions_data.get('net', [])
-            
-            logger.info(f"Checking for trade {trade.symbol} with quantity {trade.quantity}...")
-            
-            # First, check intraday positions for Day T trades
-            for position in intraday_positions:
-                if (position.get('tradingsymbol') == trade.symbol and 
-                    position.get('quantity') == trade.quantity):
+                    all_positions = intraday_positions + net_positions
                     
-                    trade.status = 'OPEN'
-                    trade.filled_quantity = position.get('quantity')
-                    trade.entry_price = position.get('average_price')
-                    trade.entry_time = timezone.now()
-                    trade.save()
-                    logger.info(f"Reconciled trade {trade.id} found in intraday positions. Status updated to OPEN.")
-                    trade_reconciled = True
-                    break
-            
-            if trade_reconciled:
-                continue
-
-            # If not found in positions, check holdings for Day T+1 trades
-            for holding in holdings_data:
-                if holding.get('tradingsymbol') == trade.symbol and holding.get('quantity') == trade.quantity:
-                    trade.status = 'OPEN'
-                    trade.filled_quantity = holding.get('quantity')
-                    trade.entry_price = holding.get('average_price')
-                    trade.entry_time = timezone.now()
-                    trade.save()
-                    logger.info(f"Reconciled trade {trade.id} found in holdings. Status updated to OPEN.")
-                    trade_reconciled = True
-                    break
+                    logger.info(f"Attempt {i+1} for trade {trade.id}: Checking for symbol {trade.symbol} in positions and holdings...")
+                    
+                    for position in all_positions:
+                        if (position.get('tradingsymbol') == trade.symbol and 
+                            position.get('quantity') == trade.quantity):
+                            
+                            trade.status = 'OPEN'
+                            trade.filled_quantity = position.get('quantity')
+                            trade.entry_price = position.get('average_price')
+                            trade.entry_time = timezone.now()
+                            trade.save()
+                            logger.info(f"SUCCESS: Trade {trade.id} reconciled. Found in positions. Status updated to OPEN.")
+                            trade_reconciled = True
+                            break # Exit inner position loop
+                    
+                    if trade_reconciled:
+                        break # Exit retry loop
+                except Exception as e:
+                    logger.warning(f"Reconciliation attempt {i+1} failed for trade {trade.id}: {e}. Retrying in 5 seconds...")
+                    time.sleep(5)
             
             if trade_reconciled:
                 continue
 
             # Fallback: Check order history for a 'COMPLETE' status
-            order_data = kite_client.order_history(order_id=trade.entry_order_id)
-            if order_data and order_data[0]['status'] == 'COMPLETE':
-                trade.status = 'OPEN'
-                trade.filled_quantity = order_data[0]['filled_quantity']
-                trade.entry_price = order_data[0]['average_price']
-                trade.entry_time = timezone.now()
-                trade.save()
-                logger.info(f"Reconciled trade {trade.id} via order history. Status updated to OPEN.")
+            try:
+                order_data = kite_client.order_history(order_id=trade.entry_order_id)
+                # Check if the last entry in the order history list is "COMPLETE"
+                if order_data and order_data[-1].get('status') == 'COMPLETE':
+                    trade.status = 'OPEN'
+                    trade.filled_quantity = order_data[-1].get('filled_quantity')
+                    trade.entry_price = order_data[-1].get('average_price')
+                    trade.entry_time = timezone.now()
+                    trade.save()
+                    logger.info(f"SUCCESS: Trade {trade.id} reconciled via order history. Status updated to OPEN.")
+            except Exception as e:
+                 logger.error(f"Error checking order history for trade {trade.id}: {e}", exc_info=True)
                 
         except Exception as e:
-            logger.error(f"Error during reconciliation of entry trade {trade.id}: {e}", exc_info=True)
+            logger.error(f"Critical error during reconciliation of entry trade {trade.id}: {e}", exc_info=True)
 
     # Reconciliation for Pending Exits
     pending_exits = BTSTTrade.objects.filter(status='PENDING_EXIT')
@@ -2698,18 +2765,18 @@ def reconcile_btst_trades_command():
                 logger.warning(f"Exit Order ID {trade.exit_order_id} not found for user {trade.account.user.username}. Skipping.")
                 continue
 
-            order_status = order_data[0]['status']
+            order_status = order_data[-1].get('status')
             if order_status == 'COMPLETE':
                 trade.status = 'CLOSED'
-                trade.exit_price = order_data[0]['average_price']
+                trade.exit_price = order_data[-1].get('average_price')
                 trade.exit_time = timezone.now()
                 trade.save()
-                logger.info(f"Trade {trade.id} for {trade.symbol} successfully squared off and closed.")
+                logger.info(f"SUCCESS: Trade {trade.id} for {trade.symbol} successfully squared off and closed.")
             elif order_status == 'REJECTED':
                 trade.status = 'OPEN'
                 trade.exit_order_id = None
                 trade.save()
-                logger.warning(f"Exit order for trade {trade.id} was rejected. Status reverted to OPEN.")
+                logger.warning(f"WARNING: Exit order for trade {trade.id} was rejected. Status reverted to OPEN.")
         except Exception as e:
             logger.error(f"Error during reconciliation of exit trade {trade.id}: {e}", exc_info=True)
 

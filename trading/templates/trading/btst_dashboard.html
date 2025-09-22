@@ -76,13 +76,12 @@
                             </select>
                         </div>
                         <button id="deploy-trade-btn" class="btn btn-primary mt-3">Deploy Trade to Batch</button>
-                        <div id="deployment-status" class="mt-2"></div>
                     </div>
                 </div>
                 
                 <div class="card mt-4">
                     <h3 class="card-header">Live Trade Log</h3>
-                    <button id="reconcile-trades-btn" class="btn btn-secondary btn-sm">Reconcile Now</button>
+                    <button id="reconcile-btn" class="btn btn-secondary btn-sm">Reconcile Now</button>
                     <div class="log-container">
                         <ul id="trade-log">
                             <!-- Live log messages will be appended here by JS -->
@@ -90,18 +89,30 @@
                     </div>
                 </div>
 
+                <!-- NEW: Card for Bulk Square Off -->
                 <div class="card mt-4">
-                    <h3 class="card-header">Open BTST Positions</h3>
-                    <div id="open-positions-container" class="positions-container">
-                        <p class="empty-state">No open positions to display.</p>
-                        <!-- Open positions will be listed here with square-off buttons -->
+                    <h3 class="card-header">Bulk Square Off Trades</h3>
+                    <div class="form-group">
+                        <label for="bulk-square-off-symbol-select">Select Symbol to Square Off All:</label>
+                        <select id="bulk-square-off-symbol-select">
+                            <option value="">-- Select a Symbol --</option>
+                        </select>
                     </div>
+                    <button id="bulk-square-off-btn" class="btn btn-danger mt-3">Square Off All Trades for Symbol</button>
                 </div>
 
+                <!-- NEW: Section for Pending Trades -->
                 <div class="card mt-4">
                     <h3 class="card-header">Pending BTST Trades</h3>
-                    <div id="pending-trades-container" class="positions-container">
-                        <p class="empty-state">No pending trades to display.</p>
+                    <div id="pending-positions-container">
+                        <p class="empty-state">No pending positions to display.</p>
+                    </div>
+                </div>
+                
+                <div class="card mt-4">
+                    <h3 class="card-header">Open BTST Positions</h3>
+                    <div id="open-positions-container">
+                        <p class="empty-state">No open positions to display.</p>
                     </div>
                 </div>
             </div>
@@ -124,7 +135,7 @@
             <div class="modal-content">
                 <h2 class="modal-title">Manage Members for <span id="managed-batch-name"></span></h2>
                 <div class="user-list-container">
-                    <h4>Add Users</h4>
+                    <h4>Add/Remove Users</h4>
                     <ul id="all-users-list">
                         <!-- All non-superuser users will be listed here by JS -->
                     </ul>

@@ -10,11 +10,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const deploySymbolSelect = document.getElementById('deploy-symbol-select');
     const deployBatchSelect = document.getElementById('deploy-batch-select');
     const deployTradeBtn = document.getElementById('deploy-trade-btn');
-    const deploymentStatusDiv = document.getElementById('deployment-status');
     const tradeLogContainer = document.getElementById('trade-log');
     const openPositionsContainer = document.getElementById('open-positions-container');
-    const pendingTradesContainer = document.getElementById('pending-trades-container');
-    const reconcileTradesBtn = document.getElementById('reconcile-trades-btn');
+    const pendingPositionsContainer = document.getElementById('pending-positions-container');
+    const reconcileBtn = document.getElementById('reconcile-btn');
+    const bulkSquareOffSymbolSelect = document.getElementById('bulk-square-off-symbol-select');
+    const bulkSquareOffBtn = document.getElementById('bulk-square-off-btn');
+
 
     // --- Modals ---
     const createBatchModal = document.getElementById('create-batch-modal');
@@ -32,27 +34,28 @@ document.addEventListener('DOMContentLoaded', function() {
         search: '/api/btst/search_symbols/',
         batches: '/api/btst/batches/',
         addMember: '/api/btst/batches/add_member/',
+        removeMember: '/api/btst/batches/remove_member/', // New API endpoint
         deploy: '/api/btst/deploy/',
         squareOff: '/api/btst/square_off/',
+        squareOffAll: '/api/btst/square_off_all/', // New API endpoint
         openPositions: '/api/btst/open_positions/',
         allUsers: '/api/all_users/',
         reconcile: '/api/btst/reconcile/',
-        log: '/api/btst/log/'
+        logs: '/api/btst/logs/'
     };
 
     // --- Global State ---
     let watchlist = [];
     let batches = [];
-    let openTrades = [];
-    let pendingTrades = [];
+    let openPositions = [];
     let allUsers = [];
     let currentBatchId = null;
 
     // --- Utility Functions ---
     const handleApiResponse = async (response) => {
         const data = await response.json();
-        // The logging is now handled by the server, so we don't log here
-        if (response.ok || response.status === 207) {
+        if (response.ok) {
+            handleLog(data.message, data.status);
             return data;
         } else {
             handleLog(`API Error: ${data.message}`, 'error');
@@ -61,52 +64,41 @@ document.addEventListener('DOMContentLoaded', function() {
     };
 
     const handleLog = async (message, status = 'info') => {
-        try {
-            await fetch(api.log, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken
-                },
-                body: JSON.stringify({ message, status })
-            });
-        } catch (error) {
-            console.error("Failed to save log to server:", error);
-        }
-        // Also render it to the DOM immediately for real-time feedback
-        renderLogToDOM({ message, status, timestamp: new Date().toISOString() });
-    };
-    
-    const renderLogToDOM = (logItem) => {
-        const li = document.createElement('li');
-        const timestamp = new Date(logItem.timestamp).toLocaleTimeString();
-        let statusClass = '';
-        if (logItem.status === 'success') {
-            statusClass = 'log-success';
-        } else if (logItem.status === 'error') {
-            statusClass = 'log-error';
-        } else if (logItem.status === 'warning') {
-            statusClass = 'log-warning';
-        }
-        li.innerHTML = `<span class="log-timestamp">[${timestamp}]</span> <span class="log-status ${statusClass}">${logItem.status.toUpperCase()}</span>: ${logItem.message}`;
-        tradeLogContainer.appendChild(li);
-        tradeLogContainer.scrollTop = tradeLogContainer.scrollHeight;
+        const payload = { message, status };
+        await fetch(api.logs, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken
+            },
+            body: JSON.stringify(payload)
+        });
+        await fetchLogs(); // Immediately refresh the logs
     };
 
-    const fetchAllLogs = async () => {
-        try {
-            const response = await fetch(api.log);
-            if (response.ok) {
-                const data = await response.json();
-                tradeLogContainer.innerHTML = ''; // Clear existing logs before rendering
-                data.logs.forEach(log => renderLogToDOM(log));
-            }
-        } catch (error) {
-            console.error("Failed to fetch logs:", error);
+    const fetchLogs = async () => {
+        const response = await fetch(api.logs);
+        const data = await response.json();
+        if (response.ok) {
+            tradeLogContainer.innerHTML = '';
+            data.logs.forEach(log => {
+                const logItem = document.createElement('li');
+                let statusClass = '';
+                if (log.status === 'success') {
+                    statusClass = 'log-success';
+                } else if (log.status === 'error') {
+                    statusClass = 'log-error';
+                } else if (log.status === 'warning') {
+                    statusClass = 'log-warning';
+                }
+                const timestamp = new Date(log.timestamp).toLocaleTimeString();
+                logItem.innerHTML = `<span class="log-timestamp">[${timestamp}]</span> <span class="log-status ${statusClass}">${log.status.toUpperCase()}</span>: ${log.message}`;
+                tradeLogContainer.appendChild(logItem);
+            });
+            tradeLogContainer.scrollTop = tradeLogContainer.scrollHeight;
         }
     };
-    
-    // Simple debounce function for the search input
+
     const debounce = (func, delay) => {
         let timeoutId;
         return (...args) => {
@@ -206,89 +198,91 @@ document.addEventListener('DOMContentLoaded', function() {
     };
 
     // --- Trade Functions ---
-    const fetchAndRenderTrades = async () => {
+    const fetchOpenPositions = async () => {
         const response = await fetch(api.openPositions);
         const data = await response.json();
         if (response.ok) {
-            openTrades = data.trades.filter(trade => trade.status === 'OPEN');
-            pendingTrades = data.trades.filter(trade => trade.status === 'PENDING_ENTRY');
+            openPositions = data.trades;
             renderOpenPositions();
-            renderPendingTrades();
         } else {
-            handleLog(`Failed to fetch positions: ${data.message}`, 'error');
+            handleLog(`Failed to fetch open positions: ${data.message}`, 'error');
         }
     };
-    
+
     const renderOpenPositions = () => {
+        const openTrades = openPositions.filter(trade => trade.status === 'OPEN');
+        const pendingTrades = openPositions.filter(trade => trade.status === 'PENDING_ENTRY' || trade.status === 'PENDING_EXIT');
+        
+        // Render Open Trades
         openPositionsContainer.innerHTML = '';
         if (openTrades.length > 0) {
-            const table = document.createElement('table');
-            table.classList.add('positions-table');
-            table.innerHTML = `
-                <thead>
-                    <tr>
-                        <th>Symbol</th>
-                        <th>Qty</th>
-                        <th>Entry Price</th>
-                        <th>Batch</th>
-                        <th>Status</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${openTrades.map(trade => `
-                        <tr>
-                            <td>${trade.symbol}</td>
-                            <td>${trade.filled_quantity}</td>
-                            <td>₹${trade.entry_price.toFixed(2)}</td>
-                            <td>${trade.batch__name}</td>
-                            <td><span class="status-open">${trade.status}</span></td>
-                            <td>
-                                <button class="btn btn-danger btn-sm square-off-btn" data-symbol="${trade.symbol}" data-batch-id="${trade.batch_id}">
-                                    <i data-feather="x-circle"></i> Square Off
-                                </button>
-                            </td>
-                        </tr>
-                    `).join('')}
-                </tbody>
-            `;
+            const table = createTradesTable(openTrades, 'open');
             openPositionsContainer.appendChild(table);
         } else {
             openPositionsContainer.innerHTML = '<p class="empty-state">No open positions.</p>';
         }
+
+        // Render Pending Trades
+        pendingPositionsContainer.innerHTML = '';
+        if (pendingTrades.length > 0) {
+            const table = createTradesTable(pendingTrades, 'pending');
+            pendingPositionsContainer.appendChild(table);
+        } else {
+            pendingPositionsContainer.innerHTML = '<p class="empty-state">No pending positions.</p>';
+        }
+
+        // Populate Bulk Square Off Select
+        populateBulkSquareOffSelect(openTrades);
+
         feather.replace();
     };
 
-    const renderPendingTrades = () => {
-        pendingTradesContainer.innerHTML = '';
-        if (pendingTrades.length > 0) {
-            const table = document.createElement('table');
-            table.classList.add('positions-table');
-            table.innerHTML = `
-                <thead>
+    const createTradesTable = (trades, type) => {
+        const table = document.createElement('table');
+        table.classList.add('positions-table');
+        const tableBody = `
+            <thead>
+                <tr>
+                    <th>Symbol</th>
+                    <th>Qty</th>
+                    <th>Entry Price</th>
+                    <th>Batch</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${trades.map(trade => `
                     <tr>
-                        <th>Symbol</th>
-                        <th>Qty</th>
-                        <th>Batch</th>
-                        <th>Status</th>
+                        <td>${trade.symbol}</td>
+                        <td>${trade.filled_quantity || trade.quantity}</td>
+                        <td>${trade.entry_price ? `₹${trade.entry_price.toFixed(2)}` : 'N/A'}</td>
+                        <td>${trade.batch__name}</td>
+                        <td><span class="status-${trade.status.toLowerCase().replace('_', '-')}">${trade.status.replace('_', ' ')}</span></td>
+                        <td>
+                            ${type === 'open' ? `
+                            <button class="btn btn-danger btn-sm square-off-btn" data-trade-id="${trade.id}">
+                                <i data-feather="x-circle"></i> Square Off
+                            </button>
+                            ` : 'Awaiting Reconciliation...'}
+                        </td>
                     </tr>
-                </thead>
-                <tbody>
-                    ${pendingTrades.map(trade => `
-                        <tr>
-                            <td>${trade.symbol}</td>
-                            <td>${trade.quantity}</td>
-                            <td>${trade.batch__name}</td>
-                            <td><span class="status-pending">PENDING</span></td>
-                        </tr>
-                    `).join('')}
-                </tbody>
-            `;
-            pendingTradesContainer.appendChild(table);
-        } else {
-            pendingTradesContainer.innerHTML = '<p class="empty-state">No pending trades.</p>';
-        }
-        feather.replace();
+                `).join('')}
+            </tbody>
+        `;
+        table.innerHTML = tableBody;
+        return table;
+    };
+    
+    const populateBulkSquareOffSelect = (openTrades) => {
+        bulkSquareOffSymbolSelect.innerHTML = '<option value="">-- Select a Symbol --</option>';
+        const uniqueSymbols = [...new Set(openTrades.map(trade => trade.symbol))];
+        uniqueSymbols.forEach(symbol => {
+            const option = document.createElement('option');
+            option.value = symbol;
+            option.textContent = symbol;
+            bulkSquareOffSymbolSelect.appendChild(option);
+        });
     };
 
     // --- Event Listeners ---
@@ -302,11 +296,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 },
                 body: JSON.stringify({ symbol })
             });
-            const data = await handleApiResponse(response);
-            await handleLog(data.message, data.status);
+            await handleApiResponse(response);
             await fetchWatchlist();
             symbolSearchInput.value = '';
-            symbolSearchResults.style.display = 'none'; // Hide dropdown after adding
+            symbolSearchResults.style.display = 'none';
         } else {
             handleLog('Please enter a symbol to add.', 'error');
         }
@@ -328,8 +321,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 },
                 body: JSON.stringify({ symbol })
             });
-            const data = await handleApiResponse(response);
-            await handleLog(data.message, data.status);
+            await handleApiResponse(response);
             await fetchWatchlist();
         }
     });
@@ -342,9 +334,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 method: 'DELETE',
                 headers: { 'X-CSRFToken': csrfToken }
             });
-            const data = await handleApiResponse(response);
-            await handleLog(data.message, data.status);
-            await fetchBatches(); // Re-fetch all batches to update the UI
+            await handleApiResponse(response);
+            await fetchBatches();
         }
         
         const manageBtn = e.target.closest('.manage-members-btn');
@@ -360,7 +351,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const symbol = deploySymbolSelect.value;
         const batchId = deployBatchSelect.value;
         if (symbol && batchId) {
-            await handleLog(`Deploying trade for ${symbol} to batch ${batchId}...`, 'info');
+            handleLog(`Deploying trade for ${symbol} to batch ${batches.find(b => b.id == batchId).name}...`, 'info');
             const response = await fetch(api.deploy, {
                 method: 'POST',
                 headers: {
@@ -369,11 +360,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 },
                 body: JSON.stringify({ symbol, batch_id: batchId })
             });
-            const data = await handleApiResponse(response);
-            await handleLog(data.message, data.status);
-            // Manually trigger reconciliation and fetch new positions
-            await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
-            await fetchAndRenderTrades();
+            await handleApiResponse(response);
+            await fetchOpenPositions();
         } else {
             handleLog('Please select a symbol and a batch to deploy a trade.', 'error');
         }
@@ -382,31 +370,46 @@ document.addEventListener('DOMContentLoaded', function() {
     openPositionsContainer.addEventListener('click', async (e) => {
         if (e.target.closest('.square-off-btn')) {
             const btn = e.target.closest('.square-off-btn');
-            const symbol = btn.dataset.symbol;
-            const batchId = btn.dataset.batchId;
-            await handleLog(`Squaring off positions for ${symbol} in batch ${batchId}...`, 'info');
+            const tradeId = btn.dataset.tradeId;
+            handleLog(`Squaring off single trade with ID: ${tradeId}...`, 'info');
             const response = await fetch(api.squareOff, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': csrfToken
                 },
-                body: JSON.stringify({ symbol, batch_id: batchId })
+                body: JSON.stringify({ trade_id: tradeId })
             });
-            const data = await handleApiResponse(response);
-            await handleLog(data.message, data.status);
-            // Manually trigger reconciliation and fetch new positions
-            await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
-            await fetchAndRenderTrades();
+            await handleApiResponse(response);
         }
     });
-    
-    reconcileTradesBtn.addEventListener('click', async () => {
-        await handleLog('Manually triggering reconciliation...', 'info');
-        const response = await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
-        const data = await handleApiResponse(response);
-        await handleLog(data.message, 'success');
-        await fetchAndRenderTrades();
+
+    bulkSquareOffBtn.addEventListener('click', async () => {
+        const symbol = bulkSquareOffSymbolSelect.value;
+        if (symbol) {
+            handleLog(`Initiating bulk square off for all open trades of symbol: ${symbol}...`, 'warning');
+            const response = await fetch(api.squareOffAll, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ symbol })
+            });
+            await handleApiResponse(response);
+        } else {
+            handleLog('Please select a symbol for bulk square off.', 'error');
+        }
+    });
+
+    reconcileBtn.addEventListener('click', async () => {
+        handleLog('Manually triggering reconciliation...', 'info');
+        const response = await fetch(api.reconcile, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': csrfToken }
+        });
+        await handleApiResponse(response);
+        await fetchOpenPositions();
     });
 
     // --- Modal Event Listeners ---
@@ -430,8 +433,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 },
                 body: JSON.stringify({ name })
             });
-            const data = await handleApiResponse(response);
-            await handleLog(data.message, data.status);
+            await handleApiResponse(response);
             await fetchBatches();
             createBatchModal.style.display = 'none';
             newBatchNameInput.value = '';
@@ -446,6 +448,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     allUsersList.addEventListener('click', async (e) => {
         const addBtn = e.target.closest('.add-user-to-batch-btn');
+        const removeBtn = e.target.closest('.remove-user-from-batch-btn');
         if (addBtn) {
             const userId = addBtn.dataset.userId;
             const response = await fetch(api.addMember, {
@@ -457,10 +460,24 @@ document.addEventListener('DOMContentLoaded', function() {
                 body: JSON.stringify({ batch_id: currentBatchId, user_id: userId })
             });
             const data = await handleApiResponse(response);
-            await handleLog(data.message, data.status);
             if (data.status === 'success') {
                 await fetchBatches();
-                renderAllUsers(); 
+                renderAllUsers();
+            }
+        } else if (removeBtn) {
+            const userId = removeBtn.dataset.userId;
+            const response = await fetch(api.removeMember, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': csrfToken
+                },
+                body: JSON.stringify({ batch_id: currentBatchId, user_id: userId })
+            });
+            const data = await handleApiResponse(response);
+            if (data.status === 'success') {
+                await fetchBatches();
+                renderAllUsers();
             }
         }
     });
@@ -480,13 +497,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (user.batches.length > 0) {
                     const batchNames = user.batches.join(', ');
                     userContent += `<span class="user-badge" title="Member of: ${batchNames}">${batchNames}</span>`;
-                    li.classList.add('existing-member');
                 }
                 
                 const buttonContent = isMember 
-                    ? '<span class="text-sm text-gray-500">Already in this batch</span>'
+                    ? `<button class="btn btn-danger btn-sm remove-user-from-batch-btn" data-user-id="${user.id}">
+                          <i data-feather="minus-circle"></i> Remove
+                       </button>`
                     : `<button class="btn btn-primary btn-sm add-user-to-batch-btn" data-user-id="${user.id}">
-                          <i data-feather="plus"></i> Add
+                         <i data-feather="plus"></i> Add
                        </button>`;
 
                 li.innerHTML = `<div class="flex items-center space-x-2">${userContent}</div> ${buttonContent}`;
@@ -550,16 +568,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // --- Initial Data Fetch ---
     const initDashboard = async () => {
-        await fetchAllLogs();
+        await fetchLogs();
         await fetchWatchlist();
         await fetchBatches();
         await fetchAllUsers();
-        await fetchAndRenderTrades(); 
-        
-        // Polling to keep the dashboard updated
+        await fetchOpenPositions();
+
         setInterval(async () => {
-            await fetch(api.reconcile, { method: 'POST', headers: { 'X-CSRFToken': csrfToken } });
-            await fetchAndRenderTrades();
+            await fetchOpenPositions();
         }, 30000); // Poll every 30 seconds
     };
 

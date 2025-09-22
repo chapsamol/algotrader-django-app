@@ -141,23 +141,27 @@ urlpatterns = [
     path('place_manual_fo_trade/', views.place_manual_fo_trade, name='place_manual_fo_trade'),
     path('fo_dashboard/<str:extra_path>/', views.fo_dashboard, name='fo_dashboard_with_path'),
 
-    # --- NEW: BTST Trading Engine URLs ---
-    path('btst_dashboard/', views.btst_dashboard_view, name='btst_dashboard'),
+     path('btst_dashboard/', views.btst_dashboard_view, name='btst_dashboard'),
     path('api/btst/search_symbols/', views.btst_search_symbols, name='btst_search_symbols'),
     
-    # CORRECTED: This consolidates all watchlist operations to a single view
+    # This consolidates all watchlist operations to a single view
     path('api/btst/watchlist/', views.btst_watchlist_api, name='btst_watchlist_api'),
     
-    # CORRECTED: This simplifies the batch management URLs
+    # This simplifies the batch management URLs
     path('api/btst/batches/', views.btst_manage_batches, name='btst_manage_batches'),
     path('api/btst/batches/<int:batch_id>/', views.btst_manage_batches, name='btst_delete_batch'),
     path('api/btst/batches/add_member/', views.btst_add_member_to_batch, name='btst_add_member_to_batch'),
+    path('api/btst/batches/remove_member/', views.btst_remove_member_from_batch, name='btst_remove_member_from_batch'), # New URL for removing members
     
     path('api/btst/deploy/', views.btst_deploy_trade, name='btst_deploy_trade'),
+    
+    # Old and new square-off URLs
     path('api/btst/square_off/', views.btst_square_off_trade, name='btst_square_off_trade'),
+    path('api/btst/square_off_all/', views.btst_square_off_all_symbol_trades, name='btst_square_off_all_symbol_trades'), # New URL for bulk square-off
+    
     path('api/btst/open_positions/', views.btst_get_open_positions, name='btst_get_open_positions'),
     path('api/all_users/', views.get_all_regular_users, name='get_all_regular_users'),
     path('api/btst/reconcile/', views.btst_run_reconciliation, name='btst_run_reconciliation'),
-    path('api/btst/log/', views.btst_log_api, name='btst_log_api'),
+    path('api/btst/logs/', views.btst_log_api, name='btst_log_api'),
 
 ]
