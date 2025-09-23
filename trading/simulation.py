@@ -22,6 +22,9 @@ simulation_thread_manager = {
     "bot_instance": None,
 }
 
+# --- NEW: Tolerance for open/low and open/high differences ---
+OPEN_LOW_HIGH_MAX_DIFF_PCT = 0.0008  # 0.08%
+
 def is_simulation_window_open():
     """Checks if the current time is within the simulation window."""
     ist = pytz.timezone('Asia/Kolkata')
@@ -352,6 +355,7 @@ class SimulationBot:
                     traded_today_raw = self.redis_client.smembers(self.traded_symbols_key)
                     traded_today = {s.decode('utf-8') for s in traded_today_raw}
                     
+                    # Call Option Entry Logic
                     for stock_candidate in gainers:
                         symbol = stock_candidate['symbol']
                         stock_sector = settings.STOCK_INDEX_MAPPING.get(symbol)
@@ -360,8 +364,15 @@ class SimulationBot:
                             real_time_stock_data = live_ohlc_data.get(symbol)
                             if not real_time_stock_data: continue
                             
+                            open_price = real_time_stock_data.get('open', 0)
+                            low_price = real_time_stock_data.get('low', open_price)
                             stock_volume = real_time_stock_data.get('volume', 0)
-                            if real_time_stock_data.get('open') == real_time_stock_data.get('low') and \
+
+                            # Condition 1: Strict open == low OR Condition 2: Open-Low difference within tolerance
+                            open_low_ok = (open_price == low_price) or \
+                                          (open_price > 0 and (open_price - low_price) / open_price <= OPEN_LOW_HIGH_MAX_DIFF_PCT)
+
+                            if open_low_ok and \
                                real_time_stock_data.get('ltp') >= real_time_stock_data.get('high') and \
                                stock_volume > 5000:
                                 
@@ -370,6 +381,7 @@ class SimulationBot:
                                 # Break after placing one trade to prevent multiple entries in one loop cycle
                                 break
                     
+                    # Put Option Entry Logic
                     for stock_candidate in losers:
                         symbol = stock_candidate['symbol']
                         stock_sector = settings.STOCK_INDEX_MAPPING.get(symbol)
@@ -378,8 +390,15 @@ class SimulationBot:
                             real_time_stock_data = live_ohlc_data.get(symbol)
                             if not real_time_stock_data: continue
                             
+                            open_price = real_time_stock_data.get('open', 0)
+                            high_price = real_time_stock_data.get('high', open_price)
                             stock_volume = real_time_stock_data.get('volume', 0)
-                            if real_time_stock_data.get('open') == real_time_stock_data.get('high') and \
+                            
+                            # Condition 1: Strict open == high OR Condition 2: High-Open difference within tolerance
+                            open_high_ok = (open_price == high_price) or \
+                                           (open_price > 0 and (high_price - open_price) / open_price <= OPEN_LOW_HIGH_MAX_DIFF_PCT)
+
+                            if open_high_ok and \
                                real_time_stock_data.get('ltp') <= real_time_stock_data.get('low') and \
                                stock_volume > 5000:
 
