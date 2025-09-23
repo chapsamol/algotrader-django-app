@@ -353,7 +353,8 @@ class SimulationBot:
 
                     fno_stocks = set(settings.SIMULATION_FNO_STOCKS)
                     traded_today_raw = self.redis_client.smembers(self.traded_symbols_key)
-                    traded_today = {s.decode('utf-8') for s in traded_today_raw}
+                    # If elements are bytes, decode; if already str, use as is
+                    traded_today = {s.decode('utf-8') if isinstance(s, bytes) else s for s in traded_today_raw}
                     
                     # Call Option Entry Logic
                     for stock_candidate in gainers:
