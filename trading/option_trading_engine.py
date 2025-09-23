@@ -1007,7 +1007,7 @@ class OptionsTradingClient:
             candidates = [c for c in candidates if 'change' in c and c['change'] < threshold]
             ot_logger.info(
                 f"FILTER ({self.username}): After CE change % filter (<{threshold}%), "
-                f"{len(candidates)} of {original_count} remain."
+                f"{len(candidates)},{candidates} of {original_count} remain."
             )
         else:
             threshold = self.account.option_loser_change_threshold
@@ -1015,7 +1015,7 @@ class OptionsTradingClient:
             candidates = [c for c in candidates if 'change' in c and c['change'] > threshold]
             ot_logger.info(
                 f"FILTER ({self.username}): After PE change % filter (>{threshold}%), "
-                f"{len(candidates)} of {original_count} remain."
+                f"{len(candidates)},{candidates} of {original_count} remain."
             )
 
         return candidates
