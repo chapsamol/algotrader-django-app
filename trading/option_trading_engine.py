@@ -893,7 +893,7 @@ class OptionsTradingClient:
                                         f"Open==High: {open_price==high}, "
                                         f"LTP<=Low: {ltp<=low}, "
                                         f"Vol>2500: {volume>2500}")
-                                            
+
     def initiate_trade(self, stock_data, option_type):
         """Places a new option trade after all conditions are met."""
         underlying_symbol = stock_data['symbol']
