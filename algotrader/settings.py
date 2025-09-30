@@ -135,7 +135,7 @@ CSRF_COOKIE_SECURE = True
 # --- Brute-Force Protection (Axes) ---
 AXES_FAILURE_LIMIT = 5  # Lock out after 5 failed attempts for regular users
 AXES_COOLOFF_TIME = 1  # 1-hour lockout period (check axes docs if you prefer timedelta)
-AXES_LOCKOUT_TEMPLATE = 'trading/registration/lockout.html'
+AXES_LOCKOUT_TEMPLATE = 'registration/lockout.html'
 AXES_RESET_ON_SUCCESS = True
 AXES_CACHE = 'default'
 AXES_ENABLED = True

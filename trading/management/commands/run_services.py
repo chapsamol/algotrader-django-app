@@ -1,7 +1,7 @@
 import logging
 import threading
 from django.core.management.base import BaseCommand
-from django.contrib.auth.models import User # <-- FIX: This import was missing
+from django.contrib.auth.models import User
 from trading.models import Account
 from trading.utils import get_kite
 
@@ -38,7 +38,12 @@ class Command(BaseCommand):
 
         # Define the target function for each service
         services = {
-            "WebSockets": lambda: websockets.start_websocket_thread(master_account),
+            # Starts the original LiveTickerManager (Cash/Index, handles F&O underlying ranking)
+            "WebSockets (Cash/Index)": lambda: websockets.start_websocket_thread(master_account),
+            
+            # --- NEW: Starts the dedicated FnoTickerManager (NFO/Options, handles depth data) ---
+            "WebSockets (F&O)": lambda: websockets.start_fno_websocket_thread(master_account),
+            
             "IV_Scanner": lambda: iv_scanner_main(kite),
             "Backtester": lambda: backtester_main(kite),
             "Simulation": lambda: simulation.start_simulation(master_account.user),

@@ -79,8 +79,15 @@ def home(request):
         return redirect('dashboard')
     return render(request, 'trading/landing_page.html')
 
-
-@ratelimit(key='ip', rate='5/m', block=True)
+def lockout_view(request):
+    """
+    Custom view called by @ratelimit when the limit is exceeded.
+    Renders the lockout page with a proper 429 (Too Many Requests) status code.
+    """
+    # FIX: Correct the template path to include the 'trading/' app directory prefix.
+    return render(request, 'registration/lockout.html', status=429)
+    
+@ratelimit(key='ip', rate='5/m', block=lockout_view)
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard')
@@ -256,7 +263,7 @@ def admin_otp_verify(request):
             messages.error(request, "Invalid OTP token.")
     return render(request, 'registration/admin_otp_verify.html')
 
-@ratelimit(key='ip', rate='5/m', block=True)
+@ratelimit(key='ip', rate='5/m', block=lockout_view)
 def forgot_password_step1(request):
     if request.method == 'POST':
         form = ForgotPasswordStep1Form(request.POST)
@@ -293,6 +300,10 @@ def password_reset_verify_secret(request, token):
                 return redirect('custom_password_reset_confirm', token=token)
             else:
                 return redirect('password_reset_setup_2fa', token=token)
+        else:
+            # The rate limiting on the login page will now handle the lockout.
+            # No need to display error message here explicitly for secret answer failure.
+            pass
     else:
         form = ForgotPasswordSecretAnswerForm(user)
     return render(request, 'registration/password_reset_step2.html', {

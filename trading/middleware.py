@@ -86,7 +86,7 @@ class BlockWordpressScansMiddleware(MiddlewareMixin):
         # 1) Path based blocking
         if self.path_matches_block(request.path):
             logger.warning("Blocked suspicious path request: path=%s ip=%s ua=%s",
-                             request.path, get_client_ip(request), request.META.get("HTTP_USER_AGENT"))
+                           request.path, get_client_ip(request), request.META.get("HTTP_USER_AGENT"))
             return HttpResponseForbidden("Forbidden")
 
         # 2) User-Agent based blocking
@@ -95,7 +95,7 @@ class BlockWordpressScansMiddleware(MiddlewareMixin):
             for pat in self.ua_patterns:
                 if pat.search(ua):
                     logger.warning("Blocked suspicious UA request: path=%s ip=%s ua=%s",
-                                     request.path, get_client_ip(request), ua)
+                                   request.path, get_client_ip(request), ua)
                     return HttpResponseForbidden("Forbidden")
 
         return None
@@ -104,10 +104,10 @@ class BlockWordpressScansMiddleware(MiddlewareMixin):
 class SimpleIpRateLimitMiddleware(MiddlewareMixin):
     """
     Improved IP rate-limiter:
-     - Configurable via settings.IP_RATE_LIMIT (requests, window, block_seconds, cache_prefix)
-     - Applies only to configured paths and methods (defaults to POST /login/)
-     - Skips rate-limiting for authenticated users and optionally for superusers/staff
-     - Returns HTTP 429 with Retry-After header when blocked
+      - Configurable via settings.IP_RATE_LIMIT (requests, window, block_seconds, cache_prefix)
+      - Applies only to configured paths and methods (defaults to POST /login/)
+      - Skips rate-limiting for authenticated users and optionally for superusers/staff
+      - Returns HTTP 429 with Retry-After header when blocked
     IMPORTANT: Use a shared cache backend (Redis) on Heroku for cross-dyno correctness.
     """
 
@@ -275,6 +275,9 @@ class SubscriptionCheckMiddleware:
             reverse('terms_and_conditions'), reverse('privacy_policy'),
             reverse('user_guide'), reverse('api_setup_guide'),reverse('contact'),
             reverse('callback'),reverse('fo_dashboard'),reverse('btst_dashboard'),
+            
+            # CRITICAL ADDITION: Allow access to the lockout page when triggered
+            reverse('lockout'),
         ]
 
         always_allowed_prefixes = [

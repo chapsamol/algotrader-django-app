@@ -25,6 +25,7 @@ urlpatterns = [
     path('admin_login/', views.admin_login, name='admin_login'),
     path('admin_otp_verify/', views.admin_otp_verify, name='admin_otp_verify'),
     path('verify-phrase/', views.admin_secret_phrase_verify_view, name='admin_phrase_verify'),
+    path('lockout/', views.lockout_view, name='lockout'),
 
     
     # --- NEW: Multi-Step Password Reset URLs ---
