@@ -198,7 +198,6 @@ def cache_instruments_for_day():
 				'name': name,
 			}
 
-            # Circuit limits for cash EQs (ensure JSON safe)
             try:
                 if inst.get('instrument_type') == 'EQ':
                     circuit_limits[symbol] = {
