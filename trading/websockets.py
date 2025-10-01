@@ -198,23 +198,15 @@ def cache_instruments_for_day():
 				'name': name,
 			}
 
-			# Circuit limits for cash EQs (ensure JSON safe)
-			try:
-				# if inst.get('instrument_type') == 'EQ' and exchange == 'NSE':
-				# 	upper = inst.get('upper_circuit_limit', None)
-				# 	lower = inst.get('lower_circuit_limit', None)
-				# 	# protect against inf/nan
-				# 	if isinstance(upper, float) and (math.isinf(upper) or math.isnan(upper)):
-				# 		upper = None
-				# 	circuit_limits[symbol] = {'upper': upper, 'lower': lower}
+            # Circuit limits for cash EQs (ensure JSON safe)
+            try:
                 if inst.get('instrument_type') == 'EQ':
-                circuit_limits[symbol] = {
-                    'upper': inst.get('upper_circuit_limit', float('inf')),
-                    'lower': inst.get('lower_circuit_limit', 0)
-                }
-
-			except Exception:
-				pass
+                    circuit_limits[symbol] = {
+                        'upper': inst.get('upper_circuit_limit', float('inf')),
+                        'lower': inst.get('lower_circuit_limit', 0)
+                    }
+            except Exception:
+                pass
 
 			if full_symbol in initial_quotes:
 				quote = initial_quotes[full_symbol] or {}
