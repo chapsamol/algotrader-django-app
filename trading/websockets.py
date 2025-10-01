@@ -93,89 +93,89 @@ def get_instrument_map_from_cache():
 
 
 def cache_instruments_for_day():
-	"""
-	Fetch and store all NSE & NFO instruments into Redis with enriched metadata.
-	Improved: robust instrument_type normalization, expiry isoformat, strike numeric.
-	(Original implementation retained here)
-	"""
-	logger.info("WEBSOCKET_CACHE: Starting daily unified instrument caching process...")
-	try:
-		master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
-		if not master_account:
-			logger.error("WEBSOCKET_CACHE: No master account found.")
-			return
+    """
+    Fetch and store all NSE & NFO instruments into Redis with enriched metadata.
+    Improved: robust instrument_type normalization, expiry isoformat, strike numeric.
+    (Original implementation retained here)
+    """
+    logger.info("WEBSOCKET_CACHE: Starting daily unified instrument caching process...")
+    try:
+        master_account = Account.objects.filter(is_master=True, user__is_superuser=True).first()
+        if not master_account:
+            logger.error("WEBSOCKET_CACHE: No master account found.")
+            return
 
-		kite = get_kite(master_account)
+        kite = get_kite(master_account)
 
-		logger.info("WEBSOCKET_CACHE: Fetching NSE & NFO instruments...")
-		nse_instruments = kite.instruments("NSE") or []
-		nfo_instruments = kite.instruments("NFO") or []
-		all_instruments = nse_instruments + nfo_instruments
+        logger.info("WEBSOCKET_CACHE: Fetching NSE & NFO instruments...")
+        nse_instruments = kite.instruments("NSE") or []
+        nfo_instruments = kite.instruments("NFO") or []
+        all_instruments = nse_instruments + nfo_instruments
 
-		# Pre-fetch quotes for selected cash/index symbols
-		symbols_to_fetch = list(settings.STOCK_INDEX_MAPPING.keys()) + list(settings.INDEX_SYMBOLS)
-		full_instrument_symbols = [f"NSE:{s}" for s in symbols_to_fetch]
+        # Pre-fetch quotes for selected cash/index symbols
+        symbols_to_fetch = list(settings.STOCK_INDEX_MAPPING.keys()) + list(settings.INDEX_SYMBOLS)
+        full_instrument_symbols = [f"NSE:{s}" for s in symbols_to_fetch]
 
-		initial_quotes = {}
-		try:
-			if full_instrument_symbols:
-				initial_quotes = kite.quote(full_instrument_symbols) or {}
-		except Exception:
-			logger.warning("WEBSOCKET_CACHE: kite.quote() failed for initial symbols; data will start at zero/default.")
+        initial_quotes = {}
+        try:
+            if full_instrument_symbols:
+                initial_quotes = kite.quote(full_instrument_symbols) or {}
+        except Exception:
+            logger.warning("WEBSOCKET_CACHE: kite.quote() failed for initial symbols; data will start at zero/default.")
 
-		instrument_map = {}
-		circuit_limits = {}
+        instrument_map = {}
+        circuit_limits = {}
 
-		for inst in all_instruments:
-			token_val = inst.get('instrument_token') or inst.get('token') or inst.get('instrumentToken')
-			if not token_val:
-				continue
-			token_str = str(token_val)
+        for inst in all_instruments:
+            token_val = inst.get('instrument_token') or inst.get('token') or inst.get('instrumentToken')
+            if not token_val:
+                continue
+            token_str = str(token_val)
 
-			# pick best symbol candidate
-			symbol = (inst.get('tradingsymbol') or inst.get('symbol') or inst.get('name') or "").strip()
-			exchange = inst.get('exchange') or inst.get('segment') or ""
-			# normalize instrument_type robustly (look at several fields + symbol suffix)
-			raw_it = inst.get('instrument_type') or inst.get('instrumentType') or ""
-			itype_field = str(raw_it).upper() if raw_it is not None else ""
+            # pick best symbol candidate
+            symbol = (inst.get('tradingsymbol') or inst.get('symbol') or inst.get('name') or "").strip()
+            exchange = inst.get('exchange') or inst.get('segment') or ""
+            # normalize instrument_type robustly (look at several fields + symbol suffix)
+            raw_it = inst.get('instrument_type') or inst.get('instrumentType') or ""
+            itype_field = str(raw_it).upper() if raw_it is not None else ""
 
-			sym_upper = symbol.upper()
+            sym_upper = symbol.upper()
 
-			# Determine instrument type with heuristics
-			if 'OPT' in itype_field or 'OPTION' in itype_field or sym_upper.endswith('CE') or sym_upper.endswith('PE'):
-				instrument_type = 'OPT'
-			elif 'FUT' in itype_field or 'FUTURE' in itype_field:
-				instrument_type = 'FUT'
-			elif itype_field in ('EQUITY', 'EQ'):
-				instrument_type = 'EQ'
-			else:
-				seg = (inst.get('segment') or exchange or "").upper()
-				if 'NFO' in seg and (sym_upper.endswith('CE') or sym_upper.endswith('PE') or 'FUT' in sym_upper):
-					instrument_type = 'OPT' if (sym_upper.endswith('CE') or sym_upper.endswith('PE')) else 'FUT'
-				else:
-					instrument_type = 'EQ'
+            # Determine instrument type with heuristics
+            if 'OPT' in itype_field or 'OPTION' in itype_field or sym_upper.endswith('CE') or sym_upper.endswith('PE'):
+                instrument_type = 'OPT'
+            elif 'FUT' in itype_field or 'FUTURE' in itype_field:
+                instrument_type = 'FUT'
+            elif itype_field in ('EQUITY', 'EQ'):
+                instrument_type = 'EQ'
+            else:
+                seg = (inst.get('segment') or exchange or "").upper()
+                if 'NFO' in seg and (sym_upper.endswith('CE') or sym_upper.endswith('PE') or 'FUT' in sym_upper):
+                    instrument_type = 'OPT' if (sym_upper.endswith('CE') or sym_upper.endswith('PE')) else 'FUT'
+                else:
+                    instrument_type = 'EQ'
 
-			expiry = inst.get('expiry') or inst.get('expiry_date') or None
-			strike_raw = inst.get('strike') or inst.get('strike_price') or None
-			name = inst.get('name', '')
+            expiry = inst.get('expiry') or inst.get('expiry_date') or None
+            strike_raw = inst.get('strike') or inst.get('strike_price') or None
+            name = inst.get('name', '')
 
-			# Normalize expiry to ISO string (if date/datetime) to be JSON-safe
-			try:
-				if isinstance(expiry, dt):
-					expiry = expiry.date()
-				if isinstance(expiry, date):
-					expiry = expiry.isoformat()
-			except Exception:
-				# leave as-is (usually string) if unexpected
-				pass
+            # Normalize expiry to ISO string (if date/datetime) to be JSON-safe
+            try:
+                if isinstance(expiry, dt):
+                    expiry = expiry.date()
+                if isinstance(expiry, date):
+                    expiry = expiry.isoformat()
+            except Exception:
+                # leave as-is (usually string) if unexpected
+                pass
 
-			# Normalize strike to float or None
-			strike = None
-			try:
-				if strike_raw not in (None, '', 'None'):
-					strike = float(strike_raw)
-			except Exception:
-				strike = None
+            # Normalize strike to float or None
+            strike = None
+            try:
+                if strike_raw not in (None, '', 'None'):
+                    strike = float(strike_raw)
+            except Exception:
+                strike = None
 
             full_symbol = f"{exchange}:{symbol}"
 
@@ -215,26 +215,26 @@ def cache_instruments_for_day():
                     'ltp': ltp,
                     'change': ((ltp - prev_close) / prev_close * 100) if prev_close else 0.0,
                     'volume': int(seeded_volume or 0),
-					'open': ohlc.get('open', 0.0),
-					'high': max(ohlc.get('high', 0.0), ltp),
-					'low': min(ohlc.get('low', float('inf')), ltp) if ltp > 0 else 0.0,
-				})
-				if instrument_data['low'] == 0.0 and ltp > 0:
-					instrument_data['low'] = ltp
+                    'open': ohlc.get('open', 0.0),
+                    'high': max(ohlc.get('high', 0.0), ltp),
+                    'low': min(ohlc.get('low', float('inf')), ltp) if ltp > 0 else 0.0,
+                })
+                if instrument_data['low'] == 0.0 and ltp > 0:
+                    instrument_data['low'] = ltp
 
-			instrument_map[token_str] = instrument_data
+            instrument_map[token_str] = instrument_data
 
-			# --- Circuit limits caching part is unchanged ---
+            # --- Circuit limits caching part is unchanged ---
 
-		pipe = redis_client.pipeline()
-		pipe.set('instrument_map', json.dumps(instrument_map, default=_default_json_serializer))
-		pipe.set('circuit_limits', json.dumps(circuit_limits, default=_default_json_serializer))
-		pipe.execute()
+        pipe = redis_client.pipeline()
+        pipe.set('instrument_map', json.dumps(instrument_map, default=_default_json_serializer))
+        pipe.set('circuit_limits', json.dumps(circuit_limits, default=_default_json_serializer))
+        pipe.execute()
 
-		logger.info(f"WEBSOCKET_CACHE: Successfully cached {len(instrument_map)} total instruments.")
-	except Exception as e:
-		logger.error(f"WEBSOCKET_CACHE: Failed to cache instruments: {e}", exc_info=True)
-		raise
+        logger.info(f"WEBSOCKET_CACHE: Successfully cached {len(instrument_map)} total instruments.")
+    except Exception as e:
+        logger.error(f"WEBSOCKET_CACHE: Failed to cache instruments: {e}", exc_info=True)
+        raise
 
 
 # --- FNO Manager ---
