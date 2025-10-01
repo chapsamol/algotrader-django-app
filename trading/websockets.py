@@ -386,7 +386,7 @@ class FnoTickerManager:
         while self.running:
             time.sleep(self.DYNAMIC_UPDATE_INTERVAL)
             
-            if not self.kws.is_connected() or not is_market_open(IST):
+            if not self.kws.is_connected() or not is_market_open():
                 continue
 
             try:
