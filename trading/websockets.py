@@ -177,7 +177,7 @@ def cache_instruments_for_day():
 			except Exception:
 				strike = None
 
-			full_symbol = f"{exchange}:{symbol}"
+            full_symbol = f"{exchange}:{symbol}"
 
             instrument_data = {
                 'symbol': symbol,
