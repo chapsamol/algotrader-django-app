@@ -196,8 +196,7 @@ def cache_instruments_for_day():
 				'expiry': expiry,
 				'strike': strike,
 				'name': name,
-			}
-
+			    }
             try:
                 if inst.get('instrument_type') == 'EQ':
                     circuit_limits[symbol] = {
