@@ -1336,7 +1336,7 @@ class OptionsTradingClient:
 
     def _subscribe_open_trade_token(self, symbol):
         """
-        NEW: Publishes the token of a newly opened trade to the FnoTickerManager,
+        Publishes the token of a newly opened trade to the FnoTickerManager,
         ensuring it is permanently subscribed and monitored.
         """
         inst = self.nfo_lookup_map.get(symbol)
@@ -1372,14 +1372,37 @@ class OptionsTradingClient:
                     
                     ot_logger.info(f"PUBSUB ({self.username}): Received update for order {order_id} with status {order_status}.")
 
+                    # FIX: First try cache lookup
                     trade_to_reconcile = next((t for t in self.open_trades_cache.values() if str(t.entry_order_id) == str(order_id) or str(t.exit_order_id) == str(order_id)), None)
                     
-                    if trade_to_reconcile:
-                        with self.lock:
-                            if trade_to_reconcile.status == 'PENDING_ENTRY' and order_status == 'COMPLETE':
-                                self._reconcile_entry_from_event(trade_to_reconcile.id, order_data)
-                            elif trade_to_reconcile.status == 'PENDING_EXIT' and order_status == 'COMPLETE':
-                                self._reconcile_exit_from_event(trade_to_reconcile.id, order_data)
+                    # FIX: Fallback DB query if not in cache (e.g., new pending trade)
+                    if not trade_to_reconcile:
+                        try:
+                            # Check if entry order
+                            trade_to_reconcile = AlgoTrade.objects.select_for_update().get(entry_order_id=order_id, account=self.account)
+                            ot_logger.debug(f"PUBSUB ({self.username}): Found trade {trade_to_reconcile.id} via DB entry_order_id query.")
+                        except AlgoTrade.DoesNotExist:
+                            try:
+                                # Check if exit order
+                                trade_to_reconcile = AlgoTrade.objects.select_for_update().get(exit_order_id=order_id, account=self.account)
+                                ot_logger.debug(f"PUBSUB ({self.username}): Found trade {trade_to_reconcile.id} via DB exit_order_id query.")
+                            except AlgoTrade.DoesNotExist:
+                                ot_logger.warning(f"PUBSUB ({self.username}): No trade found for order {order_id} in cache or DB. Skipping.")
+                                continue
+                        
+                        # Add to cache if found via DB
+                        self.open_trades_cache[trade_to_reconcile.id] = trade_to_reconcile
+                        ot_logger.info(f"PUBSUB ({self.username}): Added trade {trade_to_reconcile.id} to cache from DB fallback.")
+                    
+                    with self.lock:
+                        if trade_to_reconcile.status == 'PENDING_ENTRY' and order_status == 'COMPLETE':
+                            self._reconcile_entry_from_event(trade_to_reconcile.id, order_data)
+                        elif trade_to_reconcile.status == 'PENDING_EXIT' and order_status == 'COMPLETE':
+                            self._reconcile_exit_from_event(trade_to_reconcile.id, order_data)
+                        elif order_status in ['REJECTED', 'CANCELLED']:
+                            # FIX: Handle rejects even for pending entry/exit
+                            option_type = 'CE' if 'CE' in trade_to_reconcile.symbol else 'PE'
+                            self._handle_failed_placement(trade_to_reconcile, option_type, f"WS Update: {order_status}")
         except Exception as e:
             ot_logger.error(f"PUBSUB ({self.username}): Error in order update listener thread: {e}", exc_info=True)
 
@@ -1736,7 +1759,7 @@ class OptionsTradingClient:
 
     def _calculate_order_details(self, option_symbol, lot_size):
         """
-        NEW: Uses a padded limit order to ensure an aggressive entry.
+        Uses a padded limit order to ensure an aggressive entry.
         """
         live_ohlc_data = self._get_redis_json('live_nfo_ohlc_data')
         market_depth = live_ohlc_data.get(option_symbol, {}).get('depth', {}).get('sell')
@@ -2190,6 +2213,10 @@ class OptionsTradingClient:
             with transaction.atomic():
                 trade.entry_order_id = order_id
                 trade.save(update_fields=['entry_order_id'])
+
+            # FIX: CRITICAL - Add pending trade to cache immediately for WS listener to match
+            self.open_trades_cache[trade.id] = trade
+            ot_logger.info(f"INITIATE_TRADE ({self.username}): Added pending trade {trade.id} ({option_symbol}) to cache. Cache size: {len(self.open_trades_cache)}")
 
             self._commit_reservation(reservation_id, option_type, underlying_symbol)
             reservation_id = None
