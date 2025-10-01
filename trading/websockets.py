@@ -179,42 +179,42 @@ def cache_instruments_for_day():
 
 			full_symbol = f"{exchange}:{symbol}"
 
-			instrument_data = {
-				'symbol': symbol,
-				'exchange': exchange,
-				'segment': inst.get('segment', exchange),
-				'instrument_type': instrument_type,
-				'lot_size': inst.get('lot_size', 1),
-				'tick_size': inst.get('tick_size', 0.05),
-				'open': 0.0,
-				'high': 0.0,
-				'low': 0.0,
-				'close': 0.0,
-				'ltp': 0.0,
-				'change': 0.0,
-				'volume': 0,
-				'expiry': expiry,
-				'strike': strike,
-				'name': name,
-			    }
+            instrument_data = {
+                'symbol': symbol,
+                'exchange': exchange,
+                'segment': inst.get('segment', exchange),
+                'instrument_type': instrument_type,
+                'lot_size': inst.get('lot_size', 1),
+                'tick_size': inst.get('tick_size', 0.05),
+                'open': 0.0,
+                'high': 0.0,
+                'low': 0.0,
+                'close': 0.0,
+                'ltp': 0.0,
+                'change': 0.0,
+                'volume': 0,
+                'expiry': expiry,
+                'strike': strike,
+                'name': name,
+            }
             if inst.get('instrument_type') == 'EQ':
                 circuit_limits[symbol] = {
                     'upper': inst.get('upper_circuit_limit', float('inf')),
                     'lower': inst.get('lower_circuit_limit', 0)
                 }
-            
-			if full_symbol in initial_quotes:
-				quote = initial_quotes[full_symbol] or {}
-				ohlc = quote.get('ohlc') or {}
-				ltp = quote.get('last_price') or 0.0
-				prev_close = ohlc.get('close', 0.0)
-				seeded_volume = ohlc.get('volume') or quote.get('volume') or 0
 
-				instrument_data.update({
-					'close': prev_close,
-					'ltp': ltp,
-					'change': ((ltp - prev_close) / prev_close * 100) if prev_close else 0.0,
-					'volume': int(seeded_volume or 0),
+            if full_symbol in initial_quotes:
+                quote = initial_quotes[full_symbol] or {}
+                ohlc = quote.get('ohlc') or {}
+                ltp = quote.get('last_price') or 0.0
+                prev_close = ohlc.get('close', 0.0)
+                seeded_volume = ohlc.get('volume') or quote.get('volume') or 0
+
+                instrument_data.update({
+                    'close': prev_close,
+                    'ltp': ltp,
+                    'change': ((ltp - prev_close) / prev_close * 100) if prev_close else 0.0,
+                    'volume': int(seeded_volume or 0),
 					'open': ohlc.get('open', 0.0),
 					'high': max(ohlc.get('high', 0.0), ltp),
 					'low': min(ohlc.get('low', float('inf')), ltp) if ltp > 0 else 0.0,
