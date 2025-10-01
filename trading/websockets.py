@@ -259,7 +259,29 @@ class FnoTickerManager:
         self.kws.on_connect = self.on_connect
         self.kws.on_close = self.on_close
         self.kws.on_error = self.on_error
-
+        self.kws.on_order_update = self.on_order_update
+        
+     # FIX ADDED: on_order_update method (copied from LiveTickerManager for consistency)
+    def on_order_update(self, ws, order):
+        try:
+            user_id = order.get('user_id')
+            if not user_id:
+                return
+            account = Account.objects.filter(user__username=user_id).first()
+            if not account:
+                return
+            channel = f"order_updates:{account.id}"
+            message = json.dumps({
+                'order_id': order.get('order_id'),
+                'status': order.get('status'),
+                'status_message': order.get('status_message'),
+                'filled_quantity': order.get('filled_quantity', 0),
+                'average_price': order.get('average_price', 0.0),
+            })
+            self.redis_client.publish(channel, message)
+            logger.debug(f"FNO_WEBSOCKET_ORDER_UPDATE: Published update for order {order.get('order_id')} to channel {channel}")
+        except Exception as e:
+            logger.error(f"FNO_WEBSOCKET_ORDER_UPDATE: Error processing order update: {e}", exc_info=True)   
     def _load_instruments_from_cache(self):
         try:
             instrument_map_json = self.redis_client.get('instrument_map')
@@ -364,7 +386,7 @@ class FnoTickerManager:
             opt_candidates = [x for x in instruments_for_expiry if (x['type'] == 'OPT' or x['symbol'].endswith('CE') or x['symbol'].endswith('PE')) and x.get('strike') is not None]
 
             if opt_candidates:
-                max_pick = max(10, self.atm_strike_count * 2) # e.g. 8 tokens for 4 strikes (CE/PE)
+                max_pick = max(12, self.atm_strike_count * 2) # e.g. 8 tokens for 4 strikes (CE/PE)
                 if underlying_ltp and len(opt_candidates) > 0:
                     opt_candidates.sort(key=lambda x: abs((x['strike'] or 0.0) - underlying_ltp))
                     selected_opts = opt_candidates[:max_pick]
