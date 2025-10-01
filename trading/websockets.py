@@ -241,7 +241,7 @@ def cache_instruments_for_day():
 
 class FnoTickerManager:
 	
-    def __init__(self, api_key, access_token, subscription_strategy='nearest_expiry', atm_strike_count=4):
+    def __init__(self, api_key, access_token, subscription_strategy='nearest_expiry', atm_strike_count=8):
         self.kws = KiteTicker(api_key, access_token)
         self.redis_client = get_redis_connection()
         self.instrument_map = {}
@@ -364,7 +364,7 @@ class FnoTickerManager:
             opt_candidates = [x for x in instruments_for_expiry if (x['type'] == 'OPT' or x['symbol'].endswith('CE') or x['symbol'].endswith('PE')) and x.get('strike') is not None]
 
             if opt_candidates:
-                max_pick = max(6, self.atm_strike_count * 2) # e.g. 8 tokens for 4 strikes (CE/PE)
+                max_pick = max(10, self.atm_strike_count * 2) # e.g. 8 tokens for 4 strikes (CE/PE)
                 if underlying_ltp and len(opt_candidates) > 0:
                     opt_candidates.sort(key=lambda x: abs((x['strike'] or 0.0) - underlying_ltp))
                     selected_opts = opt_candidates[:max_pick]
@@ -942,7 +942,7 @@ def start_websocket_thread(master_account):
     logger.info("WEBSOCKET: LiveTickerManager (Cash/Index) thread has been started.")
 
 
-def start_fno_websocket_thread(master_account, subscription_strategy='nearest_expiry', atm_strike_count=4):
+def start_fno_websocket_thread(master_account, subscription_strategy='nearest_expiry', atm_strike_count=8):
     if not redis_client:
         logger.error("FNO_WEBSOCKET: Cannot start, Redis client is not available.")
         return
