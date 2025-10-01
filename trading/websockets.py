@@ -197,15 +197,12 @@ def cache_instruments_for_day():
 				'strike': strike,
 				'name': name,
 			    }
-            try:
-                if inst.get('instrument_type') == 'EQ':
-                    circuit_limits[symbol] = {
-                        'upper': inst.get('upper_circuit_limit', float('inf')),
-                        'lower': inst.get('lower_circuit_limit', 0)
-                    }
-            except Exception:
-                pass
-
+            if inst.get('instrument_type') == 'EQ':
+                circuit_limits[symbol] = {
+                    'upper': inst.get('upper_circuit_limit', float('inf')),
+                    'lower': inst.get('lower_circuit_limit', 0)
+                }
+            
 			if full_symbol in initial_quotes:
 				quote = initial_quotes[full_symbol] or {}
 				ohlc = quote.get('ohlc') or {}
