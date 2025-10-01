@@ -5507,7 +5507,9 @@ class OptionsTradingClient:
                     ot_logger.error(f"PLACE_ORDER ({self.username}): Attempted to place non-LIMIT order. Aborting.")
                     raise OrderException("Only LIMIT orders are allowed.")
                 
-                order_id = self._rate_limited_api_call(self.kite.place_order, variety=self.kite.VARIETY_REGULAR, **kw)
+                # FIX: Removed the explicit 'variety' argument here to prevent TypeError
+                # 'variety' is already present in 'kw' passed from the calling functions.
+                order_id = self._rate_limited_api_call(self.kite.place_order, **kw)
                 ot_logger.info(f"PLACE_ORDER ({self.username}): Order placed successfully. Order ID: {order_id}")
                 return order_id
             except Exception as e:
