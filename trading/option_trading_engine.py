@@ -2275,7 +2275,7 @@ class OptionsTradingClient:
 
                     # FIX: Restored robust breakdown logic here, similar to the BUY signal, but inverted.
                     # if (open_price == high or open_high_diff_ok) and ltp <= low and volume > 2500:
-                    if (open_price == high or open_high_diff_ok) and ltp >200 and volume > 2500:
+                    if  ltp >200 and volume > 2500:
                         
                         # --- Circuit Limit Check for SELL ---
                         limits = circuit_limits.get(symbol, {})
