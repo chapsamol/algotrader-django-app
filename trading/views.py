@@ -42,7 +42,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 
 from .models import (
     Account, User, Trade, SimulationTrade, LicenseKey, AlgoTrade, ClassRecording,
-    LiveTrackedTrade, UserBatch, BTSTTrade, CandleStick, UserProfile, ChartinkStrategy,BTSTLog,BTSTWatchlist
+    LiveTrackedTrade, UserBatch, BTSTTrade, CandleStick, UserProfile, ChartinkStrategy,BTSTLog,BTSTWatchlist,Course
 )
 from .utils import (
     is_market_open, get_kite, get_strike_step, send_telegram_message,
@@ -2176,73 +2176,7 @@ def place_manual_fo_trade(request):
             logger.error(f"Manual F&O Trade Failed: {e}", exc_info=True)
         return redirect('fo_dashboard')
 
-# def fo_dashboard(request, extra_path=None):
-#     context = {}
-#     return render(request, 'trading/fo_dashboard.html', context)
 
-# @csrf_exempt
-# def get_fo_dashboard_data(request):
-#     data = {
-#         'top_sectors': [],
-#         'bottom_sectors': [],
-#         'fno_gainers': [],
-#         'fno_losers': []
-#     }
-#     try:
-#         if redis_client:
-#             top_sectors_raw = redis_client.get('top_sectors')
-#             bottom_sectors_raw = redis_client.get('bottom_sectors')
-#             fno_gainers_raw = redis_client.get('fno_gainers')
-#             fno_losers_raw = redis_client.get('fno_losers')
-#             if top_sectors_raw and bottom_sectors_raw and fno_gainers_raw and fno_losers_raw:
-#                 data['top_sectors'] = json.loads(top_sectors_raw)
-#                 data['bottom_sectors'] = json.loads(bottom_sectors_raw)
-#                 data['fno_gainers'] = json.loads(fno_gainers_raw)
-#                 data['fno_losers'] = json.loads(fno_losers_raw)
-#                 logger.info("F&O dashboard data fetched from Redis cache.")
-#                 return JsonResponse(data)
-#         logger.warning("Redis cache is empty or unavailable. Falling back to database query.")
-#         latest_timestamp = CandleStick.objects.aggregate(Max('timestamp'))['timestamp__max']
-#         if not latest_timestamp:
-#             return JsonResponse(data)
-#         latest_candles = CandleStick.objects.filter(timestamp=latest_timestamp)
-#         all_stocks_data = []
-#         for candle in latest_candles:
-#             if candle.open and candle.open != 0:
-#                 change_pct = ((candle.close - candle.open) / candle.open) * 100
-#             else:
-#                 change_pct = 0
-#             stock_info = {
-#                 'symbol': candle.symbol,
-#                 'price': candle.close,
-#                 'open': candle.open,
-#                 'high': candle.high,
-#                 'low': candle.low,
-#                 'change': change_pct
-#             }
-#             all_stocks_data.append(stock_info)
-#         fno_gainers = [
-#             s for s in all_stocks_data
-#             if s['symbol'] in settings.SIMULATION_FNO_STOCKS and s['change'] >= 0
-#         ]
-#         fno_losers = [
-#             s for s in all_stocks_data
-#             if s['symbol'] in settings.SIMULATION_FNO_STOCKS and s['change'] < 0
-#         ]
-#         fno_gainers.sort(key=lambda x: x['change'], reverse=True)
-#         fno_losers.sort(key=lambda x: x['change'])
-#         data['fno_gainers'] = fno_gainers[:10]
-#         data['fno_losers'] = fno_losers[:10]
-#         top_sectors_raw = redis_client.get('top_sectors')
-#         bottom_sectors_raw = redis_client.get('bottom_sectors')
-#         if top_sectors_raw:
-#             data['top_sectors'] = json.loads(top_sectors_raw)
-#         if bottom_sectors_raw:
-#             data['bottom_sectors'] = json.loads(bottom_sectors_raw)
-#     except Exception as e:
-#         logger.error(f"Error fetching F&O dashboard data: {e}", exc_info=True)
-#         return JsonResponse(data)
-#     return JsonResponse(data)
 def fo_dashboard(request, extra_path=None):
     context = {}
     return render(request, 'trading/fo_dashboard.html', context)
