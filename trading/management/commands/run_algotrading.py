@@ -35,7 +35,7 @@ master_option_lock = threading.Lock()
 # master_retest_lock = threading.Lock()
 shutdown_event = threading.Event()
 # Time to perform a low-frequency, API-based reconciliation for stuck trades
-API_RECONCILIATION_INTERVAL_MINUTES = 5
+API_RECONCILIATION_INTERVAL_MINUTES = 1
 
 def is_trading_window_open(account):
     """
@@ -816,7 +816,7 @@ class TradingClient:
                 if is_trading_window_open(self.account):
                     
                     # Periodic API reconciliation for safety (e.g. if pub/sub fails)
-                    if now_ts - self.last_api_reconciliation_time > (60 * API_RECONCILIATION_INTERVAL_MINUTES):
+                    if now_ts - self.last_api_reconciliation_time > (5 * API_RECONCILIATION_INTERVAL_MINUTES):
                         self._periodic_api_reconcile()
                         self.last_api_reconciliation_time = now_ts
 

@@ -6289,7 +6289,7 @@ class OptionsTradingClient:
             ot_logger.info(f"OPTIONS_ENTRY_PLACED ({self.username}): For {option_symbol}, Order ID: {order_id}. Initial Limit (LTP+0.10) placed.")
 
             # Fallback 1s poll
-            time.sleep(0.5)
+            time.sleep(1)
             try:
                 order_history = self._rate_limited_api_call(self.kite.order_history, order_id)
                 last_order = order_history[-1] if order_history else None
