@@ -1,5 +1,5 @@
 // fo_dashboard.js
-// Integrated non-flickering updater + highlight + vibration + New Features: Theme Toggle, Filter/Sort, Last Updated, View Chart Button
+// Integrated non-flickering updater + highlight + vibration + New Features: Theme Toggle, Filter/Sort (Updated: Added signal sort), Last Updated, View Chart Button
 document.addEventListener('DOMContentLoaded', function () {
   // try one-time feather replace for static parts
   if (typeof feather !== 'undefined') {
@@ -59,20 +59,40 @@ document.addEventListener('DOMContentLoaded', function () {
     initTheme();
   }
 
-  // Filter/Sort Logic
+  // Filter/Sort Logic (Updated: Added 'signal' sort option)
   let currentGainersData = [];
   let currentLosersData = [];
   function applySort() {
     const sortByGainers = sortGainersEl.value;
     const sortByLosers = sortLosersEl.value;
     currentGainersData.sort((a, b) => {
-      const valA = sortByGainers === 'change' ? (a.change || 0) : (a.ltp || 0);
-      const valB = sortByGainers === 'change' ? (b.change || 0) : (b.ltp || 0);
+      let valA, valB;
+      if (sortByGainers === 'signal') {
+        // Multi-level: Signal (O=L) descending first, then change % descending
+        const signalA = (typeof a.open === 'number' && a.open > 0 && a.open === a.low) ? 1 : 0;
+        const signalB = (typeof b.open === 'number' && b.open > 0 && b.open === b.low) ? 1 : 0;
+        if (signalA !== signalB) return signalB - signalA;
+        valA = a.change || 0;
+        valB = b.change || 0;
+      } else {
+        valA = sortByGainers === 'change' ? (a.change || 0) : (a.ltp || 0);
+        valB = sortByGainers === 'change' ? (b.change || 0) : (b.ltp || 0);
+      }
       return valB - valA; // Descending
     });
     currentLosersData.sort((a, b) => {
-      const valA = sortByLosers === 'change' ? Math.abs(a.change || 0) : (a.ltp || 0);
-      const valB = sortByLosers === 'change' ? Math.abs(b.change || 0) : (b.ltp || 0);
+      let valA, valB;
+      if (sortByLosers === 'signal') {
+        // Multi-level: Signal (O=H) descending first, then |change| % descending
+        const signalA = (typeof a.open === 'number' && a.open > 0 && a.open === a.high) ? 1 : 0;
+        const signalB = (typeof b.open === 'number' && b.open > 0 && b.open === b.high) ? 1 : 0;
+        if (signalA !== signalB) return signalB - signalA;
+        valA = Math.abs(a.change || 0);
+        valB = Math.abs(b.change || 0);
+      } else {
+        valA = sortByLosers === 'change' ? Math.abs(a.change || 0) : (a.ltp || 0);
+        valB = sortByLosers === 'change' ? Math.abs(b.change || 0) : (b.ltp || 0);
+      }
       return valB - valA; // Descending (abs for losers)
     });
     renderStockList(fnoGainersContainer, currentGainersData, 'gainer');

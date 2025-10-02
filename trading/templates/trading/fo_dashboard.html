@@ -21,7 +21,7 @@
         transform: translateZ(0);
         will-change: transform, opacity;
       }
-      .stock-card .stock-change, .stock-card .stock-ltp, .stock-card .stock-highlow {
+      .stock-card .stock-change, .stock-card .stock-ltp, .stock-highlow {
         transition: none; /* avoid transitions causing repaints on frequent updates */
       }
     </style>
@@ -98,11 +98,13 @@
           <select id="sort-gainers">
             <option value="change">Change %</option>
             <option value="ltp">LTP</option>
+            <option value="signal">O=L (Open=Low)</option>
           </select>
           <label for="sort-losers">Sort Losers By:</label>
           <select id="sort-losers">
             <option value="change">Change %</option>
             <option value="ltp">LTP</option>
+            <option value="signal">O=H (Open=High)</option>
           </select>
           <button id="apply-sort" class="btn">Apply</button>
         </div>
