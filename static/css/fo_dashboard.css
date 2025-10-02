@@ -301,70 +301,167 @@ body{
   display:flex;align-items:center;gap:0.6rem;color:var(--md-sys-color-on-surface);
 }
 
-/* --- Stock card (list item) --- */
-.stock-card{
-  padding:0.9rem;border-radius:12px;margin-bottom:0.75rem;
-  background: var(--md-sys-color-surface);
-  border:1px solid var(--border-color);
-  transition: transform var(--transition-speed), box-shadow var(--transition-speed), border-color var(--transition-speed), background var(--transition-speed);
-  display:block;
-  will-change: transform, opacity;
+/* --- Stock Grid Containers (New: Align cards in grid) --- */
+#fno-gainers, #fno-losers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); /* Responsive: 1 col mobile, 2+ on larger screens */
+  gap: 12px; /* Consistent spacing between cards */
+  padding: 8px; /* Light padding inside container */
 }
-.stock-card:last-child{ margin-bottom:0 }
-.stock-card:hover{ transform: translateY(-4px); box-shadow: var(--shadow-2); border-color: var(--md-sys-color-primary); }
+
+/* --- Stock card (Updated: Flex column for internal alignment) --- */
+.stock-card{
+  display: flex;
+  flex-direction: column; /* Stack sections vertically */
+  justify-content: space-between;
+  background: var(--md-sys-color-surface); /* Use theme color */
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 12px;
+  min-height: 100px; /* Fixed min-height for uniform card size */
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); /* Subtle shadow */
+  transition: box-shadow 0.2s ease; /* Smooth hover */
+  backface-visibility: hidden;
+  transform: translateZ(0);
+  will-change: transform, opacity;
+  position: relative; /* For badges/alerts */
+  margin-bottom: 0; /* Remove old margin; grid handles spacing */
+}
+.stock-card:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+.stock-card.highlight-gainer {
+  border-left: 4px solid var(--md-sys-color-positive); /* Green accent for gainers */
+  background: linear-gradient(90deg, rgba(40, 167, 69, 0.1), transparent);
+}
+.stock-card.highlight-loser {
+  border-left: 4px solid var(--md-sys-color-negative); /* Red accent for losers */
+  background: linear-gradient(90deg, rgba(220, 53, 69, 0.1), transparent);
+}
+
+/* --- content inside stock card (Refined for JS structure) --- */
+.stock-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.symbol {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 6px;
+}
+
+.stock-alert-bell {
+  flex-shrink: 0;
+  animation: none; /* Base; JS adds 'vibrating' class for animation */
+}
+
+.stock-alert-bell.vibrating {
+  animation: vibrate 0.5s ease-in-out infinite;
+}
+
+@keyframes vibrate {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+}
+
+.symbol-hover {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--md-sys-color-on-surface);
+  cursor: pointer;
+  transition: color var(--transition-speed);
+}
+
+.symbol-hover:hover { color: var(--accent-blue); }
+
+.signal-badge {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: 500;
+  margin-left: 8px;
+}
+
+.signal-badge.gainer {
+  background: var(--md-sys-color-positive);
+  color: white;
+}
+
+.signal-badge.loser {
+  background: var(--md-sys-color-negative);
+  color: white;
+}
+
+.stock-change {
+  font-weight: 600;
+  font-size: 14px;
+  text-align: right;
+  flex-shrink: 0;
+  transition: none; /* Avoid transitions on updates */
+}
+
+.stock-info {
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-bottom: auto; /* Push actions to bottom */
+  line-height: 1.4;
+}
+
+.stock-ltp {
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+}
+
+.stock-highlow {
+  font-size: 11px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.btn-chart {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  background: var(--accent-blue);
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  flex-grow: 0;
+  width: 140px;
+  justify-content: center;
+  font-size: 0.82rem;
+  padding: 0.5rem 0.8rem;
+}
+
+.btn-chart:hover {
+  background: #0056b3;
+}
 
 /* paused (hover-freeze) */
 .stock-card.paused{ outline: 2px solid rgba(37,99,235,0.14); transform: none; }
 
-/* --- content inside stock card --- */
-.stock-title{ display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem }
-.stock-title .symbol{ display:flex;align-items:center;gap:0.5rem;font-family:var(--font-primary);font-weight:700;font-size:0.98rem; color:var(--md-sys-color-on-surface) }
-.symbol-hover{ cursor:pointer; transition: color var(--transition-speed) }
-.symbol-hover:hover{ color:var(--accent-blue) }
-
-.stock-change{ font-weight:700; font-size:0.95rem }
-
-/* FIX: Reduced margin on stock-info and added margin to actions to separate visually */
-.stock-info{ color:var(--md-sys-color-on-surface-variant); font-size:0.85rem; margin-bottom:0.4rem; } /* Reduced margin */
-
-/* --- Actions row --- */
-.actions{ 
-    display:flex; 
-    gap:0.5rem; 
-    flex-wrap:wrap; 
-    align-items:center;
-    margin-top: 0.5rem; /* Added top margin to space from info text */
-}
-
-.actions .btn{ padding:0.45rem 0.7rem; font-size:0.78rem; border-radius:8px; white-space:nowrap }
-
-/* FIX: Specific style for the single chart button to look better aligned */
-.actions .btn-chart {
-    /* Allow the button to fill about 1/3 of the card width for balance */
-    flex-grow: 0; 
-    width: 140px; 
-    justify-content: center; 
-    font-size: 0.82rem; 
-    padding: 0.5rem 0.8rem;
-    /* Removed margin-left: auto that might have been inferred by old flex settings */
-}
-
-/* Small touch targets on mobile */
-@media (max-width:520px){
-  .actions{ overflow:auto; -webkit-overflow-scrolling:touch; padding-bottom:0.25rem }
-  .actions .btn{ min-width:86px; flex:0 0 auto }
-}
-
-/* --- Badges and signals --- */
-.signal-badge, .fno-badge{
+/* --- Badges and signals (Updated) --- */
+.fno-badge{
   font-size:0.72rem; font-weight:600; padding:4px 8px; border-radius:999px;
   display:inline-block; margin-left:0.5rem;
   color:var(--md-sys-color-on-surface); border: 1px solid var(--border-color);
 }
-.signal-badge.gainer{ background: rgba(16,185,129,0.1); color:var(--md-sys-color-positive); border-color: rgba(16,185,129,0.2) }
-.signal-badge.loser{ background: rgba(239,68,68,0.1); color:var(--md-sys-color-negative); border-color: rgba(239,68,68,0.2) }
 
-/* --- Highlight states (requested) --- */
+/* --- Highlight states (Enhanced) --- */
 /* Gainer highlight: open == low */
 .stock-card.highlight-gainer{
   background: linear-gradient(90deg, rgba(16,185,129,0.06), rgba(16,185,129,0.02));
@@ -437,10 +534,31 @@ body{
   100%{ transform: translateX(0) rotate(0deg) }
 }
 
-/* --- Lists --- */
-.list-item{ display:flex;justify-content:space-between;align-items:center;padding:0.6rem 0.6rem;border-bottom:1px solid var(--border-color) }
-.list-item .name{ font-weight:600;color:var(--md-sys-color-on-surface) }
-.list-item .change{ font-weight:700 }
+/* --- Lists (Sectors) --- */
+#top-gaining-sectors, #top-falling-sectors {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.list-item{ 
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:6px 8px;
+  background: var(--md-sys-color-surface-variant);
+  border-radius: 4px;
+  font-size: 13px;
+  border-bottom: none; /* Remove old border for clean look */
+}
+.list-item .name{ 
+  flex: 1;
+  font-weight:600;
+  color:var(--md-sys-color-on-surface) 
+}
+.list-item .change{ 
+  font-weight:700 
+}
 
 /* --- Buttons --- */
 .btn{ display:inline-flex;align-items:center;gap:0.45rem;border-radius:10px;padding:0.45rem 0.8rem;border:1px solid var(--border-color); cursor:pointer; background:var(--md-sys-color-surface-variant);color:var(--md-sys-color-on-surface); transition: all var(--transition-speed) }
@@ -460,25 +578,43 @@ body{
 
 /* --- Responsive behavior --- */
 @media (max-width: 1024px){
-  .main-content{ padding:1rem }
-  .card { padding:1rem }
-  .card-header { font-size:1rem }
+  .main-content{ padding:1rem }
+  .card { padding:1rem }
+  .card-header { font-size:1rem }
 }
 
 @media (max-width: 768px){
-  body{ font-size:15px }
-  .header{ flex-direction:column; align-items:flex-start; gap:10px; padding:0.85rem 1rem }
-  .header h1{ font-size:1.2rem }
-  .four-column-grid{ gap:0.9rem }
-  .stock-title .symbol{ font-size:0.95rem }
-  .actions .btn{ font-size:0.78rem; padding:0.45rem 0.6rem }
-  .stock-card{ padding:0.75rem }
-  .card{ border-radius:12px }
-  .filter-sort-section { flex-direction: column; align-items: stretch; }
+  body{ font-size:15px }
+  .header{ flex-direction:column; align-items:flex-start; gap:10px; padding:0.85rem 1rem }
+  .header h1{ font-size:1.2rem }
+  .four-column-grid{ gap:0.9rem }
+  #fno-gainers, #fno-losers {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .stock-card {
+    padding: 10px;
+    min-height: 90px;
+  }
+  .stock-title {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .stock-change {
+    text-align: left;
+  }
+  .actions .btn{ font-size:0.78rem; padding:0.45rem 0.6rem }
+  .stock-card{ padding:0.75rem }
+  .card{ border-radius:12px }
+  .filter-sort-section { flex-direction: column; align-items: stretch; }
 }
 
 @media (max-width:420px){
-  .four-column-grid{ grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) }
-  .symbol-hover{ font-size:0.95rem }
-  .actions .btn{ font-size:0.72rem; padding:0.4rem 0.5rem }
+  .four-column-grid{ grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) }
+  .symbol-hover{ font-size:0.95rem }
+  .actions .btn{ font-size:0.72rem; padding:0.4rem 0.5rem }
+  /* Small touch targets on mobile */
+  .actions{ overflow:auto; -webkit-overflow-scrolling:touch; padding-bottom:0.25rem }
+  .actions .btn{ min-width:86px; flex:0 0 auto }
 }
