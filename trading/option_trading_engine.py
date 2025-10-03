@@ -1686,7 +1686,7 @@ IST = pytz.timezone('Asia/Kolkata')
 MAX_CHASES = 25
 DAYS_FOR_EXPIRY_ROLLOVER = 3
 AUTO_SQUARE_OFF_TIME = dt_time(15, 15)
-ORDER_PADDING_PCT = 0.05 
+ORDER_PADDING_PCT = 0.02 
 LOCK_TIMEOUT_SECONDS = 10
 KITE_RATE_LIMIT_PER_SEC = 10
 RATE_LIMIT_KEY_PREFIX = "kite_rate_limit"
@@ -3004,7 +3004,7 @@ class OptionsTradingClient:
                 # if (open_price == high or open_high_diff_ok) and ltp <= low and volume > 3000:
                 condition1 = open_price == high or open_high_diff_ok
                 condition2 = volume > 3000
-                condition3 = ltp > 300
+                condition3 = ltp <= low
                 ot_logger.debug(f"SCAN_SIGNALS ({self.username}): Conditions - open==high or diff OK: {condition1}, vol>3000: {condition2}, ltp>300: {condition3}")
                 if condition1 and condition2 and condition3:
                     limits = circuit_limits.get(symbol, {})
