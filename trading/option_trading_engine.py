@@ -7792,6 +7792,7 @@ class OptionsTradingClient:
 
             # Place the actual order - LIMIT only
             order_params = {
+                 'variety': self.kite.VARIETY_REGULAR,
                 'exchange': self.kite.EXCHANGE_NFO, 'tradingsymbol': option_symbol, 
                 'transaction_type': self.kite.TRANSACTION_TYPE_BUY, 'quantity': quantity, 
                 'product': self.kite.PRODUCT_MIS, 'order_type': self.kite.ORDER_TYPE_LIMIT, 'price': limit_price
