@@ -6220,7 +6220,8 @@ class OptionsTradingClient:
                 if open_price > 0 and (ltp - open_price) / open_price > SHORT_PCT_THRESHOLD: continue
                 open_high_diff_ok = ((high - open_price) / open_price) <= OPEN_LOW_HIGH_MAX_DIFF_PCT if open_price > 0 else False
 
-                if (open_price == high or open_high_diff_ok) and ltp <= low and volume > 3000:
+                # if (open_price == high or open_high_diff_ok) and ltp <= low and volume > 3000:
+                if (open_price == high or open_high_diff_ok) and volume > 3000 and ltp>300:
                     limits = circuit_limits.get(symbol, {}); lower_limit = limits.get('lower', float('-inf'))
                     if ltp <= lower_limit: continue
                     data['symbol'] = symbol
