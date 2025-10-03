@@ -384,7 +384,9 @@ class AlgoTrade(models.Model):
     index_at_entry = models.FloatField(null=True, blank=True)
     index_high_water_mark = models.FloatField(null=True, blank=True)
     index_low_water_mark = models.FloatField(null=True, blank=True)
-    
+    # --- FIX: ADD MISSING CHASE COUNT FIELDS ---
+    entry_chase_count = models.PositiveIntegerField(default=0)
+    exit_chase_count = models.PositiveIntegerField(default=0)
     def __str__(self):
         return f"{self.transaction_type} {self.quantity} {self.symbol} @ {self.entry_price}"
 
