@@ -2850,7 +2850,7 @@ class TradingClient:
 
             live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
             if not live_ohlc_data:
-                return  # Exit early if no live data is available
+                return  # Exit early if no live data is available
 
             now_time = datetime.now(IST).time()
             currently_monitored = self._get_redis_set(self.monitored_symbols_key)
