@@ -220,8 +220,14 @@
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
                                 <div class="form-group">{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div>
+                                <div class="form-group">{{ form.algotrading_volume.label_tag }} {{ form.algotrading_volume }}</div> <!-- NEW: Volume Setting -->
+
                                 <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
                                 <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
+                                <!-- NEW: Tolerance Band Settings -->
+                                <div class="form-group checkbox-group">{{ form.pct_change_long_tolerance_band_enabled }} {{ form.pct_change_long_tolerance_band_enabled.label_tag }}</div>
+                                <div class="form-group checkbox-group">{{ form.pct_change_short_tolerance_band_enabled }} {{ form.pct_change_short_tolerance_band_enabled.label_tag }}</div>
+                                
                                 <div class="form-group checkbox-group">
                                     {{ form.use_sharia_compliant_stocks }} 
                                     {{ form.use_sharia_compliant_stocks.label_tag }}
