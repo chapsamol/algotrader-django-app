@@ -617,6 +617,8 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             
             # New Entry Filters
             'intra_sector_filter_enabled',
+            'max_breakout_enabled', # ADDED MAX BREAKOUT FIELD
+
             'pct_change_long_tolerance_band_enabled', 
             'pct_change_short_tolerance_band_enabled',
 

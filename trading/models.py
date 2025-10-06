@@ -732,8 +732,15 @@ class Account(models.Model):
     top_n_candidates = models.PositiveIntegerField(default=10, help_text="Number of top gainers/losers to consider.")
     gainer_change_threshold = models.FloatField(default=5.0, help_text="Max % change for a stock to be considered a buy candidate.")
     loser_change_threshold = models.FloatField(default=-5.0, help_text="Min % change for a stock to be considered a sell candidate.")
-    
-    # NEW: Percentage Change Tolerance Band Settings (Your Request)
+
+    # NEW: Max Breakout Feature Flag (User Request)
+    max_breakout_enabled = models.BooleanField(
+        default=False, 
+        verbose_name="Enable Max Breakout/Fall Selection",
+        help_text="If enabled with Intra-Sector Filter, only the single top gainer/loser from the selected sectors is traded, bypassing the Open=High/Low check if the change is below 4% (Long) or above -4% (Short)."
+    )
+
+# NEW: Percentage Change Tolerance Band Settings (Your Request)
     pct_change_long_tolerance_band_enabled = models.BooleanField(
         default=False, 
         verbose_name="Enable Long Tolerance (Open/Low)",
