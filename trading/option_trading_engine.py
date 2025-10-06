@@ -2955,7 +2955,7 @@ class OptionsTradingClient:
 
                 condition1 = open_price == low or open_low_diff_ok
                 condition2 = ltp >= high
-                condition3 = volume > 4000
+                condition3 = volume > 5000
                 ot_logger.debug(f"SCAN_SIGNALS ({self.username}): Conditions - open==low or diff OK: {condition1}, ltp>=high: {condition2}, vol>4000: {condition3}")
                 if condition1 and condition2 and condition3:
                     limits = circuit_limits.get(symbol, {})
@@ -3003,7 +3003,7 @@ class OptionsTradingClient:
 
                 # if (open_price == high or open_high_diff_ok) and ltp <= low and volume > 3000:
                 condition1 = open_price == high or open_high_diff_ok
-                condition2 = volume > 3000
+                condition2 = volume > 5000
                 condition3 = ltp <= low
                 ot_logger.debug(f"SCAN_SIGNALS ({self.username}): Conditions - open==high or diff OK: {condition1}, vol>3000: {condition2}, ltp>300: {condition3}")
                 if condition1 and condition2 and condition3:
