@@ -850,8 +850,8 @@ class LiveTickerManager:
             indices = [inst for inst in self.instrument_map.values() if inst.get('symbol') in settings.INDEX_SYMBOLS and inst.get('ltp', 0.0) > 0.0]
             indices.sort(key=lambda x: x['change'], reverse=True)
 
-            pipe.set('top_gainers', json.dumps(stocks_to_publish[:20], default=_default_json_serializer))
-            pipe.set('top_losers', json.dumps(stocks_to_publish[-20:][::-1], default=_default_json_serializer))
+            pipe.set('top_gainers', json.dumps(stocks_to_publish[:30], default=_default_json_serializer))
+            pipe.set('top_losers', json.dumps(stocks_to_publish[-30:][::-1], default=_default_json_serializer))
             pipe.set('top_sectors', json.dumps(indices[:10], default=_default_json_serializer))
             pipe.set('bottom_sectors', json.dumps(indices[-10:][::-1], default=_default_json_serializer))
 
