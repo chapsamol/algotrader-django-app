@@ -3605,7 +3605,7 @@ class OptionsTradingClient:
     def _validate_live_margins(self, symbol, quantity):
         """ FIX: Fetch live margins and validate before placement. """
         try:
-            margins = self._rate_limited_api_call(self.kite.margins, segment='NFO')
+            margins = self._rate_limited_api_call(self.kite.margins, segment='equity')
             available_margin = margins.get('equity', {}).get('available', {}).get('live', 0) or 0
             ot_logger.debug(f"MARGIN_CHECK ({self.username}): Available margin for {symbol}: {available_margin}")
             
