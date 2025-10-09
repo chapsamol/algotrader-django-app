@@ -1140,7 +1140,7 @@ class SimulationBot:
                     sim_logger.warning("SIM LOOP: No live_ohlc_data available.")
 
                 # --- Entry window from 9:15 AM to 9:30 AM IST ---
-                if dt_time(9, 15) <= now_ist.time() <= dt_time(9, 30):
+                if dt_time(1, 10) <= now_ist.time() <= dt_time(9, 45):
                     sim_logger.info("SIM: Entry window is open (9:15 AM - 9:30 AM). Checking for new trades.")
                     fno_gainers_raw = self.redis_client.get('fno_gainers')
                     fno_losers_raw = self.redis_client.get('fno_losers')
