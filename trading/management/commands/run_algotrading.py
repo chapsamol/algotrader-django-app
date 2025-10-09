@@ -2804,6 +2804,14 @@ class TradingClient:
             # --- Helper to apply all filters and return candidates ---
             def get_candidates(movers_key, threshold, top_n, sector_key, is_long):
                 raw_movers = self._get_redis_json(movers_key, [])
+                logger.info(f"ALGO ({self.account.user.username}): Fetched {len(raw_movers)} raw movers from {movers_key}. Threshold: {threshold}, Top N: {top_n}")
+                
+                # Log top 5 raw movers for debugging
+                if raw_movers:
+                    top_raw = sorted(raw_movers, key=lambda x: x.get('change', 0), reverse=is_long)[:5]
+                    for mover in top_raw:
+                        logger.debug(f"ALGO ({self.account.user.username}): Top raw {movers_key}: {mover.get('symbol')} change={mover.get('change', 0):.4f}")
+                
                 candidates = []
                 
                 # 1. Filter by configured change threshold
@@ -2819,31 +2827,47 @@ class TradingClient:
                     # Assuming the intent is to filter for stocks that have dropped MORE than the threshold.
                     candidates = [l for l in raw_movers if l.get('change', 0) <= threshold][:top_n]
                     
+                logger.info(f"ALGO ({self.account.user.username}): After change threshold filter, {len(candidates)} candidates from {movers_key}")
+                
+                # Log filtered candidates
+                for cand in candidates:
+                    logger.debug(f"ALGO ({self.account.user.username}): Filtered candidate from {movers_key}: {cand.get('symbol')} change={cand.get('change', 0):.4f} sector={cand.get('sector', 'N/A')}")
+                
                 # 2. Apply Sharia Filter
                 if self.account.use_sharia_compliant_stocks:
+                    original_count = len(candidates)
                     candidates = [c for c in candidates if c['symbol'] in self.sharia_stocks]
+                    logger.info(f"ALGO ({self.account.user.username}): After Sharia filter, {len(candidates)}/{original_count} candidates remain")
                 
                 # 3. Apply Sector Filter
                 if self.account.use_sector_filter:
                     sectors = self._get_redis_json(sector_key, [])
                     allowed_sector_names = {s['symbol'] for s in sectors[:self.account.top_n_sectors]}
+                    original_count = len(candidates)
                     candidates = [c for c in candidates if c.get('sector') in allowed_sector_names]
+                    logger.info(f"ALGO ({self.account.user.username}): After sector filter (allowed: {len(allowed_sector_names)} sectors), {len(candidates)}/{original_count} candidates remain")
                     
                 return candidates
 
             # --- Process Long Entries ---
             if now_time >= self.account.long_entry_start_time and 'BUY' not in limit_flags:
+                logger.info(f"ALGO ({self.account.user.username}): Checking for LONG breakouts. Entry time: {now_time}")
                 buy_candidates = get_candidates(
                     'top_gainers', self.account.gainer_change_threshold, self.account.top_n_candidates, 'top_sectors', True
                 )
                 
+                logger.info(f"ALGO ({self.account.user.username}): Evaluating {len(buy_candidates)} BUY candidates")
+                
                 for stock_data in buy_candidates:
                     symbol = stock_data.get('symbol')
                     if symbol in today_traded_symbols or symbol in currently_monitored:
+                        logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (already traded or monitored)")
                         continue
                     
                     stock_data_live = live_ohlc_data.get(symbol)
-                    if not stock_data_live: continue
+                    if not stock_data_live: 
+                        logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (no live OHLC data)")
+                        continue
 
                     ltp = stock_data_live.get('ltp', 0)
                     open_price = stock_data_live.get('open', 0)
@@ -2854,6 +2878,13 @@ class TradingClient:
 
                     pct_move_from_open = (ltp - open_price) / open_price if open_price > 0 else None
                     meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open >= LONG_PCT_THRESHOLD)
+
+                    logger.info(
+                        f"ALGO ({self.account.user.username}): Checking BUY breakout for {symbol}: "
+                        f"open={open_price:.2f}, high={stock_data_live.get('high', 0):.2f}, low={stock_data_live.get('low', 0):.2f}, "
+                        f"ltp={ltp:.2f}, volume={volume}, pct_from_open={pct_move_from_open:.4f if pct_move_from_open else 'N/A'}, "
+                        f"is_breakout={is_breakout}, is_open_low={is_open_low}, meets_pct={meets_pct_condition}"
+                    )
 
                     if is_breakout and is_open_low and volume > 2500 and meets_pct_condition:
                         logger.info(
@@ -2876,20 +2907,28 @@ class TradingClient:
                             # Do not remove from traded_symbols_key on failure here, only inside the rollback
                         else:
                             logger.info(f"ALGO ({self.account.user.username}): {symbol} is already being monitored. Skipping.")
+                    else:
+                        logger.debug(f"ALGO ({self.account.user.username}): {symbol} did not meet BUY breakout conditions")
 
             # --- Process Short Entries ---
             if now_time >= self.account.short_entry_start_time and 'SELL' not in limit_flags:
+                logger.info(f"ALGO ({self.account.user.username}): Checking for SHORT breakouts. Entry time: {now_time}")
                 sell_candidates = get_candidates(
                     'top_losers', self.account.loser_change_threshold, self.account.top_n_candidates, 'bottom_sectors', False
                 )
 
+                logger.info(f"ALGO ({self.account.user.username}): Evaluating {len(sell_candidates)} SELL candidates")
+
                 for stock_data in sell_candidates:
                     symbol = stock_data.get('symbol')
                     if symbol in today_traded_symbols or symbol in currently_monitored:
+                        logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (already traded or monitored)")
                         continue
                     
                     stock_data_live = live_ohlc_data.get(symbol)
-                    if not stock_data_live: continue
+                    if not stock_data_live: 
+                        logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (no live OHLC data)")
+                        continue
 
                     ltp = stock_data_live.get('ltp', 0)
                     open_price = stock_data_live.get('open', 0)
@@ -2899,6 +2938,13 @@ class TradingClient:
 
                     pct_move_from_open = (ltp - open_price) / open_price if open_price > 0 else None
                     meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open <= SHORT_PCT_THRESHOLD)
+
+                    logger.info(
+                        f"ALGO ({self.account.user.username}): Checking SELL breakdown for {symbol}: "
+                        f"open={open_price:.2f}, high={stock_data_live.get('high', 0):.2f}, low={stock_data_live.get('low', 0):.2f}, "
+                        f"ltp={ltp:.2f}, volume={volume}, pct_from_open={pct_move_from_open:.4f if pct_move_from_open else 'N/A'}, "
+                        f"is_breakdown={is_breakdown}, is_open_high={is_open_high}, meets_pct={meets_pct_condition}"
+                    )
 
                     if is_breakdown and is_open_high and volume > 2500 and meets_pct_condition:
                         limits = circuit_limits.get(symbol)
@@ -2916,6 +2962,8 @@ class TradingClient:
                                 redis_client.srem(self.monitored_symbols_key, symbol)
                         else:
                             logger.info(f"ALGO ({self.account.user.username}): {symbol} is already being monitored. Skipping.")
+                    else:
+                        logger.debug(f"ALGO ({self.account.user.username}): {symbol} did not meet SELL breakdown conditions")
 
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
@@ -3466,4 +3514,3 @@ class Command(BaseCommand):
             # REMOVED: Retest client shutdown loop
                 
             self.stdout.write(self.style.SUCCESS("All threads have been shut down. Exiting."))
-
