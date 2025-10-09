@@ -3606,7 +3606,7 @@ class OptionsTradingClient:
         """ FIX: Fetch live margins and validate before placement. """
         try:
             margins = self._rate_limited_api_call(self.kite.margins, segment='equity')
-            available_margin = margins.get('equity', {}).get('available', {}).get('live', 0) or 0
+            available_margin = margins.get('equity', {}).get('available', {}).get('live_balance', 0) or 0
             ot_logger.debug(f"MARGIN_CHECK ({self.username}): Available margin for {symbol}: {available_margin}")
             
             # Estimate required: premium (from LTP) + span/exposure (rough: 20% of notional for OTM options)
