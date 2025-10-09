@@ -2845,6 +2845,8 @@ class TradingClient:
                     allowed_sector_names = {s['symbol'] for s in sectors[:self.account.top_n_sectors]}
                     original_count = len(candidates)
                     candidates = [c for c in candidates if c.get('sector') in allowed_sector_names]
+                    logger.info(f"ALGO ({self.account.user.username}): After sector filter (allowed: {len(allowed_sector_names)} sectors), {candidates} candidates remain")
+
                     logger.info(f"ALGO ({self.account.user.username}): After sector filter (allowed: {len(allowed_sector_names)} sectors), {len(candidates)}/{original_count} candidates remain")
                     
                 return candidates
@@ -2856,7 +2858,7 @@ class TradingClient:
                     'top_gainers', self.account.gainer_change_threshold, self.account.top_n_candidates, 'top_sectors', True
                 )
                 
-                logger.info(f"ALGO ({self.account.user.username}): Evaluating {len(buy_candidates)} BUY candidates")
+                logger.info(f"ALGO ({self.account.user.username}): Evaluating {len(buy_candidates)}, {buy_candidates} BUY candidates")
                 
                 for stock_data in buy_candidates:
                     symbol = stock_data.get('symbol')
@@ -2879,10 +2881,12 @@ class TradingClient:
                     pct_move_from_open = (ltp - open_price) / open_price if open_price > 0 else None
                     meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open >= LONG_PCT_THRESHOLD)
 
+                    pct_str = f"{pct_move_from_open:.4f}" if pct_move_from_open is not None else 'N/A'
+
                     logger.info(
                         f"ALGO ({self.account.user.username}): Checking BUY breakout for {symbol}: "
                         f"open={open_price:.2f}, high={stock_data_live.get('high', 0):.2f}, low={stock_data_live.get('low', 0):.2f}, "
-                        f"ltp={ltp:.2f}, volume={volume}, pct_from_open={pct_move_from_open:.4f if pct_move_from_open else 'N/A'}, "
+                        f"ltp={ltp:.2f}, volume={volume}, pct_from_open={pct_str}, "
                         f"is_breakout={is_breakout}, is_open_low={is_open_low}, meets_pct={meets_pct_condition}"
                     )
 
@@ -2939,10 +2943,12 @@ class TradingClient:
                     pct_move_from_open = (ltp - open_price) / open_price if open_price > 0 else None
                     meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open <= SHORT_PCT_THRESHOLD)
 
+                    pct_str = f"{pct_move_from_open:.4f}" if pct_move_from_open is not None else 'N/A'
+
                     logger.info(
                         f"ALGO ({self.account.user.username}): Checking SELL breakdown for {symbol}: "
                         f"open={open_price:.2f}, high={stock_data_live.get('high', 0):.2f}, low={stock_data_live.get('low', 0):.2f}, "
-                        f"ltp={ltp:.2f}, volume={volume}, pct_from_open={pct_move_from_open:.4f if pct_move_from_open else 'N/A'}, "
+                        f"ltp={ltp:.2f}, volume={volume}, pct_from_open={pct_str}, "
                         f"is_breakdown={is_breakdown}, is_open_high={is_open_high}, meets_pct={meets_pct_condition}"
                     )
 
