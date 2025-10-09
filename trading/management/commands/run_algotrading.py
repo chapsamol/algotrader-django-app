@@ -2793,13 +2793,13 @@ class TradingClient:
 
             live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
             if not live_ohlc_data:
-                return  # Exit early if no live data is available
+                return  # Exit early if no live data is available
 
             now_time = datetime.now(IST).time()
             currently_monitored = self._get_redis_set(self.monitored_symbols_key)
 
-            LONG_PCT_THRESHOLD = 0.002    # 0.2%
-            SHORT_PCT_THRESHOLD = -0.002  # -0.2%
+            LONG_PCT_THRESHOLD = 0.002    # 0.2%
+            SHORT_PCT_THRESHOLD = -0.002  # -0.2%
             
             # --- Helper to apply all filters and return candidates ---
             def get_candidates(movers_key, threshold, top_n, sector_key, is_long):
