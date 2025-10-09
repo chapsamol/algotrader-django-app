@@ -2820,12 +2820,12 @@ class TradingClient:
                     # The original code seems to have a logical error here: 
                     # 'if g.get('change', 0) < threshold' (where threshold is positive) filters for losers, not gainers.
                     # Assuming the intent is to filter for stocks that have moved MORE than the threshold.
-                    candidates = [g for g in raw_movers if g.get('change', 0) >= threshold][:top_n]
+                    candidates = [g for g in raw_movers if g.get('change', 0) <= threshold][:top_n]
                 else:
                     # NOTE: Assuming loser_change_threshold is negative for losers.
                     # Original code: 'if l.get('change', 0) > threshold' (where threshold is negative).
                     # Assuming the intent is to filter for stocks that have dropped MORE than the threshold.
-                    candidates = [l for l in raw_movers if l.get('change', 0) <= threshold][:top_n]
+                    candidates = [l for l in raw_movers if l.get('change', 0) >= threshold][:top_n]
                     
                 logger.info(f"ALGO ({self.account.user.username}): After change threshold filter, {len(candidates)} candidates from {movers_key}")
                 
