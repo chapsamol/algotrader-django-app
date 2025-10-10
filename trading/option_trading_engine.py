@@ -3602,29 +3602,71 @@ class OptionsTradingClient:
         ot_logger.debug(f"RATE_LIMITED_PLACE_ORDER ({self.username}): Final result: {result}")
         return result
 
+    # def _validate_live_margins(self, symbol, quantity):
+    #     """ FIX: Fetch live margins and validate before placement. """
+    #     try:
+    #         margins = self._rate_limited_api_call(self.kite.margins, segment='equity')
+    #         available_margin = margins.get('equity', {}).get('available', {}).get('live_balance', 0) or 0
+    #         ot_logger.debug(f"MARGIN_CHECK ({self.username}): Available margin for {symbol}: {available_margin}")
+            
+    #         # Estimate required: premium (from LTP) + span/exposure (rough: 20% of notional for OTM options)
+    #         ltp_data = self._get_redis_json('live_nfo_ohlc_data').get(symbol, {})
+    #         premium = ltp_data.get('ltp', 0)
+    #         notional = premium * quantity
+    #         estimated_span = notional * 0.20  # Conservative estimate for MIS options
+    #         required_margin = premium * quantity + estimated_span
+            
+    #         if available_margin < required_margin:
+    #             error_msg = f"Insufficient live margin for {symbol}: Required ~{required_margin:.2f}, Available {available_margin:.2f}"
+    #             ot_logger.error(f"MARGIN_VALIDATION ({self.username}): {error_msg}")
+    #             raise OrderException(error_msg)
+    #         ot_logger.info(f"MARGIN_VALIDATION ({self.username}): Passed for {symbol} (Req: {required_margin:.2f}, Avail: {available_margin:.2f})")
+    #     except Exception as e:
+    #         ot_logger.error(f"MARGIN_VALIDATION ({self.username}): Failed to fetch margins: {e}")
+    #         raise OrderException(f"Margin check failed: {e}")
+
     def _validate_live_margins(self, symbol, quantity):
-        """ FIX: Fetch live margins and validate before placement. """
         try:
             margins = self._rate_limited_api_call(self.kite.margins, segment='equity')
+            ot_logger.debug(f"MARGIN_CHECK ({self.username}): Full margins response: {margins}")
             available_margin = margins.get('equity', {}).get('available', {}).get('live_balance', 0) or 0
-            ot_logger.debug(f"MARGIN_CHECK ({self.username}): Available margin for {symbol}: {available_margin}")
+            ot_logger.debug(f"MARGIN_CHECK ({self.username}): Extracted available_margin: {available_margin}")
             
-            # Estimate required: premium (from LTP) + span/exposure (rough: 20% of notional for OTM options)
+            # Log if response is empty or missing keys
+            if not margins or 'equity' not in margins or 'available' not in margins.get('equity', {}):
+                ot_logger.warning(f"MARGIN_CHECK ({self.username}): Invalid margins response: {margins}")
+                send_telegram_message(f"🚨 Invalid margins response for {self.username}: {margins}")
+            
+            # Get LTP for order params
             ltp_data = self._get_redis_json('live_nfo_ohlc_data').get(symbol, {})
-            premium = ltp_data.get('ltp', 0)
-            notional = premium * quantity
-            estimated_span = notional * 0.20  # Conservative estimate for MIS options
-            required_margin = premium * quantity + estimated_span
-            
-            if available_margin < required_margin:
-                error_msg = f"Insufficient live margin for {symbol}: Required ~{required_margin:.2f}, Available {available_margin:.2f}"
-                ot_logger.error(f"MARGIN_VALIDATION ({self.username}): {error_msg}")
-                raise OrderException(error_msg)
-            ot_logger.info(f"MARGIN_VALIDATION ({self.username}): Passed for {symbol} (Req: {required_margin:.2f}, Avail: {available_margin:.2f})")
-        except Exception as e:
-            ot_logger.error(f"MARGIN_VALIDATION ({self.username}): Failed to fetch margins: {e}")
-            raise OrderException(f"Margin check failed: {e}")
+            ltp = ltp_data.get('ltp', 0)
+            ot_logger.debug(f"MARGIN_CHECK ({self.username}): LTP for {symbol}: {ltp}")
+            if ltp <= 0:
+                raise ValueError(f"No valid LTP for {symbol}")
 
+            # Calculate exact required margin using kite.order_margins
+            order_params = [{
+                'exchange': self.kite.EXCHANGE_NFO,
+                'tradingsymbol': symbol,
+                'transaction_type': self.kite.TRANSACTION_TYPE_BUY,
+                'variety': self.kite.VARIETY_REGULAR,
+                'product': self.kite.PRODUCT_MIS,
+                'order_type': self.kite.ORDER_TYPE_LIMIT,
+                'quantity': quantity,
+                'price': ltp
+            }]
+            margin_req = self._rate_limited_api_call(self.kite.order_margins, order_params)[0].get('total', 0)
+            ot_logger.debug(f"MARGIN_CHECK ({self.username}): Required margin for {symbol}: {margin_req}")
+
+            if available_margin < margin_req:
+                error_msg = f"Insufficient live margin for {symbol}: Required ~{margin_req:.2f}, Available {available_margin:.2f}"
+                ot_logger.error(f"MARGIN_VALIDATION ({self.username}): {error_msg}")
+                send_telegram_message(f"🚨 {error_msg} for {self.username}")
+                raise OrderException(error_msg)
+            ot_logger.info(f"MARGIN_VALIDATION ({self.username}): Passed for {symbol} (Req: {margin_req:.2f}, Avail: {available_margin:.2f})")
+        except Exception as e:
+            ot_logger.error(f"MARGIN_VALIDATION ({self.username}): Failed to fetch margins: {e}", exc_info=True)
+            raise OrderException(f"Margin check failed: {e}")
     def _load_nfo_instruments_from_cache(self):
         """ Loads pre-cached NFO instruments from Redis and builds a lookup map. """
         ot_logger.info(f"NFO_LOAD ({self.username}): Attempting to load NFO instruments from Redis cache.")
