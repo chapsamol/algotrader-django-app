@@ -4726,7 +4726,8 @@ class OptionsTradingClient:
                 condition2 = ltp >= high
                 condition3 = volume > 4000
                 ot_logger.debug(f"SCAN_SIGNALS ({self.username}): Conditions - open==low or diff OK: {condition1}, ltp>=high: {condition2}, vol>4000: {condition3}")
-                if condition1 and condition2 and condition3:
+                # if condition1 and condition2 and condition3:
+                if  condition2 and condition3 and ltp >200:
                     limits = circuit_limits.get(symbol, {})
                     upper_limit = limits.get('upper', float('inf'))
                     ot_logger.debug(f"SCAN_SIGNALS ({self.username}): Upper limit for {symbol}: {upper_limit}")
