@@ -4829,66 +4829,199 @@ class OptionsTradingClient:
                     ot_logger.debug(f"SCAN_SIGNALS ({self.username}): All conditions met for {symbol}, initiating PE trade")
                     self.initiate_trade(data, 'PE')
 
+    # def initiate_trade(self, stock_data, option_type):
+    #     """ 
+    #     Full trade initiation flow with initial (Best Ask + 0.10) LIMIT order. 
+    #     Ensures atomic trade creation, placement, and state management.
+    #     """
+    #     underlying_symbol = stock_data['symbol']
+    #     ot_logger.info(f"INITIATE_TRADE ({self.username}): Attempting trade for {underlying_symbol} ({option_type})...")
+
+    #     # CRITICAL CONCURRENCY CONTROL: Acquire a symbol lock immediately.
+    #     if not self._acquire_symbol_lock(underlying_symbol, 'entry'):
+    #         ot_logger.warning(f"INITIATE_TRADE ({self.username}): Could not acquire entry lock for {underlying_symbol}. Skipping.")
+    #         return
+
+    #     reservation_id = None
+    #     trade = None
+    #     monitored_key = f"option_monitored_symbols:{self.account.id}:{datetime.now(IST).date().isoformat()}"
+        
+    #     # Use Redis monitored set to prevent multiple concurrent attempts on the same underlying
+    #     add_result = redis_client.sadd(monitored_key, underlying_symbol)
+    #     ot_logger.debug(f"INITIATE_TRADE ({self.username}): Added to monitored symbols, result: {add_result}")
+        
+    #     if not add_result:
+    #         self._release_symbol_lock(underlying_symbol, 'entry');  
+    #         ot_logger.debug(f"INITIATE_TRADE ({self.username}): Already monitored, releasing lock and returning")
+    #         return
+
+    #     try:
+    #         # 1. Trade Count Reservation
+    #         reservation_id = self._reserve_trade_slot(option_type, underlying_symbol)
+    #         ot_logger.debug(f"INITIATE_TRADE ({self.username}): Reserved slot ID: {reservation_id}")
+    #         if not reservation_id:  
+    #             raise ValueError("Failed to reserve trade slot (Max Trades Reached).")
+
+    #         # 2. Contract Selection
+    #         option_symbol, lot_size = self._find_best_option_contract(stock_data, option_type)
+    #         ot_logger.debug(f"INITIATE_TRADE ({self.username}): Found option_symbol: {option_symbol}, lot_size: {lot_size}")
+    #         if not option_symbol:  
+    #             raise ValueError("Could not find a suitable option contract.")
+
+    #         quantity = lot_size * self.account.option_lots
+    #         ot_logger.debug(f"INITIATE_TRADE ({self.username}): Quantity: {quantity}")
+
+    #         # 3. Pre-Trade Checks (Liquidity and Max Lot)
+    #         if not self._check_liquidity(option_symbol, quantity):  
+    #             raise ValueError("Liquidity check failed.")
+
+    #         max_lot_limit = self.account.option_max_lot_size_limit
+    #         if max_lot_limit > 0 and lot_size > max_lot_limit:
+    #             ot_logger.warning(f"INITIATE_TRADE ({self.username}): Lot size ({lot_size}) exceeds user limit ({max_lot_limit}).")
+    #             return
+
+    #         # 4. Price Calculation (FIX: Aggressively uses Best Ask + Buffer)
+    #         limit_price = self._get_initial_entry_price(option_symbol) 
+    #         ot_logger.debug(f"INITIATE_TRADE ({self.username}): Initial aggressive limit price: {limit_price}")
+    #         required_capital = limit_price * quantity  
+    #         ot_logger.debug(f"INITIATE_TRADE ({self.username}): Required capital: {required_capital}")
+    #         if not self._has_sufficient_capital(required_capital, option_symbol):  
+    #             raise ValueError("Insufficient capital/margin.")
+
+    #         # 5. Create Trade Record (DB Transaction)
+    #         with transaction.atomic():
+    #             trade = AlgoTrade.objects.create(
+    #                 account=self.account, symbol=option_symbol, transaction_type='BUY',
+    #                 trade_type='OPTION', quantity=quantity, entry_price=limit_price,
+    #                 status='PENDING_ENTRY', entry_time=timezone.now(),
+    #                 entry_chase_count=0, exit_chase_count=0
+    #             )
+    #             ot_logger.info(f"INITIATE_TRADE ({self.username}): Created DB trade ID: {trade.id} as PENDING_ENTRY.")
+    #             self._update_account_trade_count(option_type, 1)
+
+    #         # 6. Place Order (Broker API)
+    #         order_params = {
+    #             'variety': self.kite.VARIETY_REGULAR,
+    #             'exchange': self.kite.EXCHANGE_NFO, 'tradingsymbol': option_symbol, 
+    #             'transaction_type': self.kite.TRANSACTION_TYPE_BUY, 'quantity': quantity, 
+    #             'product': self.kite.PRODUCT_MIS, 'order_type': self.kite.ORDER_TYPE_LIMIT, 'price': limit_price
+    #         }
+    #         order_id = self._rate_limited_place_order(**order_params)
+    #         ot_logger.debug(f"INITIATE_TRADE ({self.username}): Placed order ID: {order_id}")
+
+    #         # 7. Update Trade & Commit Reservation
+    #         with transaction.atomic():
+    #             trade.entry_order_id = order_id
+    #             trade.entry_chase_count = 1  
+    #             trade.save(update_fields=['entry_order_id', 'entry_chase_count'])
+    #             ot_logger.debug(f"INITIATE_TRADE ({self.username}): Updated DB with order ID and chase count 1")
+
+    #         self._commit_reservation(reservation_id, option_type, underlying_symbol)
+    #         reservation_id = None
+    #         ot_logger.debug(f"INITIATE_TRADE ({self.username}): Committed reservation")
+
+    #         redis_client.sadd(self.traded_symbols_key, underlying_symbol)
+    #         ot_logger.info(f"OPTIONS_ENTRY_PLACED ({self.username}): For {option_symbol}, Order ID: {order_id}. Aggressive Limit (Best Ask + 0.10) placed.")
+
+    #         # FIX: 8. Remove fixed 1s sleep + poll; rely on Pub/Sub. Add optional delayed check after 2s if needed
+    #         time.sleep(2)  # Brief delay for broker processing
+    #         if self._get_daily_order_count() < DAILY_ORDER_LIMIT * 0.9:  # Only poll if under 90%
+    #             try:
+    #                 order_history = self._rate_limited_api_call(self.kite.order_history, order_id)
+    #                 last_order = order_history[-1] if order_history else None
+    #                 ot_logger.debug(f"INITIATE_TRADE ({self.username}): Order history last status: {last_order.get('status') if last_order else None}")
+    #                 if last_order and last_order.get('status') == 'COMPLETE':
+    #                     self._reconcile_entry_from_event(trade.id, last_order)
+    #                 elif last_order and last_order.get('status') in ['REJECTED', 'CANCELLED', 'OPEN']:
+    #                     # If it's still 'OPEN' (stuck Limit) or immediately failed, trigger chase.
+    #                     self._chase_stuck_entry(trade, last_order)
+    #             except Exception as poll_e:
+    #                 ot_logger.warning(f"INITIATE_TRADE ({self.username}): Fallback poll failed: {poll_e}")
+
+    #     except (ValueError, OrderException, GeneralException) as e:
+    #         trade_id_info = f" (DB ID: {trade.id})" if trade and trade.id else ""
+    #         ot_logger.error(f"INITIATE_TRADE_FAILED ({self.username}): For {underlying_symbol}{trade_id_info}. Reason: {e}")
+            
+    #         # Rollback: Blacklist, set status to FAILED, and decrement count.
+    #         redis_client.sadd(self.traded_symbols_key, underlying_symbol)
+    #         ot_logger.warning(f"INITIATE_TRADE_FAILED ({self.username}): Blacklisted {underlying_symbol} due to failure.")
+            
+    #         if trade and trade.id:
+    #             trade.status = 'FAILED'
+    #             trade.save()
+    #         self._update_account_trade_count(option_type, -1)
+            
+    #     finally:
+    #         if reservation_id:  
+    #             self._release_reservation(reservation_id, option_type, underlying_symbol)
+            
+    #         # Always ensure the symbol lock is released
+    #         self._release_symbol_lock(underlying_symbol, 'entry')
+    #         ot_logger.debug(f"INITIATE_TRADE ({self.username}): Released entry lock and monitored status for {underlying_symbol}.")
+
     def initiate_trade(self, stock_data, option_type):
-        """ 
-        Full trade initiation flow with initial (Best Ask + 0.10) LIMIT order. 
+        """
+        Full trade initiation flow with initial (Best Ask + 0.10) LIMIT order.
         Ensures atomic trade creation, placement, and state management.
         """
         underlying_symbol = stock_data['symbol']
         ot_logger.info(f"INITIATE_TRADE ({self.username}): Attempting trade for {underlying_symbol} ({option_type})...")
-
         # CRITICAL CONCURRENCY CONTROL: Acquire a symbol lock immediately.
         if not self._acquire_symbol_lock(underlying_symbol, 'entry'):
             ot_logger.warning(f"INITIATE_TRADE ({self.username}): Could not acquire entry lock for {underlying_symbol}. Skipping.")
             return
-
         reservation_id = None
         trade = None
         monitored_key = f"option_monitored_symbols:{self.account.id}:{datetime.now(IST).date().isoformat()}"
-        
+    
         # Use Redis monitored set to prevent multiple concurrent attempts on the same underlying
         add_result = redis_client.sadd(monitored_key, underlying_symbol)
         ot_logger.debug(f"INITIATE_TRADE ({self.username}): Added to monitored symbols, result: {add_result}")
-        
+    
         if not add_result:
-            self._release_symbol_lock(underlying_symbol, 'entry');  
+            self._release_symbol_lock(underlying_symbol, 'entry');
             ot_logger.debug(f"INITIATE_TRADE ({self.username}): Already monitored, releasing lock and returning")
             return
-
         try:
             # 1. Trade Count Reservation
+            ot_logger.debug(f"INITIATE_TRADE ({self.username}): Starting trade count reservation for {underlying_symbol} ({option_type})")
             reservation_id = self._reserve_trade_slot(option_type, underlying_symbol)
             ot_logger.debug(f"INITIATE_TRADE ({self.username}): Reserved slot ID: {reservation_id}")
-            if not reservation_id:  
+            if not reservation_id:
                 raise ValueError("Failed to reserve trade slot (Max Trades Reached).")
-
+            
             # 2. Contract Selection
+            ot_logger.debug(f"INITIATE_TRADE ({self.username}): Starting contract selection for {underlying_symbol} ({option_type})")
             option_symbol, lot_size = self._find_best_option_contract(stock_data, option_type)
             ot_logger.debug(f"INITIATE_TRADE ({self.username}): Found option_symbol: {option_symbol}, lot_size: {lot_size}")
-            if not option_symbol:  
+            if not option_symbol:
                 raise ValueError("Could not find a suitable option contract.")
-
             quantity = lot_size * self.account.option_lots
-            ot_logger.debug(f"INITIATE_TRADE ({self.username}): Quantity: {quantity}")
-
+            ot_logger.debug(f"INITIATE_TRADE ({self.username}): Calculated quantity: {quantity}")
+            
             # 3. Pre-Trade Checks (Liquidity and Max Lot)
-            if not self._check_liquidity(option_symbol, quantity):  
+            ot_logger.debug(f"INITIATE_TRADE ({self.username}): Starting liquidity check for {option_symbol}, quantity_needed: {quantity}")
+            if not self._check_liquidity(option_symbol, quantity):
                 raise ValueError("Liquidity check failed.")
-
             max_lot_limit = self.account.option_max_lot_size_limit
             if max_lot_limit > 0 and lot_size > max_lot_limit:
-                ot_logger.warning(f"INITIATE_TRADE ({self.username}): Lot size ({lot_size}) exceeds user limit ({max_lot_limit}).")
-                return
-
+                ot_logger.warning(f"INITIATE_TRADE ({self.username}): Lot size ({lot_size}) exceeds user limit ({max_lot_limit}). Skipping.")
+                raise ValueError("Lot size exceeds limit.")
+            
             # 4. Price Calculation (FIX: Aggressively uses Best Ask + Buffer)
-            limit_price = self._get_initial_entry_price(option_symbol) 
+            ot_logger.debug(f"INITIATE_TRADE ({self.username}): Starting initial entry price calculation for {option_symbol}")
+            limit_price = self._get_initial_entry_price(option_symbol)
             ot_logger.debug(f"INITIATE_TRADE ({self.username}): Initial aggressive limit price: {limit_price}")
-            required_capital = limit_price * quantity  
+            required_capital = limit_price * quantity
             ot_logger.debug(f"INITIATE_TRADE ({self.username}): Required capital: {required_capital}")
-            if not self._has_sufficient_capital(required_capital, option_symbol):  
+            
+            # 5. Capital Check (includes margin validation)
+            ot_logger.debug(f"INITIATE_TRADE ({self.username}): Starting capital/margin validation for {option_symbol}")
+            if not self._has_sufficient_capital(required_capital, option_symbol):
                 raise ValueError("Insufficient capital/margin.")
-
-            # 5. Create Trade Record (DB Transaction)
+            
+            # 6. Create Trade Record (DB Transaction)
+            ot_logger.debug(f"INITIATE_TRADE ({self.username}): Starting DB trade creation")
             with transaction.atomic():
                 trade = AlgoTrade.objects.create(
                     account=self.account, symbol=option_symbol, transaction_type='BUY',
@@ -4898,34 +5031,34 @@ class OptionsTradingClient:
                 )
                 ot_logger.info(f"INITIATE_TRADE ({self.username}): Created DB trade ID: {trade.id} as PENDING_ENTRY.")
                 self._update_account_trade_count(option_type, 1)
-
-            # 6. Place Order (Broker API)
+            
+            # 7. Place Order (Broker API)
+            ot_logger.debug(f"INITIATE_TRADE ({self.username}): Starting order placement for {option_symbol}")
             order_params = {
                 'variety': self.kite.VARIETY_REGULAR,
-                'exchange': self.kite.EXCHANGE_NFO, 'tradingsymbol': option_symbol, 
-                'transaction_type': self.kite.TRANSACTION_TYPE_BUY, 'quantity': quantity, 
+                'exchange': self.kite.EXCHANGE_NFO, 'tradingsymbol': option_symbol,
+                'transaction_type': self.kite.TRANSACTION_TYPE_BUY, 'quantity': quantity,
                 'product': self.kite.PRODUCT_MIS, 'order_type': self.kite.ORDER_TYPE_LIMIT, 'price': limit_price
             }
             order_id = self._rate_limited_place_order(**order_params)
             ot_logger.debug(f"INITIATE_TRADE ({self.username}): Placed order ID: {order_id}")
-
-            # 7. Update Trade & Commit Reservation
+            
+            # 8. Update Trade & Commit Reservation
+            ot_logger.debug(f"INITIATE_TRADE ({self.username}): Starting DB update and reservation commit")
             with transaction.atomic():
                 trade.entry_order_id = order_id
-                trade.entry_chase_count = 1  
+                trade.entry_chase_count = 1
                 trade.save(update_fields=['entry_order_id', 'entry_chase_count'])
                 ot_logger.debug(f"INITIATE_TRADE ({self.username}): Updated DB with order ID and chase count 1")
-
             self._commit_reservation(reservation_id, option_type, underlying_symbol)
             reservation_id = None
             ot_logger.debug(f"INITIATE_TRADE ({self.username}): Committed reservation")
-
             redis_client.sadd(self.traded_symbols_key, underlying_symbol)
             ot_logger.info(f"OPTIONS_ENTRY_PLACED ({self.username}): For {option_symbol}, Order ID: {order_id}. Aggressive Limit (Best Ask + 0.10) placed.")
-
+            
             # FIX: 8. Remove fixed 1s sleep + poll; rely on Pub/Sub. Add optional delayed check after 2s if needed
-            time.sleep(2)  # Brief delay for broker processing
-            if self._get_daily_order_count() < DAILY_ORDER_LIMIT * 0.9:  # Only poll if under 90%
+            time.sleep(2) # Brief delay for broker processing
+            if self._get_daily_order_count() < DAILY_ORDER_LIMIT * 0.9: # Only poll if under 90%
                 try:
                     order_history = self._rate_limited_api_call(self.kite.order_history, order_id)
                     last_order = order_history[-1] if order_history else None
@@ -4937,28 +5070,26 @@ class OptionsTradingClient:
                         self._chase_stuck_entry(trade, last_order)
                 except Exception as poll_e:
                     ot_logger.warning(f"INITIATE_TRADE ({self.username}): Fallback poll failed: {poll_e}")
-
         except (ValueError, OrderException, GeneralException) as e:
             trade_id_info = f" (DB ID: {trade.id})" if trade and trade.id else ""
             ot_logger.error(f"INITIATE_TRADE_FAILED ({self.username}): For {underlying_symbol}{trade_id_info}. Reason: {e}")
-            
+        
             # Rollback: Blacklist, set status to FAILED, and decrement count.
             redis_client.sadd(self.traded_symbols_key, underlying_symbol)
             ot_logger.warning(f"INITIATE_TRADE_FAILED ({self.username}): Blacklisted {underlying_symbol} due to failure.")
-            
+        
             if trade and trade.id:
                 trade.status = 'FAILED'
                 trade.save()
             self._update_account_trade_count(option_type, -1)
-            
+        
         finally:
-            if reservation_id:  
+            if reservation_id:
                 self._release_reservation(reservation_id, option_type, underlying_symbol)
-            
+        
             # Always ensure the symbol lock is released
             self._release_symbol_lock(underlying_symbol, 'entry')
             ot_logger.debug(f"INITIATE_TRADE ({self.username}): Released entry lock and monitored status for {underlying_symbol}.")
-
     def _check_liquidity(self, symbol, quantity_needed):
         """ Pre-trade liquidity check. """
         ot_logger.debug(f"CHECK_LIQUIDITY ({self.username}): Input symbol: {symbol}, quantity_needed: {quantity_needed}")
