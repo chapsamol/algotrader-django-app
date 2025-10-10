@@ -3567,7 +3567,9 @@ class OptionsTradingClient:
         @retry(
             stop=stop_after_attempt(3), 
             wait=wait_exponential(multiplier=0.2, min=0.5, max=2), 
-            retry=retry_if_not_exception_type((TokenException, OrderException))  # FIX: Don't retry funds errors
+            # retry=retry_if_not_exception_type((TokenException, OrderException))  # FIX: Don't retry funds errors
+            retry=retry_if_not_exception_type(TokenException)  # FIX: Don't retry funds errors
+
         )
         def place_with_limit(**kw):
             log_kwargs = kw.copy()
