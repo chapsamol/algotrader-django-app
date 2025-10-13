@@ -9611,7 +9611,7 @@ class OptionsTradingClient:
 
     def _get_initial_entry_price(self, option_symbol):
         """ Calculates the initial limit price for entry: LTP + 0.10. """
-        ltp = get_option_ltp(redis_client, option_symbol)
+        ltp = get_option_ltp(self.account,option_symbol,self.nfo_lookup_map,live_nfo_ohlc_data)
         if ltp <= 0:
             live_ohlc_data = self._get_redis_json('live_nfo_ohlc_data')
             market_depth = live_ohlc_data.get(option_symbol, {}).get('depth', {}).get('sell')
@@ -9646,7 +9646,7 @@ class OptionsTradingClient:
         if market_depth and market_depth[0].get('price'):
             best_price = market_depth[0]['price']
         else:
-            ltp = get_option_ltp(redis_client, option_symbol)
+            ltp = get_option_ltp(self.account,option_symbol,self.nfo_lookup_map,live_nfo_ohlc_data)
             if ltp <= 0:
                 raise ValueError(f"Illiquid contract (no depth or LTP): {option_symbol}")
             best_price = ltp
