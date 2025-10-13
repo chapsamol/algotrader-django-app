@@ -9610,21 +9610,50 @@ class OptionsTradingClient:
             return None, None
 
     def _get_initial_entry_price(self, option_symbol):
-        """ Calculates the initial limit price for entry: LTP + 0.10. """
-        ltp = get_option_ltp(self.account,option_symbol,self.nfo_lookup_map,live_nfo_ohlc_data)
-        if ltp <= 0:
-            live_ohlc_data = self._get_redis_json('live_nfo_ohlc_data')
-            market_depth = live_ohlc_data.get(option_symbol, {}).get('depth', {}).get('sell')
-            best_ask_price = market_depth[0]['price'] if market_depth and market_depth[0].get('price') else 0
-            if best_ask_price > 0:
-                 price = best_ask_price + INITIAL_ENTRY_BUFFER
-            else:
-                raise ValueError(f"Cannot determine initial entry price for {option_symbol}. LTP and depth are zero/missing.")
-        else:
-            price = ltp + INITIAL_ENTRY_BUFFER
+        """
+        Calculates the initial limit price for entry using **Best Ask Price**
+        from market depth + a small buffer (INITIAL_ENTRY_BUFFER, 0.10) to ensure the
+        LIMIT order is immediately aggressive enough to execute at the best available price.
+        """
+        ot_logger.debug(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Input option_symbol: {option_symbol}")
         
+        live_nfo_ohlc_data = self._get_redis_json('live_nfo_ohlc_data')
+        
+        # 1. Get Best Ask Price from Depth (Sell side)
+        market_depth = live_nfo_ohlc_data.get(option_symbol, {}).get('depth', {}).get('sell')
+        ot_logger.debug(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Market depth sell: {market_depth}")
+        best_ask_price = market_depth[0]['price'] if market_depth and market_depth[0].get('price') else 0
+
+        if best_ask_price <= 0:
+            ot_logger.warning(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Best Ask Price is zero/missing. Attempting LTP fallback.")
+            
+            # 2. Fallback to LTP if Best Ask is unavailable
+            ltp = get_option_ltp(
+                self.account,
+                option_symbol,
+                self.nfo_lookup_map,
+                live_nfo_ohlc_data
+            )
+            ot_logger.debug(f"GET_INITIAL_ENTRY_PRICE ({self.username}): LTP fallback price: {ltp}")
+
+            if ltp <= 0:
+                error_msg = f"Cannot determine initial entry price for {option_symbol}. Best Ask, LTP, and depth are zero/missing."
+                ot_logger.error(f"GET_INITIAL_ENTRY_PRICE ({self.username}): {error_msg}")
+                raise ValueError(error_msg)
+            
+            # If LTP is the only available price, use LTP + buffer
+            price = ltp + INITIAL_ENTRY_BUFFER
+            ot_logger.warning(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Using LTP + buffer: {price} as aggressive entry (Best Ask unavailable).")
+        else:
+            # 3. Use Best Ask Price + buffer for an immediate fill
+            # Setting limit price higher than the best ask ensures immediate fill at the best ask price.
+            price = best_ask_price + INITIAL_ENTRY_BUFFER
+            ot_logger.debug(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Price = Best Ask ({best_ask_price}) + buffer ({INITIAL_ENTRY_BUFFER}) = {price}")
+            
         limit_price = round_to_tick(price)
+        ot_logger.info(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Final entry Limit Price calculated: {limit_price}")
         return limit_price
+
 
     def _get_padded_entry_price(self, option_symbol):
         """ Calculates padded limit price for entry chases (Best Ask + 5% padding). """
@@ -9640,18 +9669,31 @@ class OptionsTradingClient:
 
     def _calculate_order_details(self, option_symbol, lot_size):
         """ Calculates required capital based on market price. """
+        ot_logger.debug(f"CALCULATE_ORDER_DETAILS ({self.username}): Input option_symbol: {option_symbol}, lot_size: {lot_size}")
         live_ohlc_data = self._get_redis_json('live_nfo_ohlc_data')
         market_depth = live_ohlc_data.get(option_symbol, {}).get('depth', {}).get('sell')
+        ot_logger.debug(f"CALCULATE_ORDER_DETAILS ({self.username}): Market depth sell: {market_depth}")
 
         if market_depth and market_depth[0].get('price'):
             best_price = market_depth[0]['price']
+            ot_logger.debug(f"CALCULATE_ORDER_DETAILS ({self.username}): Best price from depth: {best_price}")
         else:
-            ltp = get_option_ltp(self.account,option_symbol,self.nfo_lookup_map,live_nfo_ohlc_data)
+            # Pass correct arguments for API fallback
+            ltp = get_option_ltp(
+                self.account,
+                option_symbol,
+                self.nfo_lookup_map,
+                live_ohlc_data
+            )
+            ot_logger.debug(f"CALCULATE_ORDER_DETAILS ({self.username}): LTP from get_option_ltp: {ltp}")
             if ltp <= 0:
-                raise ValueError(f"Illiquid contract (no depth or LTP): {option_symbol}")
+                error_msg = f"Illiquid contract (no depth or LTP): {option_symbol}"
+                ot_logger.error(f"CALCULATE_ORDER_DETAILS ({self.username}): {error_msg}")
+                raise ValueError(error_msg)
             best_price = ltp
         
         required_capital = best_price * lot_size * self.account.option_lots
+        ot_logger.debug(f"CALCULATE_ORDER_DETAILS ({self.username}): Required capital: {best_price} * {lot_size} * {self.account.option_lots} = {required_capital}")
         return best_price, required_capital
 
     def _has_sufficient_capital(self, required_capital, symbol):
