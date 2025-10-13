@@ -669,6 +669,7 @@ class OptionsTradingSettingsForm(forms.ModelForm):
         fields = [
             'is_option_trading_active',
             'option_wallet',
+            'option_per_trade_capital', 
             'option_lots',
             'option_strike_percentage',
             'option_max_total_trades',
@@ -698,7 +699,36 @@ class OptionsTradingSettingsForm(forms.ModelForm):
             'option_call_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'option_put_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'option_trading_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
-        }
+            'option_per_trade_capital': forms.NumberInput(attrs={
+                'min': 0, 'step': 100, 'placeholder': 'e.g. 30000', 'class': 'form-control'
+            }),
+            'option_lots': forms.NumberInput(attrs={'min': 1, 'step': 1, 'class': 'form-control'}),
+            'option_wallet': forms.NumberInput(attrs={'min': 0, 'step': 100, 'class': 'form-control'}),
+            }
+
+    def clean(self):
+        cleaned = super().clean()
+
+        per_trade = cleaned.get('option_per_trade_capital')
+        lots = cleaned.get('option_lots')
+
+        # If per-trade capital is set, it must be a positive integer > 0
+        if per_trade is not None:
+            try:
+                per_trade_val = int(per_trade)
+            except Exception:
+                self.add_error('option_per_trade_capital', 'Enter a valid integer amount for Per-trade Capital.')
+                return cleaned
+            if per_trade_val <= 0:
+                self.add_error('option_per_trade_capital', 'Per-trade capital must be a positive amount (or leave blank to use Lots).')
+
+        # If per_trade is blank/None or zero -> ensure option_lots is present and >=1
+        if not per_trade:
+            if not lots or int(lots) < 1:
+                self.add_error('option_lots', 'Enter Lots per trade (used when Per-trade Capital is not set).')
+
+        # No further conflict check required: per-trade capital simply overrides option_lots in engine.
+        return cleaned
 
 class RetestBreakoutSettingsForm(forms.ModelForm):
     """A form to configure the retest breakout trading engine."""

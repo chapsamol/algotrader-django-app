@@ -293,7 +293,21 @@
                                 <div class="form-group">{{ form.option_wallet.label_tag }} {{ form.option_wallet }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Trade Parameters</legend>
-                                <div class="form-group">{{ form.option_lots.label_tag }} {{ form.option_lots }}</div>
+                                <div class="form-group">
+                                    {{ form.option_per_trade_capital.label_tag }}
+                                    {{ form.option_per_trade_capital }}
+                                    <small class="form-text text-muted">
+                                        Optional — set Per-trade Capital (INR). If set, this overrides Lots-per-Trade. Example: 30000
+                                    </small>
+                                </div>
+
+                                <div class="form-group" id="group-option-lots">
+                                    {{ form.option_lots.label_tag }}
+                                    {{ form.option_lots }}
+                                    <small id="lots-fallback-help" class="form-text text-muted">
+                                        Legacy: lots per trade (used when Per-trade Capital is empty).
+                                    </small>
+                                </div>
                                 <div class="form-group">{{ form.option_max_lot_size_limit.label_tag }} {{ form.option_max_lot_size_limit }}</div>
 
                                 <div class="form-group">{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div>
@@ -540,5 +554,40 @@
         const squareOffAllTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_all_tracker_trades' %}{% else %}null{% endif %}";
     </script>
     <script src="{% static 'js/dashboard.js' %}"></script>
+    <script>
+document.addEventListener('DOMContentLoaded', function () {
+    function toggleLotsField(formEl) {
+        var perTrade = formEl.querySelector('[name="option_per_trade_capital"]');
+        var lots = formEl.querySelector('[name="option_lots"]');
+        var lotsGroup = document.getElementById('group-option-lots');
+
+        if (!perTrade || !lots) return;
+
+        function update() {
+            var val = perTrade.value && perTrade.value.trim() !== '' ? Number(perTrade.value) : 0;
+            if (val > 0) {
+                lots.disabled = true;
+                lots.classList.add('disabled');
+                if (lotsGroup) {
+                    lotsGroup.querySelector('#lots-fallback-help').textContent = 'Disabled because Per-trade Capital is set (Per-trade overrides Lots).';
+                }
+            } else {
+                lots.disabled = false;
+                lots.classList.remove('disabled');
+                if (lotsGroup) {
+                    lotsGroup.querySelector('#lots-fallback-help').textContent = 'Legacy: lots per trade (used when Per-trade Capital is empty).';
+                }
+            }
+        }
+
+        perTrade.addEventListener('input', update);
+        // initial call
+        update();
+    }
+
+    // Apply to all ajax-forms on the page (if multiple)
+    document.querySelectorAll('form.ajax-form').forEach(toggleLotsField);
+});
+</script>
 </body>
 </html>
