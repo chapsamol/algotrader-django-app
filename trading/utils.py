@@ -204,63 +204,116 @@ def send_telegram_message(message, bot_token=None, chat_id=None):
     except Exception as e:
         print(f"Error sending Telegram message: {e}")
 
-def get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data):
+def get_option_ltp(primary_account, trade_symbol, instrument_map=None, live_ohlc_data=None):
     """
-    Fetches the Last Traded Price (LTP) for a given option symbol.
+    Fetch the Last Traded Price (LTP) for an option symbol.
 
-    This function follows a cache-first, then API-fallback strategy:
-    1.  Checks the `live_ohlc_data` Redis cache for the LTP.
-    2.  If not found in the cache, it makes a live API call to the broker.
-    3.  After a successful API call, it finds the instrument token and publishes
-        it to a Redis channel to instruct the websocket to subscribe to this
-        instrument for future real-time updates.
+    Priority:
+     1) Use provided live_ohlc_data snapshot (fast).
+     2) Use live_nfo_ohlc_data from Redis.
+     3) Fallback to Kite API (kite.ltp) and publish subscribe_tokens for websocket.
 
-    Args:
-        primary_account (Account): The user's master account object.
-        trade_symbol (str): The trading symbol of the option contract (e.g., 'NIFTY25SEP17500CE').
-        instrument_map (dict): A dictionary mapping instrument tokens to instrument data.
-        live_ohlc_data (dict): The current snapshot of live price data from Redis.
-
-    Returns:
-        float: The last traded price of the instrument, or 0 if not found.
+    Returns float LTP or 0.0 on failure.
     """
-    ltp = 0
-    option_live_data = live_ohlc_data.get(trade_symbol)
+    ltp = 0.0
 
-    if option_live_data and option_live_data.get('ltp'):
-        ltp = option_live_data['ltp']
-        logger.info(f"Found LTP for {trade_symbol} in cache: {ltp}")
-    else:
-        logger.warning(f"LTP for {trade_symbol} not in cache. Fetching from API.")
-        try:
-            kite = get_kite(primary_account)
-            # The API expects the exchange prefix (e.g., "NFO:BANKNIFTY...")
-            api_instrument = f"NFO:{trade_symbol}"
-            
-            ltp_data = kite.ltp(api_instrument)
-            
-            if ltp_data and ltp_data.get(api_instrument):
-                ltp = ltp_data[api_instrument]['last_price']
-                logger.info(f"Fetched LTP for {trade_symbol} from API: {ltp}")
+    # 1) Try the provided snapshot first (caller may already have it)
+    try:
+        if live_ohlc_data and isinstance(live_ohlc_data, dict):
+            dd = live_ohlc_data.get(trade_symbol)
+            if dd:
+                l = dd.get('ltp') or dd.get('last_price') or 0
+                if l and float(l) > 0:
+                    logger.info(f"Found LTP for {trade_symbol} in provided snapshot: {l}")
+                    return float(l)
+    except Exception:
+        logger.exception("Error reading provided live_ohlc_data; continuing to Redis/API fallback.")
 
-                # After fetching, tell the websocket to subscribe to this new symbol
-                # We need the instrument_map for this part
+    # 2) Try Redis live_nfo_ohlc_data (fast authoritative feed)
+    redis_client = None
+    try:
+        redis_client = get_redis_connection()
+        if redis_client:
+            raw = redis_client.get('live_nfo_ohlc_data')
+            if raw:
+                # raw might already be decoded (if decode_responses=True) or a JSON string
+                try:
+                    nfo_data = json.loads(raw) if isinstance(raw, str) else raw
+                except Exception:
+                    nfo_data = raw  # assume it's already a dict
+                if isinstance(nfo_data, dict):
+                    symbol_info = nfo_data.get(trade_symbol) or {}
+                    l = symbol_info.get('ltp') or symbol_info.get('last_price') or 0
+                    if l and float(l) > 0:
+                        logger.info(f"Found LTP for {trade_symbol} in Redis live_nfo_ohlc_data: {l}")
+                        return float(l)
+    except Exception:
+        logger.exception("Error fetching/parsing live_nfo_ohlc_data from Redis; continuing to API fallback.")
+
+    # 3) Last-resort: Kite API
+    logger.warning(f"LTP for {trade_symbol} not found in cache. Fetching from Kite API as fallback.")
+    try:
+        kite = get_kite(primary_account)
+        if not kite:
+            logger.error("Kite client not available for API LTP fallback.")
+            return 0.0
+
+        api_instrument = f"NFO:{trade_symbol}"
+        ltp_response = kite.ltp(api_instrument)
+
+        if ltp_response and ltp_response.get(api_instrument):
+            last_price = ltp_response[api_instrument].get('last_price') or ltp_response[api_instrument].get('ltp')
+            if last_price is not None:
+                ltp = float(last_price)
+                logger.info(f"Fetched LTP for {trade_symbol} from Kite API: {ltp}")
+
+                # publish subscribe request to websocket manager so Redis feed gets populated next
                 instrument_token = None
-                for token, inst_data in instrument_map.items():
-                    if inst_data.get('tradingsymbol') == trade_symbol:
-                        instrument_token = token
-                        break
-                
-                if instrument_token:
-                    logger.info(f"Publishing subscribe request for token: {instrument_token}")
-                    redis_client.publish('subscribe_tokens', json.dumps([int(instrument_token)]))
-                else:
-                    logger.warning(f"Could not find instrument token for {trade_symbol} to subscribe.")
+                try:
+                    # If instrument_map maps tradingsymbol->inst, prefer that
+                    if isinstance(instrument_map, dict):
+                        inst = instrument_map.get(trade_symbol)
+                        if inst and (inst.get('instrument_token') or inst.get('token')):
+                            instrument_token = inst.get('instrument_token') or inst.get('token')
+                        else:
+                            # instrument_map might be token->inst mapping; iterate to find tradingsymbol
+                            for key, inst_data in instrument_map.items():
+                                try:
+                                    if inst_data and inst_data.get('tradingsymbol') == trade_symbol:
+                                        instrument_token = inst_data.get('instrument_token') or inst_data.get('token') or key
+                                        break
+                                except Exception:
+                                    continue
+                except Exception:
+                    logger.exception("Error while searching instrument_map for instrument token.")
+
+                # Ensure we have a redis client (may have failed earlier)
+                try:
+                    if redis_client is None:
+                        redis_client = get_redis_connection()
+                    if instrument_token and redis_client:
+                        # Try to publish an integer token if possible, else string
+                        try:
+                            tok = int(instrument_token)
+                            payload = json.dumps([tok])
+                        except Exception:
+                            payload = json.dumps([instrument_token])
+                        try:
+                            redis_client.publish('subscribe_tokens', payload)
+                            logger.info(f"Published subscribe_tokens for token: {instrument_token}")
+                        except Exception:
+                            logger.exception("Failed to publish subscribe_tokens after API fetch.")
+                    else:
+                        logger.debug("Instrument token not found or redis client unavailable; cannot request websocket subscribe.")
+                except Exception:
+                    logger.exception("Error preparing/publishing subscribe_tokens after API fetch.")
+
+                return ltp
             else:
-                 logger.error(f"API did not return LTP data for {trade_symbol}")
+                logger.error(f"Kite API returned no last_price for {trade_symbol}: {ltp_response}")
+        else:
+            logger.error(f"Kite API did not return expected data for {api_instrument}: {ltp_response}")
+    except Exception as e:
+        logger.exception(f"Error fetching LTP from API for {trade_symbol}: {e}")
 
-        except Exception as e:
-            logger.error(f"Error fetching LTP from API for {trade_symbol}: {e}", exc_info=True)
-            return 0 # Return 0 to indicate failure
-
-    return ltp
+    return 0.0
