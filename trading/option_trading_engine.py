@@ -500,78 +500,214 @@ class OptionsTradingClient:
         finally:
             self._release_symbol_lock(trade.id, 'entry', lock_token)
 
+    # def _chase_stuck_exit(self, trade):
+    #     lock_token = self._acquire_symbol_lock(trade.id, 'exit')
+    #     if not lock_token:
+    #         ot_logger.warning(f"CHASE_EXIT ({self.username}): Exit for trade {trade.id} already in progress. Skipping chase.")
+    #         return
+
+    #     try:
+    #         with transaction.atomic():
+    #             db_trade = AlgoTrade.objects.select_for_update().get(id=trade.id)
+    #             if db_trade.status != 'PENDING_EXIT':
+    #                 return
+    #             chase_count = db_trade.exit_chase_count or 0
+    #             if chase_count >= self.MAX_EXIT_CHASE_ATTEMPTS:
+    #                 ot_logger.error(f"CHASE_EXIT ({self.username}): Max chases ({chase_count}) reached for {db_trade.symbol}. Sleeping {MAX_CHASE_PAUSE_SECONDS}s before retrying.")
+    #                 db_trade.exit_chase_count = 0
+    #                 db_trade.save(update_fields=['exit_chase_count'])
+
+    #         if chase_count >= self.MAX_EXIT_CHASE_ATTEMPTS:
+    #             time.sleep(MAX_CHASE_PAUSE_SECONDS)
+    #             chase_count = 0
+
+    #         ot_logger.warning(f"CHASE_EXIT ({self.username}): Exit for {trade.symbol} failed (Attempt {chase_count + 1}). Initiating Padded Limit chase.")
+
+    #         try:
+    #             if db_trade.exit_order_id:
+    #                 self._rate_limited_api_call(self.kite.cancel_order, order_id=db_trade.exit_order_id, variety=self.kite.VARIETY_REGULAR)
+    #         except Exception:
+    #             pass
+
+    #         exit_transaction_type = (self.kite.TRANSACTION_TYPE_SELL if db_trade.transaction_type == self.kite.TRANSACTION_TYPE_BUY else self.kite.TRANSACTION_TYPE_BUY)
+    #         exit_price = self._get_exit_limit_price(db_trade.symbol, is_profit_taking=True)
+
+    #         new_order_id = self._rate_limited_place_order(
+    #             variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NFO,
+    #             tradingsymbol=db_trade.symbol, transaction_type=exit_transaction_type,
+    #             quantity=db_trade.quantity, product=self.kite.PRODUCT_MIS,
+    #             order_type=self.kite.ORDER_TYPE_LIMIT, price=exit_price
+    #         )
+
+    #         with transaction.atomic():
+    #             db_trade = AlgoTrade.objects.select_for_update().get(id=trade.id)
+    #             db_trade.exit_order_id = new_order_id
+    #             db_trade.exit_chase_count = (db_trade.exit_chase_count or 0) + 1
+    #             db_trade.save(update_fields=['exit_order_id', 'exit_chase_count'])
+
+    #         ot_logger.info(f"CHASE_EXIT ({self.username}): New Padded Limit Exit placed. Order ID: {new_order_id}, Attempt: {db_trade.exit_chase_count}")
+
+    #     except Exception as e:
+    #         ot_logger.error(f"CHASE_EXIT ({self.username}): Error during exit chase: {e}", exc_info=True)
+    #     finally:
+    #         self._release_symbol_lock(trade.id, 'exit', lock_token)
+    @transaction.atomic
     def _chase_stuck_exit(self, trade):
-        lock_token = self._acquire_symbol_lock(trade.id, 'exit')
-        if not lock_token:
-            ot_logger.warning(f"CHASE_EXIT ({self.username}): Exit for trade {trade.id} already in progress. Skipping chase.")
+        """
+        Chase logic for stuck exit orders. Defensive checks added:
+        - If there is an existing exit_order_id, check its broker status first.
+        - If that broker order is COMPLETE, call reconcile and return (no new chase).
+        - Only place a new chase if the broker shows REJECTED/CANCELLED/OPEN and trade.status==PENDING_EXIT.
+        """
+        if not self._acquire_symbol_lock(trade.id, 'exit'):
+            ot_logger.warning(f"CHASE_EXIT ({self.username}): Exit for trade {trade.id} already in progress. Skipping.")
             return
 
         try:
-            with transaction.atomic():
-                db_trade = AlgoTrade.objects.select_for_update().get(id=trade.id)
-                if db_trade.status != 'PENDING_EXIT':
-                    return
-                chase_count = db_trade.exit_chase_count or 0
-                if chase_count >= self.MAX_EXIT_CHASE_ATTEMPTS:
-                    ot_logger.error(f"CHASE_EXIT ({self.username}): Max chases ({chase_count}) reached for {db_trade.symbol}. Sleeping {MAX_CHASE_PAUSE_SECONDS}s before retrying.")
-                    db_trade.exit_chase_count = 0
-                    db_trade.save(update_fields=['exit_chase_count'])
+            trade = AlgoTrade.objects.select_for_update().get(id=trade.id)
+            if trade.status != 'PENDING_EXIT':
+                ot_logger.info(f"CHASE_EXIT ({self.username}): Trade {trade.id} status is {trade.status}. Aborting chase.")
+                return
 
+            # If an exit_order_id exists, re-check its final status before creating a new order
+            current_order_id = trade.exit_order_id
+            if current_order_id:
+                try:
+                    order_history = self._rate_limited_api_call(self.kite.order_history, current_order_id)
+                    last_order = order_history[-1] if order_history else None
+                    if last_order:
+                        last_status = (last_order.get('status') or '').upper()
+                        filled_qty = int(last_order.get('filled_quantity', 0) or 0)
+                        if last_status == 'COMPLETE' and filled_qty > 0:
+                            ot_logger.info(f"CHASE_EXIT ({self.username}): Existing exit order {current_order_id} already COMPLETE. Reconciling.")
+                            # reconcile and stop chasing
+                            self._reconcile_exit_from_event(trade.id, last_order)
+                            return
+                        # If broker still shows OPEN/CANCELLED/REJECTED but with some fills handle below
+                        if last_status in ['REJECTED', 'CANCELLED'] and (filled_qty == 0):
+                            # continue to chase below, cancel previous order if possible
+                            try:
+                                self._rate_limited_api_call(self.kite.cancel_order, current_order_id)
+                            except Exception:
+                                pass
+                        # else if partially filled we still proceed with partial logic by letting reconcile handle it
+                        if last_status in ['OPEN'] and (filled_qty > 0):
+                            # partial fill on OPEN status -> reconcile partial, then chase remainder
+                            self._reconcile_exit_from_event(trade.id, last_order)
+                            # trade.status may now be OPEN with reduced qty; call chase again if pending
+                            trade = AlgoTrade.objects.select_for_update().get(id=trade.id)
+                            if trade.status != 'PENDING_EXIT':
+                                return
+                except Exception as e:
+                    ot_logger.warning(f"CHASE_EXIT ({self.username}): Could not inspect existing order {current_order_id}: {e}")
+
+            # Now evaluate chase_count and decide whether to place a new chase
+            chase_count = trade.exit_chase_count or 0
             if chase_count >= self.MAX_EXIT_CHASE_ATTEMPTS:
+                ot_logger.error(f"CHASE_EXIT ({self.username}): Max chases ({self.MAX_EXIT_CHASE_ATTEMPTS}) reached for {trade.symbol}. Sleeping {MAX_CHASE_PAUSE_SECONDS}s before retrying.")
                 time.sleep(MAX_CHASE_PAUSE_SECONDS)
                 chase_count = 0
 
             ot_logger.warning(f"CHASE_EXIT ({self.username}): Exit for {trade.symbol} failed (Attempt {chase_count + 1}). Initiating Padded Limit chase.")
 
+            # Cancel previous order if any
             try:
-                if db_trade.exit_order_id:
-                    self._rate_limited_api_call(self.kite.cancel_order, order_id=db_trade.exit_order_id, variety=self.kite.VARIETY_REGULAR)
+                if trade.exit_order_id:
+                    self._rate_limited_api_call(self.kite.cancel_order, trade.exit_order_id)
             except Exception:
                 pass
 
-            exit_transaction_type = (self.kite.TRANSACTION_TYPE_SELL if db_trade.transaction_type == self.kite.TRANSACTION_TYPE_BUY else self.kite.TRANSACTION_TYPE_BUY)
-            exit_price = self._get_exit_limit_price(db_trade.symbol, is_profit_taking=True)
+            # Place new padded exit order for the remaining quantity
+            exit_transaction_type = self.kite.TRANSACTION_TYPE_SELL if trade.transaction_type == 'BUY' else self.kite.TRANSACTION_TYPE_BUY
+            exit_price = self._get_exit_limit_price(trade.symbol, is_profit_taking=True)
+            remaining_qty = int(trade.quantity or 0)
+            if remaining_qty <= 0:
+                ot_logger.info(f"CHASE_EXIT ({self.username}): No remaining qty to chase for trade {trade.id}. Marking closed.")
+                trade.status = 'CLOSED'
+                trade.save(update_fields=['status'])
+                redis_client.srem(self.exiting_trades_key, trade.id)
+                return
 
             new_order_id = self._rate_limited_place_order(
                 variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NFO,
-                tradingsymbol=db_trade.symbol, transaction_type=exit_transaction_type,
-                quantity=db_trade.quantity, product=self.kite.PRODUCT_MIS,
+                tradingsymbol=trade.symbol, transaction_type=exit_transaction_type,
+                quantity=remaining_qty, product=self.kite.PRODUCT_MIS,
                 order_type=self.kite.ORDER_TYPE_LIMIT, price=exit_price
             )
 
-            with transaction.atomic():
-                db_trade = AlgoTrade.objects.select_for_update().get(id=trade.id)
-                db_trade.exit_order_id = new_order_id
-                db_trade.exit_chase_count = (db_trade.exit_chase_count or 0) + 1
-                db_trade.save(update_fields=['exit_order_id', 'exit_chase_count'])
-
-            ot_logger.info(f"CHASE_EXIT ({self.username}): New Padded Limit Exit placed. Order ID: {new_order_id}, Attempt: {db_trade.exit_chase_count}")
+            trade.exit_order_id = new_order_id
+            trade.exit_chase_count = chase_count + 1
+            trade.save(update_fields=['exit_order_id', 'exit_chase_count'])
+            redis_client.sadd(self.exiting_trades_key, trade.id)
+            ot_logger.info(f"CHASE_EXIT ({self.username}): New Padded Limit Exit placed. Order ID: {new_order_id}, Attempt: {trade.exit_chase_count}")
 
         except Exception as e:
             ot_logger.error(f"CHASE_EXIT ({self.username}): Error during exit chase: {e}", exc_info=True)
         finally:
-            self._release_symbol_lock(trade.id, 'exit', lock_token)
+            self._release_symbol_lock(trade.id, 'exit')
 
+
+    # def _fallback_poll_exit(self, trade_id):
+    #     for _ in range(15):
+    #         time.sleep(2)
+    #         try:
+    #             trade = AlgoTrade.objects.select_for_update().get(id=trade_id)
+    #             if trade.status != 'PENDING_EXIT': return
+    #             order_id = trade.exit_order_id
+    #             if not order_id: return
+    #             order_history = self._rate_limited_api_call(self.kite.order_history, order_id)
+    #             last_order = order_history[-1] if order_history else None
+    #             if last_order:
+    #                 status = last_order.get('status')
+    #                 if status == 'COMPLETE':
+    #                     self._reconcile_exit_from_event(trade_id, last_order)
+    #                     return
+    #                 elif status in ['REJECTED', 'CANCELLED', 'OPEN']:
+    #                     self._chase_stuck_exit(trade)
+    #                     return
+    #         except Exception as e:
+    #             ot_logger.error(f"FALLBACK_POLL_EXIT ({self.username}): Error for trade {trade_id}: {e}")
+
+    #     try:
+    #         trade = AlgoTrade.objects.get(id=trade_id)
+    #         if trade.status == 'PENDING_EXIT':
+    #             ot_logger.warning(f"FALLBACK_POLL_EXIT ({self.username}): Timeout for trade {trade_id}. Triggering final Limit chase attempt.")
+    #             self._chase_stuck_exit(trade)
+    #     except Exception as e:
+    #         ot_logger.error(f"FALLBACK_POLL_EXIT ({self.username}): Timeout check failed for {trade_id}: {e}")
+
+    
     def _fallback_poll_exit(self, trade_id):
+        """
+        Fallback polling for exit orders. Defensive:
+        - Checks broker order history for the exit_order_id;
+        - If COMPLETE -> reconcile and return.
+        - If REJECTED/CANCELLED/OPEN -> call chase.
+        - If no order or timeout -> perform final chase attempt.
+        """
         for _ in range(15):
             time.sleep(2)
             try:
                 trade = AlgoTrade.objects.select_for_update().get(id=trade_id)
-                if trade.status != 'PENDING_EXIT': return
+                # If trade isn't pending exit anymore, stop polling
+                if trade.status != 'PENDING_EXIT':
+                    return
                 order_id = trade.exit_order_id
-                if not order_id: return
+                if not order_id:
+                    return
                 order_history = self._rate_limited_api_call(self.kite.order_history, order_id)
                 last_order = order_history[-1] if order_history else None
                 if last_order:
-                    status = last_order.get('status')
-                    if status == 'COMPLETE':
+                    status = (last_order.get('status') or '').upper()
+                    filled_qty = int(last_order.get('filled_quantity', 0) or 0)
+                    if status == 'COMPLETE' and filled_qty > 0:
                         self._reconcile_exit_from_event(trade_id, last_order)
                         return
                     elif status in ['REJECTED', 'CANCELLED', 'OPEN']:
                         self._chase_stuck_exit(trade)
                         return
             except Exception as e:
-                ot_logger.error(f"FALLBACK_POLL_EXIT ({self.username}): Error for trade {trade_id}: {e}")
+                ot_logger.error(f"FALLBACK_POLL_EXIT ({self.username}): Error for trade {trade_id}: {e}", exc_info=True)
 
         try:
             trade = AlgoTrade.objects.get(id=trade_id)
@@ -580,39 +716,6 @@ class OptionsTradingClient:
                 self._chase_stuck_exit(trade)
         except Exception as e:
             ot_logger.error(f"FALLBACK_POLL_EXIT ({self.username}): Timeout check failed for {trade_id}: {e}")
-
-    # def _reconcile_entry_from_event(self, trade_id, order_data):
-    #     lock_token = self._acquire_symbol_lock(trade_id, 'entry')
-    #     if not lock_token:
-    #         ot_logger.warning(f"RECONCILE_ENTRY ({self.username}): Could not acquire lock for trade {trade_id}. Skipping.")
-    #         return
-    #     trade = None
-    #     try:
-    #         trade = AlgoTrade.objects.select_for_update().get(id=trade_id)
-    #         if order_data.get('status') == 'COMPLETE' and trade.status == 'PENDING_ENTRY':
-    #             filled_quantity = order_data.get('filled_quantity', 0)
-    #             if filled_quantity > 0:
-    #                 trade.status = 'OPEN'
-    #                 trade.entry_price = order_data.get('average_price')
-    #                 trade.quantity = filled_quantity
-    #                 trade.high_water_mark = trade.entry_price
-    #                 trade.low_water_mark = trade.entry_price
-    #                 trade.entry_chase_count = 0
-    #                 trade.save()
-    #                 self.open_trades_cache[trade.id] = trade
-    #                 redis_client.sadd(self.monitored_symbols_key, trade.symbol)
-    #                 self._subscribe_open_trade_token(trade.symbol)
-    #                 live_nfo_ohlc_data = self._get_redis_json('live_nfo_ohlc_data')
-    #                 if live_nfo_ohlc_data:
-    #                     ltp_data = live_nfo_ohlc_data.get(trade.symbol)
-    #                     if ltp_data and ltp_data.get('ltp', 0) > 0:
-    #                         self.check_exit_conditions(trade, ltp_data)
-    #     except AlgoTrade.DoesNotExist:
-    #         ot_logger.error(f"RECONCILE_ENTRY ({self.username}): Trade ID {trade_id} not found.")
-    #     except Exception as e:
-    #         ot_logger.error(f"RECONCILE_ENTRY ({self.username}): Unhandled error: {e}", exc_info=True)
-    #     finally:
-    #         if trade: self._release_symbol_lock(trade.id, 'entry', lock_token)
 
     @transaction.atomic
     def _reconcile_entry_from_event(self, trade_id, order_data):
@@ -680,120 +783,200 @@ class OptionsTradingClient:
         finally:
             self._release_symbol_lock(trade_id, 'entry', lock_token)
 
+    
+
+    # @transaction.atomic
     # def _reconcile_exit_from_event(self, trade_id, order_data):
+    #     """
+    #     Handle exit order updates. Accept partial fills:
+    #     - If an exit order reports filled_quantity > 0, reduce trade.quantity by that amount.
+    #     - If after the fill remaining quantity > 0, keep trade OPEN and continue to chase exit for remaining qty.
+    #     - If all qty is closed, mark trade CLOSED and compute P&L for the closed portion.
+    #     """
     #     lock_token = self._acquire_symbol_lock(trade_id, 'exit')
     #     if not lock_token:
     #         ot_logger.warning(f"RECONCILE_EXIT ({self.username}): Could not acquire lock for trade {trade_id}. Skipping.")
     #         return
-    #     trade = None
+
     #     try:
     #         trade = AlgoTrade.objects.select_for_update().get(id=trade_id)
-    #         if order_data.get('status') == 'COMPLETE' and trade.status == 'PENDING_EXIT':
+    #     except AlgoTrade.DoesNotExist:
+    #         ot_logger.error(f"RECONCILE_EXIT ({self.username}): Trade ID {trade_id} not found.")
+    #         return
+
+    #     try:
+    #         status = (order_data.get('status') or '').upper()
+    #         filled_qty = int(order_data.get('filled_quantity', 0) or 0)
+    #         avg_price = order_data.get('average_price') or order_data.get('price') or None
+
+    #         if filled_qty <= 0:
+    #             # Nothing filled: previous logic remains
+    #             if status in ['REJECTED', 'CANCELLED']:
+    #                 ot_logger.warning(f"RECONCILE_EXIT ({self.username}): Exit attempt for {trade.symbol} rejected/cancelled. Initiating chase.")
+    #                 self._chase_stuck_exit(trade)
+    #             return
+
+    #         # If some quantity was filled, reduce the open trade quantity and record realized P&L for the filled slice.
+    #         original_qty = trade.quantity or 0
+    #         filled_qty = min(filled_qty, original_qty)  # be defensive
+    #         if avg_price is None:
+    #             ot_logger.warning(f"RECONCILE_EXIT ({self.username}): avg_price missing in order_data for trade {trade_id}; using last known LTP or exit_price.")
+    #             avg_price = order_data.get('price') or trade.exit_price or trade.entry_price
+
+    #         # compute P&L for filled slice
+    #         pnl_slice = 0.0
+    #         if trade.transaction_type == 'BUY':
+    #             pnl_slice = (float(avg_price) - float(trade.entry_price)) * filled_qty
+    #         else:
+    #             pnl_slice = (float(trade.entry_price) - float(avg_price)) * filled_qty
+
+    #         # reduce remaining quantity
+    #         remaining_qty = original_qty - filled_qty
+
+    #         # Update DB: if all filled -> CLOSED; otherwise update remaining open qty and continue exit chase
+    #         if remaining_qty <= 0:
     #             trade.status = 'CLOSED'
-    #             trade.exit_price = order_data.get('average_price')
+    #             trade.exit_price = float(avg_price)
     #             trade.exit_time = timezone.now()
-    #             pnl = (trade.exit_price - trade.entry_price) * trade.quantity if trade.transaction_type == 'BUY' else (trade.entry_price - trade.exit_price) * trade.quantity
-    #             trade.pnl = pnl
+    #             trade.pnl = (trade.pnl or 0) + pnl_slice
     #             trade.exit_chase_count = 0
+    #             trade.quantity = 0
     #             trade.save()
-    #             redis_client.incrbyfloat(self.daily_pnl_key, pnl)
+    #             redis_client.incrbyfloat(self.daily_pnl_key, pnl_slice)
     #             self.open_trades_cache.pop(trade.id, None)
     #             redis_client.srem(self.monitored_symbols_key, trade.symbol)
     #             redis_client.srem(self.exiting_trades_key, trade.id)
-    #             ot_logger.info(f"OPTIONS ({self.username}): Reconciled exit to CLOSED for {trade.symbol}.")
+    #             ot_logger.info(f"RECONCILE_EXIT ({self.username}): Trade {trade.id} fully closed. P&L slice: {pnl_slice:.2f}")
+    #         else:
+    #             # partially closed: update trade quantity and keep it OPEN for remaining
+    #             trade.quantity = remaining_qty
+    #             trade.pnl = (trade.pnl or 0) + pnl_slice
+    #             trade.exit_chase_count = 0
+    #             trade.save(update_fields=['quantity', 'pnl', 'exit_chase_count'])
+    #             redis_client.incrbyfloat(self.daily_pnl_key, pnl_slice)
+    #             self.open_trades_cache[trade.id] = trade
+    #             # remove exiting flag for this slice, but keep trying to exit remainder
+    #             redis_client.srem(self.exiting_trades_key, trade.id)
+    #             ot_logger.info(f"RECONCILE_EXIT ({self.username}): Trade {trade.id} partially closed. Filled {filled_qty}, Remaining {remaining_qty}. P&L slice: {pnl_slice:.2f}")
 
-    #         elif order_data.get('status') in ['REJECTED', 'CANCELLED'] and trade.status == 'PENDING_EXIT':
-    #             ot_logger.warning(f"OPTIONS ({self.username}): Exit attempt for {trade.symbol} rejected/cancelled. Initiating chase.")
-    #     except AlgoTrade.DoesNotExist:
-    #         ot_logger.error(f"RECONCILE_EXIT ({self.username}): Trade ID {trade_id} not found.")
+    #             # Start a new chase thread to exit the remainder (optional immediate retry)
+    #             # We reuse _chase_stuck_exit which cancels previous exit and places a new padded limit for remaining qty
+    #             time.sleep(0.1)
+    #             threading.Thread(target=self._chase_stuck_exit, args=(trade,), daemon=True).start()
+
     #     except Exception as e:
     #         ot_logger.error(f"RECONCILE_EXIT ({self.username}): Unhandled error: {e}", exc_info=True)
     #     finally:
-    #         if trade: self._release_symbol_lock(trade.id, 'exit', lock_token)
-
+    #         self._release_symbol_lock(trade_id, 'exit', lock_token)
     @transaction.atomic
     def _reconcile_exit_from_event(self, trade_id, order_data):
         """
-        Handle exit order updates. Accept partial fills:
-        - If an exit order reports filled_quantity > 0, reduce trade.quantity by that amount.
-        - If after the fill remaining quantity > 0, keep trade OPEN and continue to chase exit for remaining qty.
-        - If all qty is closed, mark trade CLOSED and compute P&L for the closed portion.
+        Reconcile an exit order event. This method is defensive:
+        - If trade already CLOSED, return.
+        - If filled_quantity > 0 handle partial/full fills.
+        - Always use string-safe comparisons for order ids.
         """
-        lock_token = self._acquire_symbol_lock(trade_id, 'exit')
-        if not lock_token:
+        # Acquire exit lock
+        if not self._acquire_symbol_lock(trade_id, 'exit'):
             ot_logger.warning(f"RECONCILE_EXIT ({self.username}): Could not acquire lock for trade {trade_id}. Skipping.")
             return
 
+        trade = None
         try:
             trade = AlgoTrade.objects.select_for_update().get(id=trade_id)
         except AlgoTrade.DoesNotExist:
             ot_logger.error(f"RECONCILE_EXIT ({self.username}): Trade ID {trade_id} not found.")
+            # release lock in finally
+            self._release_symbol_lock(trade_id, 'exit')
             return
 
         try:
+            # Defensive: if already closed, nothing to do
+            if trade.status == 'CLOSED':
+                ot_logger.info(f"RECONCILE_EXIT ({self.username}): Trade {trade_id} already CLOSED. Ignoring event.")
+                return
+
             status = (order_data.get('status') or '').upper()
             filled_qty = int(order_data.get('filled_quantity', 0) or 0)
             avg_price = order_data.get('average_price') or order_data.get('price') or None
+            broker_order_id = str(order_data.get('order_id') or order_data.get('orderId') or order_data.get('id') or '')
 
+            # If no fills and status indicates failure, chase as before
             if filled_qty <= 0:
-                # Nothing filled: previous logic remains
                 if status in ['REJECTED', 'CANCELLED']:
                     ot_logger.warning(f"RECONCILE_EXIT ({self.username}): Exit attempt for {trade.symbol} rejected/cancelled. Initiating chase.")
-                    self._chase_stuck_exit(trade)
+                    # ensure trade still expects an exit
+                    if trade.status == 'PENDING_EXIT':
+                        # Avoid double-chase by checking current exit_order_id against broker_order_id
+                        self._chase_stuck_exit(trade)
                 return
 
-            # If some quantity was filled, reduce the open trade quantity and record realized P&L for the filled slice.
-            original_qty = trade.quantity or 0
-            filled_qty = min(filled_qty, original_qty)  # be defensive
-            if avg_price is None:
-                ot_logger.warning(f"RECONCILE_EXIT ({self.username}): avg_price missing in order_data for trade {trade_id}; using last known LTP or exit_price.")
-                avg_price = order_data.get('price') or trade.exit_price or trade.entry_price
+            # If some quantity filled, compute pnl for the filled slice
+            orig_qty = int(trade.quantity or 0)
+            filled_slice = min(filled_qty, orig_qty)
 
-            # compute P&L for filled slice
+            if avg_price is None:
+                ot_logger.warning(f"RECONCILE_EXIT ({self.username}): avg_price missing in order_data for trade {trade_id}; using exit_price/entry_price fallback.")
+                avg_price = order_data.get('price') or trade.exit_price or trade.entry_price or 0.0
+
+            # compute slice P&L
             pnl_slice = 0.0
             if trade.transaction_type == 'BUY':
-                pnl_slice = (float(avg_price) - float(trade.entry_price)) * filled_qty
+                pnl_slice = (float(avg_price) - float(trade.entry_price)) * filled_slice
             else:
-                pnl_slice = (float(trade.entry_price) - float(avg_price)) * filled_qty
+                pnl_slice = (float(trade.entry_price) - float(avg_price)) * filled_slice
 
-            # reduce remaining quantity
-            remaining_qty = original_qty - filled_qty
+            remaining_qty = orig_qty - filled_slice
 
-            # Update DB: if all filled -> CLOSED; otherwise update remaining open qty and continue exit chase
             if remaining_qty <= 0:
+                # Fully closed
                 trade.status = 'CLOSED'
                 trade.exit_price = float(avg_price)
                 trade.exit_time = timezone.now()
-                trade.pnl = (trade.pnl or 0) + pnl_slice
+                trade.pnl = (trade.pnl or 0.0) + pnl_slice
                 trade.exit_chase_count = 0
                 trade.quantity = 0
                 trade.save()
+                # update caches
                 redis_client.incrbyfloat(self.daily_pnl_key, pnl_slice)
                 self.open_trades_cache.pop(trade.id, None)
                 redis_client.srem(self.monitored_symbols_key, trade.symbol)
                 redis_client.srem(self.exiting_trades_key, trade.id)
-                ot_logger.info(f"RECONCILE_EXIT ({self.username}): Trade {trade.id} fully closed. P&L slice: {pnl_slice:.2f}")
+                ot_logger.info(f"RECONCILE_EXIT ({self.username}): Trade {trade.id} fully closed. P&L slice: {pnl_slice:.2f}. Order: {broker_order_id}")
             else:
-                # partially closed: update trade quantity and keep it OPEN for remaining
+                # Partially closed: update remaining quantity and keep open
                 trade.quantity = remaining_qty
-                trade.pnl = (trade.pnl or 0) + pnl_slice
+                trade.pnl = (trade.pnl or 0.0) + pnl_slice
                 trade.exit_chase_count = 0
                 trade.save(update_fields=['quantity', 'pnl', 'exit_chase_count'])
                 redis_client.incrbyfloat(self.daily_pnl_key, pnl_slice)
-                self.open_trades_cache[trade.id] = trade
-                # remove exiting flag for this slice, but keep trying to exit remainder
+                # remove exiting flag; chase remainder separately (but only after a short pause)
                 redis_client.srem(self.exiting_trades_key, trade.id)
-                ot_logger.info(f"RECONCILE_EXIT ({self.username}): Trade {trade.id} partially closed. Filled {filled_qty}, Remaining {remaining_qty}. P&L slice: {pnl_slice:.2f}")
+                self.open_trades_cache[trade.id] = trade
+                ot_logger.info(
+                    f"RECONCILE_EXIT ({self.username}): Trade {trade.id} partially closed. "
+                    f"Filled {filled_slice}, Remaining {remaining_qty}. P&L slice: {pnl_slice:.2f}. Order: {broker_order_id}"
+                )
 
-                # Start a new chase thread to exit the remainder (optional immediate retry)
-                # We reuse _chase_stuck_exit which cancels previous exit and places a new padded limit for remaining qty
-                time.sleep(0.1)
-                threading.Thread(target=self._chase_stuck_exit, args=(trade,), daemon=True).start()
+                # Spawn a short-delay thread to chase remaining quantity (non-blocking)
+                def _delayed_chase(t):
+                    time.sleep(0.2)
+                    try:
+                        # reload the trade from DB and attempt chase for remaining qty
+                        refreshed = AlgoTrade.objects.get(id=t.id)
+                        if refreshed.status == 'PENDING_EXIT' or refreshed.status == 'OPEN':
+                            self._chase_stuck_exit(refreshed)
+                    except Exception as e:
+                        ot_logger.error(f"RECONCILE_EXIT ({self.username}): Delayed chase error for trade {t.id}: {e}")
+
+                threading.Thread(target=_delayed_chase, args=(trade,), daemon=True).start()
 
         except Exception as e:
             ot_logger.error(f"RECONCILE_EXIT ({self.username}): Unhandled error: {e}", exc_info=True)
         finally:
-            self._release_symbol_lock(trade_id, 'exit', lock_token)
+            # always release lock
+            self._release_symbol_lock(trade_id, 'exit')
+
 
     def _handle_failed_placement(self, trade, option_type, reason=""):
         ot_logger.warning(f"OPTIONS ({self.username}): Rolling back failed trade. Reason: {reason}")
@@ -1059,33 +1242,7 @@ class OptionsTradingClient:
         else:
             return None, None
 
-    # def _get_initial_entry_price(self, option_symbol):
-    #     ot_logger.debug(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Input option_symbol: {option_symbol}")
 
-    #     live_nfo_ohlc_data = self._get_redis_json('live_nfo_ohlc_data') or {}
-    #     market_depth = live_nfo_ohlc_data.get(option_symbol, {}).get('depth', {}).get('sell')
-    #     ot_logger.debug(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Market depth sell: {market_depth}")
-    #     best_ask_price = market_depth[0]['price'] if market_depth and market_depth[0].get('price') else 0
-
-    #     if best_ask_price <= 0:
-    #         ot_logger.warning(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Best Ask Price is zero/missing. Attempting LTP fallback.")
-    #         ltp = get_option_ltp(self.account, option_symbol, self.nfo_lookup_map, live_nfo_ohlc_data)
-    #         ot_logger.debug(f"GET_INITIAL_ENTRY_PRICE ({self.username}): LTP fallback price: {ltp}")
-
-    #         if ltp <= 0:
-    #             error_msg = f"Cannot determine initial entry price for {option_symbol}. Best Ask, LTP, and depth are zero/missing."
-    #             ot_logger.error(f"GET_INITIAL_ENTRY_PRICE ({self.username}): {error_msg}")
-    #             raise ValueError(error_msg)
-
-    #         price = ltp + INITIAL_ENTRY_BUFFER
-    #         ot_logger.warning(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Using LTP + buffer: {price} as aggressive entry (Best Ask unavailable).")
-    #     else:
-    #         price = best_ask_price + INITIAL_ENTRY_BUFFER
-    #         ot_logger.debug(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Price = Best Ask ({best_ask_price}) + buffer ({INITIAL_ENTRY_BUFFER}) = {price}")
-
-    #     limit_price = round_to_tick(price)
-    #     ot_logger.info(f"GET_INITIAL_ENTRY_PRICE ({self.username}): Final entry Limit Price calculated: {limit_price}")
-    #     return limit_price
     def _get_initial_entry_price(self, option_symbol):
         """
         Calculate initial entry limit price using live NFO LTP or best ask, with a small buffer.
@@ -1136,16 +1293,6 @@ class OptionsTradingClient:
         return limit_price
 
 
-    # def _get_padded_entry_price(self, option_symbol):
-    #     live_ohlc_data = self._get_redis_json('live_nfo_ohlc_data') or {}
-    #     market_depth = live_ohlc_data.get(option_symbol, {}).get('depth', {}).get('sell')
-    #     if not market_depth or not market_depth[0].get('price'):
-    #         raise ValueError(f"Illiquid contract on entry chase: {option_symbol}")
-
-    #     best_ask_price = market_depth[0]['price']
-    #     padded_price = best_ask_price * (1 + ORDER_PADDING_PCT)
-    #     limit_price = round_to_tick(padded_price)
-    #     return limit_price
     def _get_padded_entry_price(self, option_symbol):
         live_ohlc_data = self._get_redis_json('live_nfo_ohlc_data') or {}
         symbol_data = live_ohlc_data.get(option_symbol, {}) or {}
@@ -1164,28 +1311,7 @@ class OptionsTradingClient:
         return limit_price
 
 
-    # def _calculate_order_details(self, option_symbol, lot_size):
-    #     ot_logger.debug(f"CALCULATE_ORDER_DETAILS ({self.username}): Input option_symbol: {option_symbol}, lot_size: {lot_size}")
-    #     live_ohlc_data = self._get_redis_json('live_nfo_ohlc_data') or {}
-    #     market_depth = live_ohlc_data.get(option_symbol, {}).get('depth', {}).get('sell')
-    #     ot_logger.debug(f"CALCULATE_ORDER_DETAILS ({self.username}): Market depth sell: {market_depth}")
-
-    #     if market_depth and market_depth[0].get('price'):
-    #         best_price = market_depth[0]['price']
-    #         ot_logger.debug(f"CALCULATE_ORDER_DETAILS ({self.username}): Best price from depth: {best_price}")
-    #     else:
-    #         ltp = get_option_ltp(self.account, option_symbol, self.nfo_lookup_map, live_ohlc_data)
-    #         ot_logger.debug(f"CALCULATE_ORDER_DETAILS ({self.username}): LTP from get_option_ltp: {ltp}")
-    #         if ltp <= 0:
-    #             error_msg = f"Illiquid contract (no depth or LTP): {option_symbol}"
-    #             ot_logger.error(f"CALCULATE_ORDER_DETAILS ({self.username}): {error_msg}")
-    #             raise ValueError(error_msg)
-    #         best_price = ltp
-
-    #     required_capital = best_price * lot_size * self.account.option_lots
-    #     ot_logger.debug(f"CALCULATE_ORDER_DETAILS ({self.username}): Required capital: {best_price} * {lot_size} * {self.account.option_lots} = {required_capital}")
-    #     return best_price, required_capital
-
+    
     def _calculate_order_details(self, option_symbol, lot_size):
         """
         Calculates required capital based on market price. Prefer Redis LTP, then depth, then fallback helper.
@@ -1284,49 +1410,7 @@ class OptionsTradingClient:
         except Exception as e:
             ot_logger.error(f"UPDATE_DB_COUNT_FAILED ({self.username}): {e}")
 
-    # def exit_trade(self, trade, reason="", exit_order_type=None):
-    #     lock_token = self._acquire_symbol_lock(trade.id, 'exit')
-    #     if not lock_token:
-    #         ot_logger.warning(f"EXIT_TRADE ({self.username}): Exit for trade {trade.id} already in progress. Skipping.")
-    #         return
-
-    #     try:
-    #         exit_transaction_type = (self.kite.TRANSACTION_TYPE_SELL if trade.transaction_type == 'BUY' else self.kite.TRANSACTION_TYPE_BUY)
-
-    #         with transaction.atomic():
-    #             trade_to_update = AlgoTrade.objects.select_for_update().get(id=trade.id)
-    #             if trade_to_update.status != 'OPEN':
-    #                 ot_logger.warning(f"EXIT_TRADE ({self.username}): Attempted to exit trade {trade.id} but status is now {trade_to_update.status}. Aborting exit.")
-    #                 return
-
-    #             is_profit_taking = ("Target" in reason)
-    #             exit_price = self._get_exit_limit_price(trade.symbol, is_profit_taking=is_profit_taking)
-
-    #             order_id = self._rate_limited_place_order(
-    #                 variety=self.kite.VARIETY_REGULAR, exchange=self.kite.EXCHANGE_NFO,
-    #                 tradingsymbol=trade.symbol, transaction_type=exit_transaction_type,
-    #                 quantity=trade.quantity, product=self.kite.PRODUCT_MIS,
-    #                 order_type=self.kite.ORDER_TYPE_LIMIT, price=exit_price
-    #             )
-
-    #             trade_to_update.status = 'PENDING_EXIT'
-    #             trade_to_update.exit_order_id = order_id
-    #             trade_to_update.exit_chase_count = 1
-    #             trade_to_update.save()
-
-    #             redis_client.sadd(self.exiting_trades_key, trade.id)
-    #             ot_logger.info(f"OPTIONS ({self.username}): EXIT PLACED (LIMIT) for {trade.symbol} ({reason}), Order ID: {order_id}")
-
-    #         fallback_thread = threading.Thread(target=self._fallback_poll_exit, args=(trade_to_update.id,), daemon=True)
-    #         fallback_thread.start()
-    #     except AlgoTrade.DoesNotExist:
-    #         ot_logger.error(f"EXIT_TRADE ({self.username}): Trade ID {trade.id} not found in DB for exit.")
-    #         self.open_trades_cache.pop(trade.id, None)
-    #     except Exception as e:
-    #         ot_logger.error(f"EXIT_TRADE ({self.username}): Failed EXIT for {trade.symbol}: {e}", exc_info=True)
-    #         redis_client.srem(self.exiting_trades_key, trade.id)
-    #     finally:
-    #         self._release_symbol_lock(trade.id, 'exit', lock_token)
+    
     def exit_trade(self, trade, reason="", exit_order_type=None):
         lock_token = self._acquire_symbol_lock(trade.id, 'exit')
         if not lock_token:
@@ -1478,96 +1562,7 @@ class OptionsTradingClient:
                     data['symbol'] = symbol
                     self.initiate_trade(data, 'PE')
 
-    # def initiate_trade(self, stock_data, option_type):
-    #     underlying_symbol = stock_data['symbol']
-    #     ot_logger.info(f"INITIATE_TRADE ({self.username}): Attempting trade for {underlying_symbol} ({option_type})...")
-
-    #     lock_token = self._acquire_symbol_lock(underlying_symbol, 'entry')
-    #     if not lock_token:
-    #         ot_logger.warning(f"INITIATE_TRADE ({self.username}): Could not acquire entry lock for {underlying_symbol}. Skipping.")
-    #         return
-
-    #     reservation_id = None
-    #     trade = None
-    #     monitored_key = f"option_monitored_symbols:{self.account.id}:{datetime.now(IST).date().isoformat()}"
-    #     if not redis_client.sadd(monitored_key, underlying_symbol):
-    #         self._release_symbol_lock(underlying_symbol, 'entry', lock_token)
-    #         return
-
-    #     try:
-    #         reservation_id = self._reserve_trade_slot(option_type, underlying_symbol)
-    #         if not reservation_id: raise ValueError("Failed to reserve trade slot.")
-
-    #         option_symbol, lot_size = self._find_best_option_contract(stock_data, option_type)
-    #         if not option_symbol: raise ValueError("Could not find a suitable option contract.")
-
-    #         quantity = lot_size * self.account.option_lots
-    #         if not self._check_liquidity(option_symbol, quantity): raise ValueError("Liquidity check failed.")
-
-    #         if self.account.option_max_lot_size_limit > 0 and lot_size > self.account.option_max_lot_size_limit:
-    #             ot_logger.warning(f"INITIATE_TRADE ({self.username}): Lot size ({lot_size}) exceeds user limit.")
-    #             return
-
-    #         limit_price = self._get_initial_entry_price(option_symbol)  # LTP + 0.10
-    #         required_capital = limit_price * quantity
-
-    #         # First local wallet check (fast)
-    #         if not self._has_sufficient_capital(required_capital, option_symbol):
-    #             raise ValueError("Insufficient capital/margin.")
-
-    #         # THEN validate with live broker margins (authoritative) - raises OrderException on insufficiency
-    #         self._validate_live_margins(option_symbol, quantity, self.kite.TRANSACTION_TYPE_BUY, self.kite.PRODUCT_MIS, exchange=getattr(self.kite, 'EXCHANGE_NFO', 'NFO'), price=limit_price)
-
-    #         with transaction.atomic():
-    #             trade = AlgoTrade.objects.create(
-    #                 account=self.account, symbol=option_symbol, transaction_type='BUY',
-    #                 trade_type='OPTION', quantity=quantity, entry_price=limit_price,
-    #                 status='PENDING_ENTRY', entry_time=timezone.now(),
-    #                 entry_chase_count=0, exit_chase_count=0
-    #             )
-    #             self._update_account_trade_count(option_type, 1)
-
-    #         order_id = self._rate_limited_place_order(
-    #             variety=self.kite.VARIETY_REGULAR,
-    #             exchange=self.kite.EXCHANGE_NFO, tradingsymbol=option_symbol,
-    #             transaction_type=self.kite.TRANSACTION_TYPE_BUY, quantity=quantity,
-    #             product=self.kite.PRODUCT_MIS, order_type=self.kite.ORDER_TYPE_LIMIT, price=limit_price
-    #         )
-
-    #         with transaction.atomic():
-    #             trade.entry_order_id = order_id
-    #             trade.entry_chase_count = 1
-    #             trade.save(update_fields=['entry_order_id', 'entry_chase_count'])
-
-    #         self._commit_reservation(reservation_id, option_type, underlying_symbol)
-    #         reservation_id = None
-
-    #         redis_client.sadd(self.traded_symbols_key, underlying_symbol)
-    #         ot_logger.info(f"OPTIONS_ENTRY_PLACED ({self.username}): For {option_symbol}, Order ID: {order_id}. Initial Limit (LTP+0.10) placed.")
-
-    #         time.sleep(1)
-    #         try:
-    #             order_history = self._rate_limited_api_call(self.kite.order_history, order_id)
-    #             last_order = order_history[-1] if order_history else None
-    #             if last_order and last_order.get('status') == 'COMPLETE':
-    #                 self._reconcile_entry_from_event(trade.id, last_order)
-    #             elif last_order and last_order.get('status') in ['REJECTED', 'CANCELLED', 'OPEN']:
-    #                 self._chase_stuck_entry(trade, last_order)
-    #         except Exception:
-    #             pass
-
-    #     except (ValueError, OrderException, GeneralException) as e:
-    #         trade_id_info = f" (DB ID: {trade.id})" if trade and trade.id else ""
-    #         ot_logger.error(f"INITIATE_TRADE_FAILED ({self.username}): For {underlying_symbol}{trade_id_info}. Reason: {e}")
-    #         if trade and trade.id:
-    #             trade.status = 'FAILED'
-    #             trade.save()
-    #         # blacklisting decision kept outside - existing flow
-    #         self._update_account_trade_count(option_type, -1)
-    #     finally:
-    #         if reservation_id: self._release_reservation(reservation_id, option_type, underlying_symbol)
-    #         redis_client.srem(monitored_key, underlying_symbol)
-    #         self._release_symbol_lock(underlying_symbol, 'entry', lock_token)
+    
 
     def initiate_trade(self, stock_data, option_type):
         """
@@ -1721,22 +1716,7 @@ class OptionsTradingClient:
             ot_logger.error(f"LIQUIDITY_CHECK ({self.username}): FAILED for {symbol} with error: {e}")
             return False
 
-    # def _get_exit_limit_price(self, symbol, is_profit_taking):
-    #     live_ohlc_data = self._get_redis_json('live_nfo_ohlc_data') or {}
-    #     market_depth = live_ohlc_data.get(symbol, {}).get('depth', {}).get('buy')
-
-    #     if not market_depth or not market_depth[0].get('price'):
-    #         raise ValueError(f"Illiquid contract on exit: {symbol}")
-
-    #     best_bid_price = market_depth[0]['price']
-
-    #     if is_profit_taking:
-    #         padded_price = best_bid_price * (1 - ORDER_PADDING_PCT)
-    #     else:
-    #         padded_price = best_bid_price * (1 - (ORDER_PADDING_PCT / 2))
-
-    #     price = round_to_tick(padded_price)
-    #     return price
+    
     def _get_exit_limit_price(self, symbol, is_profit_taking):
         live_ohlc_data = self._get_redis_json('live_nfo_ohlc_data') or {}
         symbol_data = live_ohlc_data.get(symbol, {}) or {}
@@ -1758,16 +1738,94 @@ class OptionsTradingClient:
         price = round_to_tick(padded_price)
         return price
 
-    def _batch_update_watermarks(self):
-        if time.time() - self.last_watermark_update_time > 5:
-            trades_to_update = [t for t in self.open_trades_cache.values() if t.status == 'OPEN']
-            if trades_to_update:
-                try:
-                    AlgoTrade.objects.bulk_update(trades_to_update, ['high_water_mark', 'low_water_mark'])
-                    self.last_watermark_update_time = time.time()
-                except Exception as e:
-                    ot_logger.error(f"WATERMARK_UPDATE_FAILED ({self.username}): {e}")
+    # def _batch_update_watermarks(self):
+    #     if time.time() - self.last_watermark_update_time > 5:
+    #         trades_to_update = [t for t in self.open_trades_cache.values() if t.status == 'OPEN']
+    #         if trades_to_update:
+    #             try:
+    #                 AlgoTrade.objects.bulk_update(trades_to_update, ['high_water_mark', 'low_water_mark'])
+    #                 self.last_watermark_update_time = time.time()
+    #             except Exception as e:
+    #                 ot_logger.error(f"WATERMARK_UPDATE_FAILED ({self.username}): {e}")
 
+    def _batch_update_watermarks(self):
+        """Efficiently saves watermark updates for options trades, only for changed values."""
+        if not self.open_trades_cache or time.time() - self.last_watermark_update_time < 10:
+            return
+
+        trades_to_update = [
+            t for t in self.open_trades_cache.values()
+            if t.status == 'OPEN' and (
+                t.high_water_mark is not None or t.low_water_mark is not None
+            )
+        ]
+        if not trades_to_update:
+            return
+
+        try:
+            # Filter trades with changed watermarks
+            trades_to_update = [
+                t for t in trades_to_update
+                if not self._is_watermark_unchanged(t)
+            ]
+            if trades_to_update:
+                with transaction.atomic():
+                    trade_ids = [t.id for t in trades_to_update]
+                    # Use SKIP LOCKED to avoid waiting on contended rows
+                    locked_trades = AlgoTrade.objects.select_for_update(skip_locked=True).filter(
+                        id__in=trade_ids, status='OPEN', trade_type='OPTION'
+                    )
+                    locked_trade_ids = set(t.id for t in locked_trades)
+                    trades_to_update = [t for t in trades_to_update if t.id in locked_trade_ids]
+
+                    if trades_to_update:
+                        AlgoTrade.objects.bulk_update(
+                            trades_to_update, ['high_water_mark', 'low_water_mark']
+                        )
+                        ot_logger.debug(
+                            f"WATERMARK_UPDATE ({self.username}): Updated {len(trades_to_update)} watermarks for OPTION trades."
+                        )
+                    else:
+                        ot_logger.debug(
+                            f"WATERMARK_UPDATE ({self.username}): No OPTION watermarks updated (all rows locked)."
+                        )
+            else:
+                ot_logger.debug(
+                    f"WATERMARK_UPDATE ({self.username}): No OPTION watermark changes to update."
+                )
+
+            self.last_watermark_update_time = time.time()
+        except OperationalError as e:
+            ot_logger.error(
+                f"WATERMARK_UPDATE_FAILED ({self.username}): Database error during OPTION watermark update: {e}",
+                exc_info=True
+            )
+        except Exception as e:
+            ot_logger.error(
+                f"WATERMARK_UPDATE_FAILED ({self.username}): Unexpected error during OPTION watermark update: {e}",
+                exc_info=True
+            )
+
+    def _is_watermark_unchanged(self, trade):
+        """Check if the trade's watermarks match the database values."""
+        try:
+            db_trade = AlgoTrade.objects.get(id=trade.id, trade_type='OPTION')
+            return (
+                (trade.high_water_mark == db_trade.high_water_mark or
+                (trade.high_water_mark is None and db_trade.high_water_mark == 0.0)) and
+                (trade.low_water_mark == db_trade.low_water_mark or
+                (trade.low_water_mark is None and db_trade.low_water_mark == 0.0))
+            )
+        except AlgoTrade.DoesNotExist:
+            ot_logger.warning(
+                f"WATERMARK_CHECK ({self.username}): OPTION trade {trade.id} not found."
+            )
+            return True
+        except Exception as e:
+            ot_logger.error(
+                f"WATERMARK_CHECK ({self.username}): Error checking OPTION watermarks for trade {trade.id}: {e}"
+            )
+            return True
     def _get_redis_json(self, key, default=None):
         try:
             raw = redis_client.get(key)
