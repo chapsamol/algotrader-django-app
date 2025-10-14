@@ -201,63 +201,63 @@ def send_telegram_message(message, bot_token=None, chat_id=None):
     except Exception as e:
         print(f"Error sending Telegram message: {e}")
 
-def get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data):
-    """
-    Fetches the Last Traded Price (LTP) for a given option symbol.
+# def get_option_ltp(primary_account, trade_symbol, instrument_map, live_ohlc_data):
+#     """
+#     Fetches the Last Traded Price (LTP) for a given option symbol.
 
-    This function follows a cache-first, then API-fallback strategy:
-    1.  Checks the `live_ohlc_data` Redis cache for the LTP.
-    2.  If not found in the cache, it makes a live API call to the broker.
-    3.  After a successful API call, it finds the instrument token and publishes
-        it to a Redis channel to instruct the websocket to subscribe to this
-        instrument for future real-time updates.
+#     This function follows a cache-first, then API-fallback strategy:
+#     1.  Checks the `live_ohlc_data` Redis cache for the LTP.
+#     2.  If not found in the cache, it makes a live API call to the broker.
+#     3.  After a successful API call, it finds the instrument token and publishes
+#         it to a Redis channel to instruct the websocket to subscribe to this
+#         instrument for future real-time updates.
 
-    Args:
-        primary_account (Account): The user's master account object.
-        trade_symbol (str): The trading symbol of the option contract (e.g., 'NIFTY25SEP17500CE').
-        instrument_map (dict): A dictionary mapping instrument tokens to instrument data.
-        live_ohlc_data (dict): The current snapshot of live price data from Redis.
+#     Args:
+#         primary_account (Account): The user's master account object.
+#         trade_symbol (str): The trading symbol of the option contract (e.g., 'NIFTY25SEP17500CE').
+#         instrument_map (dict): A dictionary mapping instrument tokens to instrument data.
+#         live_ohlc_data (dict): The current snapshot of live price data from Redis.
 
-    Returns:
-        float: The last traded price of the instrument, or 0 if not found.
-    """
-    ltp = 0
-    option_live_data = live_ohlc_data.get(trade_symbol)
+#     Returns:
+#         float: The last traded price of the instrument, or 0 if not found.
+#     """
+#     ltp = 0
+#     option_live_data = live_ohlc_data.get(trade_symbol)
 
-    if option_live_data and option_live_data.get('ltp'):
-        ltp = option_live_data['ltp']
-        logger.info(f"Found LTP for {trade_symbol} in cache: {ltp}")
-    else:
-        logger.warning(f"LTP for {trade_symbol} not in cache. Fetching from API.")
-        try:
-            kite = get_kite(primary_account)
-            # The API expects the exchange prefix (e.g., "NFO:BANKNIFTY...")
-            api_instrument = f"NFO:{trade_symbol}"
+#     if option_live_data and option_live_data.get('ltp'):
+#         ltp = option_live_data['ltp']
+#         logger.info(f"Found LTP for {trade_symbol} in cache: {ltp}")
+#     else:
+#         logger.warning(f"LTP for {trade_symbol} not in cache. Fetching from API.")
+#         try:
+#             kite = get_kite(primary_account)
+#             # The API expects the exchange prefix (e.g., "NFO:BANKNIFTY...")
+#             api_instrument = f"NFO:{trade_symbol}"
             
-            ltp_data = kite.ltp(api_instrument)
+#             ltp_data = kite.ltp(api_instrument)
             
-            if ltp_data and ltp_data.get(api_instrument):
-                ltp = ltp_data[api_instrument]['last_price']
-                logger.info(f"Fetched LTP for {trade_symbol} from API: {ltp}")
+#             if ltp_data and ltp_data.get(api_instrument):
+#                 ltp = ltp_data[api_instrument]['last_price']
+#                 logger.info(f"Fetched LTP for {trade_symbol} from API: {ltp}")
 
-                # After fetching, tell the websocket to subscribe to this new symbol
-                # We need the instrument_map for this part
-                instrument_token = None
-                for token, inst_data in instrument_map.items():
-                    if inst_data.get('tradingsymbol') == trade_symbol:
-                        instrument_token = token
-                        break
+#                 # After fetching, tell the websocket to subscribe to this new symbol
+#                 # We need the instrument_map for this part
+#                 instrument_token = None
+#                 for token, inst_data in instrument_map.items():
+#                     if inst_data.get('tradingsymbol') == trade_symbol:
+#                         instrument_token = token
+#                         break
                 
-                if instrument_token:
-                    logger.info(f"Publishing subscribe request for token: {instrument_token}")
-                    redis_client.publish('subscribe_tokens', json.dumps([int(instrument_token)]))
-                else:
-                    logger.warning(f"Could not find instrument token for {trade_symbol} to subscribe.")
-            else:
-                 logger.error(f"API did not return LTP data for {trade_symbol}")
+#                 if instrument_token:
+#                     logger.info(f"Publishing subscribe request for token: {instrument_token}")
+#                     redis_client.publish('subscribe_tokens', json.dumps([int(instrument_token)]))
+#                 else:
+#                     logger.warning(f"Could not find instrument token for {trade_symbol} to subscribe.")
+#             else:
+#                  logger.error(f"API did not return LTP data for {trade_symbol}")
 
-        except Exception as e:
-            logger.error(f"Error fetching LTP from API for {trade_symbol}: {e}", exc_info=True)
-            return 0 # Return 0 to indicate failure
+#         except Exception as e:
+#             logger.error(f"Error fetching LTP from API for {trade_symbol}: {e}", exc_info=True)
+#             return 0 # Return 0 to indicate failure
 
-    return ltp
+#     return ltp
