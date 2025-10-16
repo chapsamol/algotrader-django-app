@@ -781,7 +781,10 @@ class Account(models.Model):
     use_index_exit = models.BooleanField(default=False, help_text="Exit trades based on index performance instead of stock performance.")
     index_target_percentage = models.FloatField(default=1.0)
     index_stoploss_percentage = models.FloatField(default=0.5)
-    index_trailing_stoploss_percentage = models.FloatField(default=0.3)
+    # index_trailing_stoploss_percentage = models.FloatField(default=0.3)
+    index_trailing_stoploss_long_percentage = models.FloatField(default=0.5, verbose_name="Trailing SL Long (%)")
+    index_trailing_stoploss_short_percentage = models.FloatField(default=0.5, verbose_name="Trailing SL Long (%)")
+
 
     # Granular Expiry Dates for Features
     dashboard_expiry = models.DateTimeField(null=True, blank=True)
