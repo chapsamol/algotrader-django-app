@@ -714,7 +714,9 @@ class Account(models.Model):
     algotrading_capital = models.PositiveIntegerField(default=10000, help_text="Capital per trade for this account's bot.")
     algotrading_target_percentage = models.FloatField(default=2.0)
     algotrading_stoploss_percentage = models.FloatField(default=1.0)
-    algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
+    # algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
+    algotrading_trailing_stoploss_long_percentage = models.FloatField(default=0.5, verbose_name="Trailing SL Long (%)")
+    algotrading_trailing_stoploss_short_percentage = models.FloatField(default=0.5, verbose_name="Trailing SL Short (%)")
     enforce_full_order = models.BooleanField(default=True, verbose_name="Enforce Full Order Execution", help_text="If enabled, partially filled orders will be squared off immediately.")
     # NEW: Minimum Volume (from previous step)
     algotrading_volume = models.PositiveIntegerField(
