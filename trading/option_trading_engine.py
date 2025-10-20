@@ -1365,7 +1365,7 @@ class OptionsTradingClient:
 
         LONG_PCT_THRESHOLD = 0.002
         SHORT_PCT_THRESHOLD = -0.002
-        OPEN_LOW_HIGH_MAX_DIFF_PCT = 0.0008
+        OPEN_LOW_HIGH_MAX_DIFF_PCT = 0.0005
 
         if now_time >= self.account.option_call_start_time and call_trades_today < self.account.option_max_call_trades:
             gainers = self._get_redis_json('fno_gainers', [])
@@ -1381,7 +1381,7 @@ class OptionsTradingClient:
                 if open_price > 0 and (ltp - open_price) / open_price < LONG_PCT_THRESHOLD: continue
                 open_low_diff_ok = ((open_price - low) / open_price) <= OPEN_LOW_HIGH_MAX_DIFF_PCT if open_price > 0 else False
 
-                if volume > 4000 and ltp>200:
+                if (open_price == low or open_low_diff_ok) and ltp >= high and volume > 3000:
                     limits = circuit_limits.get(symbol, {}); upper_limit = limits.get('upper', float('inf'))
                     if ltp >= upper_limit: continue
                     data['symbol'] = symbol
