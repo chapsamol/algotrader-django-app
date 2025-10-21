@@ -195,7 +195,7 @@ class Command(BaseCommand):
         vol_daily = {}
         vol_annual = {}
         today = datetime.now(IST).date()
-        default_from_date = today - timedelta(days=365)
+        default_from_date = today - timedelta(days=180)
 
         lam = 0.94
         alpha = 1 - lam
