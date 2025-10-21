@@ -1,5 +1,5 @@
 from django.core.management.base import BaseCommand
-from trading.webscokets import compute_and_store_daily_volatilities  # Adjust import path if needed
+from trading.websockets import compute_and_store_daily_volatilities  # Adjust import path if needed
 
 class Command(BaseCommand):
     help = 'Compute and store daily volatilities for stocks in Redis'
