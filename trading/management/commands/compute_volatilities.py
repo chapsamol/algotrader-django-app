@@ -26,13 +26,13 @@ from django.conf import settings
 from django.db import transaction
 
 # Adjust these imports to match your project utilities
-from trading.utils import get_kite, redis_client
 from trading.models import Account
 from trading.websockets import safe_int
 logger = logging.getLogger(__name__)
 IST = pytz.timezone("Asia/Kolkata")
+from trading.utils import get_kite, get_redis_connection, is_market_open
 
-
+redis_client = get_redis_connection()
 def normalize_symbol_for_lookup(s):
     """Uppercase, strip, remove spaces/dots/underscores/dashes for looser matching."""
     if not s:
