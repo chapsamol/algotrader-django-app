@@ -26,9 +26,9 @@ from django.conf import settings
 from django.db import transaction
 
 # Adjust these imports to match your project utilities
-from trading.utils import get_kite, safe_int, redis_client
+from trading.utils import get_kite, redis_client
 from trading.models import Account
-
+from trading.websockets import safe_int
 logger = logging.getLogger(__name__)
 IST = pytz.timezone("Asia/Kolkata")
 
