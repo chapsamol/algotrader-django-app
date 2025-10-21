@@ -413,7 +413,14 @@ def find_token_for_stock(stock, tokens_by_symbol_raw, norm_to_symbol,
         
 
 class Command(BaseCommand):
-    help = 'Compute and store daily volatilities for stocks in Redis (NSE-aligned: 6-month EWMA)'
+    help = 'Compute and store daily volatilities for stocks in Redis (NSE-aligned: 6-month EWMA w/ calendar annual)'
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            '--calendar_annual',
+            action='store_true',
+            help='Use √365 for annualization (NSE display match); default √252 (trading days)',
+        )
 
     def handle(self, *args, **options):
         self.stdout.write('Starting NSE-aligned volatility computation...')
@@ -455,14 +462,18 @@ class Command(BaseCommand):
         vol_daily = {}
         vol_annual = {}
         today = datetime.now(IST).date()
-        # NSE-aligned lookback: 6 months (~180 calendar days, ~125 trading days)
-        default_from_date = today - timedelta(days=180)
+        # NSE-aligned lookback: ~182 calendar days for ~125 trading days
+        default_from_date = today - timedelta(days=182)
 
-        # NSE params: lambda=0.94 (alpha=0.06), log returns on adjusted closes, sqrt(252) annualization
+        # NSE params: lambda=0.94 (alpha=0.06), log returns on adjusted closes
         lam = 0.94
         alpha = 1 - lam
         # NSE min data: ~80% of 6-month trading days (~100 obs)
         MIN_OBS = 100
+        # Annualization: NSE display uses calendar days
+        use_calendar_annual = options.get('calendar_annual', True)
+        annual_factor = np.sqrt(365) if use_calendar_annual else np.sqrt(252)
+        annual_label = "calendar" if use_calendar_annual else "trading"
 
         for stock in stocks:
             stock_key = str(stock).strip().upper()
@@ -520,12 +531,16 @@ class Command(BaseCommand):
 
             daily_vol = float(np.sqrt(last_var))  # decimal
             daily_pct = round(daily_vol * 100, 2)
-            # NSE annual: sqrt(252)
-            annual_pct = round(daily_vol * np.sqrt(252) * 100, 2)
+            # NSE annual display: √365 (calendar)
+            annual_pct = round(daily_vol * annual_factor * 100, 2)
 
             vol_daily[stock_key] = daily_pct
             vol_annual[stock_key] = annual_pct
-            logger.info(f"VOLATILITY: {stock_key} daily={daily_pct}% annual={annual_pct}% (n={len(squared)})")
+            logger.info(f"VOLATILITY: {stock_key} daily={daily_pct}% annual({annual_label})={annual_pct}% (n={len(squared)})")
+
+            # Data diff warning (e.g., if >20% off known NSE, manual check)
+            if daily_pct > 3.0 or daily_pct < 0.5:  # Threshold for HUDCO-like stocks
+                logger.warning(f"VOLATILITY: Potential data diff for {stock_key} (daily={daily_pct}%). Verify vs NSE CSV.")
 
             # rate-limit breathing room
             time.sleep(0.15)
@@ -535,10 +550,10 @@ class Command(BaseCommand):
             try:
                 redis_client.hset('daily_volatilities', mapping=vol_daily)
                 redis_client.hset('annual_volatilities', mapping=vol_annual)
-                self.stdout.write(self.style.SUCCESS(f"Stored NSE-aligned volatilities for {len(vol_daily)} stocks in Redis."))
+                ann_type = "calendar" if use_calendar_annual else "trading"
+                self.stdout.write(self.style.SUCCESS(f"Stored NSE-aligned volatilities ({ann_type} annual) for {len(vol_daily)} stocks in Redis."))
             except Exception:
                 logger.exception("Failed to write volatilities to Redis.")
                 self.stderr.write("Failed to write volatilities to Redis.")
         else:
             self.stdout.write("No volatilities computed.")
-
