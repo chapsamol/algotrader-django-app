@@ -1159,6 +1159,7 @@ class OptionsTradingSettingsForm(forms.ModelForm):
             'option_top_n_sectors',
             'option_gainer_change_threshold',
             'option_loser_change_threshold',
+            'option_volatility_threshold'
         ]
         widgets = {
             'is_option_trading_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),

@@ -1348,6 +1348,65 @@ class OptionsTradingClient:
         if exit_triggered:
             self.exit_trade(trade, reason)
 
+    # def scan_for_new_trade_signals(self, live_ohlc_data, circuit_limits):
+    #     fno_stocks = set(getattr(settings, 'SIMULATION_FNO_STOCKS', []))
+    #     traded_today = self._get_redis_set(self.traded_symbols_key)
+    #     now_time = datetime.now(IST).time()
+
+    #     call_count_key = f"option_trade_count:{self.account.id}:{datetime.now(IST).date().isoformat()}:CE"
+    #     put_count_key = f"option_trade_count:{self.account.id}:{datetime.now(IST).date().isoformat()}:PE"
+
+    #     call_trades_today = int(redis_client.get(call_count_key) or 0)
+    #     put_trades_today = int(redis_client.get(put_count_key) or 0)
+
+    #     if (call_trades_today + put_trades_today) >= self.account.option_max_total_trades:
+    #         ot_logger.warning(f"SCAN_SIGNALS ({self.username}): Total option trade limit reached. No new trades will be placed.")
+    #         return
+
+    #     LONG_PCT_THRESHOLD = 0.002
+    #     SHORT_PCT_THRESHOLD = -0.002
+    #     OPEN_LOW_HIGH_MAX_DIFF_PCT = 0.0005
+
+    #     if now_time >= self.account.option_call_start_time and call_trades_today < self.account.option_max_call_trades:
+    #         gainers = self._get_redis_json('fno_gainers', [])
+    #         call_candidates = self._filter_candidates(gainers, 'CE')
+    #         for stock in call_candidates:
+    #             symbol = stock.get('symbol')
+    #             if not symbol or symbol not in fno_stocks or symbol in traded_today: continue
+    #             data = live_ohlc_data.get(symbol)
+    #             if not data or not all(key in data and isinstance(data[key], (int, float)) for key in ['open', 'low', 'high', 'ltp','volume']): continue
+
+    #             open_price, ltp, high, low, volume = data.get('open', 0), data.get('ltp', 0), data.get('high', 0), data.get('low', 0), data.get('volume', 0)
+
+    #             if open_price > 0 and (ltp - open_price) / open_price < LONG_PCT_THRESHOLD: continue
+    #             open_low_diff_ok = ((open_price - low) / open_price) <= OPEN_LOW_HIGH_MAX_DIFF_PCT if open_price > 0 else False
+
+    #             if (open_price == low or open_low_diff_ok) and ltp >= high and volume > 3000:
+    #                 limits = circuit_limits.get(symbol, {}); upper_limit = limits.get('upper', float('inf'))
+    #                 if ltp >= upper_limit: continue
+    #                 data['symbol'] = symbol
+    #                 self.initiate_trade(data, 'CE')
+
+    #     if now_time >= self.account.option_put_start_time and put_trades_today < self.account.option_max_put_trades:
+    #         losers = self._get_redis_json('fno_losers', [])
+    #         put_candidates = self._filter_candidates(losers, 'PE')
+    #         for stock in put_candidates:
+    #             symbol = stock.get('symbol')
+    #             if not symbol or symbol not in fno_stocks or symbol in traded_today: continue
+    #             data = live_ohlc_data.get(symbol)
+    #             if not data or not all(key in data and isinstance(data[key], (int, float)) for key in ['open', 'high', 'low', 'ltp', 'volume']): continue
+
+    #             open_price, ltp, high, low, volume = data.get('open', 0), data.get('ltp', 0), data.get('high', 0), data.get('low', 0), data.get('volume', 0)
+
+    #             if open_price > 0 and (ltp - open_price) / open_price > SHORT_PCT_THRESHOLD: continue
+    #             open_high_diff_ok = ((high - open_price) / open_price) <= OPEN_LOW_HIGH_MAX_DIFF_PCT if open_price > 0 else False
+
+    #             if (open_price == high or open_high_diff_ok) and ltp <= low and volume > 3000:
+    #                 limits = circuit_limits.get(symbol, {}); lower_limit = limits.get('lower', float('-inf'))
+    #                 if ltp <= lower_limit: continue
+    #                 data['symbol'] = symbol
+    #                 self.initiate_trade(data, 'PE')
+
     def scan_for_new_trade_signals(self, live_ohlc_data, circuit_limits):
         fno_stocks = set(getattr(settings, 'SIMULATION_FNO_STOCKS', []))
         traded_today = self._get_redis_set(self.traded_symbols_key)
@@ -1381,7 +1440,12 @@ class OptionsTradingClient:
                 if open_price > 0 and (ltp - open_price) / open_price < LONG_PCT_THRESHOLD: continue
                 open_low_diff_ok = ((open_price - low) / open_price) <= OPEN_LOW_HIGH_MAX_DIFF_PCT if open_price > 0 else False
 
-                if (open_price == low or open_low_diff_ok) and ltp >= high and volume > 3000:
+                # Volatility check
+                stock_volatility = getattr(settings, 'Volatility_stock_mapping', {}).get(symbol, 0)
+                volatility_threshold = getattr(self.account, 'option_volatility_threshold', 0)
+                meets_volatility_condition = stock_volatility > volatility_threshold
+
+                if (open_price == low or open_low_diff_ok) and ltp >= high and volume > 3000 and meets_volatility_condition:
                     limits = circuit_limits.get(symbol, {}); upper_limit = limits.get('upper', float('inf'))
                     if ltp >= upper_limit: continue
                     data['symbol'] = symbol
@@ -1401,13 +1465,16 @@ class OptionsTradingClient:
                 if open_price > 0 and (ltp - open_price) / open_price > SHORT_PCT_THRESHOLD: continue
                 open_high_diff_ok = ((high - open_price) / open_price) <= OPEN_LOW_HIGH_MAX_DIFF_PCT if open_price > 0 else False
 
-                if (open_price == high or open_high_diff_ok) and ltp <= low and volume > 3000:
+                # Volatility check
+                stock_volatility = getattr(settings, 'Volatility_stock_mapping', {}).get(symbol, 0)
+                volatility_threshold = getattr(self.account, 'option_volatility_threshold', 0)
+                meets_volatility_condition = stock_volatility > volatility_threshold
+
+                if (open_price == high or open_high_diff_ok) and ltp <= low and volume > 3000 and meets_volatility_condition:
                     limits = circuit_limits.get(symbol, {}); lower_limit = limits.get('lower', float('-inf'))
                     if ltp <= lower_limit: continue
                     data['symbol'] = symbol
-                    self.initiate_trade(data, 'PE')
-
-    
+                    self.initiate_trade(data, 'PE')   
 
     def initiate_trade(self, stock_data, option_type):
         """
@@ -1676,37 +1743,76 @@ class OptionsTradingClient:
             ot_logger.error(f"REDIS_SET_ERROR ({self.username}): Failed to fetch set {key}: {e}")
             return set()
 
+    # def _filter_candidates(self, candidates, option_type):
+    #     if not candidates:
+    #         return []
+    #     ot_logger.debug(f"FILTER ({self.username}): Initial {option_type} candidates: {len(candidates)}")
+
+    #     if self.account.option_use_sector_filter:
+    #         key = 'top_sectors' if option_type == 'CE' else 'bottom_sectors'
+    #         sectors = self._get_redis_json(key, [])
+    #         allowed_sectors = {s.get('symbol') for s in sectors[:self.account.option_top_n_sectors]}
+    #         original_count = len(candidates)
+    #         candidates = [c for c in candidates if c.get('sector') in allowed_sectors]
+    #         ot_logger.debug(
+    #             f"FILTER ({self.username}): After sector filter ({allowed_sectors}), "
+    #             f"{len(candidates)} of {original_count} remain."
+    #         )
+
+    #     if option_type == 'CE':
+    #         threshold = self.account.option_gainer_change_threshold
+    #         original_count = len(candidates)
+    #         candidates = [c for c in candidates if 'change' in c and c['change'] < threshold]
+    #         ot_logger.info(
+    #             f"FILTER ({self.username}): After CE change % filter (<{threshold}%), "
+    #             f"{len(candidates)} of {original_count} remain."
+    #         )
+    #     else:
+    #         threshold = self.account.option_loser_change_threshold
+    #         original_count = len(candidates)
+    #         candidates = [c for c in candidates if 'change' in c and c['change'] > threshold]
+    #         ot_logger.info(
+    #             f"FILTER ({self.username}): After PE change % filter (>{threshold}%), "
+    #             f"{len(candidates)} of {original_count} remain."
+    #         )
+
+    #     return candidates
     def _filter_candidates(self, candidates, option_type):
-        if not candidates:
-            return []
-        ot_logger.debug(f"FILTER ({self.username}): Initial {option_type} candidates: {len(candidates)}")
+            if not candidates:
+                return []
+            ot_logger.debug(f"FILTER ({self.username}): Initial {option_type} candidates: {len(candidates)}")
 
-        if self.account.option_use_sector_filter:
-            key = 'top_sectors' if option_type == 'CE' else 'bottom_sectors'
-            sectors = self._get_redis_json(key, [])
-            allowed_sectors = {s.get('symbol') for s in sectors[:self.account.option_top_n_sectors]}
-            original_count = len(candidates)
-            candidates = [c for c in candidates if c.get('sector') in allowed_sectors]
-            ot_logger.debug(
-                f"FILTER ({self.username}): After sector filter ({allowed_sectors}), "
-                f"{len(candidates)} of {original_count} remain."
-            )
+            now_time = datetime.now(IST).time()
+            apply_sector_filter = now_time <= dt_time(9, 16)
 
-        if option_type == 'CE':
-            threshold = self.account.option_gainer_change_threshold
-            original_count = len(candidates)
-            candidates = [c for c in candidates if 'change' in c and c['change'] < threshold]
-            ot_logger.info(
-                f"FILTER ({self.username}): After CE change % filter (<{threshold}%), "
-                f"{len(candidates)} of {original_count} remain."
-            )
-        else:
-            threshold = self.account.option_loser_change_threshold
-            original_count = len(candidates)
-            candidates = [c for c in candidates if 'change' in c and c['change'] > threshold]
-            ot_logger.info(
-                f"FILTER ({self.username}): After PE change % filter (>{threshold}%), "
-                f"{len(candidates)} of {original_count} remain."
-            )
+            if self.account.option_use_sector_filter and apply_sector_filter:
+                key = 'top_sectors' if option_type == 'CE' else 'bottom_sectors'
+                sectors = self._get_redis_json(key, [])
+                allowed_sectors = {s.get('symbol') for s in sectors[:self.account.option_top_n_sectors]}
+                original_count = len(candidates)
+                candidates = [c for c in candidates if c.get('sector') in allowed_sectors]
+                ot_logger.debug(
+                    f"FILTER ({self.username}): After sector filter ({allowed_sectors}), "
+                    f"{len(candidates)} of {original_count} remain."
+                )
+            elif self.account.option_use_sector_filter and not apply_sector_filter:
+                ot_logger.info(f"OPTIONS ({self.username}): Skipping sector filter as time > 9:16 AM. Proceeding with {len(candidates)} candidates.")
 
-        return candidates
+            if option_type == 'CE':
+                threshold = self.account.option_gainer_change_threshold
+                original_count = len(candidates)
+                candidates = [c for c in candidates if 'change' in c and c['change'] < threshold]
+                ot_logger.info(
+                    f"FILTER ({self.username}): After CE change % filter (<{threshold}%), "
+                    f"{len(candidates)} of {original_count} remain."
+                )
+            else:
+                threshold = self.account.option_loser_change_threshold
+                original_count = len(candidates)
+                candidates = [c for c in candidates if 'change' in c and c['change'] > threshold]
+                ot_logger.info(
+                    f"FILTER ({self.username}): After PE change % filter (>{threshold}%), "
+                    f"{len(candidates)} of {original_count} remain."
+                )
+
+            return candidates

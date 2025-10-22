@@ -294,6 +294,12 @@
                                 <div class="form-group">{{ form.option_max_lot_size_limit.label_tag }} {{ form.option_max_lot_size_limit }}</div>
 
                                 <div class="form-group">{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div>
+                                <!-- *** NEW: Option Volatility Threshold *** -->
+                                <div class="form-group">
+                                    {{ form.option_volatility_threshold.label_tag }}
+                                    {{ form.option_volatility_threshold }}
+                                    <small class="form-text text-muted">Min volatility % for option trades (e.g., 2.5). Higher = more volatile stocks.</small>
+                                </div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Daily Trade Limits</legend>
                                 <div class="form-group">{{ form.option_max_total_trades.label_tag }} {{ form.option_max_total_trades }}</div>
@@ -448,5 +454,92 @@
         const getOverallPnlUrl = "{% url 'get_overall_pnl' %}"; 
     </script>
     <script src="{% static 'js/dashboard_mobile.js' %}"></script>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // FIXED: Toggle lots field for EACH account's options form
+        document.querySelectorAll('form.ajax-form').forEach(function(formEl) {
+            var perTradeField = formEl.querySelector('[name="option_per_trade_capital"]');
+            var lotsField = formEl.querySelector('[name="option_lots"]');
+            var lotsGroup = formEl.querySelector('[id^="group-option-lots-"]');
+            var helpText = formEl.querySelector('[id^="lots-fallback-help-"]');
+
+            if (!perTradeField || !lotsField || !lotsGroup || !helpText) return;
+
+            function updateLotsField() {
+                var perTradeValue = perTradeField.value && perTradeField.value.trim() !== '';
+                var val = perTradeValue ? parseFloat(perTradeField.value) : 0;
+
+                if (val > 0) {
+                    lotsField.disabled = true;
+                    lotsField.classList.add('disabled');
+                    helpText.textContent = 'Disabled: Per-trade Capital is set (overrides Lots).';
+                    lotsGroup.classList.add('disabled-group');
+                } else {
+                    lotsField.disabled = false;
+                    lotsField.classList.remove('disabled');
+                    helpText.textContent = 'Legacy: lots per trade (used when Per-trade Capital is empty).';
+                    lotsGroup.classList.remove('disabled-group');
+                }
+            }
+
+            perTradeField.addEventListener('input', updateLotsField);
+            // Initial check
+            updateLotsField();
+        });
+
+        // FIXED: Enhanced AJAX form submission with proper error handling
+        document.querySelectorAll('.ajax-form').forEach(function(form) {
+            form.addEventListener('submit', async function(e) {
+                e.preventDefault();
+                const submitBtn = this.querySelector('button[type="submit"]');
+                const originalText = submitBtn.innerHTML;
+                const feedbackId = this.dataset.feedbackId;
+                const feedbackEl = document.getElementById(feedbackId);
+                
+                // Show loading state
+                submitBtn.innerHTML = '<i data-feather="loader"></i> Saving...';
+                submitBtn.disabled = true;
+                if (feedbackEl) {
+                    feedbackEl.textContent = 'Saving...';
+                    feedbackEl.className = 'feedback-message loading';
+                }
+
+                try {
+                    const formData = new FormData(this);
+                    const response = await fetch(this.action, {
+                        method: 'POST',
+                        body: formData,
+                        headers: {
+                            'X-CSRFToken': csrfToken
+                        }
+                    });
+
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        if (feedbackEl) {
+                            feedbackEl.textContent = 'Settings saved successfully!';
+                            feedbackEl.className = 'feedback-message success';
+                        }
+                        // Reset button
+                        submitBtn.innerHTML = originalText;
+                        submitBtn.disabled = false;
+                    } else {
+                        throw new Error(data.error || 'Save failed');
+                    }
+                } catch (error) {
+                    console.error('Form save error:', error);
+                    if (feedbackEl) {
+                        feedbackEl.textContent = `Error: ${error.message}`;
+                        feedbackEl.className = 'feedback-message error';
+                    }
+                    // Reset button
+                    submitBtn.innerHTML = originalText;
+                    submitBtn.disabled = false;
+                }
+            });
+        });
+    });
+    </script>
 </body>
 </html>

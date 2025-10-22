@@ -316,6 +316,13 @@
                                 <div class="form-group">{{ form.option_max_lot_size_limit.label_tag }} {{ form.option_max_lot_size_limit }}</div>
 
                                 <div class="form-group">{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div>
+                                <div class="form-group">
+                                {{ form.option_volatility_threshold.label_tag }} 
+                                {{ form.option_volatility_threshold }}
+                                <small class="form-text text-muted">
+                                    Minimum volatility % for option trades (e.g., 2.5). Higher = more volatile stocks only.
+                                </small>
+                                </div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Daily Trade Limits</legend>
                                 <div class="form-group">{{ form.option_max_total_trades.label_tag }} {{ form.option_max_total_trades }}</div>

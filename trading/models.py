@@ -659,6 +659,12 @@ class Account(models.Model):
     option_gainer_change_threshold = models.FloatField(default=5.0, help_text="Max % change for a stock to be considered a CALL option candidate.")
     option_loser_change_threshold = models.FloatField(default=-5.0, help_text="Min % change for a stock to be considered a PUT option candidate.")
     option_per_trade_capital = models.PositiveIntegerField(default=30000,verbose_name="Per-trade Capital (₹)",help_text="If set, this value (INR) will be used to compute number of lots per trade ")
+    # NEW: Option Volatility Threshold
+    option_volatility_threshold = models.FloatField(
+        default=0.0, 
+        verbose_name="Option Volatility Threshold (%)", 
+        help_text="Minimum stock volatility required for option entry (from stock_volatility_mapping)."
+    )
     # Persistent Option Trade Counts
     option_last_trade_date = models.DateField(default=date.today)
     option_call_trades_today = models.PositiveIntegerField(default=0)
