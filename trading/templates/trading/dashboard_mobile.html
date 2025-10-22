@@ -469,91 +469,39 @@
     </script>
     <script src="{% static 'js/dashboard_mobile.js' %}"></script>
     <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        // FIXED: Toggle lots field for EACH account's options form
-        document.querySelectorAll('form.ajax-form').forEach(function(formEl) {
-            var perTradeField = formEl.querySelector('[name="option_per_trade_capital"]');
-            var lotsField = formEl.querySelector('[name="option_lots"]');
-            var lotsGroup = formEl.querySelector('[id^="group-option-lots-"]');
-            var helpText = formEl.querySelector('[id^="lots-fallback-help-"]');
+        document.addEventListener('DOMContentLoaded', function () {
+            function toggleLotsField(formEl) {
+                var perTrade = formEl.querySelector('[name="option_per_trade_capital"]');
+                var lots = formEl.querySelector('[name="option_lots"]');
+                var lotsGroup = document.getElementById('group-option-lots');
 
-            if (!perTradeField || !lotsField || !lotsGroup || !helpText) return;
+                if (!perTrade || !lots) return;
 
-            function updateLotsField() {
-                var perTradeValue = perTradeField.value && perTradeField.value.trim() !== '';
-                var val = perTradeValue ? parseFloat(perTradeField.value) : 0;
-
-                if (val > 0) {
-                    lotsField.disabled = true;
-                    lotsField.classList.add('disabled');
-                    helpText.textContent = 'Disabled: Per-trade Capital is set (overrides Lots).';
-                    lotsGroup.classList.add('disabled-group');
-                } else {
-                    lotsField.disabled = false;
-                    lotsField.classList.remove('disabled');
-                    helpText.textContent = 'Legacy: lots per trade (used when Per-trade Capital is empty).';
-                    lotsGroup.classList.remove('disabled-group');
+                function update() {
+                    var val = perTrade.value && perTrade.value.trim() !== '' ? Number(perTrade.value) : 0;
+                    if (val > 0) {
+                        lots.disabled = true;
+                        lots.classList.add('disabled');
+                        if (lotsGroup) {
+                            lotsGroup.querySelector('#lots-fallback-help').textContent = 'Disabled because Per-trade Capital is set (Per-trade overrides Lots).';
+                        }
+                    } else {
+                        lots.disabled = false;
+                        lots.classList.remove('disabled');
+                        if (lotsGroup) {
+                            lotsGroup.querySelector('#lots-fallback-help').textContent = 'Legacy: lots per trade (used when Per-trade Capital is empty).';
+                        }
+                    }
                 }
+
+                perTrade.addEventListener('input', update);
+                // initial call
+                update();
             }
 
-            perTradeField.addEventListener('input', updateLotsField);
-            // Initial check
-            updateLotsField();
+            // Apply to all ajax-forms on the page (if multiple)
+            document.querySelectorAll('form.ajax-form').forEach(toggleLotsField);
         });
-
-        // FIXED: Enhanced AJAX form submission with proper error handling
-        document.querySelectorAll('.ajax-form').forEach(function(form) {
-            form.addEventListener('submit', async function(e) {
-                e.preventDefault();
-                const submitBtn = this.querySelector('button[type="submit"]');
-                const originalText = submitBtn.innerHTML;
-                const feedbackId = this.dataset.feedbackId;
-                const feedbackEl = document.getElementById(feedbackId);
-                
-                // Show loading state
-                submitBtn.innerHTML = '<i data-feather="loader"></i> Saving...';
-                submitBtn.disabled = true;
-                if (feedbackEl) {
-                    feedbackEl.textContent = 'Saving...';
-                    feedbackEl.className = 'feedback-message loading';
-                }
-
-                try {
-                    const formData = new FormData(this);
-                    const response = await fetch(this.action, {
-                        method: 'POST',
-                        body: formData,
-                        headers: {
-                            'X-CSRFToken': csrfToken
-                        }
-                    });
-
-                    const data = await response.json();
-                    
-                    if (data.success) {
-                        if (feedbackEl) {
-                            feedbackEl.textContent = 'Settings saved successfully!';
-                            feedbackEl.className = 'feedback-message success';
-                        }
-                        // Reset button
-                        submitBtn.innerHTML = originalText;
-                        submitBtn.disabled = false;
-                    } else {
-                        throw new Error(data.error || 'Save failed');
-                    }
-                } catch (error) {
-                    console.error('Form save error:', error);
-                    if (feedbackEl) {
-                        feedbackEl.textContent = `Error: ${error.message}`;
-                        feedbackEl.className = 'feedback-message error';
-                    }
-                    // Reset button
-                    submitBtn.innerHTML = originalText;
-                    submitBtn.disabled = false;
-                }
-            });
-        });
-    });
     </script>
 </body>
 </html>
