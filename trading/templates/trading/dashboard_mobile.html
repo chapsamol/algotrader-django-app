@@ -290,7 +290,21 @@
                                 <div class="form-group">{{ form.option_wallet.label_tag }} {{ form.option_wallet }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Trade Parameters</legend>
-                                <div class="form-group">{{ form.option_lots.label_tag }} {{ form.option_lots }}</div>
+                                <!-- FIXED: Added option_per_trade_capital field -->
+                                <div class="form-group">
+                                    {{ form.option_per_trade_capital.label_tag }}
+                                    {{ form.option_per_trade_capital }}
+                                    <small class="form-text text-muted">Optional — Per-trade Capital (INR). Overrides Lots. Ex: 30000</small>
+                                </div>
+                                
+                                <!-- FIXED: Added unique ID for lots toggle -->
+                                <div class="form-group" id="group-option-lots-{{ account.id }}">
+                                    {{ form.option_lots.label_tag }}
+                                    {{ form.option_lots }}
+                                    <small id="lots-fallback-help-{{ account.id }}" class="form-text text-muted">
+                                        Legacy: lots per trade (used when Per-trade Capital is empty).
+                                    </small>
+                                </div>
                                 <div class="form-group">{{ form.option_max_lot_size_limit.label_tag }} {{ form.option_max_lot_size_limit }}</div>
 
                                 <div class="form-group">{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div>
