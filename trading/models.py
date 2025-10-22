@@ -724,7 +724,12 @@ class Account(models.Model):
         verbose_name="Minimum Volume for Entry", 
         help_text="Minimum trade volume required for a stock to be considered for entry."
     )
-
+    # NEW: Volatility Threshold
+    volatility_threshold = models.FloatField(
+        default=0.0, 
+        verbose_name="Volatility Threshold (%)", 
+        help_text="Minimum stock volatility required for entry (from stock_volatility_mapping)."
+    )
     # Trade Limits
     max_total_trades_per_day = models.PositiveIntegerField(default=4)
     max_buy_trades_per_day = models.PositiveIntegerField(default=2)

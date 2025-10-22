@@ -1072,6 +1072,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
         fields = [
             'is_algotrading_active', 
             'algotrading_capital',
+            'volatility_threshold',
             'algotrading_volume', # NEW: Volume
             'enforce_full_order',
             'max_total_trades_per_day', 'max_buy_trades_per_day', 'max_sell_trades_per_day',
@@ -1109,6 +1110,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
         }
         labels = {
             'algotrading_capital': 'Capital per Trade (₹)',
+            'volatility_threshold': 'Volatility Threshold (%)',
             'algotrading_volume': 'Minimum Volume for Entry',
             'enforce_full_order': 'Enforce Full Order Execution',
             'top_n_candidates': 'Top N Stocks to Scan',
