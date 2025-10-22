@@ -134,7 +134,8 @@ class AccountAdmin(admin.ModelAdmin):
                 'top_n_candidates', 'gainer_change_threshold', 'loser_change_threshold',
                 'use_sharia_compliant_stocks', 'use_sector_filter', 'top_n_sectors',
                 'trading_start_time', 'trading_end_time', 'long_entry_start_time', 'short_entry_start_time',
-                'use_index_exit', 'index_target_percentage', 'index_stoploss_percentage', 'index_trailing_stoploss_percentage',
+                'use_index_exit', 'index_target_percentage', 'index_stoploss_percentage',
+                'index_trailing_stoploss_long_percentage', 'index_trailing_stoploss_short_percentage',  # <-- FIXED: Replaced old field
                 'pnl_exit_enabled', 'pnl_profit_target_percentage', 'pnl_stoploss_percentage', 'brokerage_points_per_trade',
             ]
         }),
@@ -174,7 +175,6 @@ class AccountAdmin(admin.ModelAdmin):
             extra_context['has_secret_phrase'] = bool(account.secret_phrase)
 
         return super().change_view(request, object_id, form_url, extra_context)
-
 # Admin registration for all other models
 @admin.register(LicenseKey)
 class LicenseKeyAdmin(admin.ModelAdmin):
