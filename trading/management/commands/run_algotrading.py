@@ -1251,8 +1251,15 @@ class TradingClient:
                     # Volatility check
                     volatility_mapping = getattr(settings, 'Volatility_stock_mapping', {})
                     stock_volatility = volatility_mapping.get(symbol, 0)
+                    logger.info(f"ALGO ({self.account.user.username}): {symbol} its volatility {stock_volatility} is already being monitored. Skipping.")
+
                     volatility_threshold = getattr(self.account, 'volatility_threshold', 0)
+                    logger.info(f"ALGO ({self.account.user.username}): {symbol} its user set volatility {volatility_threshold} is already being monitored. Skipping.")
+
+
                     meets_volatility_condition = stock_volatility > volatility_threshold
+                    logger.info(f"ALGO ({self.account.user.username}): {symbol} meets_volatility_condition {meets_volatility_condition} is already being monitored. Skipping.")
+
                     if is_breakout and is_open_low and volume > 2500 and meets_pct_condition and meets_volatility_condition:
                         logger.info(
                             f"ALGO ({self.account.user.username}): BUY for {symbol} triggered. "
@@ -1266,7 +1273,11 @@ class TradingClient:
                         
                         # Additional index checks
                         index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
+                        logger.info(f"ALGO ({self.account.user.username}):stock index symbol {index_symbol} ")
+
                         ignore_index_criteria = now_time > dt_time(9, 16)
+                        logger.info(f"ALGO ({self.account.user.username}):index ignore criteria  {ignore_index_criteria} ")
+
                         meets_index_conditions = True
                         if index_symbol and not ignore_index_criteria:
                             index_data = live_ohlc_data.get(index_symbol)
