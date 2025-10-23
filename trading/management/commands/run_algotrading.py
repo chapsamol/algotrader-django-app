@@ -1249,10 +1249,10 @@ class TradingClient:
                     )
 
                     # Volatility check
-                    stock_volatility = settings.Volatility_stock_mapping.get(symbol, 0)
+                    volatility_mapping = getattr(settings, 'Volatility_stock_mapping', {})
+                    stock_volatility = volatility_mapping.get(symbol, 0)
                     volatility_threshold = getattr(self.account, 'volatility_threshold', 0)
                     meets_volatility_condition = stock_volatility > volatility_threshold
-
                     if is_breakout and is_open_low and volume > 2500 and meets_pct_condition and meets_volatility_condition:
                         logger.info(
                             f"ALGO ({self.account.user.username}): BUY for {symbol} triggered. "
@@ -1338,7 +1338,9 @@ class TradingClient:
                     )
 
                     # Volatility check
-                    stock_volatility = settings.Volatility_stock_mapping.get(symbol, 0)
+                    # Volatility check
+                    volatility_mapping = getattr(settings, 'Volatility_stock_mapping', {})
+                    stock_volatility = volatility_mapping.get(symbol, 0)
                     volatility_threshold = getattr(self.account, 'volatility_threshold', 0)
                     meets_volatility_condition = stock_volatility > volatility_threshold
 
