@@ -616,7 +616,7 @@ NIFTY50_STOCKS  = [
     "TCS", "TATACONSUM", "TATAMOTORS", "TATASTEEL", "TECHM",
     "TITAN", "TRENT", "ULTRACEMCO", "WIPRO"
 ]
-Volatility_stock_mapping={
+VOLATILITY_STOCK_MAPPING ={
     'TVSMOTOR': 1.63,
     'MARUTI': 1.34,
     'M&M': 1.79,
