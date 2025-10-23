@@ -1275,7 +1275,7 @@ class TradingClient:
                                 index_open = index_data.get('open', 0)
                                 index_ltp = index_data.get('ltp', 0)
                                 index_intraday_pct = ((index_ltp - index_open) / index_open * 100) if index_open > 0 else 0
-                                if index_daily_change <= 0 or index_intraday_pct < 0.1:
+                                if index_daily_change >= 0 or index_intraday_pct > 0.1:
                                     meets_index_conditions = False
                                     logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index conditions not met (daily_change={index_daily_change}, intraday_pct={index_intraday_pct}).")
                             else:
@@ -1361,7 +1361,7 @@ class TradingClient:
                                 index_open = index_data.get('open', 0)
                                 index_ltp = index_data.get('ltp', 0)
                                 index_intraday_pct = ((index_ltp - index_open) / index_open * 100) if index_open > 0 else 0
-                                if index_daily_change >= 0 or index_intraday_pct > -0.1:
+                                if index_daily_change <= 0 or index_intraday_pct < -0.1:
                                     meets_index_conditions = False
                                     logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index conditions not met (daily_change={index_daily_change}, intraday_pct={index_intraday_pct}).")
                             else:
