@@ -312,19 +312,34 @@ input:checked + .slider:before { transform: translateX(22px); }
     color: var(--md-sys-color-warning);
 }
 
-.fno-badge, .signal-badge {
+.fno-badge, .signal-badge, .ai-cnn-badge {
     font-size: 0.7rem;
     font-weight: 500;
-    color: var(--md-sys-color-on-surface-variant);
-    background-color: var(--md-sys-color-surface-variant);
     padding: 2px 8px;
     border-radius: 16px;
     margin-left: 0.5rem;
     vertical-align: middle;
     border: 1px solid #4A4A5A;
 }
-.signal-badge.gainer { background-color: var(--md-sys-color-positive); color: var(--md-sys-color-on-primary); border: none; }
-.signal-badge.loser { background-color: var(--md-sys-color-negative); color: var(--md-sys-color-on-primary); border: none; }
+.fno-badge {
+    color: var(--md-sys-color-on-surface-variant);
+    background-color: var(--md-sys-color-surface-variant);
+}
+.signal-badge.gainer { 
+    background-color: var(--md-sys-color-positive); 
+    color: var(--md-sys-color-on-primary); 
+    border: none; 
+}
+.signal-badge.loser { 
+    background-color: var(--md-sys-color-negative); 
+    color: var(--md-sys-color-on-primary); 
+    border: none; 
+}
+.ai-cnn-badge {
+    color: var(--md-sys-color-on-primary);
+    background-color: var(--md-sys-color-primary);
+    border: none;
+}
 
 
 .stock-info { color: var(--md-sys-color-on-surface-variant); font-size: 0.8rem; margin-bottom: 0.75rem; }

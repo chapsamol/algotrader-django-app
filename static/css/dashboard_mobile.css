@@ -335,7 +335,7 @@ th { font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
     white-space: nowrap;
 }
 
-.fno-badge, .signal-badge {
+.fno-badge, .signal-badge, .ai-cnn-badge {
     font-size: 0.65rem;
     font-weight: 600;
     padding: 2px 8px;
@@ -357,6 +357,11 @@ th { font-weight: 600; color: var(--md-sys-color-on-surface-variant); }
 .signal-badge.loser {
     background-color: var(--md-sys-color-negative);
     color: var(--md-sys-color-on-primary);
+}
+
+.ai-cnn-badge {
+    color: var(--md-sys-color-on-primary);
+    background-color: var(--md-sys-color-primary);
 }
 
 .stock-info {
