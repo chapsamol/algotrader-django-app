@@ -235,9 +235,9 @@ class TradingClient:
                 
                 # 1. Filter by configured change threshold
                 if is_long:
-                    candidates = [g for g in raw_movers if g.get('change', 0) >= threshold][:top_n]
+                    candidates = [g for g in raw_movers if g.get('change', 0) <= threshold][:top_n]
                 else:
-                    candidates = [l for l in raw_movers if l.get('change', 0) <= threshold][:top_n]
+                    candidates = [l for l in raw_movers if l.get('change', 0) >= threshold][:top_n]
                     
                 logger.info(f"ALGO ({self.account.user.username}): After change threshold filter, {len(candidates)} candidates from {movers_key}")
                 
