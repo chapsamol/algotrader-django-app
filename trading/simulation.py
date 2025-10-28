@@ -661,7 +661,7 @@ class SimulationBot:
             now_ist = datetime.now(self.ist)
             sim_logger.debug(f"SIM LOOP: Current IST: {now_ist}, Running: {self.is_running}")
             # --- Check for forced exit time at 12:30 PM IST (Safety Net) ---
-            if now_ist.time() >= dt_time(12, 30):
+            if now_ist.time() >= dt_time(15, 30):
                 sim_logger.warning(f"SIM ({self.user.username}): 12:30 PM IST forced exit time reached. Squaring off all positions.")
                 self.exit_all_positions("Time-Based Exit (12:30 PM)")
                 self.is_running = False # Stop the bot after the forced exit
