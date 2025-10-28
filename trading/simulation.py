@@ -729,11 +729,12 @@ class SimulationBot:
                                 ltp = real_time_stock_data.get('ltp', open_price)
                                 sim_logger.debug(f"SIM ENTRY CE: {symbol} - Open: {open_price}, Low: {low_price}, High: {high_price}, LTP: {ltp}")
                                 # Strict conditions: ltp > high and open == low
-                                ltp_cross_high = ltp > high_price
+                                ltp_cross_high = ltp >= high_price
                                 open_eq_low = open_price == low_price
                                 sim_logger.debug(f"SIM ENTRY CE: {symbol} - LTP > High: {ltp_cross_high}, Open == Low: {open_eq_low}")
-                                if ltp_cross_high and open_eq_low:
-                                  
+                                # if ltp_cross_high and open_eq_low:
+                                if open_eq_low:
+
                                     real_time_stock_data['symbol'] = symbol
                                     sim_logger.debug(f"SIM ENTRY CE: Conditions met for {symbol}. Placing trade.")
                                     self.place_sim_trade(real_time_stock_data, 'CE')
@@ -775,7 +776,7 @@ class SimulationBot:
                                 sim_logger.debug(f"SIM ENTRY PE: {symbol} - Open: {open_price}, High: {high_price}, Low: {low_price}, LTP: {ltp}")
                               
                                 # Strict conditions: ltp < low and open == high
-                                ltp_below_low = ltp < low_price
+                                ltp_below_low = ltp <= low_price
                                 open_eq_high = open_price == high_price
                                 sim_logger.debug(f"SIM ENTRY PE: {symbol} - LTP < Low: {ltp_below_low}, Open == High: {open_eq_high}")
                                 if ltp_below_low and open_eq_high:
