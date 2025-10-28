@@ -78,11 +78,13 @@ def calculate_total_pnl(open_trades, redis_client):
     """
     Calculates the total unrealized P&L for a list of open trades using Redis data.
     """
+    sim_logger.debug("SIM_PNL: Starting PNL calculation for open trades.")
     if not open_trades:
         sim_logger.debug("SIM_PNL: No open trades to calculate P&L for.")
         return 0
   
     symbols = [trade.symbol for trade in open_trades]
+    sim_logger.debug(f"SIM_PNL: Fetching LTPs for {len(symbols)} open trade symbols: {symbols}")
     ltps = {}
   
     live_nfo_raw = redis_client.get('live_nfo_ohlc_data')
@@ -95,6 +97,8 @@ def calculate_total_pnl(open_trades, redis_client):
                 sim_logger.debug(f"SIM_PNL: LTP for {sym}: {ltp_val}")
         except Exception as e:
             sim_logger.error(f"SIM_PNL: Could not parse live_nfo_ohlc_data: {e}")
+    else:
+        sim_logger.warning("SIM_PNL: No live_nfo_ohlc_data available. Using 0 for all LTPs.")
   
     net_pnl = 0
     for trade in open_trades:
@@ -103,6 +107,8 @@ def calculate_total_pnl(open_trades, redis_client):
             pnl = (current_ltp - trade.entry_price) * trade.lot_size
             net_pnl += pnl
             sim_logger.debug(f"SIM_PNL: Trade {trade.symbol} PNL: {pnl:.2f} (LTP: {current_ltp}, Entry: {trade.entry_price}, Lots: {trade.lot_size})")
+        else:
+            sim_logger.debug(f"SIM_PNL: Skipping PNL for {trade.symbol} - LTP is 0.")
     sim_logger.info(f"SIM_PNL: Calculated total unrealized P&L: {net_pnl:.2f}")
     return net_pnl
 class SimulationBot:
@@ -116,12 +122,14 @@ class SimulationBot:
         self.is_running = True
         self.redis_client = redis_client
         self.ist = pytz.timezone('Asia/Kolkata')
+        sim_logger.debug(f"SIM ({user.username}): Initialized core attributes (user={user.id}, is_running={self.is_running}).")
       
         # --- Trade Parameters ---
         self.TRADE_TARGET_PCT = 0.45 # 45% Profit Target per trade
         self.TRADE_SL_PCT = 0.40 # 40% Fixed Stop Loss per trade
         self.TRADE_TSL_PCT = 0.395 # 39.5% Trailing Stop Loss per trade
         self.STOCK_SL_PCT = 0.0175 # 1.75% Stock SL for PE
+        sim_logger.debug(f"SIM ({user.username}): Set trade parameters: Target={self.TRADE_TARGET_PCT*100}%, SL={self.TRADE_SL_PCT*100}%, TSL={self.TRADE_TSL_PCT*100}%, Stock SL={self.STOCK_SL_PCT*100}%.")
         # --- State and Caches ---
         self.nfo_instruments = {} # Structured by underlying
         self.nfo_lookup_map = {} # Symbol to instrument map
@@ -129,6 +137,7 @@ class SimulationBot:
         self.capital = 200000
         self.last_processed_date = None
         self.daily_pnl_target_hit = False
+        sim_logger.debug(f"SIM ({user.username}): Initialized state caches and variables (capital={self.capital}, pnl_target_hit={self.daily_pnl_target_hit}).")
         # --- Redis Keys ---
         today_str = datetime.now(self.ist).date().isoformat()
         self.traded_symbols_key = f"user:{self.user.id}:sim_traded_symbols:{today_str}"
@@ -136,13 +145,16 @@ class SimulationBot:
         self.pe_trades_key = f"user:{self.user.id}:sim_pe_trades:{today_str}"
         self.exit_lock_key_prefix = f"user:{self.user.id}:sim_exit_lock:"
         self.fno_symbols_key = "fno_symbols" # Key for all F&O stocks
+        sim_logger.debug(f"SIM ({user.username}): Set Redis keys: traded_symbols={self.traded_symbols_key}, ce_trades={self.ce_trades_key}, pe_trades={self.pe_trades_key}.")
       
         # --- Get underlying stock symbol from option symbol (e.g., 'TCS') ---
         self.symbol_regex = re.compile(r'([A-Z]+)\d{2}[A-Z]{3}\d{4}[A-Z]{2}')
+        sim_logger.debug(f"SIM ({user.username}): Initialized symbol regex: {self.symbol_regex.pattern}.")
         if not self.redis_client:
             sim_logger.error(f"SIM ({self.user.username}): Redis client is not available. Shutting down.")
             self.is_running = False
             return
+        sim_logger.debug(f"SIM ({user.username}): Redis client available.")
       
         self.load_nfo_instruments_from_cache()
         self.load_open_trades_to_cache()
@@ -151,17 +163,22 @@ class SimulationBot:
         """
         Resets the daily state for a new trading day based on IST.
         """
+        sim_logger.debug("SIM_DAILY_RESET: Starting daily reset check.")
         now_ist = datetime.now(self.ist)
         current_ist_date = now_ist.date()
+        sim_logger.debug(f"SIM_DAILY_RESET: Current IST date: {current_ist_date}, Last processed: {self.last_processed_date}.")
         if self.last_processed_date != current_ist_date:
             sim_logger.info(f"SIM ({self.user.username}): New day detected ({current_ist_date}). Resetting daily state.")
             self.daily_pnl_target_hit = False
             self.last_processed_date = current_ist_date
+            sim_logger.debug(f"SIM_DAILY_RESET: Reset pnl_target_hit to {self.daily_pnl_target_hit} and last_date to {self.last_processed_date}.")
           
             self.redis_client.delete(self.traded_symbols_key)
             self.redis_client.delete(self.ce_trades_key)
             self.redis_client.delete(self.pe_trades_key)
+            sim_logger.debug(f"SIM_DAILY_RESET: Deleted Redis keys: traded_symbols, ce_trades, pe_trades.")
             self.load_open_trades_to_cache()
+            sim_logger.debug(f"SIM_DAILY_RESET: Reloaded open trades cache.")
           
             # Delete old simulation trades from the database for a clean start
             try:
@@ -173,10 +190,11 @@ class SimulationBot:
             sim_logger.debug(f"SIM ({self.user.username}): No daily reset needed for {current_ist_date}.")
     def load_nfo_instruments_from_cache(self):
         """Loads structured NFO instruments from Redis cache and builds lookup map."""
-        sim_logger.debug(f"SIM ({self.user.username}): Loading NFO instruments from cache.")
+        sim_logger.debug(f"SIM ({self.user.username}): Starting to load NFO instruments from cache.")
         try:
             instrument_map_json = self.redis_client.get('instrument_map')
             if instrument_map_json:
+                sim_logger.debug(f"SIM ({self.user.username}): Retrieved instrument_map from Redis (size: {len(instrument_map_json)} bytes).")
                 full_map = json.loads(instrument_map_json)
                 self.nfo_instruments = {}
                 self.nfo_lookup_map = {}
@@ -201,8 +219,11 @@ class SimulationBot:
                             # Build lookup map
                             token_str = str(safe_int(k))
                             self.nfo_lookup_map[sym] = v
+                            sim_logger.debug(f"SIM_INSTR: Processed instrument {sym} (underlying: {underlying}, type: {itype}, token: {token_str}).")
                 sim_logger.info(f"SIM ({self.user.username}): Loaded structured NFO instruments for {len(self.nfo_instruments)} underlyings and {len(self.nfo_lookup_map)} symbols ({loaded_count} total).")
                 return
+            else:
+                sim_logger.warning(f"SIM ({self.user.username}): instrument_map not found in Redis. Falling back to API.")
         except Exception as e:
             sim_logger.error(f"SIM ({self.user.username}): Could not load NFO instruments from cache: {e}")
       
@@ -215,7 +236,9 @@ class SimulationBot:
             from .utils import get_kite
             kite = get_kite(self.settings)
             if kite:
+                sim_logger.debug(f"SIM ({self.user.username}): Kite client ready for NFO fetch.")
                 nfo_list = kite.instruments("NFO")
+                sim_logger.debug(f"SIM ({self.user.username}): Fetched {len(nfo_list)} raw NFO instruments from API.")
                 self.nfo_instruments = {}
                 self.nfo_lookup_map = {}
                 loaded_count = 0
@@ -237,6 +260,7 @@ class SimulationBot:
                   
                     sym = inst.get('tradingsymbol', '').upper()
                     self.nfo_lookup_map[sym] = inst
+                    sim_logger.debug(f"SIM_INSTR_FALLBACK: Added {sym} (underlying: {underlying}).")
                 sim_logger.info(f"SIM ({self.user.username}): Fetched and structured {len(self.nfo_instruments)} NFO underlyings via API fallback ({loaded_count} instruments).")
             else:
                 sim_logger.error(f"SIM ({self.user.username}): Kite client unavailable for fallback fetch.")
@@ -252,19 +276,22 @@ class SimulationBot:
         sim_logger.info(f"SIM ({self.user.username}): Loaded {len(self.open_trades_cache)} open trades into cache. Sample IDs: {[tid for tid in list(self.open_trades_cache.keys())[:3]]}")
     def _find_best_option_contract(self, stock_data, option_type):
         """Selects the best ATM option contract (CE/PE) for the underlying."""
+        sim_logger.debug(f"SIM CONTRACT: Starting search for {option_type} on {stock_data['symbol']}, LTP: {stock_data['ltp']}")
         underlying_symbol = stock_data['symbol'].upper()
         ltp = stock_data['ltp']
-        sim_logger.debug(f"SIM CONTRACT: Searching for {option_type} on {underlying_symbol}, LTP: {ltp}")
         contracts = self.nfo_instruments.get(underlying_symbol, [])
+        sim_logger.debug(f"SIM CONTRACT: Found {len(contracts)} total contracts for {underlying_symbol}.")
         if not contracts:
             sim_logger.warning(f"SIM: No contracts found for {underlying_symbol} {option_type}.")
             return None, None
         contracts = [c for c in contracts if c.get('instrument_type') == option_type and c.get('strike') is not None]
+        sim_logger.debug(f"SIM CONTRACT: Filtered to {len(contracts)} {option_type} contracts with strikes.")
         if not contracts:
             sim_logger.warning(f"SIM: No {option_type} contracts with strikes for {underlying_symbol}.")
             return None, None
         today = date.today()
         all_expiries = sorted(list(set([parse_date_safe(c['expiry']) for c in contracts if parse_date_safe(c['expiry'])])))
+        sim_logger.debug(f"SIM CONTRACT: Available expiries: {all_expiries}")
         selected_expiry = None
         for expiry in all_expiries:
             if expiry >= today:
@@ -279,6 +306,7 @@ class SimulationBot:
       
         selected_expiry_str = selected_expiry.isoformat()
         contracts_for_expiry = [c for c in contracts if c['expiry'] == selected_expiry_str]
+        sim_logger.debug(f"SIM CONTRACT: Contracts for expiry {selected_expiry_str}: {len(contracts_for_expiry)}")
         if not contracts_for_expiry:
             sim_logger.warning(f"SIM: No contracts for selected expiry {selected_expiry} on {underlying_symbol}.")
             return None, None
@@ -295,8 +323,11 @@ class SimulationBot:
   
     def _get_underlying_symbol(self, option_symbol):
         """Extracts the underlying symbol from an option symbol."""
+        sim_logger.debug(f"SIM_SYMBOL: Extracting underlying from {option_symbol}.")
         match = self.symbol_regex.match(option_symbol)
-        return match.group(1) if match else None
+        underlying = match.group(1) if match else None
+        sim_logger.debug(f"SIM_SYMBOL: Extracted underlying: {underlying}.")
+        return underlying
     def _get_initial_entry_price(self, option_symbol):
         """Calculates initial entry price using Best Ask + buffer from depth."""
         sim_logger.debug(f"SIM ENTRY PRICE: Fetching for {option_symbol}")
@@ -309,6 +340,7 @@ class SimulationBot:
             live_nfo = json.loads(live_nfo_raw)
             market_depth = live_nfo.get(option_symbol, {}).get('depth', {}).get('sell', [])
             best_ask = market_depth[0]['price'] if market_depth and market_depth[0].get('price') else 0.0
+            sim_logger.debug(f"SIM ENTRY PRICE: Raw best_ask from depth: {best_ask}")
             if best_ask <= 0:
                 # Fallback to LTP
                 best_ask = live_nfo.get(option_symbol, {}).get('ltp', 0.0)
@@ -336,6 +368,7 @@ class SimulationBot:
             depth = live_nfo.get(option_symbol, {}).get('depth', {})
             bids = depth.get('buy', [])
             asks = depth.get('sell', [])
+            sim_logger.debug(f"SIM LIQUIDITY: Depth for {option_symbol} - Bids: {len(bids)}, Asks: {len(asks)}")
           
             if not bids or not asks:
                 sim_logger.warning(f"SIM LIQUIDITY: No bids/asks depth for {option_symbol}.")
@@ -359,6 +392,7 @@ class SimulationBot:
             return False
     def get_option_ltp(self, symbol):
         """Fetches the LTP for an option symbol from Redis."""
+        sim_logger.debug(f"SIM LTP: Fetching LTP for {symbol}.")
         live_nfo_raw = self.redis_client.get('live_nfo_ohlc_data')
         if live_nfo_raw:
             try:
@@ -372,12 +406,14 @@ class SimulationBot:
         return 0.0
     def _get_daily_trade_count(self, option_type):
         """Gets daily trade count for CE or PE."""
+        sim_logger.debug(f"SIM TRADE COUNT: Fetching daily count for {option_type}.")
         key = self.ce_trades_key if option_type == 'CE' else self.pe_trades_key
         count = int(self.redis_client.get(key) or 0)
         sim_logger.debug(f"SIM TRADE COUNT: {option_type} trades today: {count}")
         return count
     def _increment_daily_trade_count(self, option_type):
         """Increments daily trade count for CE or PE."""
+        sim_logger.debug(f"SIM TRADE COUNT: Incrementing count for {option_type}.")
         key = self.ce_trades_key if option_type == 'CE' else self.pe_trades_key
         self.redis_client.incr(key)
         self.redis_client.expire(key, 86400)
@@ -385,21 +421,27 @@ class SimulationBot:
         sim_logger.info(f"SIM TRADE COUNT: Incremented {option_type} to {new_count}")
     def place_sim_trade(self, stock, option_type):
         """Places a single simulated option trade with capital allocation and liquidity check."""
+        sim_logger.info(f"SIM ENTRY: Attempting {option_type} trade for {stock['symbol']}.")
         underlying = stock['symbol']
-        sim_logger.info(f"SIM ENTRY: Attempting {option_type} trade for {underlying}.")
         try:
+            sim_logger.debug(f"SIM ENTRY: Step 1 - Finding option contract for {underlying} ({option_type}).")
             symbol, base_lot_size = self._find_best_option_contract(stock, option_type)
             if not symbol:
                 sim_logger.warning(f"SIM ({self.user.username}): Could not find a suitable option for {underlying}. Skipping.")
                 return
+            sim_logger.debug(f"SIM ENTRY: Found contract {symbol} with base lot size {base_lot_size}.")
             # Liquidity check for base lot
+            sim_logger.debug(f"SIM ENTRY: Step 2 - Checking liquidity for {symbol} (needed qty: {base_lot_size}).")
             if not self._check_liquidity(symbol, base_lot_size):
                 sim_logger.warning(f"SIM ({self.user.username}): Liquidity insufficient for {symbol}. Skipping.")
                 return
+            sim_logger.debug(f"SIM ENTRY: Liquidity check passed.")
+            sim_logger.debug(f"SIM ENTRY: Step 3 - Getting initial entry price for {symbol}.")
             entry_price = self._get_initial_entry_price(symbol)
             if entry_price == 0:
                 sim_logger.warning(f"SIM ({self.user.username}): Entry price for {symbol} is 0 (illiquid). Skipping.")
                 return
+            sim_logger.debug(f"SIM ENTRY: Entry price determined: {entry_price}.")
             investment_per_lot = base_lot_size * entry_price
             sim_logger.debug(f"SIM CAPITAL: {underlying} - Per lot inv: {investment_per_lot:.2f}, Base lot: {base_lot_size}")
             if investment_per_lot > MAX_PER_LOT_CAPITAL:
@@ -416,6 +458,8 @@ class SimulationBot:
             # 45% target and 40% fixed SL
             target = entry_price * (1 + self.TRADE_TARGET_PCT)
             stop_loss_price = entry_price * (1 - self.TRADE_SL_PCT)
+            sim_logger.debug(f"SIM ENTRY: Step 4 - Calculating targets: Target={target:.2f}, SL={stop_loss_price:.2f}.")
+            sim_logger.debug(f"SIM ENTRY: Step 5 - Creating DB record for trade.")
             with transaction.atomic():
                 trade = SimulationTrade.objects.create(
                     user=self.user,
@@ -431,8 +475,10 @@ class SimulationBot:
                     stock_entry_price=stock['ltp'],
                 )
                 self.open_trades_cache[trade.id] = trade
+                sim_logger.debug(f"SIM ENTRY: Trade created in DB with ID {trade.id}.")
                 # Store the underlying symbol to prevent re-trading
                 self.redis_client.sadd(self.traded_symbols_key, underlying)
+                sim_logger.debug(f"SIM ENTRY: Added {underlying} to traded_symbols in Redis.")
                 # Increment daily count
                 self._increment_daily_trade_count(option_type)
               
@@ -443,9 +489,11 @@ class SimulationBot:
         """
         Monitors open trades for exit conditions (target, SL, TSL, and day's high/low).
         """
+        sim_logger.debug("SIM MONITOR: Starting trade monitoring cycle.")
         if not self.open_trades_cache:
             sim_logger.debug("SIM MONITOR: No open trades to monitor.")
             return
+        sim_logger.debug(f"SIM MONITOR: Monitoring {len(self.open_trades_cache)} open trades.")
         live_ohlc_data_raw = self.redis_client.get('live_ohlc_data')
         if not live_ohlc_data_raw:
             sim_logger.warning("SIM: No live OHLC data available for monitoring.")
@@ -459,15 +507,18 @@ class SimulationBot:
             return
       
         for trade_id, trade in list(self.open_trades_cache.items()):
+            sim_logger.debug(f"SIM MONITOR: Processing trade ID {trade_id} ({trade.symbol}, {trade.option_type}).")
             underlying_symbol = self._get_underlying_symbol(trade.symbol)
             if not underlying_symbol:
                 sim_logger.warning(f"SIM: Could not parse underlying symbol from {trade.symbol}. Skipping monitoring.")
                 continue
+            sim_logger.debug(f"SIM MONITOR: Underlying symbol for {trade.symbol}: {underlying_symbol}.")
             stock_live_data = live_ohlc_data.get(underlying_symbol)
             if not stock_live_data or 'ltp' not in stock_live_data or 'high' not in stock_live_data or 'low' not in stock_live_data:
                 sim_logger.debug(f"SIM MONITOR: Incomplete data for {underlying_symbol}. Skipping {trade.symbol}.")
                 continue
             # Fetch the option premium's LTP from Redis
+            sim_logger.debug(f"SIM MONITOR: Fetching option LTP for {trade.symbol}.")
             option_ltp = self.get_option_ltp(trade.symbol)
             if option_ltp == 0:
                 sim_logger.debug(f"SIM MONITOR: Option LTP for {trade.symbol} is 0. Skipping.")
@@ -479,6 +530,7 @@ class SimulationBot:
             should_exit, exit_reason = False, ""
           
             # --- 1. Update High Water Mark and Save (Crucial for TSL) ---
+            sim_logger.debug(f"SIM MONITOR: Checking HWM update for {trade.symbol} (current HWM: {trade.high_water_mark}, LTP: {option_ltp}).")
             if option_ltp > trade.high_water_mark:
                 old_hwm = trade.high_water_mark
                 trade.high_water_mark = option_ltp
@@ -490,6 +542,7 @@ class SimulationBot:
                 except Exception as e:
                     sim_logger.error(f"SIM MONITOR: Error saving HWM for {trade.symbol}: {e}")
             # --- Check Exit Conditions ---
+            sim_logger.debug(f"SIM MONITOR: Checking exit conditions for {trade.symbol}.")
           
             # 1. Target Hit (45% Premium)
             if option_ltp >= trade.target_price:
@@ -528,19 +581,26 @@ class SimulationBot:
                 sim_logger.debug(f"SIM MONITOR: No exit for {trade.symbol}.")
     def check_portfolio_pnl(self):
         """Checks the total portfolio P&L against the daily limits (15000 Rs profit / 15000 Rs loss)."""
+        sim_logger.debug("SIM_PORTFOLIO_PNL: Starting portfolio PNL check.")
         if self.daily_pnl_target_hit:
+            sim_logger.debug("SIM_PORTFOLIO_PNL: Daily PNL target already hit. Skipping.")
             return
         now_ist = datetime.now(self.ist)
         open_trades = list(self.open_trades_cache.values())
+        sim_logger.debug(f"SIM_PORTFOLIO_PNL: Found {len(open_trades)} open trades for unrealized PNL.")
         # Closed trades for today only
         closed_trades_today = SimulationTrade.objects.filter(
             user=self.user, 
             status='CLOSED', 
             exit_time__date=now_ist.date()
         )
+        sim_logger.debug(f"SIM_PORTFOLIO_PNL: Found {closed_trades_today.count()} closed trades today for realized PNL.")
         closed_trades_pnl = sum(t.pnl for t in closed_trades_today if t.pnl is not None)
+        sim_logger.debug(f"SIM_PORTFOLIO_PNL: Realized PNL from closed trades: {closed_trades_pnl:.2f}")
         unrealized_pnl = calculate_total_pnl(open_trades, self.redis_client)
+        sim_logger.debug(f"SIM_PORTFOLIO_PNL: Unrealized PNL from open trades: {unrealized_pnl:.2f}")
         total_pnl = closed_trades_pnl + unrealized_pnl
+        sim_logger.info(f"SIM_PORTFOLIO_PNL: Total portfolio PNL: {total_pnl:.2f} (realized: {closed_trades_pnl:.2f}, unrealized: {unrealized_pnl:.2f})")
         # Absolute Rs targets
         profit_target = 15000
         loss_limit = -15000
@@ -552,8 +612,11 @@ class SimulationBot:
             sim_logger.warning(f"SIM ({self.user.username}): PORTFOLIO STOP LOSS HIT: {total_pnl:.2f} (-15000 Rs). Squaring off all positions.")
             self.exit_all_positions("Portfolio Stop Loss (-15000 Rs)")
             self.daily_pnl_target_hit = True
+        else:
+            sim_logger.debug(f"SIM_PORTFOLIO_PNL: PNL within limits ({total_pnl:.2f} between {loss_limit} and {profit_target}). Continuing.")
     def exit_trade(self, trade, exit_price, reason):
         """Exits a single trade and updates the database, using a Redis lock."""
+        sim_logger.debug(f"SIM EXIT: Starting exit for trade ID {trade.id} ({trade.symbol}), reason: {reason}, exit_price: {exit_price}.")
         lock_key = f"{self.exit_lock_key_prefix}{trade.id}"
         sim_logger.debug(f"SIM EXIT: Acquiring lock for {trade.symbol} (key: {lock_key})")
         if self.redis_client.set(lock_key, 'locked', nx=True, ex=60):
@@ -565,6 +628,7 @@ class SimulationBot:
                 trade.exit_reason = reason
                 trade.exit_time = timezone.now()
                 trade.save()
+                sim_logger.debug(f"SIM EXIT: Updated trade in DB: status={old_status} -> CLOSED, pnl={trade.pnl:.2f}.")
               
                 self.open_trades_cache.pop(trade.id, None)
                 sim_logger.info(f"SIM EXIT: {trade.symbol} ({old_status} -> CLOSED) at {exit_price:.2f} due to {reason}. P&L: {trade.pnl:.2f}")
@@ -580,6 +644,7 @@ class SimulationBot:
         sim_logger.info(f"SIM EXIT ALL: Squaring off {len(self.open_trades_cache)} positions due to {reason}")
         for trade in list(self.open_trades_cache.values()):
             try:
+                sim_logger.debug(f"SIM EXIT ALL: Exiting trade {trade.symbol}.")
                 exit_price = self.get_option_ltp(trade.symbol)
                 if exit_price == 0:
                     exit_price = trade.entry_price
@@ -589,8 +654,9 @@ class SimulationBot:
                 sim_logger.error(f"SIM ({self.user.username}): Error exiting all positions for {trade.symbol}: {e}")
     def run(self):
         """The main loop for the simulation thread."""
-        sim_logger.info(f"SIM: Starting for {self.user.username}")
+        sim_logger.info(f"SIM: Starting main loop for {self.user.username}")
         while self.is_running:
+            sim_logger.debug(f"SIM LOOP: Iteration start. is_running={self.is_running}")
             self.daily_reset()
             now_ist = datetime.now(self.ist)
             sim_logger.debug(f"SIM LOOP: Current IST: {now_ist}, Running: {self.is_running}")
@@ -599,6 +665,7 @@ class SimulationBot:
                 sim_logger.warning(f"SIM ({self.user.username}): 12:30 PM IST forced exit time reached. Squaring off all positions.")
                 self.exit_all_positions("Time-Based Exit (12:30 PM)")
                 self.is_running = False # Stop the bot after the forced exit
+                sim_logger.debug(f"SIM LOOP: Set is_running=False after forced exit.")
                 continue
               
             if not is_simulation_window_open() or self.daily_pnl_target_hit:
@@ -606,6 +673,7 @@ class SimulationBot:
                 time.sleep(10)
                 continue
             try:
+                sim_logger.debug("SIM LOOP: Fetching live_ohlc_data.")
                 live_ohlc_data_raw = self.redis_client.get('live_ohlc_data')
                 if live_ohlc_data_raw:
                     live_ohlc_data = json.loads(live_ohlc_data_raw)
@@ -616,6 +684,7 @@ class SimulationBot:
                 # --- Entry window from 9:15 AM to 9:45 AM IST ---
                 if dt_time(9, 15) <= now_ist.time() <= dt_time(9, 45):
                     sim_logger.info("SIM: Entry window is open (9:15 AM - 9:45 AM). Checking for new trades.")
+                    sim_logger.debug(f"SIM ENTRY: Current time {now_ist.time()} in entry window.")
                     fno_gainers_raw = self.redis_client.get('fno_gainers')
                     fno_losers_raw = self.redis_client.get('fno_losers')
                   
@@ -623,12 +692,14 @@ class SimulationBot:
                     losers = json.loads(fno_losers_raw) if fno_losers_raw else []
                     sim_logger.debug(f"SIM ENTRY: Loaded {len(gainers)} gainers, {len(losers)} losers.")
                     fno_stocks = set(settings.SIMULATION_FNO_STOCKS)
+                    sim_logger.debug(f"SIM ENTRY: FNO stocks count: {len(fno_stocks)}.")
                     traded_today_raw = self.redis_client.smembers(self.traded_symbols_key)
                     traded_today = {s.decode('utf-8') if isinstance(s, bytes) else s for s in traded_today_raw}
                     sim_logger.debug(f"SIM ENTRY: FNO stocks: {len(fno_stocks)}, Traded today: {len(traded_today)}")
                   
                     # Volatility enforcement window: 9:15 to 9:20 AM only
                     enforce_volatility = dt_time(9, 15) <= now_ist.time() <= dt_time(9, 20)
+                    sim_logger.debug(f"SIM ENTRY: Enforce volatility: {enforce_volatility} (time: {now_ist.time()}).")
                   
                     # Call Option Entry Logic (Simplified)
                     ce_count = self._get_daily_trade_count('CE')
@@ -636,11 +707,14 @@ class SimulationBot:
                         sim_logger.debug(f"SIM ENTRY CE: Current count {ce_count}/{MAX_CE_TRADES}, scanning {len(gainers[:10])} gainers.")
                         for stock_candidate in gainers[:10]:
                             symbol = stock_candidate['symbol']
+                            sim_logger.debug(f"SIM ENTRY CE: Scanning candidate {symbol}.")
                           
                             if symbol in fno_stocks and symbol not in traded_today:
+                                sim_logger.debug(f"SIM ENTRY CE: {symbol} is FNO stock and not traded today.")
                                 # Enforce volatility check only during 9:15-9:20 AM
                                 if enforce_volatility:
                                     volatility = settings.VOLATILITY_STOCK_MAPPING.get(symbol, 0)
+                                    sim_logger.debug(f"SIM ENTRY CE: Volatility for {symbol}: {volatility}%.")
                                     if volatility <= 2:
                                         sim_logger.debug(f"SIM ENTRY CE: {symbol} volatility {volatility} <= 2. Skipping.")
                                         continue
@@ -661,11 +735,14 @@ class SimulationBot:
                                 if ltp_cross_high and open_eq_low:
                                   
                                     real_time_stock_data['symbol'] = symbol
+                                    sim_logger.debug(f"SIM ENTRY CE: Conditions met for {symbol}. Placing trade.")
                                     self.place_sim_trade(real_time_stock_data, 'CE')
                                     # Break after placing one trade to prevent multiple entries in one loop cycle
                                     break
                                 else:
                                     sim_logger.debug(f"SIM ENTRY CE: {symbol} skipped - Conditions not met.")
+                            else:
+                                sim_logger.debug(f"SIM ENTRY CE: {symbol} skipped - not FNO or already traded.")
                     else:
                         sim_logger.info(f"SIM ENTRY CE: Max {MAX_CE_TRADES} CE trades reached.")
                   
@@ -675,11 +752,14 @@ class SimulationBot:
                         sim_logger.debug(f"SIM ENTRY PE: Current count {pe_count}/{MAX_PE_TRADES}, scanning {len(losers[:10])} losers.")
                         for stock_candidate in losers[:10]:
                             symbol = stock_candidate['symbol']
+                            sim_logger.debug(f"SIM ENTRY PE: Scanning candidate {symbol}.")
                           
                             if symbol in fno_stocks and symbol not in traded_today:
+                                sim_logger.debug(f"SIM ENTRY PE: {symbol} is FNO stock and not traded today.")
                                 # Enforce volatility check only during 9:15-9:20 AM
                                 if enforce_volatility:
                                     volatility = settings.VOLATILITY_STOCK_MAPPING.get(symbol, 0)
+                                    sim_logger.debug(f"SIM ENTRY PE: Volatility for {symbol}: {volatility}%.")
                                     if volatility <= 2:
                                         sim_logger.debug(f"SIM ENTRY PE: {symbol} volatility {volatility} <= 2. Skipping.")
                                         continue
@@ -700,22 +780,29 @@ class SimulationBot:
                                 sim_logger.debug(f"SIM ENTRY PE: {symbol} - LTP < Low: {ltp_below_low}, Open == High: {open_eq_high}")
                                 if ltp_below_low and open_eq_high:
                                     real_time_stock_data['symbol'] = symbol
+                                    sim_logger.debug(f"SIM ENTRY PE: Conditions met for {symbol}. Placing trade.")
                                     self.place_sim_trade(real_time_stock_data, 'PE')
                                     break
                                 else:
                                     sim_logger.debug(f"SIM ENTRY PE: {symbol} skipped - Conditions not met.")
+                            else:
+                                sim_logger.debug(f"SIM ENTRY PE: {symbol} skipped - not FNO or already traded.")
                     else:
                         sim_logger.info(f"SIM ENTRY PE: Max {MAX_PE_TRADES} PE trades reached.")
                       
                 # Continue monitoring even if entry window is closed
+                sim_logger.debug("SIM LOOP: Starting monitoring cycle.")
                 self.monitor_and_manage_trades()
                 # Check portfolio P&L after monitoring
+                sim_logger.debug("SIM LOOP: Starting portfolio PNL check.")
                 self.check_portfolio_pnl()
             except Exception as e:
                 sim_logger.error(f"SIM ({self.user.username}): Unhandled error in loop: {e}", exc_info=True)
+            sim_logger.debug("SIM LOOP: Sleeping for 5 seconds.")
             time.sleep(5)
-        sim_logger.info(f"SIM: Stopping for {self.user.username}")
+        sim_logger.info(f"SIM: Stopping main loop for {self.user.username}")
 def start_simulation(user):
+    sim_logger.info(f"SIM START: Request to start simulation for user {user.username}.")
     with simulation_thread_manager['lock']:
         if simulation_thread_manager.get('bot_instance'):
             sim_logger.warning("Simulation start requested, but it is already running.")
@@ -724,6 +811,7 @@ def start_simulation(user):
         if not master_account:
             sim_logger.error("Cannot start simulation: Master account not found.")
             return
+        sim_logger.debug(f"SIM START: Found master account {master_account.account_name} for user {user.username}.")
         bot = SimulationBot(user, master_account)
         simulation_thread_manager['bot_instance'] = bot
       
@@ -731,6 +819,7 @@ def start_simulation(user):
         thread.start()
         sim_logger.info("--- Simulation Started ---")
 def stop_simulation():
+    sim_logger.info("SIM STOP: Request to stop simulation.")
     with simulation_thread_manager['lock']:
         bot = simulation_thread_manager.get('bot_instance')
         if bot:
