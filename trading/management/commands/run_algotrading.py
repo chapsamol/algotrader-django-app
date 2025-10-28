@@ -403,7 +403,7 @@ class TradingClient:
                     )
 
                     # FNO stock check for short trades (only before 9:20 AM)
-                    simulation_fno_stocks = getattr(settings, 'SIMULATION_FNO_STOCKS', set())
+                    simulation_fno_stocks = getattr(settings, 'SIMULATION_FNO_PROB_STOCKS', set())
                     meets_fno_condition = True  # Default to True (ignore after 9:20 AM)
                     if now_time <= dt_time(9, 20):
                         meets_fno_condition = symbol in simulation_fno_stocks
