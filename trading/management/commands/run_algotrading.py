@@ -252,7 +252,7 @@ class TradingClient:
                     logger.info(f"ALGO ({self.account.user.username}): After Sharia filter, {len(candidates)}/{original_count} candidates remain")
                 
                 # 3. Apply Sector Filter (only if time <= 9:16 AM)
-                apply_sector_filter = now_time <= dt_time(9, 16)
+                apply_sector_filter = now_time <= dt_time(9, 17)
                 if self.account.use_sector_filter and apply_sector_filter:
                     sectors = self._get_redis_json(sector_key, [])
                     allowed_sector_names = {s['symbol'] for s in sectors[:self.account.top_n_sectors]}
