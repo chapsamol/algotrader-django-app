@@ -307,7 +307,7 @@ class TradingClient:
                     stock_volatility = volatility_mapping.get(symbol, 0)
                     volatility_threshold = getattr(self.account, 'volatility_threshold', 0)
                     meets_volatility_condition = True  # Default to True (ignore after 9:20 AM)
-                    if now_time <= dt_time(9, 20):
+                    if now_time <= dt_time(9, 17):
                         meets_volatility_condition = stock_volatility > volatility_threshold
                         logger.debug(f"ALGO ({self.account.user.username}): Volatility check for {symbol}: {stock_volatility} > {volatility_threshold} = {meets_volatility_condition}")
 
@@ -330,7 +330,7 @@ class TradingClient:
                         
                         # Additional index checks
                         index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
-                        ignore_index_criteria = now_time > dt_time(9, 16)
+                        ignore_index_criteria = now_time > dt_time(9, 20)
                         meets_index_conditions = True
                         if index_symbol and not ignore_index_criteria:
                             index_data = live_ohlc_data.get(index_symbol)
@@ -339,7 +339,7 @@ class TradingClient:
                                 index_open = index_data.get('open', 0)
                                 index_ltp = index_data.get('ltp', 0)
                                 index_intraday_pct = ((index_ltp - index_open) / index_open * 100) if index_open > 0 else 0
-                                if index_daily_change <= 0 or index_intraday_pct < 0.1:
+                                if index_daily_change <= 0 or index_intraday_pct < 0.15:
                                     meets_index_conditions = False
                                     logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index conditions not met (daily_change={index_daily_change}, intraday_pct={index_intraday_pct}).")
                             else:
@@ -405,7 +405,7 @@ class TradingClient:
                     # FNO stock check for short trades (only before 9:20 AM)
                     simulation_fno_stocks = getattr(settings, 'SIMULATION_FNO_PROB_STOCKS', set())
                     meets_fno_condition = True  # Default to True (ignore after 9:20 AM)
-                    if now_time <= dt_time(9, 20):
+                    if now_time <= dt_time(9, 17):
                         meets_fno_condition = symbol in simulation_fno_stocks
                         logger.debug(f"ALGO ({self.account.user.username}): FNO check for {symbol}: {'In FNO list' if meets_fno_condition else 'Not in FNO list'}")
 
@@ -414,7 +414,7 @@ class TradingClient:
                     stock_volatility = volatility_mapping.get(symbol, 0)
                     volatility_threshold = getattr(self.account, 'volatility_threshold', 0)
                     meets_volatility_condition = True  # Default to True (ignore after 9:20 AM)
-                    if now_time <= dt_time(9, 20):
+                    if now_time <= dt_time(9, 17):
                         meets_volatility_condition = stock_volatility > volatility_threshold
                         logger.debug(f"ALGO ({self.account.user.username}): Volatility check for {symbol}: {stock_volatility} > {volatility_threshold} = {meets_volatility_condition}")
 
@@ -432,7 +432,7 @@ class TradingClient:
 
                         # Additional index checks
                         index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
-                        ignore_index_criteria = now_time > dt_time(9, 16)
+                        ignore_index_criteria = now_time > dt_time(9, 20)
                         meets_index_conditions = True
                         if index_symbol and not ignore_index_criteria:
                             index_data = live_ohlc_data.get(index_symbol)
@@ -441,7 +441,7 @@ class TradingClient:
                                 index_open = index_data.get('open', 0)
                                 index_ltp = index_data.get('ltp', 0)
                                 index_intraday_pct = ((index_ltp - index_open) / index_open * 100) if index_open > 0 else 0
-                                if index_daily_change >= 0 or index_intraday_pct > -0.1:
+                                if index_daily_change >= 0 or index_intraday_pct > -0.15:
                                     meets_index_conditions = False
                                     logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index conditions not met (daily_change={index_daily_change}, intraday_pct={index_intraday_pct}).")
                             else:
