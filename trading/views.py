@@ -764,7 +764,6 @@ def update_btst_settings(request, account_id):
         messages.success(request, "BTST settings updated.")
     return redirect('dashboard')
 
-
 @login_required
 def subscription_view(request):
     message = None

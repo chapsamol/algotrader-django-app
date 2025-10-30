@@ -22,6 +22,7 @@ from kiteconnect.exceptions import TokenException, GeneralException, OrderExcept
 from trading.option_trading_engine import OptionsTradingClient
 # REMOVED: RetestBreakoutClient import
 from trading.websockets import cache_instruments_for_day
+from trading.nifty_straddle_client import NiftyStraddleClient  # or where you placed the class
 
 # --- Logger Setup ---
 logger = logging.getLogger(__name__)
@@ -252,7 +253,7 @@ class TradingClient:
                     logger.info(f"ALGO ({self.account.user.username}): After Sharia filter, {len(candidates)}/{original_count} candidates remain")
                 
                 # 3. Apply Sector Filter (only if time <= 9:16 AM)
-                apply_sector_filter = now_time <= dt_time(9, 16)
+                apply_sector_filter = now_time <= dt_time(15, 30)
                 if self.account.use_sector_filter and apply_sector_filter:
                     sectors = self._get_redis_json(sector_key, [])
                     allowed_sector_names = {s['symbol'] for s in sectors[:self.account.top_n_sectors]}
@@ -330,7 +331,7 @@ class TradingClient:
                         
                         # Additional index checks
                         index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
-                        ignore_index_criteria = now_time > dt_time(9, 20)
+                        ignore_index_criteria = now_time > dt_time(15, 20)
                         meets_index_conditions = True
                         if index_symbol and not ignore_index_criteria:
                             index_data = live_ohlc_data.get(index_symbol)
@@ -432,7 +433,7 @@ class TradingClient:
 
                         # Additional index checks
                         index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
-                        ignore_index_criteria = now_time > dt_time(9, 20)
+                        ignore_index_criteria = now_time > dt_time(15, 20)
                         meets_index_conditions = True
                         if index_symbol and not ignore_index_criteria:
                             index_data = live_ohlc_data.get(index_symbol)
