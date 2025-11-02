@@ -300,7 +300,8 @@ class OptionsTradingSettingsForm(forms.ModelForm):
             'option_volatility_threshold'
         ]
         widgets = {
-            'is_option_trading_active': forms.CheckboxInput(attrs={'class': 'class': 'form-check-input'}),
+             'is_option_trading_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+
             'option_pnl_exit_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'option_use_sector_filter': forms.CheckboxInput({'class': 'form-check-input'}),
             'option_trading_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
