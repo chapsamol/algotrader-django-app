@@ -433,6 +433,8 @@
                 <div class="form-group">{{ form.retest_capital.label_tag }} {{ form.retest_capital }}</div>
                 <div class="form-group">{{ form.retest_max_total_trades.label_tag }} {{ form.retest_max_total_trades }}</div>
                 <div class="form-group">{{ form.retest_max_buy_trades.label_tag }} {{ form.retest_max_buy_trades }}</div>
+                <div class="form-group">{{ form.retest_max_sell_trades.label_tag }} {{ form.retest_max_sell_trades }}</div>
+                <div class="form-group">{{ form.retest_per_index_trades.label_tag }} {{ form.retest_per_index_trades }}</div>
             </fieldset>
             <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
                 <div class="form-group">{{ form.retest_gainer_change_threshold.label_tag }} {{ form.retest_gainer_change_threshold }}</div>
@@ -440,6 +442,7 @@
                 <div class="form-group checkbox-group">{{ form.retest_use_sharia_compliant_stocks }} {{ form.retest_use_sharia_compliant_stocks.label_tag }}</div>
                 <div class="form-group checkbox-group">{{ form.retest_use_sector_filter }} {{ form.retest_use_sector_filter.label_tag }}</div>
                 <div class="form-group">{{ form.retest_top_n_sectors.label_tag }} {{ form.retest_top_n_sectors }}</div>
+                <div class="form-group">{{ form.retest_min_volume.label_tag }} {{ form.retest_min_volume }}</div>
             </fieldset>
             <fieldset class="algo-settings-fieldset"><legend>Timing & Strategy</legend>
                 <div class="form-group">{{ form.retest_timeframe.label_tag }} {{ form.retest_timeframe }}</div>

@@ -1,5 +1,3 @@
-
-
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -151,27 +149,30 @@ class Account(models.Model):
     option_last_trade_date = models.DateField(default=date.today)
     option_call_trades_today = models.PositiveIntegerField(default=0)
     option_put_trades_today = models.PositiveIntegerField(default=0)
-    # --- NEW: Retest Breakout Engine Settings ---
+    # --- UPDATED: Retest Breakout Engine Settings (Aligned with Engine Logic) ---
     is_retest_active = models.BooleanField(default=False, verbose_name="Enable Retest Breakout Engine")
-    retest_capital = models.PositiveIntegerField(default=25000, verbose_name="Capital per Trade (₹)")
-    retest_max_total_trades = models.PositiveIntegerField(default=3, verbose_name="Max Total Trades/Day")
-    retest_max_buy_trades = models.PositiveIntegerField(default=3, verbose_name="Max Buy Trades/Day") # Retest engine is only for long trades
+    retest_capital = models.PositiveIntegerField(default=40000, verbose_name="Capital per Trade (₹)", help_text="Fixed per-trade capital for retest trades.")
+    retest_max_total_trades = models.PositiveIntegerField(default=12, verbose_name="Max Total Trades/Day", help_text="Total long + short trades (6 each).")
+    retest_max_buy_trades = models.PositiveIntegerField(default=6, verbose_name="Max Long Trades/Day")
+    retest_max_sell_trades = models.PositiveIntegerField(default=6, verbose_name="Max Short Trades/Day")
     retest_trades_today = models.PositiveIntegerField(default=0)
     retest_last_trade_date = models.DateField(default=date.today)
     retest_timeframe = models.PositiveIntegerField(default=5, verbose_name="Candle Timeframe (mins)")
-    retest_start_time = models.TimeField(default=time(9, 30, 0))
-    retest_end_time = models.TimeField(default=time(14, 0, 0))
-    retest_target_percentage = models.FloatField(default=3.0, verbose_name="Target (%)")
-    retest_sl_percentage = models.FloatField(default=1.5, verbose_name="Stop Loss (%)")
-    retest_tsl_percentage = models.FloatField(default=1.0, verbose_name="Trailing SL (%)")
-    retest_pnl_exit_enabled = models.BooleanField(default=False, verbose_name="Enable P&L Based Exit")
-    retest_pnl_profit_target = models.FloatField(default=1.0, verbose_name="Daily Profit Target (%)")
-    retest_pnl_stop_loss = models.FloatField(default=1.0, verbose_name="Daily Stop Loss (%)")
-    retest_use_sector_filter = models.BooleanField(default=True, verbose_name="Use Top Gainer Sector Filter")
-    retest_top_n_sectors = models.PositiveIntegerField(default=2, verbose_name="Top N Sectors to Scan")
-    retest_gainer_change_threshold = models.FloatField(default=5.0, verbose_name="Max % Change for Entry")
-    retest_loser_change_threshold = models.FloatField(default=-5.0, verbose_name="Min % Change for Entry")
+    retest_start_time = models.TimeField(default=time(10, 30, 0), help_text="Trading starts at 10:30 AM IST.")
+    retest_end_time = models.TimeField(default=time(15, 20, 0), help_text="Market close.")
+    retest_target_percentage = models.FloatField(default=1.5, verbose_name="Target (%)")
+    retest_sl_percentage = models.FloatField(default=1.5, verbose_name="Stop Loss (%)", help_text="Uses day low for long, day high for short.")
+    retest_tsl_percentage = models.FloatField(default=1.5, verbose_name="Trailing SL (%)")
+    retest_pnl_exit_enabled = models.BooleanField(default=True, verbose_name="Enable P&L Based Exit", help_text="Exit all if net P&L >= 4% of per-trade capital.")
+    retest_pnl_profit_target = models.FloatField(default=4.0, verbose_name="Daily Profit Target (%)", help_text="Of per-trade capital.")
+    retest_pnl_stop_loss = models.FloatField(default=4.0, verbose_name="Daily Stop Loss (%)", help_text="Of per-trade capital (profit-only in engine).")
+    retest_use_sector_filter = models.BooleanField(default=True, verbose_name="Use Top Gainer Sector Filter", help_text="Scan top 3 gaining sectors for longs.")
+    retest_top_n_sectors = models.PositiveIntegerField(default=3, verbose_name="Top N Sectors to Scan")
+    retest_gainer_change_threshold = models.FloatField(default=0.0, verbose_name="Gainer Change Threshold (%)", help_text="No threshold in engine; kept for compatibility.")
+    retest_loser_change_threshold = models.FloatField(default=0.0, verbose_name="Loser Change Threshold (%)", help_text="No threshold in engine; kept for compatibility.")
     retest_use_sharia_compliant_stocks = models.BooleanField(default=False, verbose_name="Use Sharia-Compliant Filter")
+    retest_per_index_trades = models.PositiveIntegerField(default=2, verbose_name="Trades per Index", help_text="Max 2 trades per index (long + short).")
+    retest_min_volume = models.PositiveIntegerField(default=2500, verbose_name="Minimum Volume for Entry")
     
     # --- NEW: BTST Trading Engine Settings ---
     is_btst_active = models.BooleanField(default=False, verbose_name="Enable BTST Trading")
@@ -433,6 +434,7 @@ class AlgoTrade(models.Model):
     entry_order_id = models.CharField(max_length=50,db_index=True)
     exit_order_id = models.CharField(max_length=50, null=True, blank=True,db_index=True)
     trade_type = models.CharField(max_length=10, default='CASH',db_index=True) 
+    strategy = models.CharField(max_length=50, default='', db_index=True, help_text="Trading strategy (e.g., 'RETEST_BREAKOUT')")
     entry_time = models.DateTimeField(auto_now_add=True)
     exit_time = models.DateTimeField(null=True, blank=True)
     pnl = models.FloatField(default=0.0)

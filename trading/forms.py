@@ -1,4 +1,3 @@
-
 import re
 
 from django import forms
@@ -78,7 +77,7 @@ class CustomSignupForm(UserCreationForm):
         super().__init__(*args, **kwargs)
         self.fields['username'].label = "Email Address"
         self.fields['username'].help_text = "This will be your username."
-        self.field_order = [
+        self.fields_order = [
             'username', 'password', 'password2',
             'phone_number',
             'secret_question', 'secret_answer'
@@ -267,6 +266,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             raise forms.ValidationError("Start price must be less than end price")
         
         return cleaned_data   
+
 class OptionsTradingSettingsForm(forms.ModelForm):
     """
     A form for users to configure their live options trading settings.
@@ -300,9 +300,9 @@ class OptionsTradingSettingsForm(forms.ModelForm):
             'option_volatility_threshold'
         ]
         widgets = {
-            'is_option_trading_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'is_option_trading_active': forms.CheckboxInput(attrs={'class': 'class': 'form-check-input'}),
             'option_pnl_exit_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'option_use_sector_filter': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'option_use_sector_filter': forms.CheckboxInput({'class': 'form-check-input'}),
             'option_trading_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'option_call_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'option_put_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
@@ -343,13 +343,17 @@ class RetestBreakoutSettingsForm(forms.ModelForm):
     class Meta:
         model = Account
         fields = [
-            'is_retest_active', 'retest_capital',
-            'retest_max_total_trades', 'retest_max_buy_trades',
+            'is_retest_active', 
+            'retest_capital',
+            'retest_max_total_trades', 'retest_max_buy_trades', 'retest_max_sell_trades',
             'retest_timeframe', 'retest_start_time', 'retest_end_time',
             'retest_target_percentage', 'retest_sl_percentage', 'retest_tsl_percentage',
             'retest_pnl_exit_enabled', 'retest_pnl_profit_target', 'retest_pnl_stop_loss',
             'retest_use_sector_filter', 'retest_top_n_sectors',
-            'retest_gainer_change_threshold', 'retest_use_sharia_compliant_stocks',
+            'retest_gainer_change_threshold', 'retest_loser_change_threshold',
+            'retest_use_sharia_compliant_stocks',
+            'retest_per_index_trades',
+            'retest_min_volume'
         ]
         widgets = {
             'is_retest_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
@@ -359,12 +363,20 @@ class RetestBreakoutSettingsForm(forms.ModelForm):
             'retest_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'retest_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'retest_timeframe': forms.NumberInput(attrs={'type': 'number', 'step': '1', 'min': '1'}),
+            'retest_capital': forms.NumberInput(attrs={'min': '1000', 'step': '100'}),
+            'retest_max_total_trades': forms.NumberInput(attrs={'min': '1', 'max': '20', 'step': '1'}),
+            'retest_max_buy_trades': forms.NumberInput(attrs={'min': '1', 'max': '10', 'step': '1'}),
+            'retest_max_sell_trades': forms.NumberInput(attrs={'min': '1', 'max': '10', 'step': '1'}),
+            'retest_top_n_sectors': forms.NumberInput(attrs={'min': '1', 'max': '5', 'step': '1'}),
+            'retest_per_index_trades': forms.NumberInput(attrs={'min': '1', 'max': '5', 'step': '1'}),
+            'retest_min_volume': forms.NumberInput(attrs={'min': '100', 'step': '100'}),
         }
         labels = {
             'is_retest_active': 'Enable Retest Breakout Engine',
             'retest_capital': 'Capital per Trade (₹)',
             'retest_max_total_trades': 'Max Total Trades/Day',
-            'retest_max_buy_trades': 'Max Buy Trades/Day',
+            'retest_max_buy_trades': 'Max Long Trades/Day',
+            'retest_max_sell_trades': 'Max Short Trades/Day',
             'retest_timeframe': 'Candle Timeframe (mins)',
             'retest_start_time': 'Trading Start Time',
             'retest_end_time': 'Trading End Time',
@@ -374,11 +386,24 @@ class RetestBreakoutSettingsForm(forms.ModelForm):
             'retest_pnl_exit_enabled': 'Enable P&L Based Exit',
             'retest_pnl_profit_target': 'Daily Profit Target (%)',
             'retest_pnl_stop_loss': 'Daily Stop Loss (%)',
-            'retest_use_sector_filter': 'Use Top Gainer Sector Filter',
+            'retest_use_sector_filter': 'Use Top Gainer/Loser Sector Filter',
             'retest_top_n_sectors': 'Top N Sectors to Scan',
-            'retest_gainer_change_threshold': 'Max % Change for Entry',
+            'retest_gainer_change_threshold': 'Gainer Change Threshold (%)',
+            'retest_loser_change_threshold': 'Loser Change Threshold (%)',
             'retest_use_sharia_compliant_stocks': 'Use Sharia-Compliant Filter',
+            'retest_per_index_trades': 'Max Trades per Index',
+            'retest_min_volume': 'Minimum Volume for Entry',
         }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        max_total = cleaned_data.get('retest_max_total_trades')
+        max_buy = cleaned_data.get('retest_max_buy_trades')
+        max_sell = cleaned_data.get('retest_max_sell_trades')
+        if max_buy and max_sell and max_total and (max_buy + max_sell > max_total):
+            raise forms.ValidationError("Total trades must be at least the sum of long and short trades.")
+        return cleaned_data
+
 class BTSTSettingsForm(forms.ModelForm):
     """
     A form for users to configure their BTST trading settings on the dashboard.
@@ -414,6 +439,7 @@ class BTSTSettingsForm(forms.ModelForm):
             'btst_adx_max': 'ADX Upper Limit (5-70)',
             'btst_consolidation_breakout': 'Consolidation Breakout',
         }
+
 class CustomAlgoInquiryForm(forms.ModelForm):
     class Meta:
         model = CustomAlgoInquiry
@@ -436,6 +462,7 @@ class CustomAlgoInquiryForm(forms.ModelForm):
     def clean_strategy_requirements(self):
         data = self.cleaned_data['strategy_requirements']
         return bleach.clean(data)
+
 class ChartinkStrategyForm(forms.ModelForm):
     selected_indices = forms.MultipleChoiceField(
         choices=[(symbol, symbol) for symbol in settings.INDEX_SYMBOLS],

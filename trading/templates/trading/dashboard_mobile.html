@@ -356,6 +356,65 @@
                          <div id="feedback-options-{{ account.id }}" class="feedback-message"></div>
                     </form>
                 </details>
+                <details class="settings-details">
+                    <summary>Retest Breakout Trading Settings</summary>
+                    <form class="ajax-form" action="{% url 'update_retest_settings' account.id %}" method="POST" data-feedback-id="feedback-retest-{{ account.id }}">
+                        {% csrf_token %}
+                        {% with form=account_retest_forms|get_item:account.id %}
+                        <div class="algo-settings-form">
+                            <fieldset class="algo-settings-fieldset"><legend>Activation & Limits</legend>
+                                <div class="form-group checkbox-group">
+                                    {{ form.is_retest_active.label_tag }}
+                                    <label class="switch">
+                                        {{ form.is_retest_active }}
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <div class="form-group">{{ form.retest_capital.label_tag }} {{ form.retest_capital }}</div>
+                                <div class="form-group">{{ form.retest_max_total_trades.label_tag }} {{ form.retest_max_total_trades }}</div>
+                                <div class="form-group">{{ form.retest_max_buy_trades.label_tag }} {{ form.retest_max_buy_trades }}</div>
+                                <div class="form-group">{{ form.retest_max_sell_trades.label_tag }} {{ form.retest_max_sell_trades }}</div>
+                                <div class="form-group">{{ form.retest_per_index_trades.label_tag }} {{ form.retest_per_index_trades }}</div>
+                            </fieldset>
+
+                            <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
+                                <div class="form-group">{{ form.retest_gainer_change_threshold.label_tag }} {{ form.retest_gainer_change_threshold }}</div>
+                                <div class="form-group">{{ form.retest_loser_change_threshold.label_tag }} {{ form.retest_loser_change_threshold }}</div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.retest_use_sharia_compliant_stocks }} {{ form.retest_use_sharia_compliant_stocks.label_tag }}
+                                </div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.retest_use_sector_filter }} {{ form.retest_use_sector_filter.label_tag }}
+                                </div>
+                                <div class="form-group">{{ form.retest_top_n_sectors.label_tag }} {{ form.retest_top_n_sectors }}</div>
+                                <div class="form-group">{{ form.retest_min_volume.label_tag }} {{ form.retest_min_volume }}</div>
+                            </fieldset>
+
+                            <fieldset class="algo-settings-fieldset"><legend>Timing & Strategy</legend>
+                                <div class="form-group">{{ form.retest_timeframe.label_tag }} {{ form.retest_timeframe }}</div>
+                                <div class="form-group">{{ form.retest_start_time.label_tag }} {{ form.retest_start_time }}</div>
+                                <div class="form-group">{{ form.retest_end_time.label_tag }} {{ form.retest_end_time }}</div>
+                            </fieldset>
+
+                            <fieldset class="algo-settings-fieldset"><legend>Exit Strategy</legend>
+                                <div class="form-group">{{ form.retest_target_percentage.label_tag }} {{ form.retest_target_percentage }}</div>
+                                <div class="form-group">{{ form.retest_sl_percentage.label_tag }} {{ form.retest_sl_percentage }}</div>
+                                <div class="form-group">{{ form.retest_tsl_percentage.label_tag }} {{ form.retest_tsl_percentage }}</div>
+                            </fieldset>
+
+                            <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
+                                <div class="form-group checkbox-group">
+                                    {{ form.retest_pnl_exit_enabled }} {{ form.retest_pnl_exit_enabled.label_tag }}
+                                </div>
+                                <div class="form-group">{{ form.retest_pnl_profit_target.label_tag }} {{ form.retest_pnl_profit_target }}</div>
+                                <div class="form-group">{{ form.retest_pnl_stop_loss.label_tag }} {{ form.retest_pnl_stop_loss }}</div>
+                            </fieldset>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Save Retest Settings</button>
+                        {% endwith %}
+                        <div id="feedback-retest-{{ account.id }}" class="feedback-message"></div>
+                    </form>
+                </details>
             </div>
             {% endfor %}
         </div>
