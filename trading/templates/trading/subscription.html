@@ -1,17 +1,14 @@
-
 {% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>Subscription - AlgoTrader</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
-    <style>
-        body { font-family: 'Inter', sans-serif; }
-    </style>
+    <style> body { font-family: 'Inter', sans-serif; } </style>
 </head>
 <body class="bg-slate-900 text-white">
     <div class="container mx-auto px-4 py-8 sm:px-6 sm:py-12">
@@ -25,36 +22,42 @@
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8 max-w-5xl mx-auto">
-            <!-- Basic Plan -->
+            <!-- Basic Plan (₹4,500 -> 4 months + 1 month free algo access) -->
             <div class="bg-slate-800 p-6 sm:p-8 rounded-2xl border border-slate-700 flex flex-col">
                 <h3 class="text-xl sm:text-2xl font-bold text-indigo-400 mb-3 sm:mb-4">Basic Plan</h3>
-                <p class="text-4xl sm:text-5xl font-bold mb-4 sm:mb-6">₹4500 <span class="text-base sm:text-lg font-normal text-slate-400">/ 3 months</span></p>
+                <p class="text-4xl sm:text-5xl font-bold mb-2 sm:mb-3">₹4500 <span class="text-base sm:text-lg font-normal text-slate-400">/ 4 months</span></p>
+                <p class="text-sm sm:text-base text-slate-300 mb-4">Includes <span class="font-semibold text-green-300">1 month Algo access free</span></p>
                 <ul class="space-y-2 sm:space-y-3 text-slate-300 mb-6 sm:mb-8 flex-grow text-sm sm:text-base">
-                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>Full Stock Market Course</span></li>
-                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>Live Momentum Dashboard</span></li>
-                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>Options Selling Scanner</span></li>
-                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>F&O Dashboard Scanner</span></li>
-                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>Volatility Dashboard</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5"></i><span>Full Stock Market Course</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5"></i><span>Live Momentum Dashboard</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5"></i><span>Options Selling Scanner</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5"></i><span>F&O Dashboard Scanner</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5"></i><span>Volatility Dashboard</span></li>
                 </ul>
-                <button class="enroll-btn mt-auto bg-indigo-600 text-white font-semibold py-2 sm:py-3 px-4 sm:px-6 rounded-lg hover:bg-indigo-700 transition-colors text-sm sm:text-base" data-course-title="Basic Plan" data-course-price="4500">Choose Basic</button>
+                <button class="enroll-btn mt-auto bg-indigo-600 text-white font-semibold py-2 sm:py-3 px-4 sm:px-6 rounded-lg hover:bg-indigo-700 transition-colors text-sm sm:text-base"
+                        data-course-title="Basic Plan"
+                        data-course-price="4500">Choose Basic</button>
             </div>
 
-            <!-- Premium Plan -->
-            <div class="bg-slate-800 p-6 sm:p-8 rounded-2xl border-2 border-purple-500 flex flex-col relative">
-                <div class="absolute top-0 -translate-y-1/2 w-full flex justify-center">
-                    <span class="bg-purple-500 text-white text-xs font-bold px-3 sm:px-4 py-1 rounded-full uppercase">Most Popular</span>
+            <!-- Annual Plan (₹9,999 -> 12 months + 6 months free algo access) -->
+            <div class="bg-slate-800 p-6 sm:p-8 rounded-2xl border border-slate-700 flex flex-col">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-xl sm:text-2xl font-bold text-yellow-300">Annual Plan</h3>
+                    <span class="text-xs bg-yellow-400 text-slate-900 font-semibold px-2 py-1 rounded-full">Best Value</span>
                 </div>
-                <h3 class="text-xl sm:text-2xl font-bold text-purple-400 mb-3 sm:mb-4">Premium Plan</h3>
-                <p class="text-4xl sm:text-5xl font-bold mb-4 sm:mb-6">₹7500 <span class="text-base sm:text-lg font-normal text-slate-400">/ 6 months</span></p>
+                <p class="text-4xl sm:text-5xl font-bold mb-2 sm:mb-3">₹9999 <span class="text-base sm:text-lg font-normal text-slate-400">/ 12 months</span></p>
+                <p class="text-sm sm:text-base text-slate-300 mb-4">Includes <span class="font-semibold text-green-300">6 months Algo access free</span></p>
                 <ul class="space-y-2 sm:space-y-3 text-slate-300 mb-6 sm:mb-8 flex-grow text-sm sm:text-base">
-                    <li class="flex items-start"><i data-lucide="star" class="w-4 h-4 sm:w-5 sm:h-5 text-purple-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span class="font-bold">BTST and Swing Trading Algo Access </span></li>
-                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>All Basic Plan Features</span></li>
-                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5 sm:mt-1"></i><span>one to one double clearing sessions with mentor</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5"></i><span>Everything in Basic + Premium features</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5"></i><span>Priority mentor sessions</span></li>
+                    <li class="flex items-start"><i data-lucide="check-circle" class="w-4 h-4 sm:w-5 sm:h-5 text-green-400 mr-2 sm:mr-3 mt-0.5"></i><span>Extended Algo strategy pack</span></li>
                 </ul>
-                <button class="enroll-btn mt-auto bg-purple-600 text-white font-semibold py-2 sm:py-3 px-4 sm:px-6 rounded-lg hover:bg-purple-700 transition-colors text-sm sm:text-base" data-course-title="Premium Plan" data-course-price="7500">Choose Premium</button>
+                <button class="enroll-btn mt-auto bg-yellow-500 text-slate-900 font-semibold py-2 sm:py-3 px-4 sm:px-6 rounded-lg hover:bg-yellow-400 transition-colors text-sm sm:text-base"
+                        data-course-title="Annual Plan"
+                        data-course-price="9999">Choose Annual</button>
             </div>
         </div>
-        
+
         <!-- License Activation Section -->
         <div class="max-w-xl mx-auto mt-12 sm:mt-16 text-center">
             <div class="bg-slate-800 p-6 sm:p-8 rounded-2xl border border-slate-700">
@@ -83,10 +86,25 @@
             </button>
             <h2 class="text-xl sm:text-2xl font-bold text-center mb-2">Complete Your Enrollment</h2>
             <p class="text-center text-gray-600 mb-4 sm:mb-6 text-sm sm:text-base">To enroll in the <strong id="modal-course-title" class="text-indigo-600"></strong>, please complete the payment below.</p>
+
             <div class="bg-indigo-50 p-4 sm:p-6 rounded-lg text-center mb-4 sm:mb-6">
                 <p class="text-base sm:text-lg text-gray-700">Amount to Pay</p>
                 <p class="text-3xl sm:text-4xl font-extrabold text-indigo-600" id="modal-course-price"></p>
             </div>
+
+            <!-- Payment Gateway Button -->
+            <div class="text-center mb-6 sm:mb-8">
+                <a id="gateway-pay-btn"
+                   href="https://superprofile.bio/vp/ione-alg0-solution-algotrading-software"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="inline-block bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors text-sm sm:text-base">
+                   💳 Pay Now — Credit Cards / UPI Apps
+                </a>
+                <p class="text-gray-500 mt-2 text-xs sm:text-sm">Secure Payment Gateway</p>
+            </div>
+
+            <!-- UPI Payment Section -->
             <div class="flex flex-col sm:flex-row items-center gap-6 sm:gap-8">
                 <div class="flex-1 text-center">
                     <h4 class="font-semibold mb-2 text-sm sm:text-base">Scan QR Code to Pay</h4>
@@ -106,6 +124,7 @@
                     </div>
                 </div>
             </div>
+
             <div class="mt-6 sm:mt-8 p-3 sm:p-4 bg-green-50 border-l-4 border-green-500">
                 <h4 class="font-bold text-green-800 text-sm sm:text-base">After Payment:</h4>
                 <p class="text-green-700 text-sm sm:text-base">Please send a screenshot of your payment to <strong class="font-mono">7749995311</strong> on WhatsApp to receive your license key instantly.</p>
@@ -115,11 +134,18 @@
 
     <script>
         lucide.createIcons();
+
         const paymentModal = document.getElementById('payment-modal');
         const closeModalBtn = document.getElementById('close-modal-btn');
         const enrollButtons = document.querySelectorAll('.enroll-btn');
         const modalCourseTitle = document.getElementById('modal-course-title');
         const modalCoursePrice = document.getElementById('modal-course-price');
+        const gatewayPayBtn = document.getElementById('gateway-pay-btn');
+
+        // Default gateway (used for 4500 plan)
+        const gatewayBase = 'https://superprofile.bio/vp/ione-alg0-solution-algotrading-software';
+        // Special gateway for the ₹9,999 Annual plan (as requested)
+        const annualGateway = 'https://superprofile.bio/vp/ioneqaunt--scanner-and-course-access-annual-plan-';
 
         enrollButtons.forEach(button => {
             button.addEventListener('click', () => {
@@ -127,6 +153,26 @@
                 const price = button.dataset.coursePrice;
                 modalCourseTitle.textContent = title;
                 modalCoursePrice.textContent = `₹${price}`;
+
+                // Choose gateway based on selected plan
+                const useAnnual = String(price) === '9999';
+                const base = useAnnual ? annualGateway : gatewayBase;
+
+                // Attempt to append tracking params (amount & plan)
+                try {
+                    const url = new URL(base);
+                    url.searchParams.set('amount', price);
+                    url.searchParams.set('plan', title);
+                    gatewayPayBtn.href = url.toString();
+                } catch (err) {
+                    // If the provided base isn't a valid absolute URL for URL(), fallback to simple concat
+                    const sep = base.includes('?') ? '&' : '?';
+                    gatewayPayBtn.href = `${base}${sep}amount=${encodeURIComponent(price)}&plan=${encodeURIComponent(title)}`;
+                }
+
+                // Update label to reflect selected amount
+                gatewayPayBtn.innerHTML = `💳 Pay Now ₹${price} — Credit Cards / UPI Apps`;
+
                 paymentModal.classList.remove('hidden');
             });
         });
