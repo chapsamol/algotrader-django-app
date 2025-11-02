@@ -957,8 +957,23 @@ MAX_DAY_RANGE_PCT  = 0.05                 # 5%
 
 
 def _now_ist():
-    """Return current timezone-aware datetime in IST."""
-    return timezone.localtime(timezone.now(), IST)
+    """
+    Return a timezone-aware datetime in IST.
+
+    Handles both aware and naive datetimes returned by django.utils.timezone.now().
+    If timezone.now() is naive we assume it's UTC and localize it to UTC before converting.
+    """
+    now = timezone.now()
+    # If naive, assume it's in UTC (common in some deployments) and make it aware
+    if timezone.is_naive(now):
+        try:
+            now = pytz.utc.localize(now)
+        except Exception:
+            # fallback: construct using utcnow and localize
+            now = pytz.utc.localize(datetime.utcnow())
+    # Convert to IST timezone-aware datetime
+    return now.astimezone(IST)
+
 
 
 def is_trading_window_open(account):
