@@ -1055,6 +1055,8 @@ master_lock = threading.Lock()
 running_option_client_threads = {}
 master_option_lock = threading.Lock()
 shutdown_event = threading.Event()
+running_retest_client_threads = {}    # retest clients
+master_retest_lock = threading.Lock()
 
 # --- Reconciliation Settings ---
 API_CALL_LIMIT_PER_SECOND = 10
@@ -2010,10 +2012,11 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         self.stdout.write(self.style.SUCCESS("Starting Multi-Strategy Algotrading Engine..."))
-        if not redis_client.exists('nfo_instrument_cache'):
+
+        # Ensure NFO cache exists (options engine depends on this)
+        if not redis_client or not redis_client.exists('nfo_instrument_cache'):
             self.stdout.write(self.style.WARNING("NFO instrument cache not found in Redis. Attempting to build it now..."))
             try:
-                from trading.option_trading_engine import cache_nfo_instruments_for_day
                 cache_nfo_instruments_for_day()
                 self.stdout.write(self.style.SUCCESS("Successfully built the NFO instrument cache."))
             except Exception as e:
@@ -2027,16 +2030,22 @@ class Command(BaseCommand):
         signal.signal(signal.SIGINT, signal_handler)
         signal.signal(signal.SIGTERM, signal_handler)
 
-        with ThreadPoolExecutor(max_workers=100) as executor:
+        max_workers = getattr(settings, 'CLIENT_POOL_MAX_WORKERS', 100)
+        client_check_interval = getattr(settings, 'CLIENT_CHECK_INTERVAL', 60)
+
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
             while not shutdown_event.is_set():
                 self.stdout.write("Checking for active algo clients...")
                 try:
+                    #
+                    # -------------------- CASH clients --------------------
+                    #
                     with master_lock:
                         potential_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False)
                         active_accounts = [acc for acc in potential_accounts if acc.access_token and acc.access_token.strip()]
-
                         active_account_ids = {acc.id for acc in active_accounts}
 
+                        # stop removed/disabled cash clients
                         for account_id, client_data in list(running_client_threads.items()):
                             if account_id not in active_account_ids or not client_data['instance'].is_running:
                                 self.stdout.write(f"Stopping CASH thread for deactivated account {account_id}...")
@@ -2052,7 +2061,8 @@ class Command(BaseCommand):
                                     if client_instance.is_running:
                                         clients_to_launch.append(client_instance)
                                     else:
-                                        self.stdout.write(self.style.WARNING(f"Skipping CASH thread for {account.user.username} due to initialization issue."))
+                                        self.stdout.write(self.style.WARNING(
+                                            f"Skipping CASH thread for {account.user.username} due to initialization issue."))
                                 except Exception as e:
                                     logger.error(f"Failed to initialize CASH client for account {account.id}: {e}", exc_info=True)
 
@@ -2061,12 +2071,49 @@ class Command(BaseCommand):
                             future = executor.submit(client_instance.run)
                             running_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
 
+                    #
+                    # -------------------- RETEST clients --------------------
+                    #
+                    with master_retest_lock:
+                        potential_retest_accounts = Account.objects.filter(is_retest_active=True, access_token__isnull=False)
+                        active_retest_accounts = [acc for acc in potential_retest_accounts if acc.access_token and acc.access_token.strip()]
+                        active_retest_ids = {acc.id for acc in active_retest_accounts}
+
+                        # stop removed/disabled retest clients
+                        for account_id, client_data in list(running_retest_client_threads.items()):
+                            if account_id not in active_retest_ids or not client_data['instance'].is_running:
+                                self.stdout.write(f"Stopping RETEST thread for deactivated account {account_id}...")
+                                client_data['instance'].is_running = False
+                                del running_retest_client_threads[account_id]
+
+                        retest_clients_to_launch = []
+                        for account in active_retest_accounts:
+                            if account.id not in running_retest_client_threads:
+                                try:
+                                    self.stdout.write(f"Initializing RETEST client for {account.user.username}...")
+                                    client_instance = RetestBreakoutClient(account)
+                                    if client_instance.is_running:
+                                        retest_clients_to_launch.append(client_instance)
+                                    else:
+                                        self.stdout.write(self.style.WARNING(
+                                            f"Skipping RETEST thread for {account.user.username} due to initialization issue."))
+                                except Exception as e:
+                                    logger.error(f"Failed to initialize RETEST client for account {account.id}: {e}", exc_info=True)
+
+                        for client_instance in retest_clients_to_launch:
+                            self.stdout.write(f"Submitting RETEST thread for account {client_instance.account.id}...")
+                            future = executor.submit(client_instance.run)
+                            running_retest_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
+
+                    #
+                    # -------------------- OPTIONS clients --------------------
+                    #
                     with master_option_lock:
                         potential_option_accounts = Account.objects.filter(is_option_trading_active=True, access_token__isnull=False)
                         active_option_accounts = [acc for acc in potential_option_accounts if acc.access_token and acc.access_token.strip()]
-
                         active_option_ids = {acc.id for acc in active_option_accounts}
 
+                        # stop removed/disabled options clients
                         for account_id, client_data in list(running_option_client_threads.items()):
                             if account_id not in active_option_ids or not client_data['instance'].is_running:
                                 self.stdout.write(f"Stopping OPTIONS thread for deactivated account {account_id}...")
@@ -2082,7 +2129,8 @@ class Command(BaseCommand):
                                     if client_instance.is_running:
                                         option_clients_to_launch.append(client_instance)
                                     else:
-                                        self.stdout.write(self.style.WARNING(f"Skipping OPTIONS thread for {account.user.username} due to initialization issue."))
+                                        self.stdout.write(self.style.WARNING(
+                                            f"Skipping OPTIONS thread for {account.user.username} due to initialization issue."))
                                 except Exception as e:
                                     logger.error(f"Failed to initialize OPTIONS client for account {account.id}: {e}", exc_info=True)
 
@@ -2091,15 +2139,25 @@ class Command(BaseCommand):
                             future = executor.submit(client_instance.run)
                             running_option_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
 
-                    self.stdout.write(f"Currently managing {len(running_client_threads)} cash, {len(running_option_client_threads)} option clients.")
+                    # Summary
+                    self.stdout.write(
+                        f"Currently managing {len(running_client_threads)} cash, "
+                        f"{len(running_retest_client_threads)} retest, "
+                        f"{len(running_option_client_threads)} option clients."
+                    )
 
                 except Exception as e:
                     logger.error(f"ALGO: Error in main client management loop: {e}", exc_info=True)
 
-                shutdown_event.wait(timeout=getattr(settings, 'CLIENT_CHECK_INTERVAL', 60))
+                # Wait until next poll or shutdown
+                shutdown_event.wait(timeout=client_check_interval)
 
+            # Shutdown flow
             self.stdout.write(self.style.SUCCESS("Main loop exited. Shutting down all client threads..."))
+
             for client_data in running_client_threads.values():
+                client_data['instance'].is_running = False
+            for client_data in running_retest_client_threads.values():
                 client_data['instance'].is_running = False
             for client_data in running_option_client_threads.values():
                 client_data['instance'].is_running = False
