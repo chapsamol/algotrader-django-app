@@ -24,8 +24,8 @@ redis_client = get_redis_connection()
 
 # Configurable limits
 MARKET_START_TIME = dt_time(9, 15, 30)   # start entries after 09:15:30
-ENTRY_END_TIME = dt_time(12, 0, 0)       # stop new entries at 12:00
-SQUARE_OFF_TIME = dt_time(12, 30, 0)     # square off all positions at 12:30
+ENTRY_END_TIME = dt_time(13, 0, 0)       # stop new entries at 12:00
+SQUARE_OFF_TIME = dt_time(14, 30, 0)     # square off all positions at 12:30
 
 MAX_TRADES_TOTAL = 16
 MAX_TRADES_PER_INDEX = 2
