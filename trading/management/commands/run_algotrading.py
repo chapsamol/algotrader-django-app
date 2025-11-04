@@ -1858,7 +1858,46 @@ class TradingClient:
                 elif index_ltp >= trailing_sl: self.exit_trade(trade, "Index Trailing SL Hit")
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in monitor_index_exit for {trade.symbol}: {e}", exc_info=True)
+    def _force_square_off_all(self):
+            """
+            Called once a day when IST >= 12:30 PM.
+            Places market exit orders for every OPEN trade and updates DB/Redis/in-memory.
+            """
+            now_ist = datetime.now(IST)
+            if now_ist.time() < dt_time(12, 30):
+                return False                                 # not yet time
+            if self._square_off_done_today():
+                return False                                 # already done today
 
+            logger.warning(
+                f"ALGO ({self.account.user.username}): 12:30 PM IST reached – "
+                "forcing square-off of ALL open positions."
+            )
+
+            # Mark that we have already performed the daily square-off
+            today = now_ist.date().isoformat()
+            redis_client.set(f"square_off_done:{self.account.id}:{today}", "1", ex=86400)
+
+            open_trades = list(self.open_trades.values())
+            if not open_trades:
+                logger.info(f"ALGO ({self.account.user.username}): No open trades to square-off.")
+                return True
+
+            for trade in open_trades:
+                if trade.status != "OPEN":
+                    continue
+                self.exit_trade(trade, reason="12:30 PM IST Square-Off")
+
+            logger.info(
+                f"ALGO ({self.account.user.username}): Initiated square-off for "
+                f"{len(open_trades)} open trade(s)."
+            )
+            return True
+
+    def _square_off_done_today(self):
+        """Return True if square-off has already been executed today."""
+        today = datetime.now(IST).date().isoformat()
+        return redis_client.exists(f"square_off_done:{self.account.id}:{today}")
     def exit_trade(self, trade, reason=""):
         lock_key = f"exit_lock_{trade.id}"
         if redis_client.set(lock_key, 'locked', nx=True, ex=60):
@@ -1933,6 +1972,11 @@ class TradingClient:
                     limit_flags = self._get_redis_set(self.limit_reached_key)
 
                     self.check_for_breakouts(today_traded_symbols, limit_flags, circuit_limits)
+
+                # --------------------------------------------------------------
+                #  12:30 PM IST SQUARE-OFF
+                # --------------------------------------------------------------
+                self._force_square_off_all()
 
                 self.monitor_trades()
 
