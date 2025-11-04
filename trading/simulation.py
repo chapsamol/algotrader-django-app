@@ -24,8 +24,8 @@ redis_client = get_redis_connection()
 
 # Configurable limits
 MARKET_START_TIME = dt_time(9, 15, 30)   # start entries after 09:15:30
-ENTRY_END_TIME = dt_time(13, 0, 0)       # stop new entries at 12:00
-SQUARE_OFF_TIME = dt_time(14, 30, 0)     # square off all positions at 12:30
+ENTRY_END_TIME = dt_time(12, 0, 0)       # stop new entries at 12:00
+SQUARE_OFF_TIME = dt_time(12, 30, 0)     # square off all positions at 12:30
 
 MAX_TRADES_TOTAL = 16
 MAX_TRADES_PER_INDEX = 2
@@ -104,6 +104,7 @@ def calculate_total_pnl(open_trades, redis_client):
 class SimulationBot:
     """Simulation / retest-breakout engine implementing the requested rules."""
 
+    # Matches instrument trading symbol that begins with underlying letters followed by digits + expiry + CE/PE (typical kite format)
     symbol_regex = re.compile(r'([A-Z]+)\d{2}[A-Z]{3}\d{4}[A-Z]{2}')
 
     def __init__(self, user):
@@ -119,14 +120,13 @@ class SimulationBot:
         self.pe_trades_key = f"user:{self.user.id}:sim_pe_trades:{today}"
         self.total_trades_key = f"user:{self.user.id}:sim_total_trades:{today}"
         self.index_trade_count_prefix = f"user:{self.user.id}:sim_index_trades:"  # + {index}:{date}
-        # New: record stocks for which no suitable option contract was found (per-day)
+        # record stocks for which no suitable option contract was found (per-day)
         self.no_contract_skip_key = f"user:{self.user.id}:sim_no_contract_skip:{today}"
 
         # load SIMULATION_FNO_STOCKS from settings (fallback to empty set)
         try:
             fno_list = getattr(settings, "SIMULATION_FNO_STOCKS", []) or []
-            # ensure symbols are uppercase strings
-            self.fno_stocks = {s.upper() for s in fno_list if isinstance(s, str)}
+            self.fno_stocks = {s.strip().upper() for s in fno_list if isinstance(s, str) and s.strip()}
         except Exception:
             self.fno_stocks = set()
 
@@ -139,13 +139,25 @@ class SimulationBot:
         self.open_trades_cache = {}
         self.load_open_trades_to_cache()
 
-        logger.info(f"SIM({self.user.username}): Initialized. total_trades={self.total_trades}")
+        logger.info(f"SIM({self.user.username}): Initialized. total_trades={self.total_trades}; fno_count={len(self.fno_stocks)}")
 
+    # ---------- helpers ----------
     def _is_fno_stock(self, symbol):
         if not symbol:
             return False
         try:
             return symbol.upper() in self.fno_stocks
+        except Exception:
+            return False
+
+    def _model_has_field(self, model_class, field_name):
+        """
+        Return True if Django model_class has a field named field_name.
+        Safe to call at runtime.
+        """
+        try:
+            model_class._meta.get_field(field_name)
+            return True
         except Exception:
             return False
 
@@ -226,8 +238,7 @@ class SimulationBot:
 
     def _find_best_option_contract(self, stock_data, option_type):
         """
-        Choose best ATM option based on instrument_map cache (this follows the heuristics in your other module).
-        Uses KEY_INSTRUMENT_MAP as a cached map token->instrument_data where 'symbol' is present.
+        Choose best ATM option based on instrument_map cache.
         Returns (option_tradingsymbol, lot_size) or (None, None).
         """
         try:
@@ -264,13 +275,11 @@ class SimulationBot:
                 return None, None
             # pick expiry nearest (first) and pick strike closest to underlying LTP
             underlying_ltp = stock_data.get("ltp") or 0.0
-            # group by expiry and choose earliest >= today
             expiries = sorted(set(parse_date_safe(c.get("expiry")) for c in valid if parse_date_safe(c.get("expiry"))))
             chosen_expiry = expiries[0] if expiries else None
             cand_for_exp = [c for c in valid if parse_date_safe(c.get("expiry")) == chosen_expiry]
             if not cand_for_exp:
                 return None, None
-            # pick nearest strike
             best = min(cand_for_exp, key=lambda c: abs((c.get("strike") or 0) - (underlying_ltp or 0)))
             return best.get("symbol"), best.get("lot_size", 1)
         except Exception:
@@ -338,6 +347,7 @@ class SimulationBot:
         except Exception:
             pass
 
+    # ---------- core: placing trades ----------
     def place_sim_trade(self, stock_live_data, option_type):
         """
         Wraps the existing DB creation logic. Observes per-index and total caps.
@@ -368,9 +378,11 @@ class SimulationBot:
                     logger.exception(f"SIM({self.user.username}): Failed to mark {sym} as no-contract-skip in Redis.")
                 logger.warning(f"SIM({self.user.username}): Could not find a suitable option for {sym}. Marked to skip for today.")
                 return
+
             if not self._check_liquidity(option_symbol, base_lot):
                 logger.debug(f"SIM({self.user.username}): Liquidity insufficient for {option_symbol}.")
                 return
+
             entry_price = self._get_initial_entry_price(option_symbol)
             if not entry_price or entry_price <= 0:
                 logger.debug(f"SIM({self.user.username}): Entry price invalid for {option_symbol}.")
@@ -390,27 +402,40 @@ class SimulationBot:
             target_price = entry_price * (1 + TRADE_TARGET_PCT)
             stop_loss_price = entry_price * (1 - TRADE_SL_PCT)
 
+            # Prepare kwargs for creation (do not pass unknown model fields)
+            trade_kwargs = dict(
+                user=self.user,
+                symbol=option_symbol,
+                option_type=option_type,
+                entry_price=entry_price,
+                status="OPEN",
+                lot_size=actual_lot_size,
+                high_water_mark=entry_price,
+                investment_amount=total_investment,
+                target_price=target_price,
+                stop_loss_price=stop_loss_price,
+            )
+
             with transaction.atomic():
-                trade = SimulationTrade.objects.create(
-                    user=self.user,
-                    symbol=option_symbol,
-                    option_type=option_type,
-                    entry_price=entry_price,
-                    status="OPEN",
-                    lot_size=actual_lot_size,
-                    high_water_mark=entry_price,
-                    investment_amount=total_investment,
-                    target_price=target_price,
-                    stop_loss_price=stop_loss_price,
-                    stock_entry_price=stock_live_data.get("ltp"),
-                )
+                # Create trade safely
+                trade = SimulationTrade.objects.create(**trade_kwargs)
+
+                # If model has 'stock_entry_price' field, set it and persist.
+                if self._model_has_field(SimulationTrade, "stock_entry_price"):
+                    try:
+                        setattr(trade, "stock_entry_price", stock_live_data.get("ltp"))
+                        trade.save(update_fields=["stock_entry_price"])
+                    except Exception:
+                        logger.exception(f"SIM({self.user.username}): Failed to set stock_entry_price for trade {trade.id}")
+
+                # cache + redis updates + counters
                 self.open_trades_cache[trade.id] = trade
                 try:
                     self.redis.sadd(self.traded_symbols_key, sym)
                     self.redis.expire(self.traded_symbols_key, 86400)
                 except Exception:
                     logger.exception(f"SIM({self.user.username}): Failed to update traded symbols in Redis for {sym}.")
-                # increment counters
+
                 if stock_index:
                     self._increment_redis_index_count(stock_index)
                 if option_type == "CE":
@@ -425,11 +450,11 @@ class SimulationBot:
         except Exception as e:
             logger.exception(f"SIM({self.user.username}): Error placing sim trade for {sym}: {e}")
 
+    # ---------- exits ----------
     def _exit_trade(self, trade, exit_price, reason):
         lock_key = f"user:{self.user.id}:sim_exit_lock:{trade.id}"
         if self.redis.set(lock_key, "locked", nx=True, ex=60):
             try:
-                old = trade.status
                 trade.exit_price = exit_price
                 trade.pnl = (trade.exit_price - trade.entry_price) * (trade.lot_size or 0)
                 trade.status = "CLOSED"
@@ -464,6 +489,7 @@ class SimulationBot:
         except Exception:
             return 0.0
 
+    # ---------- monitor and manage ----------
     def monitor_and_manage_trades(self):
         """Check open trades and fire exits based on target, SL, TSL, underlying high/low etc."""
         if not self.open_trades_cache:
@@ -520,10 +546,12 @@ class SimulationBot:
             elif trade.option_type == "PE" and stock_ltp >= stock_high:
                 should_exit = True
                 reason = "Underlying day high broken (PE)"
-            # 5 stock SL for PE
-            elif trade.option_type == "PE" and trade.stock_entry_price and stock_ltp <= trade.stock_entry_price * (1 - STOCK_SL_PCT):
-                should_exit = True
-                reason = "Stock SL for PE hit"
+            # 5 stock SL for PE (safe getattr)
+            elif trade.option_type == "PE":
+                stock_entry_price = getattr(trade, "stock_entry_price", None)
+                if stock_entry_price and stock_ltp <= (stock_entry_price * (1 - STOCK_SL_PCT)):
+                    should_exit = True
+                    reason = "Stock SL for PE hit"
 
             if should_exit:
                 self._exit_trade(trade, option_ltp, reason)
@@ -543,6 +571,7 @@ class SimulationBot:
             self.exit_all_positions(f"Portfolio loss limit reached ({PORTFOLIO_LOSS_LIMIT})")
             self.is_running = False
 
+    # ---------- main loop ----------
     def run(self):
         logger.info(f"SIM({self.user.username}): Starting sim loop.")
         while self.is_running:
@@ -557,7 +586,7 @@ class SimulationBot:
                     self.is_running = False
                     break
 
-                # only operate on weekdays and when market is open per your helper if available
+                # only operate on weekdays
                 if now_ist.weekday() >= 5:
                     time.sleep(60)
                     continue
@@ -566,16 +595,15 @@ class SimulationBot:
                 raw_live = self.redis.get(KEY_LIVE_OHLC)
                 live = json.loads(raw_live) if raw_live else {}
 
-                # ENTRY logic only between MARKET_START_TIME and ENTRY_END_TIME
+                # ENTRY logic between MARKET_START_TIME and ENTRY_END_TIME
                 if MARKET_START_TIME <= tnow <= ENTRY_END_TIME and self.total_trades < MAX_TRADES_TOTAL:
                     gainers, losers = self._get_fno_lists()
                     top_gains_sectors, top_losses_sectors = self._get_top_sectors(top_n=4)
 
-                    # build set for quick membership checks
                     top_gainers_sectors_set = set(top_gains_sectors)
                     top_losers_sectors_set = set(top_losses_sectors)
 
-                    # CE scanning - prefer top fno gainers (limit scan for performance)
+                    # CE scanning - top F&O gainers
                     ce_count = int(self.redis.get(self.ce_trades_key) or 0)
                     if ce_count < getattr(settings, "MAX_CE_TRADES", 5):
                         for item in (gainers[:20] if gainers else []):
@@ -585,7 +613,7 @@ class SimulationBot:
                             if not symbol or not self._is_fno_stock(symbol):
                                 continue
 
-                            # Skip if we already marked this stock as "no suitable option contract" today
+                            # Skip if previously marked no suitable option contract today
                             try:
                                 if self.redis.sismember(self.no_contract_skip_key, symbol):
                                     logger.debug(f"SIM({self.user.username}): Skipping {symbol} — previously marked no suitable option contract.")
@@ -593,7 +621,7 @@ class SimulationBot:
                             except Exception:
                                 logger.exception(f"SIM({self.user.username}): Error checking no-contract-skip for {symbol}")
 
-                            # ---- Volatility Check ----
+                            # Volatility check (skip low vol)
                             volatility = getattr(settings, "VOLATILITY_STOCK_MAPPING", {}).get(symbol, 0)
                             try:
                                 vol_val = float(volatility or 0.0)
@@ -604,7 +632,7 @@ class SimulationBot:
                                 logger.debug(f"SIM ENTRY CE: {symbol} volatility {vol_val} <= 1.5. Skipping.")
                                 continue
 
-                            # ---- Already traded? ----
+                            # Already traded check
                             try:
                                 traded_members = self.redis.smembers(self.traded_symbols_key) or set()
                                 traded_set = {s.decode('utf-8') if isinstance(s, bytes) else s for s in traded_members}
@@ -618,13 +646,14 @@ class SimulationBot:
                                 continue
                             if int(sdata.get("volume", 0) or 0) <= MIN_VOLUME:
                                 continue
+
                             stock_change = float(sdata.get("change", 0.0) or 0.0)
                             stock_sector = getattr(settings, "STOCK_INDEX_MAPPING", {}).get(symbol)
                             if not stock_sector:
                                 continue
                             index_change = self._get_index_change_from_live(stock_sector)
 
-                            # ---- Day-High Breakout Condition ----
+                            # Day-high breakout condition
                             try:
                                 ltp = float(sdata.get("ltp") or 0.0)
                                 day_high = float(sdata.get("high") or 0.0)
@@ -635,8 +664,8 @@ class SimulationBot:
                                 stock_change > 0
                                 and index_change > 0
                                 and stock_sector in top_gainers_sectors_set
-                                and ltp >= day_high
                                 and day_high > 0
+                                and ltp >= day_high
                             ):
                                 sdata["symbol"] = symbol
                                 logger.debug(
@@ -646,7 +675,7 @@ class SimulationBot:
                                 self.place_sim_trade(sdata, "CE")
                                 break
 
-                    # PE scanning - top fno losers
+                    # PE scanning - top F&O losers
                     pe_count = int(self.redis.get(self.pe_trades_key) or 0)
                     if pe_count < getattr(settings, "MAX_PE_TRADES", 5):
                         for item in (losers[:20] if losers else []):
@@ -656,7 +685,7 @@ class SimulationBot:
                             if not symbol or not self._is_fno_stock(symbol):
                                 continue
 
-                            # Skip if we already marked this stock as "no suitable option contract" today
+                            # Skip if previously marked no suitable option contract today
                             try:
                                 if self.redis.sismember(self.no_contract_skip_key, symbol):
                                     logger.debug(f"SIM({self.user.username}): Skipping {symbol} — previously marked no suitable option contract.")
@@ -664,7 +693,7 @@ class SimulationBot:
                             except Exception:
                                 logger.exception(f"SIM({self.user.username}): Error checking no-contract-skip for {symbol}")
 
-                            # ---- Volatility Check ----
+                            # Volatility check (skip low vol)
                             volatility = getattr(settings, "VOLATILITY_STOCK_MAPPING", {}).get(symbol, 0)
                             try:
                                 vol_val = float(volatility or 0.0)
@@ -675,7 +704,7 @@ class SimulationBot:
                                 logger.debug(f"SIM ENTRY PE: {symbol} volatility {vol_val} <= 1.5. Skipping.")
                                 continue
 
-                            # ---- Already traded? ----
+                            # Already traded check
                             try:
                                 traded_members = self.redis.smembers(self.traded_symbols_key) or set()
                                 traded_set = {s.decode('utf-8') if isinstance(s, bytes) else s for s in traded_members}
@@ -689,13 +718,14 @@ class SimulationBot:
                                 continue
                             if int(sdata.get("volume", 0) or 0) <= MIN_VOLUME:
                                 continue
+
                             stock_change = float(sdata.get("change", 0.0) or 0.0)
                             stock_sector = getattr(settings, "STOCK_INDEX_MAPPING", {}).get(symbol)
                             if not stock_sector:
                                 continue
                             index_change = self._get_index_change_from_live(stock_sector)
 
-                            # ---- Day-Low Breakdown Condition ----
+                            # Day-low breakdown condition
                             try:
                                 ltp = float(sdata.get("ltp") or 0.0)
                                 day_low = float(sdata.get("low") or 0.0)
@@ -706,8 +736,8 @@ class SimulationBot:
                                 stock_change < 0
                                 and index_change < 0
                                 and stock_sector in top_losers_sectors_set
-                                and ltp <= day_low
                                 and day_low > 0
+                                and ltp <= day_low
                             ):
                                 sdata["symbol"] = symbol
                                 logger.debug(
@@ -726,6 +756,7 @@ class SimulationBot:
 
         logger.info(f"SIM({self.user.username}): Main loop stopped.")
 
+
 # Thread control functions
 def start_simulation(user):
     logger.info(f"SIM: Request to start simulation for user {user.username}.")
@@ -738,6 +769,7 @@ def start_simulation(user):
         t = threading.Thread(target=bot.run, daemon=True)
         t.start()
         logger.info("SIM: Simulation started.")
+
 
 def stop_simulation():
     logger.info("SIM: Request to stop simulation.")
