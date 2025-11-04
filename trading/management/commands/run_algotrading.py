@@ -1859,40 +1859,42 @@ class TradingClient:
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Error in monitor_index_exit for {trade.symbol}: {e}", exc_info=True)
     def _force_square_off_all(self):
-            """
-            Called once a day when IST >= 12:30 PM.
-            Places market exit orders for every OPEN trade and updates DB/Redis/in-memory.
-            """
-            now_ist = datetime.now(IST)
-            if now_ist.time() < dt_time(12, 30):
-                return False                                 # not yet time
-            if self._square_off_done_today():
-                return False                                 # already done today
+        """
+        Called once a day when IST >= 12:30 PM.
+        Places market exit orders for every OPEN trade with 0.1 sec delay between orders.
+        """
+        now_ist = datetime.now(IST)
+        if now_ist.time() < dt_time(12, 30):
+            return False
+        if self._square_off_done_today():
+            return False
 
-            logger.warning(
-                f"ALGO ({self.account.user.username}): 12:30 PM IST reached – "
-                "forcing square-off of ALL open positions."
-            )
+        logger.warning(
+            f"ALGO ({self.account.user.username}): 12:30 PM IST reached – "
+            "forcing square-off of ALL open positions."
+        )
 
-            # Mark that we have already performed the daily square-off
-            today = now_ist.date().isoformat()
-            redis_client.set(f"square_off_done:{self.account.id}:{today}", "1", ex=86400)
+        today = now_ist.date().isoformat()
+        redis_client.set(f"square_off_done:{self.account.id}:{today}", "1", ex=86400)
 
-            open_trades = list(self.open_trades.values())
-            if not open_trades:
-                logger.info(f"ALGO ({self.account.user.username}): No open trades to square-off.")
-                return True
-
-            for trade in open_trades:
-                if trade.status != "OPEN":
-                    continue
-                self.exit_trade(trade, reason="12:30 PM IST Square-Off")
-
-            logger.info(
-                f"ALGO ({self.account.user.username}): Initiated square-off for "
-                f"{len(open_trades)} open trade(s)."
-            )
+        open_trades = [t for t in self.open_trades.values() if t.status == "OPEN"]
+        if not open_trades:
+            logger.info(f"ALGO ({self.account.user.username}): No open trades to square-off.")
             return True
+
+        logger.info(f"ALGO ({self.account.user.username}): Square-off: Placing {len(open_trades)} exit orders with 0.1s delay...")
+
+        for i, trade in enumerate(open_trades):
+            if i > 0:
+                time.sleep(0.1)  # Respect 10 calls/sec limit
+
+            try:
+                self.exit_trade(trade, reason="12:30 PM IST Square-Off")
+                logger.info(f"ALGO ({self.account.user.username}): Exit order placed for {trade.symbol} (#{i+1})")
+            except Exception as e:
+                logger.error(f"ALGO ({self.account.user.username}): Failed to place exit for {trade.symbol}: {e}", exc_info=True)
+
+        return True
 
     def _square_off_done_today(self):
         """Return True if square-off has already been executed today."""
