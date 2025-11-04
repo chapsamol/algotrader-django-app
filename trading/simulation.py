@@ -122,6 +122,14 @@ class SimulationBot:
         # New: record stocks for which no suitable option contract was found (per-day)
         self.no_contract_skip_key = f"user:{self.user.id}:sim_no_contract_skip:{today}"
 
+        # load SIMULATION_FNO_STOCKS from settings (fallback to empty set)
+        try:
+            fno_list = getattr(settings, "SIMULATION_FNO_STOCKS", []) or []
+            # ensure symbols are uppercase strings
+            self.fno_stocks = {s.upper() for s in fno_list if isinstance(s, str)}
+        except Exception:
+            self.fno_stocks = set()
+
         # state
         try:
             self.total_trades = int(self.redis.get(self.total_trades_key) or 0)
@@ -132,6 +140,14 @@ class SimulationBot:
         self.load_open_trades_to_cache()
 
         logger.info(f"SIM({self.user.username}): Initialized. total_trades={self.total_trades}")
+
+    def _is_fno_stock(self, symbol):
+        if not symbol:
+            return False
+        try:
+            return symbol.upper() in self.fno_stocks
+        except Exception:
+            return False
 
     def load_open_trades_to_cache(self):
         open_trades = SimulationTrade.objects.filter(user=self.user, status="OPEN")
@@ -566,7 +582,7 @@ class SimulationBot:
                             if self.total_trades >= MAX_TRADES_TOTAL:
                                 break
                             symbol = item.get("symbol") if isinstance(item, dict) else item
-                            if not symbol or symbol not in FNO_STOCKS:
+                            if not symbol or not self._is_fno_stock(symbol):
                                 continue
 
                             # Skip if we already marked this stock as "no suitable option contract" today
@@ -637,7 +653,7 @@ class SimulationBot:
                             if self.total_trades >= MAX_TRADES_TOTAL:
                                 break
                             symbol = item.get("symbol") if isinstance(item, dict) else item
-                            if not symbol or symbol not in FNO_STOCKS:
+                            if not symbol or not self._is_fno_stock(symbol):
                                 continue
 
                             # Skip if we already marked this stock as "no suitable option contract" today
