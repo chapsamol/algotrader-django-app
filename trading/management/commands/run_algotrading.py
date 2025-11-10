@@ -1644,7 +1644,7 @@ class TradingClient:
                     stock_volatility = volatility_mapping.get(symbol, 0)
                     volatility_threshold = getattr(self.account, 'volatility_threshold', 0)
                     meets_volatility_condition = True
-                    if now_time <= dt_time(9, 17):
+                    if now_time <= dt_time(15, 20):
                         meets_volatility_condition = stock_volatility > volatility_threshold
                         logger.debug(f"ALGO ({self.account.user.username}): Volatility check for {symbol}: {stock_volatility} > {volatility_threshold} = {meets_volatility_condition}")
 
@@ -1771,7 +1771,7 @@ class TradingClient:
                     stock_volatility = volatility_mapping.get(symbol, 0)
                     volatility_threshold = getattr(self.account, 'volatility_threshold', 0)
                     meets_volatility_condition = True
-                    if now_time <= dt_time(9, 17):
+                    if now_time <= dt_time(15, 20):
                         meets_volatility_condition = stock_volatility > volatility_threshold
                         logger.debug(f"ALGO ({self.account.user.username}): Volatility check for {symbol}: {stock_volatility} > {volatility_threshold} = {meets_volatility_condition}")
 
