@@ -1669,9 +1669,12 @@ class TradingClient:
                             index_data = live_ohlc_data.get(index_symbol)
                             if index_data:
                                 index_daily_change = index_data.get('change', 0)
-                                if index_daily_change <= 0: # Index must be positive
+                                index_open = index_data.get('open', 0)
+                                index_ltp = index_data.get('ltp', 0)
+                                index_intraday_pct = ((index_ltp - index_open) / index_open * 100) if index_open > 0 else 0
+                                if index_daily_change <= 0 or index_intraday_pct <= 0.15:
                                     meets_index_conditions = False
-                                    logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index direction not met (daily_change={index_daily_change}).")
+                                    logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index conditions not met (daily_change={index_daily_change}, intraday_pct={index_intraday_pct}).")
                             else:
                                 logger.debug(f"ALGO ({self.account.user.username}): No index data for {index_symbol}. Proceeding without index check.")
                         
@@ -1793,9 +1796,12 @@ class TradingClient:
                             index_data = live_ohlc_data.get(index_symbol)
                             if index_data:
                                 index_daily_change = index_data.get('change', 0)
-                                if index_daily_change >= 0: # Index must be negative
+                                index_open = index_data.get('open', 0)
+                                index_ltp = index_data.get('ltp', 0)
+                                index_intraday_pct = ((index_ltp - index_open) / index_open * 100) if index_open > 0 else 0
+                                if index_daily_change >= 0 or index_intraday_pct >= -0.15:
                                     meets_index_conditions = False
-                                    logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index direction not met (daily_change={index_daily_change}).")
+                                    logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index conditions not met (daily_change={index_daily_change}, intraday_pct={index_intraday_pct}).")
                             else:
                                 logger.debug(f"ALGO ({self.account.user.username}): No index data for {index_symbol}. Proceeding without index check.")
                         
