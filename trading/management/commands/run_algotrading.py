@@ -1624,7 +1624,7 @@ class TradingClient:
                     # 2. Conditional O=L Check
                     # Check if O=L is required (using the tolerance band flag as the user specified)
                     is_ol_required = self.account.pct_change_long_tolerance_band_enabled
-                    is_ol_met = (open_price <= low_price) # Strict O=L check (using <= for safety)
+                    is_ol_met = (open_price == low_price) # Strict O=L check (using <= for safety)
                     is_open_low_check_passed = is_ol_met if is_ol_required else True
                     
                     # Final breakout definition
@@ -1742,7 +1742,7 @@ class TradingClient:
                     # 2. Conditional O=H Check
                     # Check if O=H is required (using the tolerance band flag as the user specified)
                     is_oh_required = self.account.pct_change_short_tolerance_band_enabled
-                    is_oh_met = (open_price >= high_price) # Strict O=H check (using >= for safety)
+                    is_oh_met = (open_price == high_price) # Strict O=H check (using >= for safety)
                     is_open_high_check_passed = is_oh_met if is_oh_required else True
                     
                     # Final breakdown definition
