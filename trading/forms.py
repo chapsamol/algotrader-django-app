@@ -188,7 +188,32 @@ class AlgoTradingSettingsForm(forms.ModelForm):
     intra_sector_filter_enabled = forms.BooleanField(required=False, label="Enable Intra-Sector Stock Selection")
     pct_change_long_tolerance_band_enabled = forms.BooleanField(required=False, label="Enable Long Tolerance (Open/Low)")
     pct_change_short_tolerance_band_enabled = forms.BooleanField(required=False, label="Enable Short Tolerance (Open/High)")
-
+    trading_start_time = forms.TimeField(
+            input_formats=TIME_INPUT_FORMATS,
+            widget=forms.TimeInput(format='%H:%M:%S', attrs={'class': 'form-control', 'type': 'time'}),
+            required=True
+        )
+    trading_end_time = forms.TimeField(
+            input_formats=TIME_INPUT_FORMATS,
+            widget=forms.TimeInput(format='%H:%M:%S', attrs={'class': 'form-control', 'type': 'time'}),
+            required=True
+        )
+    long_entry_start_time = forms.TimeField(
+            input_formats=TIME_INPUT_FORMATS,
+            widget=forms.TimeInput(format='%H:%M:%S', attrs={'class': 'form-control', 'type': 'time'}),
+            required=True
+        )
+    short_entry_start_time = forms.TimeField(
+            input_formats=TIME_INPUT_FORMATS,
+            widget=forms.TimeInput(format='%H:%M:%S', attrs={'class': 'form-control', 'type': 'time'}),
+            required=True
+        )
+    trade_entry_end_time = forms.TimeField(
+            input_formats=TIME_INPUT_FORMATS,
+            widget=forms.TimeInput(format='%H:%M:%S', attrs={'class': 'form-control', 'type': 'time'}),
+            required=False,
+            help_text="If set, no new entries will be placed after this time (overrides default end for new entries)."
+        )
 
     class Meta:
         model = Account
@@ -209,7 +234,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
 
             'pct_change_long_tolerance_band_enabled', 
             'pct_change_short_tolerance_band_enabled',
-            # NEW flags: open-high/low difference & day-high/low requirements
+             # NEW flags: open-high/low difference & day-high/low requirements
             'long_entry_requires_day_high_break',
             'short_entry_requires_day_low_break',
             'open_high_difference_threshold_enabled',
@@ -218,11 +243,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             # Existing Filters
             'use_sharia_compliant_stocks',
             'use_sector_filter', 'top_n_sectors',
-            'trading_start_time',
-             'trading_end_time', 
-             'long_entry_start_time', 
-             'short_entry_start_time',
-             'trade_entry_end_time',
+            'trading_start_time', 'trading_end_time', 'long_entry_start_time', 'short_entry_start_time','trade_entry_end_time',
             
             # Exit Settings
             'algotrading_target_percentage',
@@ -235,48 +256,14 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'pnl_exit_enabled', 'pnl_profit_target_percentage', 'pnl_stoploss_percentage', 'brokerage_points_per_trade',
         ]
         widgets = {
-            # Activation & capital
-            'is_algotrading_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'algotrading_capital': forms.NumberInput(attrs={'min': 100, 'step': 100, 'class': 'form-control'}),
-            'algotrading_target_percentage': forms.NumberInput(attrs={'step': 0.1, 'class': 'form-control'}),
-            'algotrading_stoploss_percentage': forms.NumberInput(attrs={'step': 0.1, 'class': 'form-control'}),
-            'algotrading_trailing_stoploss_long_percentage': forms.NumberInput(attrs={'step': 0.1, 'class': 'form-control'}),
-            'algotrading_trailing_stoploss_short_percentage': forms.NumberInput(attrs={'step': 0.1, 'class': 'form-control'}),
-            'enforce_full_order': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-
-            # limits & volume
-            'algotrading_volume': forms.NumberInput(attrs={'min': 0, 'class': 'form-control'}),
-            'volatility_threshold': forms.NumberInput(attrs={'step': 0.1, 'class': 'form-control'}),
-            'stock_price_start_range': forms.NumberInput(attrs={'step': 0.01, 'class': 'form-control'}),
-            'stock_price_end_range': forms.NumberInput(attrs={'step': 0.01, 'class': 'form-control'}),
-            'max_total_trades_per_day': forms.NumberInput(attrs={'min': 0, 'class': 'form-control'}),
-            'max_buy_trades_per_day': forms.NumberInput(attrs={'min': 0, 'class': 'form-control'}),
-            'max_sell_trades_per_day': forms.NumberInput(attrs={'min': 0, 'class': 'form-control'}),
-
-            # entry filters
-            'top_n_candidates': forms.NumberInput(attrs={'min': 1, 'class': 'form-control'}),
-            'gainer_change_threshold': forms.NumberInput(attrs={'step': 0.1, 'class': 'form-control'}),
-            'loser_change_threshold': forms.NumberInput(attrs={'step': 0.1, 'class': 'form-control'}),
-            'pct_change_long_tolerance_band_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'pct_change_short_tolerance_band_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'intra_sector_filter_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'max_breakout_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'use_sharia_compliant_stocks': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'use_sector_filter': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'top_n_sectors': forms.NumberInput(attrs={'min': 1, 'class': 'form-control'}),
-
-            # new open-high/low flags
-            'long_entry_requires_day_high_break': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'short_entry_requires_day_low_break': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'open_high_difference_threshold_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'open_low_difference_threshold_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'open_high_low_threshold_percentage': forms.NumberInput(attrs={'step': 0.1, 'class': 'form-control'}),
-
-            # timing (time widgets are overridden above)
-            'pnl_exit_enabled': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
-            'pnl_profit_target_percentage': forms.NumberInput(attrs={'step': 0.1, 'class': 'form-control'}),
-            'pnl_stoploss_percentage': forms.NumberInput(attrs={'step': 0.1, 'class': 'form-control'}),
-            'brokerage_points_per_trade': forms.NumberInput(attrs={'step': 1, 'class': 'form-control'}),
+            'is_algotrading_active': forms.CheckboxInput(attrs={'class': 'engine-toggle'}), 
+            'enforce_full_order': forms.CheckboxInput(attrs={'class': 'engine-toggle'}),
+            'trading_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'trading_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'long_entry_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'short_entry_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'stock_price_start_range': forms.NumberInput(attrs={'min': '10', 'step': '1'}),
+            'stock_price_end_range': forms.NumberInput(attrs={'min': '50', 'step': '1'}),
         }
         labels = {
             'algotrading_capital': 'Capital per Trade (₹)',
