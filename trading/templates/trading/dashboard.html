@@ -242,10 +242,37 @@
                                 </div>
                                 <div class="form-group checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div>
                                 <div class="form-group">{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div>
+                             <!-- NEW: Open->High / Open->Low difference checks -->
+                                <hr style="margin: 0.75rem 0;">
+                                <div style="font-weight:600; margin-bottom:0.5rem;">Open→High / Open→Low Filters</div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.long_open_high_difference_check_enabled }} {{ form.long_open_high_difference_check_enabled.label_tag }}
+                                </div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.short_open_low_difference_check_enabled }} {{ form.short_open_low_difference_check_enabled.label_tag }}
+                                </div>
+                                <div class="form-group">
+                                    {{ form.open_high_low_threshold_percentage.label_tag }} {{ form.open_high_low_threshold_percentage }}
+                                    <small class="form-text text-muted">Percentage threshold (e.g., 1.0 = 1%). If enabled, stocks already moved beyond this % from open will be skipped.</small>
+                                </div>
+
+                                <!-- NEW: Day high / day low enforcement toggles -->
+                                <hr style="margin: 0.75rem 0;">
+                                <div style="font-weight:600; margin-bottom:0.5rem;">Day High / Day Low Enforcement</div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.long_entry_requires_day_high_break }} {{ form.long_entry_requires_day_high_break.label_tag }}
+                                </div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.short_entry_requires_day_low_break }} {{ form.short_entry_requires_day_low_break.label_tag }}
+                                </div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Timing</legend>
                                 <div class="form-group">{{ form.trading_start_time.label_tag }} {{ form.trading_start_time }}</div>
                                 <div class="form-group">{{ form.trading_end_time.label_tag }} {{ form.trading_end_time }}</div>
+
+                                <!-- NEW: trade entry end time: if set, new entries stop after this time -->
+                                <div class="form-group">{{ form.trade_entry_end_time.label_tag }} {{ form.trade_entry_end_time }}</div>
+
                                 <div class="form-group">{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div>
                                 <div class="form-group">{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div>
                             </fieldset>

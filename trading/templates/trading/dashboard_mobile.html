@@ -218,19 +218,18 @@
                                 <div class="form-group">{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div>
                                 <div class="form-group">{{ form.max_sell_trades_per_day.label_tag }} {{ form.max_sell_trades_per_day }}</div>
                             </fieldset>
-                            <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
+                                                        <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
                                 <div class="form-group">{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div>
-                                <div class="form-group">{{ form.algotrading_volume.label_tag }} {{ form.algotrading_volume }}</div> <!-- NEW: Volume Setting -->
-                                <div class="form-group">{{ form.volatility_threshold.label_tag }} {{ form.volatility_threshold }}</div> <!-- NEW: Volatility Threshold Setting -->
+                                <div class="form-group">{{ form.algotrading_volume.label_tag }} {{ form.algotrading_volume }}</div>
+                                <div class="form-group">{{ form.volatility_threshold.label_tag }} {{ form.volatility_threshold }}</div>
 
                                 <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
                                 <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
-                                <!-- NEW: Tolerance Band Settings -->
+
                                 <div class="form-group checkbox-group">{{ form.pct_change_long_tolerance_band_enabled }} {{ form.pct_change_long_tolerance_band_enabled.label_tag }}</div>
                                 <div class="form-group checkbox-group">{{ form.pct_change_short_tolerance_band_enabled }} {{ form.pct_change_short_tolerance_band_enabled.label_tag }}</div>
                                 <div class="form-group checkbox-group">{{ form.intra_sector_filter_enabled }} {{ form.intra_sector_filter_enabled.label_tag }}</div>
                                 <div class="form-group checkbox-group">{{ form.max_breakout_enabled }} {{ form.max_breakout_enabled.label_tag }}</div>
-
 
                                 <div class="form-group checkbox-group">
                                     {{ form.use_sharia_compliant_stocks }} 
@@ -238,13 +237,31 @@
                                 </div>
                                 <div class="form-group checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div>
                                 <div class="form-group">{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div>
+
+                                <!-- NEW Mobile: Open->High / Open->Low -->
+                                <div class="form-divider" style="margin:0.5rem 0;"></div>
+                                <div class="form-group checkbox-group">{{ form.long_open_high_difference_check_enabled }} {{ form.long_open_high_difference_check_enabled.label_tag }}</div>
+                                <div class="form-group checkbox-group">{{ form.short_open_low_difference_check_enabled }} {{ form.short_open_low_difference_check_enabled.label_tag }}</div>
+                                <div class="form-group">{{ form.open_high_low_threshold_percentage.label_tag }} {{ form.open_high_low_threshold_percentage }}
+                                    <small class="form-text text-muted">Threshold percent for open→high / open→low checks.</small>
+                                </div>
+
+                                <div class="form-divider" style="margin:0.5rem 0;"></div>
+                                <div class="form-group checkbox-group">{{ form.long_entry_requires_day_high_break }} {{ form.long_entry_requires_day_high_break.label_tag }}</div>
+                                <div class="form-group checkbox-group">{{ form.short_entry_requires_day_low_break }} {{ form.short_entry_requires_day_low_break.label_tag }}</div>
                             </fieldset>
+
                             <fieldset class="algo-settings-fieldset"><legend>Timing</legend>
                                 <div class="form-group">{{ form.trading_start_time.label_tag }} {{ form.trading_start_time }}</div>
                                 <div class="form-group">{{ form.trading_end_time.label_tag }} {{ form.trading_end_time }}</div>
+
+                                <!-- NEW: Entry end time for mobile -->
+                                <div class="form-group">{{ form.trade_entry_end_time.label_tag }} {{ form.trade_entry_end_time }}</div>
+
                                 <div class="form-group">{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div>
                                 <div class="form-group">{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div>
                             </fieldset>
+
                             <fieldset class="algo-settings-fieldset"><legend>Stock Exit Strategy</legend>
                                 <div class="form-group">{{ form.algotrading_target_percentage.label_tag }} {{ form.algotrading_target_percentage }}</div>
                                 <div class="form-group">{{ form.algotrading_stoploss_percentage.label_tag }} {{ form.algotrading_stoploss_percentage }}</div>
