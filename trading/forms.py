@@ -188,32 +188,12 @@ class AlgoTradingSettingsForm(forms.ModelForm):
     intra_sector_filter_enabled = forms.BooleanField(required=False, label="Enable Intra-Sector Stock Selection")
     pct_change_long_tolerance_band_enabled = forms.BooleanField(required=False, label="Enable Long Tolerance (Open/Low)")
     pct_change_short_tolerance_band_enabled = forms.BooleanField(required=False, label="Enable Short Tolerance (Open/High)")
-    trading_start_time = forms.TimeField(
-            input_formats=TIME_INPUT_FORMATS,
-            widget=forms.TimeInput(format='%H:%M:%S', attrs={'class': 'form-control', 'type': 'time'}),
-            required=True
-        )
-    trading_end_time = forms.TimeField(
-            input_formats=TIME_INPUT_FORMATS,
-            widget=forms.TimeInput(format='%H:%M:%S', attrs={'class': 'form-control', 'type': 'time'}),
-            required=True
-        )
-    long_entry_start_time = forms.TimeField(
-            input_formats=TIME_INPUT_FORMATS,
-            widget=forms.TimeInput(format='%H:%M:%S', attrs={'class': 'form-control', 'type': 'time'}),
-            required=True
-        )
-    short_entry_start_time = forms.TimeField(
-            input_formats=TIME_INPUT_FORMATS,
-            widget=forms.TimeInput(format='%H:%M:%S', attrs={'class': 'form-control', 'type': 'time'}),
-            required=True
-        )
-    trade_entry_end_time = forms.TimeField(
-            input_formats=TIME_INPUT_FORMATS,
-            widget=forms.TimeInput(format='%H:%M:%S', attrs={'class': 'form-control', 'type': 'time'}),
-            required=False,
-            help_text="If set, no new entries will be placed after this time (overrides default end for new entries)."
-        )
+    max_breakout_enabled = forms.BooleanField(required=False, label="Enable Max Breakout Filter")
+    long_entry_requires_day_high_break = forms.BooleanField(required=False, label="Require Day-High Break for Long Entry")
+    short_entry_requires_day_low_break = forms.BooleanField(required=False, label="Require Day-Low Break for Short Entry")
+    open_high_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-High Difference Filter")
+    open_low_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-Low Difference Filter")
+
 
     class Meta:
         model = Account
@@ -264,6 +244,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'short_entry_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'stock_price_start_range': forms.NumberInput(attrs={'min': '10', 'step': '1'}),
             'stock_price_end_range': forms.NumberInput(attrs={'min': '50', 'step': '1'}),
+            'trade_entry_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
         }
         labels = {
             'algotrading_capital': 'Capital per Trade (₹)',
