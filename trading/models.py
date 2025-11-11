@@ -477,7 +477,7 @@ class AlgoTrade(models.Model):
     entry_price = models.FloatField()
     exit_price = models.FloatField(null=True, blank=True)
     status = models.CharField(max_length=20, default='PENDING_ENTRY',db_index=True)
-    entry_order_id = models.CharField(max_length=50,db_index=True)
+    entry_order_id = models.CharField(max_length=50,null=True, blank=True,db_index=True)
     exit_order_id = models.CharField(max_length=50, null=True, blank=True,db_index=True)
     trade_type = models.CharField(max_length=10, default='CASH',db_index=True) 
     strategy = models.CharField(max_length=50, default='', db_index=True, help_text="Trading strategy (e.g., 'RETEST_BREAKOUT')")
