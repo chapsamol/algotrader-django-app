@@ -1552,10 +1552,10 @@ class TradingClient:
                     is_open_low_check_passed = is_ol_met if is_ol_required else True
 
                     # 3. Optional Open->High difference check:
-                    if long_open_high_check_enabled and open_price and high_price:
+                    if long_open_high_check_enabled and low_price and high_price:
                         # percent from open to high
                         try:
-                            percent_open_to_high = ((high_price - open_price) / open_price) * 100.0
+                            percent_open_to_high = ((high_price - low_price) / low_price) * 100.0
                         except Exception:
                             percent_open_to_high = 0.0
                         if percent_open_to_high >= open_high_low_threshold:
@@ -1688,9 +1688,9 @@ class TradingClient:
                     is_open_high_check_passed = is_oh_met if is_oh_required else True
 
                     # 3. Optional Open->Low difference check:
-                    if short_open_low_check_enabled and open_price and low_price:
+                    if short_open_low_check_enabled and high_price and low_price:
                         try:
-                            percent_open_to_low = ((open_price - low_price) / open_price) * 100.0
+                            percent_open_to_low = ((high_price - low_price) / high_price) * 100.0
                         except Exception:
                             percent_open_to_low = 0.0
                         if percent_open_to_low >= open_high_low_threshold:

@@ -191,8 +191,8 @@ class AlgoTradingSettingsForm(forms.ModelForm):
     max_breakout_enabled = forms.BooleanField(required=False, label="Enable Max Breakout Filter")
     long_entry_requires_day_high_break = forms.BooleanField(required=False, label="Require Day-High Break for Long Entry")
     short_entry_requires_day_low_break = forms.BooleanField(required=False, label="Require Day-Low Break for Short Entry")
-    open_high_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-High Difference Filter")
-    open_low_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-Low Difference Filter")
+    # open_high_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-High Difference Filter")
+    # open_low_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-Low Difference Filter")
 
 
     class Meta:
@@ -245,6 +245,8 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'stock_price_start_range': forms.NumberInput(attrs={'min': '10', 'step': '1'}),
             'stock_price_end_range': forms.NumberInput(attrs={'min': '50', 'step': '1'}),
             'trade_entry_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'open_high_difference_threshold_enabled': forms.CheckboxInput(),
+            'open_low_difference_threshold_enabled': forms.CheckboxInput(),
         }
         labels = {
             'algotrading_capital': 'Capital per Trade (₹)',
