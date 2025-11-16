@@ -191,8 +191,8 @@ class AlgoTradingSettingsForm(forms.ModelForm):
     max_breakout_enabled = forms.BooleanField(required=False, label="Enable Max Breakout Filter")
     long_entry_requires_day_high_break = forms.BooleanField(required=False, label="Require Day-High Break for Long Entry")
     short_entry_requires_day_low_break = forms.BooleanField(required=False, label="Require Day-Low Break for Short Entry")
-    # open_high_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-High Difference Filter")
-    # open_low_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-Low Difference Filter")
+    open_high_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-High Difference Filter")
+    open_low_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-Low Difference Filter")
 
 
     class Meta:
