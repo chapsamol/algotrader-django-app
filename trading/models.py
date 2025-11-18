@@ -316,6 +316,30 @@ class Account(models.Model):
             verbose_name="Open–High/Low Threshold (%)",
             help_text="Used when open_high/low difference filters are enabled. Example: 1.0 for 1%."
         )
+    # --- NEW FEATURE 1: COST SL SETTINGS ---
+    cost_sl_enabled = models.BooleanField(
+        default=False, 
+        verbose_name="Enable Cost SL (Breakeven)",
+        help_text="If enabled, SL moves to entry price once the stock moves in favor by X%."
+    )
+    cost_sl_trigger_percentage = models.FloatField(
+        default=0.5, 
+        verbose_name="Cost SL Trigger (%)",
+        help_text="Percentage movement required to ARM the Cost SL."
+    )
+
+    # --- NEW FEATURE 2: MONEY POWER FILTER ---
+    money_power_filter_enabled = models.BooleanField(
+        default=False, 
+        verbose_name="Enable Money Power Filter",
+        help_text="If enabled, entry is only taken if (Volume * LTP) > Threshold."
+    )
+    money_power_threshold = models.PositiveBigIntegerField(
+        default=10000000, 
+        verbose_name="Money Power Threshold (₹)",
+        help_text="Minimum value of (Volume * Price) required for entry."
+    )
+
     # ------------------------------------------------------------------ #
 
     # Timing

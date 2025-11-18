@@ -220,6 +220,14 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'open_high_difference_threshold_enabled',
             'open_low_difference_threshold_enabled',
             'open_high_low_threshold_percentage',
+            # --- ADDED COST SL FIELDS ---
+            'cost_sl_enabled',
+            'cost_sl_trigger_percentage',
+
+            # --- ADDED MONEY POWER FIELDS ---
+            'money_power_filter_enabled',
+            'money_power_threshold',
+
             # Existing Filters
             'use_sharia_compliant_stocks',
             'use_sector_filter', 'top_n_sectors',
@@ -238,6 +246,9 @@ class AlgoTradingSettingsForm(forms.ModelForm):
         widgets = {
             'is_algotrading_active': forms.CheckboxInput(attrs={'class': 'engine-toggle'}), 
             'enforce_full_order': forms.CheckboxInput(attrs={'class': 'engine-toggle'}),
+            'cost_sl_enabled': forms.CheckboxInput(attrs={'class': 'engine-toggle'}),
+            'money_power_filter_enabled': forms.CheckboxInput(attrs={'class': 'engine-toggle'}),
+
             'trading_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'trading_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'long_entry_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
@@ -247,6 +258,8 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'trade_entry_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'open_high_difference_threshold_enabled': forms.CheckboxInput(),
             'open_low_difference_threshold_enabled': forms.CheckboxInput(),
+            'money_power_threshold': forms.NumberInput(attrs={'min': '100000', 'step': '100000'}),
+
         }
         labels = {
             'algotrading_capital': 'Capital per Trade (₹)',
@@ -268,6 +281,9 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'pnl_profit_target_percentage': 'Daily Profit Target (%)',
             'pnl_stoploss_percentage': 'Daily Stop Loss (%)',
             'brokerage_points_per_trade': 'Brokerage per Trade (₹)',
+            'money_power_threshold': 'Money Power Threshold (Volume * Price)',
+            'cost_sl_trigger_percentage': 'Cost SL Trigger (%)',
+        
         }
 
     def clean(self):

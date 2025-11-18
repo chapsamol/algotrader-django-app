@@ -1545,7 +1545,9 @@ class TradingClient:
                     
                     # 1. Volume Check (Customized)
                     meets_volume_condition = volume >= self.account.algotrading_volume
-                    
+                    money_power = volume * ltp
+                    mp_threshold = getattr(self.account, 'money_power_threshold', 0)
+                    meets_money_power_condition = money_power >= mp_threshold
                     # 2. Conditional O=L Check
                     is_ol_required = self.account.pct_change_long_tolerance_band_enabled
                     is_ol_met = (open_price == low_price)
@@ -1592,7 +1594,7 @@ class TradingClient:
                         logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (LTP {ltp:.2f} not in range [{self.account.stock_price_start_range}, {self.account.stock_price_end_range}])")
                         continue
 
-                    if is_breakout and meets_volume_condition and meets_pct_condition and meets_volatility_condition and meets_price_condition:
+                    if is_breakout and meets_money_power_condition and meets_volume_condition and meets_pct_condition and meets_volatility_condition and meets_price_condition:
                         logger.info(f"ALGO ({self.account.user.username}): BUY for {symbol} triggered.")
                         limits = circuit_limits.get(symbol)
                         if limits and ltp >= limits.get('upper', float('inf')):
@@ -1681,7 +1683,9 @@ class TradingClient:
                     
                     # 1. Volume Check (Customized)
                     meets_volume_condition = volume >= self.account.algotrading_volume
-                    
+                    money_power = volume * ltp
+                    mp_threshold = getattr(self.account, 'money_power_threshold', 0)
+                    meets_money_power_condition = money_power >= mp_threshold
                     # 2. Conditional O=H Check
                     is_oh_required = self.account.pct_change_short_tolerance_band_enabled
                     is_oh_met = (open_price == high_price)
@@ -1733,7 +1737,7 @@ class TradingClient:
                         logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (LTP {ltp:.2f} not in range [{self.account.stock_price_start_range}, {self.account.stock_price_end_range}])")
                         continue
 
-                    if is_breakdown and meets_volume_condition and meets_pct_condition and meets_volatility_condition and meets_price_condition and meets_fno_condition:
+                    if is_breakdown and meets_money_power_condition and meets_volume_condition and meets_pct_condition and meets_volatility_condition and meets_price_condition and meets_fno_condition:
                         logger.info(f"ALGO ({self.account.user.username}): SELL for {symbol} triggered.")
                         limits = circuit_limits.get(symbol)
                         if limits and ltp <= limits.get('lower', -float('inf')):
@@ -2060,41 +2064,101 @@ class TradingClient:
             for trade in list(self.open_trades.values()):
                 self.exit_trade(trade, "Daily P&L Limit")
 
+    # def monitor_stock_exit(self, trade, stock_data):
+    #     try:
+    #         stock_ltp = stock_data.get('ltp')
+    #         day_high = stock_data.get('high')
+    #         day_low = stock_data.get('low')
+
+    #         if trade.transaction_type == 'BUY':
+    #             trade.high_water_mark = max(trade.high_water_mark or stock_ltp, stock_ltp)
+    #             target = trade.entry_price * (1 + self.account.algotrading_target_percentage / 100)
+    #             stop_loss = trade.entry_price * (1 - self.account.algotrading_stoploss_percentage / 100)
+    #             trailing_sl = trade.high_water_mark * (1 - self.account.algotrading_trailing_stoploss_long_percentage / 100)
+
+    #             if stock_ltp <= day_low:
+    #                 self.exit_trade(trade, "Day Low Break (Stock)")
+    #                 return
+
+    #             if stock_ltp >= target: self.exit_trade(trade, "Stock Target Hit")
+    #             elif stock_ltp <= stop_loss: self.exit_trade(trade, "Stock Stop Loss Hit")
+    #             elif stock_ltp <= trailing_sl: self.exit_trade(trade, "Stock Trailing SL Hit")
+    #         else:
+    #             trade.low_water_mark = min(trade.low_water_mark or stock_ltp, stock_ltp)
+    #             target = trade.entry_price * (1 - self.account.algotrading_target_percentage / 100)
+    #             stop_loss = trade.entry_price * (1 + self.account.algotrading_stoploss_percentage / 100)
+    #             trailing_sl = trade.low_water_mark * (1 + self.account.algotrading_trailing_stoploss_short_percentage / 100)
+
+    #             if stock_ltp >= day_high:
+    #                 self.exit_trade(trade, "Day High Break (Stock)")
+    #                 return
+
+    #             if stock_ltp <= target: self.exit_trade(trade, "Stock Target Hit")
+    #             elif stock_ltp >= stop_loss: self.exit_trade(trade, "Stock Stop Loss Hit")
+    #             elif stock_ltp >= trailing_sl: self.exit_trade(trade, "Stock Trailing SL Hit")
+    #     except Exception as e:
+    #         logger.error(f"ALGO ({self.account.user.username}): Error in monitor_stock_exit for {trade.symbol}: {e}", exc_info=True)
     def monitor_stock_exit(self, trade, stock_data):
         try:
             stock_ltp = stock_data.get('ltp')
-            day_high = stock_data.get('high')
-            day_low = stock_data.get('low')
+            
+            # --- COST SL LOGIC ---
+            # Check if Cost SL is enabled in Account
+            cost_sl_enabled = getattr(self.account, 'cost_sl_enabled', False)
+            cost_sl_trigger_pct = getattr(self.account, 'cost_sl_trigger_percentage', 0.5)
+            
+            # 1. Arming Logic: Check if price moved enough to Activate Cost SL
+            if cost_sl_enabled and not getattr(trade, 'cost_sl_armed', False):
+                if trade.transaction_type == 'BUY':
+                    trigger_price = trade.entry_price * (1 + cost_sl_trigger_pct / 100)
+                    if stock_ltp >= trigger_price:
+                        trade.cost_sl_armed = True
+                        trade.save(update_fields=['cost_sl_armed'])
+                        logger.info(f"ALGO ({self.account.user.username}): Cost SL ARMED for {trade.symbol} (LTP {stock_ltp} >= Trigger {trigger_price:.2f})")
+                else: # SELL
+                    trigger_price = trade.entry_price * (1 - cost_sl_trigger_pct / 100)
+                    if stock_ltp <= trigger_price:
+                        trade.cost_sl_armed = True
+                        trade.save(update_fields=['cost_sl_armed'])
+                        logger.info(f"ALGO ({self.account.user.username}): Cost SL ARMED for {trade.symbol} (LTP {stock_ltp} <= Trigger {trigger_price:.2f})")
 
+            # 2. Execution Logic: If Armed, check if price hit Entry (Breakeven)
+            if cost_sl_enabled and getattr(trade, 'cost_sl_armed', False):
+                if trade.transaction_type == 'BUY':
+                    # If price reverses to (or below) entry price
+                    if stock_ltp <= trade.entry_price:
+                        self.exit_trade(trade, "Cost SL Hit (Breakeven)")
+                        return
+                else: # SELL
+                    # If price reverses to (or above) entry price
+                    if stock_ltp >= trade.entry_price:
+                        self.exit_trade(trade, "Cost SL Hit (Breakeven)")
+                        return
+            # --- END COST SL LOGIC ---
+
+            # Standard Target/SL Logic
             if trade.transaction_type == 'BUY':
                 trade.high_water_mark = max(trade.high_water_mark or stock_ltp, stock_ltp)
                 target = trade.entry_price * (1 + self.account.algotrading_target_percentage / 100)
                 stop_loss = trade.entry_price * (1 - self.account.algotrading_stoploss_percentage / 100)
                 trailing_sl = trade.high_water_mark * (1 - self.account.algotrading_trailing_stoploss_long_percentage / 100)
-
-                if stock_ltp <= day_low:
-                    self.exit_trade(trade, "Day Low Break (Stock)")
-                    return
-
-                if stock_ltp >= target: self.exit_trade(trade, "Stock Target Hit")
-                elif stock_ltp <= stop_loss: self.exit_trade(trade, "Stock Stop Loss Hit")
-                elif stock_ltp <= trailing_sl: self.exit_trade(trade, "Stock Trailing SL Hit")
+                
+                if stock_ltp <= stock_data.get('low'): self.exit_trade(trade, "Day Low Break")
+                elif stock_ltp >= target: self.exit_trade(trade, "Target Hit")
+                elif stock_ltp <= stop_loss: self.exit_trade(trade, "Stop Loss Hit")
+                elif stock_ltp <= trailing_sl: self.exit_trade(trade, "Trailing SL Hit")
             else:
                 trade.low_water_mark = min(trade.low_water_mark or stock_ltp, stock_ltp)
                 target = trade.entry_price * (1 - self.account.algotrading_target_percentage / 100)
                 stop_loss = trade.entry_price * (1 + self.account.algotrading_stoploss_percentage / 100)
                 trailing_sl = trade.low_water_mark * (1 + self.account.algotrading_trailing_stoploss_short_percentage / 100)
 
-                if stock_ltp >= day_high:
-                    self.exit_trade(trade, "Day High Break (Stock)")
-                    return
-
-                if stock_ltp <= target: self.exit_trade(trade, "Stock Target Hit")
-                elif stock_ltp >= stop_loss: self.exit_trade(trade, "Stock Stop Loss Hit")
-                elif stock_ltp >= trailing_sl: self.exit_trade(trade, "Stock Trailing SL Hit")
+                if stock_ltp >= stock_data.get('high'): self.exit_trade(trade, "Day High Break")
+                elif stock_ltp <= target: self.exit_trade(trade, "Target Hit")
+                elif stock_ltp >= stop_loss: self.exit_trade(trade, "Stop Loss Hit")
+                elif stock_ltp >= trailing_sl: self.exit_trade(trade, "Trailing SL Hit")
         except Exception as e:
-            logger.error(f"ALGO ({self.account.user.username}): Error in monitor_stock_exit for {trade.symbol}: {e}", exc_info=True)
-
+            logger.error(f"ALGO: Error in monitor_stock_exit: {e}")
     def monitor_index_exit(self, trade, index_ltp):
         try:
             if trade.transaction_type == 'BUY':

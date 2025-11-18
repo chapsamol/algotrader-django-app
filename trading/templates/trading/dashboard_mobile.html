@@ -225,7 +225,17 @@
 
                                 <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
                                 <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
-
+                                <!-- --- NEW: Money Power Filter (Volume * Price) --- -->
+                                <div class="form-divider" style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);"></div>
+                                <div style="font-weight:600; margin-bottom:0.5rem; color: var(--accent-blue); font-size: 0.9rem;">Money Power (Vol × Price)</div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.money_power_filter_enabled }} {{ form.money_power_filter_enabled.label_tag }}
+                                </div>
+                                <div class="form-group">
+                                    {{ form.money_power_threshold.label_tag }} {{ form.money_power_threshold }}
+                                </div>
+                                <div class="form-divider" style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);"></div>
+                                <!-- -------------------------------------------- -->
                                 <div class="form-group checkbox-group">{{ form.pct_change_long_tolerance_band_enabled }} {{ form.pct_change_long_tolerance_band_enabled.label_tag }}</div>
                                 <div class="form-group checkbox-group">{{ form.pct_change_short_tolerance_band_enabled }} {{ form.pct_change_short_tolerance_band_enabled.label_tag }}</div>
                                 <div class="form-group checkbox-group">{{ form.intra_sector_filter_enabled }} {{ form.intra_sector_filter_enabled.label_tag }}</div>
@@ -267,6 +277,18 @@
                                 <div class="form-group">{{ form.algotrading_stoploss_percentage.label_tag }} {{ form.algotrading_stoploss_percentage }}</div>
                                 <div class="form-group">{{ form.algotrading_trailing_stoploss_long_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_long_percentage }}</div>
                                 <div class="form-group">{{ form.algotrading_trailing_stoploss_short_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_short_percentage }}</div>
+                                <!-- --- NEW: COST SL (Breakeven) --- -->
+                                <div class="form-divider" style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);"></div>
+                                <div style="font-weight:600; margin-bottom:0.5rem; color: var(--accent-blue); font-size: 0.9rem;">Cost SL (Breakeven)</div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.cost_sl_enabled }} {{ form.cost_sl_enabled.label_tag }}
+                                </div>
+                                <div class="form-group">
+                                    {{ form.cost_sl_trigger_percentage.label_tag }} {{ form.cost_sl_trigger_percentage }}
+                                    <small class="form-text text-muted">Percentage move to arm Cost SL.</small>
+                                </div>
+                                <div class="form-divider" style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);"></div>
+                                <!-- ----------------------------- -->
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Index Exit Strategy</legend>
                                 <div class="form-group checkbox-group">{{ form.use_index_exit }} {{ form.use_index_exit.label_tag }}</div>
