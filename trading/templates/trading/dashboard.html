@@ -340,7 +340,7 @@
                 </details>
                 <!-- --- NEW: CASH BREAKOUT (1-MIN) SETTINGS --- -->
                 <details style="margin-top: 1rem;">
-                    <summary style="font-family: var(--font-primary); font-weight: 600; color: var(--accent-purple);">Cash Breakout (1-Min) Settings</summary>
+                    <summary style="font-family: var(--font-primary); font-weight: 600; color: var(--accent-purple);">Cash Breakout (1-hour breakout) Settings</summary>
                     <!-- Note: Ensure 'update_cash_breakout_settings' exists in your URLs/Views -->
                     <form class="ajax-form" action="{% url 'update_cash_breakout_settings' account.id %}" method="POST" data-feedback-id="feedback-cash-breakout-{{ account.id }}" style="margin-top: 1rem;">
                         {% csrf_token %}
@@ -356,7 +356,7 @@
                                 </div>
                                 <div class="form-group">
                                     {{ form.breakout_per_trade_sl_amount.label_tag }} {{ form.breakout_per_trade_sl_amount }}
-                                    <small class="form-text text-muted">Maximum loss (₹) allowed per trade. Used to calculate quantity.</small>
+                                    <small class="form-text text-muted">Maximum loss (₹) allowed per trade.</small>
                                 </div>
                                 <div class="form-group">
                                     {{ form.breakout_max_total_trades.label_tag }} {{ form.breakout_max_total_trades }}
@@ -366,7 +366,7 @@
                             <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
                                 <div class="form-group">
                                     {{ form.breakout_volume_price_threshold.label_tag }} {{ form.breakout_volume_price_threshold }}
-                                    <small class="form-text text-muted">Minimum "Money Power" (Volume * Price) to accept entry.</small>
+                                    <small class="form-text text-muted">Minimum Money Power to accept entry.</small>
                                 </div>
                                 <div class="form-group">
                                     {{ form.breakout_top_n_sectors.label_tag }} {{ form.breakout_top_n_sectors }}
