@@ -295,7 +295,32 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             raise forms.ValidationError("Start price must be less than end price")
         
         return cleaned_data   
-
+# --- NEW: Cash Breakout Settings Form ---
+class CashBreakoutSettingsForm(forms.ModelForm):
+    class Meta:
+        model = Account
+        fields = [
+            'is_breakout_cash_active',
+            'breakout_max_total_trades',
+            'breakout_per_trade_sl_amount',
+            'breakout_volume_price_threshold',
+            'breakout_top_n_sectors',
+            'breakout_start_time',
+            'breakout_entry_end_time',
+            'breakout_end_time'
+        ]
+        widgets = {
+            'is_breakout_cash_active': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'breakout_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'breakout_entry_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'breakout_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'breakout_volume_price_threshold': forms.NumberInput(attrs={'min': '1000000', 'step': '1000000'}),
+        }
+        labels = {
+            'breakout_per_trade_sl_amount': "Risk Amount per Trade (₹)",
+            'breakout_volume_price_threshold': "Min Money Power (Vol x Price)",
+            'breakout_entry_end_time': "No New Entry After"
+        }
 class OptionsTradingSettingsForm(forms.ModelForm):
     """
     A form for users to configure their live options trading settings.

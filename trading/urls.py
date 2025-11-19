@@ -58,6 +58,8 @@ urlpatterns = [
     path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
     # --- NEW: URL for updating options settings ---
     path('update_options_trading_settings/<int:account_id>/', views.update_options_trading_settings, name='update_options_trading_settings'),
+    path('update_cash_breakout_settings/<int:account_id>/', views.update_cash_breakout_settings, name='update_cash_breakout_settings'),
+
     # --- NEW: URL for updating retest breakout settings ---
     path('update_retest_settings/<int:account_id>/', views.update_retest_settings, name='update_retest_settings'),
     path('update_btst_settings/<int:account_id>/', views.update_btst_settings, name='update_btst_settings'),

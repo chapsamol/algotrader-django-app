@@ -338,7 +338,58 @@
                         {% endwith %}
                     </form>
                 </details>
+                <!-- --- NEW: CASH BREAKOUT (1-MIN) SETTINGS --- -->
+                <details style="margin-top: 1rem;">
+                    <summary style="font-family: var(--font-primary); font-weight: 600; color: var(--accent-purple);">Cash Breakout (1-Min) Settings</summary>
+                    <!-- Note: Ensure 'update_cash_breakout_settings' exists in your URLs/Views -->
+                    <form class="ajax-form" action="{% url 'update_cash_breakout_settings' account.id %}" method="POST" data-feedback-id="feedback-cash-breakout-{{ account.id }}" style="margin-top: 1rem;">
+                        {% csrf_token %}
+                        {% with form=account_cash_breakout_forms|get_item:account.id %}
+                        <div class="algo-settings-form">
+                            <fieldset class="algo-settings-fieldset"><legend>Activation & Risk</legend>
+                                <div class="form-group checkbox-group">
+                                    {{ form.is_breakout_cash_active.label_tag }}
+                                    <label class="switch">
+                                        {{ form.is_breakout_cash_active }}
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <div class="form-group">
+                                    {{ form.breakout_per_trade_sl_amount.label_tag }} {{ form.breakout_per_trade_sl_amount }}
+                                    <small class="form-text text-muted">Maximum loss (₹) allowed per trade. Used to calculate quantity.</small>
+                                </div>
+                                <div class="form-group">
+                                    {{ form.breakout_max_total_trades.label_tag }} {{ form.breakout_max_total_trades }}
+                                </div>
+                            </fieldset>
 
+                            <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
+                                <div class="form-group">
+                                    {{ form.breakout_volume_price_threshold.label_tag }} {{ form.breakout_volume_price_threshold }}
+                                    <small class="form-text text-muted">Minimum "Money Power" (Volume * Price) to accept entry.</small>
+                                </div>
+                                <div class="form-group">
+                                    {{ form.breakout_top_n_sectors.label_tag }} {{ form.breakout_top_n_sectors }}
+                                    <small class="form-text text-muted">0 = Disabled. Otherwise, checks top N sectors.</small>
+                                </div>
+                            </fieldset>
+
+                            <fieldset class="algo-settings-fieldset"><legend>Timing</legend>
+                                <div class="form-group">{{ form.breakout_start_time.label_tag }} {{ form.breakout_start_time }}</div>
+                                <div class="form-group">
+                                    {{ form.breakout_entry_end_time.label_tag }} {{ form.breakout_entry_end_time }}
+                                    <small class="form-text text-muted">No new trades taken after this time.</small>
+                                </div>
+                                <div class="form-group">{{ form.breakout_end_time.label_tag }} {{ form.breakout_end_time }}</div>
+                            </fieldset>
+                        </div>
+                        <div style="margin-top: 1.5rem; text-align: right;">
+                            <button type="submit" class="btn btn-primary" style="background-color: var(--accent-purple); border-color: var(--accent-purple);">Save Breakout Settings</button>
+                        </div>
+                        <div id="feedback-cash-breakout-{{ account.id }}" class="feedback-message"></div>
+                        {% endwith %}
+                    </form>
+                </details>
                 <details style="margin-top: 1rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Options Trading Settings</summary>
                     <!-- FIX: Added ajax-form class and data-feedback-id attribute -->

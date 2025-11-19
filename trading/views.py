@@ -42,7 +42,7 @@ from django.shortcuts import render, get_object_or_404, redirect
 
 from .models import (
     Account, User, Trade, SimulationTrade, LicenseKey, AlgoTrade, ClassRecording,
-    LiveTrackedTrade, UserBatch, BTSTTrade, CandleStick, UserProfile, ChartinkStrategy,BTSTLog,BTSTWatchlist,Course
+    LiveTrackedTrade, UserBatch, BTSTTrade, CandleStick, UserProfile, ChartinkStrategy,BTSTLog,BTSTWatchlist,Course,CashBreakoutTrade
 )
 from .utils import (
     is_market_open, get_kite, get_strike_step, send_telegram_message,
@@ -54,7 +54,7 @@ from .forms import (
     CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form,
     ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm,
     CustomSetPasswordForm, OptionsTradingSettingsForm, RetestBreakoutSettingsForm,
-    BTSTSettingsForm, ChartinkStrategyForm, CustomAlgoInquiryForm
+    BTSTSettingsForm, ChartinkStrategyForm, CustomAlgoInquiryForm,CashBreakoutSettingsForm
 )
 from . import simulation
 import base64
@@ -472,7 +472,8 @@ def dashboard(request):
     account_options_forms = {account.id: OptionsTradingSettingsForm(instance=account, prefix=f"options-{account.id}") for account in accounts}
     account_retest_forms = {account.id: RetestBreakoutSettingsForm(instance=account, prefix=f"retest-{account.id}") for account in accounts}
     account_btst_forms = {account.id: BTSTSettingsForm(instance=account, prefix=f"btst-{account.id}") for account in accounts}
-    
+    account_cash_breakout_forms = {account.id: CashBreakoutSettingsForm(instance=account, prefix=f"cb-{account.id}") for account in accounts}
+
     is_on_trial = False
     has_active_subscription = False
     if primary_account and not request.user.is_superuser:
@@ -504,6 +505,8 @@ def dashboard(request):
         'account_options_forms': account_options_forms,
         'account_retest_forms': account_retest_forms,
         'account_btst_forms': account_btst_forms,
+        'account_cash_breakout_forms': account_cash_breakout_forms,
+
         'show_morning_prompt': show_morning_prompt,
         'primary_account': primary_account,
         'market_open': is_market_open(),
@@ -723,6 +726,19 @@ def update_options_trading_settings(request, account_id):
     if form.is_valid():
         form.save()
         messages.success(request, "Settings updated.")
+    return redirect('dashboard')
+@login_required
+@require_POST
+def update_cash_breakout_settings(request, account_id):
+    account = get_object_or_404(Account, id=account_id, user=request.user)
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return _handle_ajax_form(request, CashBreakoutSettingsForm, account, prefix=f"cb-{account.id}")
+    form = CashBreakoutSettingsForm(request.POST, instance=account, prefix=f"cb-{account.id}")
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Cash Breakout settings updated.")
+    else:
+        messages.error(request, "Invalid data for Cash Breakout settings.")
     return redirect('dashboard')
 
 @login_required
