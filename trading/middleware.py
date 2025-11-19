@@ -314,6 +314,7 @@ class SubscriptionCheckMiddleware:
             '/update_options_trading_settings/',
             '/update_retest_settings/',
             '/update_btst_settings/',
+            '/update_cash_breakout_settings/',
             '/place_order/cash/',
             '/place_order/option/',
             '/place_basket_order/',
