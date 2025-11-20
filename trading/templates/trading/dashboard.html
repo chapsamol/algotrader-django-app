@@ -265,7 +265,18 @@
                                     {{ form.open_high_low_threshold_percentage.label_tag }} {{ form.open_high_low_threshold_percentage }}
                                     <small class="form-text text-muted">Percentage threshold (e.g., 1.0 = 1%). If enabled, stocks already moved beyond this % from open will be skipped.</small>
                                 </div>
-
+                                <!-- NEW: Day high / day low enforcement toggles -->
+                                <hr style="margin: 0.75rem 0;">
+                                <div style="font-weight:600; margin-bottom:0.5rem;">Price Break Enforcement & Preference</div>
+                                    
+                                <!-- **NEW ENTRY PREFERENCE FLAGS** -->
+                                <div class="form-group checkbox-group">
+                                    {{ form.pdh_break_entry_enabled }} {{ form.pdh_break_entry_enabled.label_tag }}
+                                </div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.pdl_break_entry_enabled }} {{ form.pdl_break_entry_enabled.label_tag }}
+                                </div>
+                                
                                 <!-- NEW: Day high / day low enforcement toggles -->
                                 <hr style="margin: 0.75rem 0;">
                                 <div style="font-weight:600; margin-bottom:0.5rem;">Day High / Day Low Enforcement</div>

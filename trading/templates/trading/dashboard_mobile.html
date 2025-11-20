@@ -255,7 +255,13 @@
                                 <div class="form-group">{{ form.open_high_low_threshold_percentage.label_tag }} {{ form.open_high_low_threshold_percentage }}
                                     <small class="form-text text-muted">Threshold percent for open→high / open→low checks.</small>
                                 </div>
+                                    <!-- NEW: Day high / day low enforcement toggles -->
+                                <div class="form-divider" style="margin: 0.75rem 0;"></div>
+                                <div style="font-weight:600; margin-bottom:0.5rem; font-size: 0.9rem;">Price Break Enforcement & Preference</div>
 
+                                <!-- **NEW ENTRY PREFERENCE FLAGS (PDH/PDL OR Logic)** -->
+                                <div class="form-group checkbox-group">{{ form.pdh_break_entry_enabled }} {{ form.pdh_break_entry_enabled.label_tag }}</div>
+                                <div class="form-group checkbox-group">{{ form.pdl_break_entry_enabled }} {{ form.pdl_break_entry_enabled.label_tag }}</div>
                                 <div class="form-divider" style="margin:0.5rem 0;"></div>
                                 <div class="form-group checkbox-group">{{ form.long_entry_requires_day_high_break }} {{ form.long_entry_requires_day_high_break.label_tag }}</div>
                                 <div class="form-group checkbox-group">{{ form.short_entry_requires_day_low_break }} {{ form.short_entry_requires_day_low_break.label_tag }}</div>

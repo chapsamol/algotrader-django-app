@@ -193,7 +193,9 @@ class AlgoTradingSettingsForm(forms.ModelForm):
     short_entry_requires_day_low_break = forms.BooleanField(required=False, label="Require Day-Low Break for Short Entry")
     open_high_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-High Difference Filter")
     open_low_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-Low Difference Filter")
-
+    # NEW Entry Preference Flags (from models.py update)
+    pdh_break_entry_enabled = forms.BooleanField(required=False, label="Enable PDH Break OR Logic (Long Entry)")
+    pdl_break_entry_enabled = forms.BooleanField(required=False, label="Enable PDL Break OR Logic (Short Entry)")
 
     class Meta:
         model = Account
@@ -223,7 +225,9 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             # --- ADDED COST SL FIELDS ---
             'cost_sl_enabled',
             'cost_sl_trigger_percentage',
-
+            # OR Logic Entry Preference (PDH/PDL)
+            'pdh_break_entry_enabled',
+            'pdl_break_entry_enabled',
             # --- ADDED MONEY POWER FIELDS ---
             'money_power_filter_enabled',
             'money_power_threshold',

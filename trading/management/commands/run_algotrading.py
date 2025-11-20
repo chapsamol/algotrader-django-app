@@ -258,366 +258,900 @@ class TradingClient:
                 redis_client.decr(key)
         except Exception as e:
             logger.error(f"ALGO ({self.account.user.username}): Failed to decrement index trade count for {index_symbol}: {e}")
-
-    
     def check_for_breakouts(self, today_traded_symbols, limit_flags, circuit_limits):
         """
         Checks for breakout conditions by directly reading from global Redis movers list
         and applying all filters. Includes conditional O=L/O=H checks and index direction checks.
-        New: respects entry_end_time, day-high/day-low enforcement flags, and open->high/open->low threshold checks.
         """
         try:
             if 'TOTAL' in limit_flags:
                 return
+
             live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
             if not live_ohlc_data:
                 return
+
             now_time = datetime.now(IST).time()
 
-            # Determine effective entry end time (per-account). If trade_entry_end_time not set, fallback to trading_end_time.
-            entry_end_time = getattr(self.account, 'trade_entry_end_time', None) or getattr(self.account, 'trading_end_time', None)
-            if entry_end_time:
-                # If current time is past entry_end_time, do not attempt new entries
-                if now_time > entry_end_time:
-                    logger.debug(f"ALGO ({self.account.user.username}): Current time {now_time} is after entry_end_time {entry_end_time}. Skipping new entries.")
-                    return
+            # --- POINT 3: Trade Entry End Time Check ---
+            if self.account.trade_entry_end_time and now_time > self.account.trade_entry_end_time:
+                logger.info(
+                    f"ALGO ({self.account.user.username}): Entry cutoff time "
+                    f"({self.account.trade_entry_end_time}) reached. Skipping new entries."
+                )
+                return
+            # -----------------------------------------------------
 
             currently_monitored = self._get_redis_set(self.monitored_symbols_key)
-            LONG_PCT_THRESHOLD = 0.002  # 0.2%
-            SHORT_PCT_THRESHOLD = -0.002  # -0.2%
+            LONG_PCT_THRESHOLD = 0.002     # +0.2%
+            SHORT_PCT_THRESHOLD = -0.002   # -0.2%
 
-            # Open-high/low threshold (percentage). Use absolute percentage value.
-            open_high_low_threshold = float(getattr(self.account, 'open_high_low_threshold_percentage', 0.0) or 0.0)
-
-            # Flags controlling behavior
-            long_requires_day_high = bool(getattr(self.account, 'long_entry_requires_day_high_break', False))
-            short_requires_day_low = bool(getattr(self.account, 'short_entry_requires_day_low_break', False))
-            long_open_high_check_enabled = bool(getattr(self.account, 'long_open_high_difference_check_enabled', False))
-            short_open_low_check_enabled = bool(getattr(self.account, 'short_open_low_difference_check_enabled', False))
-
+            # ---------------------- INTERNAL HELPER ----------------------
             def get_candidates(movers_key, threshold, top_n, sector_key, is_long):
                 raw_movers = self._get_redis_json(movers_key, [])
-                logger.info(f"ALGO ({self.account.user.username}): Fetched {len(raw_movers)} raw movers from {movers_key}. Threshold: {threshold}, Top N: {top_n}")
+                logger.info(
+                    f"ALGO ({self.account.user.username}): Fetched {len(raw_movers)} "
+                    f"raw movers from {movers_key}. Threshold: {threshold}, Top N: {top_n}"
+                )
+
                 if raw_movers:
-                    top_raw = sorted(raw_movers, key=lambda x: x.get('change', 0), reverse=is_long)[:5]
+                    top_raw = sorted(raw_movers, key=lambda x: x.get('change', 0),
+                                    reverse=is_long)[:5]
                     for mover in top_raw:
-                        logger.debug(f"ALGO ({self.account.user.username}): Top raw {movers_key}: {mover.get('symbol')} change={mover.get('change', 0):.4f}")
-                
-                # Apply change threshold filter
+                        logger.debug(
+                            f"ALGO ({self.account.user.username}): Top raw {movers_key}: "
+                            f"{mover.get('symbol')} change={mover.get('change', 0):.4f}"
+                        )
+
+                # ----- change threshold
                 if is_long:
-                    candidates = [g for g in raw_movers if g.get('change', 0) <= threshold][:top_n]
+                    candidates = [
+                        g for g in raw_movers if g.get('change', 0) <= threshold
+                    ][:top_n]
                 else:
-                    candidates = [l for l in raw_movers if l.get('change', 0) >= threshold][:top_n]
-                logger.info(f"ALGO ({self.account.user.username}): After change threshold filter, {len(candidates)} candidates from {movers_key}")
+                    candidates = [
+                        l for l in raw_movers if l.get('change', 0) >= threshold
+                    ][:top_n]
+
+                logger.info(
+                    f"ALGO ({self.account.user.username}): After change threshold "
+                    f"filter, {len(candidates)} candidates from {movers_key}"
+                )
+
+                # ----- log each filtered stock
                 for cand in candidates:
-                    logger.debug(f"ALGO ({self.account.user.username}): Filtered candidate from {movers_key}: {cand.get('symbol')} change={cand.get('change', 0):.4f} sector={cand.get('sector', 'N/A')}")
+                    logger.debug(
+                        f"ALGO ({self.account.user.username}): Filtered candidate "
+                        f"from {movers_key}: {cand.get('symbol')} change="
+                        f"{cand.get('change', 0):.4f} sector={cand.get('sector', 'N/A')}"
+                    )
 
-                # Sharia Filter
+                # ----- SHARIA filter
                 if self.account.use_sharia_compliant_stocks:
-                    original_count = len(candidates)
-                    candidates = [c for c in candidates if c['symbol'] in self.sharia_stocks]
-                    logger.info(f"ALGO ({self.account.user.username}): After Sharia filter, {len(candidates)}/{original_count} candidates remain")
+                    original = len(candidates)
+                    candidates = [
+                        c for c in candidates if c['symbol'] in self.sharia_stocks
+                    ]
+                    logger.info(
+                        f"ALGO ({self.account.user.username}): After Sharia filter "
+                        f"{len(candidates)}/{original} remain"
+                    )
 
-                # Sector Filter (time-aware)
-                apply_sector_filter = self.account.use_sector_filter or self.account.intra_sector_filter_enabled
+                # ----- SECTOR FILTER
+                apply_sector_filter = (
+                    self.account.use_sector_filter
+                    or self.account.intra_sector_filter_enabled
+                )
+
                 if apply_sector_filter:
                     sectors = self._get_redis_json(sector_key, [])
                     effective_top_n = self.get_dynamic_top_n_sectors(now_time)
-                    configured_top_n = max(1, int(getattr(self.account, 'top_n_sectors', effective_top_n)))
+                    configured_top_n = max(1, int(getattr(self.account,
+                                                        'top_n_sectors',
+                                                        effective_top_n)))
                     effective_top_n = min(effective_top_n, configured_top_n)
-                    allowed_sector_names = {s['symbol'] for s in sectors[:effective_top_n]}
-                    original_count = len(candidates)
-                    candidates = [c for c in candidates if c.get('sector') in allowed_sector_names]
-                    logger.info(f"ALGO ({self.account.user.username}): After sector filter (effective_top_n={effective_top_n}), {len(candidates)}/{original_count} candidates remain (allowed: {allowed_sector_names})")
+
+                    allowed = {s['symbol'] for s in sectors[:effective_top_n]}
+                    original = len(candidates)
+                    candidates = [
+                        c for c in candidates if c.get('sector') in allowed
+                    ]
+                    logger.info(
+                        f"ALGO ({self.account.user.username}): After sector filter "
+                        f"(effective_top_n={effective_top_n}), {len(candidates)}/"
+                        f"{original} remain (allowed: {allowed})"
+                    )
                 else:
-                    logger.debug(f"ALGO ({self.account.user.username}): Skipping sector filter because it is disabled.")
+                    logger.debug(
+                        f"ALGO ({self.account.user.username}): Skipping sector filter "
+                        f"because disabled."
+                    )
 
                 return candidates
 
-            # --- LONGS ---
+            # ====================================================================
+            # ================================ LONGS ==============================
+            # ====================================================================
             if now_time >= self.account.long_entry_start_time and 'BUY' not in limit_flags:
-                logger.info(f"ALGO ({self.account.user.username}): Checking for LONG breakouts. Entry time: {now_time}, entry_end_time={entry_end_time}")
-                buy_candidates = get_candidates(
-                    'top_gainers', self.account.gainer_change_threshold, self.account.top_n_candidates, 'top_sectors', True
+                logger.info(
+                    f"ALGO ({self.account.user.username}): Checking for LONG breakouts. "
+                    f"Entry time: {now_time}"
                 )
-                
-                # NEW: Max Breakout/Fall selection (Only the single best candidate if enabled)
+
+                buy_candidates = get_candidates(
+                    'top_gainers',
+                    self.account.gainer_change_threshold,
+                    self.account.top_n_candidates,
+                    'top_sectors',
+                    True
+                )
+
+                # Take only 1 max breakout candidate if enabled
                 if self.account.max_breakout_enabled and self.account.intra_sector_filter_enabled:
                     buy_candidates = buy_candidates[:1]
-                    logger.info(f"ALGO ({self.account.user.username}): Max Breakout enabled, limiting BUY candidates to 1.")
+                    logger.info(
+                        f"ALGO ({self.account.user.username}): Max Breakout enabled; "
+                        f"limiting BUY candidates to 1."
+                    )
 
-                logger.info(f"ALGO ({self.account.user.username}): Evaluating {len(buy_candidates)} BUY candidates")
+                logger.info(
+                    f"ALGO ({self.account.user.username}): Evaluating "
+                    f"{len(buy_candidates)} BUY candidates"
+                )
 
+                # -------------------- EVALUATE LONG CANDIDATES ------------------
                 for stock_data in buy_candidates:
+
                     symbol = stock_data.get('symbol')
                     if symbol in today_traded_symbols or symbol in currently_monitored:
-                        logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (already traded or monitored)")
-                        continue
-                    stock_data_live = live_ohlc_data.get(symbol)
-                    if not stock_data_live:
-                        logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (no live OHLC data)")
+                        logger.debug(
+                            f"ALGO ({self.account.user.username}): Skipping {symbol} "
+                            f"(already traded/monitored)"
+                        )
                         continue
 
-                    ltp = stock_data_live.get('ltp', 0)
-                    open_price = stock_data_live.get('open', 0)
-                    low_price = stock_data_live.get('low', 0)
-                    high_price = stock_data_live.get('high', 0)
-                    volume = stock_data_live.get('volume', 0)
-                    
-                    # 1. Volume Check (Customized)
-                    meets_volume_condition = volume >= self.account.algotrading_volume
-                    money_power = volume * ltp
-                    mp_threshold = getattr(self.account, 'money_power_threshold', 0)
-                    meets_money_power_condition = money_power >= mp_threshold
-                    # 2. Conditional O=L Check
+                    stock_live = live_ohlc_data.get(symbol)
+                    if not stock_live:
+                        logger.debug(
+                            f"ALGO ({self.account.user.username}): Skipping {symbol} "
+                            f"(no live OHLC)"
+                        )
+                        continue
+
+                    # Pull OHLC
+                    ltp = stock_live.get('ltp', 0)
+                    open_price = stock_live.get('open', 0)
+                    low_price = stock_live.get('low', 0)
+                    volume = stock_live.get('volume', 0)
+
+                    # Volume
+                    meets_volume = volume >= self.account.algotrading_volume
+
+                    # O = L (only if required)
                     is_ol_required = self.account.pct_change_long_tolerance_band_enabled
-                    is_ol_met = (open_price == low_price)
-                    is_open_low_check_passed = is_ol_met if is_ol_required else True
+                    is_ol = (open_price == low_price)
+                    open_low_ok = is_ol if is_ol_required else True
 
-                    # 3. Optional Open->High difference check:
-                    if long_open_high_check_enabled and low_price and high_price:
-                        # percent from open to high
-                        try:
-                            percent_open_to_high = ((high_price - low_price) / low_price) * 100.0
-                        except Exception:
-                            percent_open_to_high = 0.0
-                        if percent_open_to_high >= open_high_low_threshold:
-                            logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} for LONG because open->high percent {percent_open_to_high:.3f}% >= threshold {open_high_low_threshold}")
-                            continue
-                        else:
-                            logger.debug(f"ALGO ({self.account.user.username}): open->high percent {percent_open_to_high:.3f}% < threshold {open_high_low_threshold} (allowed)")
+                    # CDH / PDH
+                    is_cdh_break = ltp >= stock_live.get('high', float('inf'))
+                    pdh = stock_live.get('p_day_high', 0.0)
+                    is_pdh_break = ltp > pdh
 
-                    # Final breakout definition (conditional day-high enforcement)
-                    if long_requires_day_high:
-                        is_breakout = is_open_low_check_passed and (ltp >= high_price)
+                    # Final OR logic
+                    if self.account.pdh_break_entry_enabled:
+                        is_breakout_price = is_cdh_break or is_pdh_break
+                        breakout_type = "CDH/PDH OR Break"
                     else:
-                        is_breakout = is_open_low_check_passed
+                        is_breakout_price = is_cdh_break
+                        breakout_type = "Standard CDH Break"
 
-                    pct_move_from_open = (ltp - open_price) / open_price if open_price > 0 else None
-                    meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open >= LONG_PCT_THRESHOLD)
-                    
-                    logger.info(
-                        f"ALGO ({self.account.user.username}): Checking BUY breakout for {symbol}: "
-                        f"open={open_price:.2f}, low={low_price:.2f}, high={high_price:.2f}, ltp={ltp:.2f}, volume={volume}, "
-                        f"O=L Required={is_ol_required}, O=L Met={is_ol_met}, is_breakout={is_breakout}, meets_pct={meets_pct_condition}, meets_vol={meets_volume_condition}"
+                    is_breakout = open_low_ok and is_breakout_price
+
+                    pct_move = (
+                        (ltp - open_price) / open_price
+                        if open_price > 0 else None
                     )
-                    
-                    volatility_mapping = getattr(settings, 'VOLATILITY_STOCK_MAPPING', {})
-                    stock_volatility = volatility_mapping.get(symbol, 0)
-                    volatility_threshold = getattr(self.account, 'volatility_threshold', 0)
-                    meets_volatility_condition = True
-                    if now_time <= dt_time(15, 20):
-                        meets_volatility_condition = stock_volatility > volatility_threshold
-                        logger.debug(f"ALGO ({self.account.user.username}): Volatility check for {symbol}: {stock_volatility} > {volatility_threshold} = {meets_volatility_condition}")
+                    meets_pct = pct_move is not None and pct_move >= LONG_PCT_THRESHOLD
 
-                    meets_price_condition = self.account.stock_price_start_range <= ltp <= self.account.stock_price_end_range
-                    if not meets_price_condition:
-                        logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (LTP {ltp:.2f} not in range [{self.account.stock_price_start_range}, {self.account.stock_price_end_range}])")
+                    logger.info(
+                        f"ALGO ({self.account.user.username}): Checking BUY {symbol} "
+                        f"({breakout_type}): LTP={ltp:.2f}, CDH={stock_live.get('high', 0.0):.2f}, "
+                        f"PDH={pdh:.2f}, O=L Met={is_ol}, OR={self.account.pdh_break_entry_enabled}, "
+                        f"Final Break={is_breakout}"
+                    )
+
+                    # ---------------- Volatility ----------------
+                    vol_map = getattr(settings, 'VOLATILITY_STOCK_MAPPING', {})
+                    stock_vol = vol_map.get(symbol, 0)
+                    vol_thresh = getattr(self.account, 'volatility_threshold', 0)
+                    meets_vol = True
+
+                    if now_time <= dt_time(15, 20):
+                        meets_vol = stock_vol > vol_thresh
+                        logger.debug(
+                            f"ALGO ({self.account.user.username}): VolCheck {symbol}: "
+                            f"{stock_vol} > {vol_thresh} => {meets_vol}"
+                        )
+
+                    # ---------------- Price Range ----------------
+                    meets_price = (
+                        self.account.stock_price_start_range
+                        <= ltp
+                        <= self.account.stock_price_end_range
+                    )
+                    if not meets_price:
+                        logger.debug(
+                            f"ALGO ({self.account.user.username}): Skipping {symbol} "
+                            f"(LTP {ltp} outside allowed range)"
+                        )
                         continue
 
-                    if is_breakout and meets_money_power_condition and meets_volume_condition and meets_pct_condition and meets_volatility_condition and meets_price_condition:
-                        logger.info(f"ALGO ({self.account.user.username}): BUY for {symbol} triggered.")
+                    # ---------------- FINAL LONG TRIGGER ----------------
+                    if (
+                        is_breakout
+                        and meets_volume
+                        and meets_pct
+                        and meets_vol
+                        and meets_price
+                    ):
+                        logger.info(
+                            f"ALGO ({self.account.user.username}): BUY triggered -> {symbol}"
+                        )
+
+                        # ------------ Circuit Check ------------
                         limits = circuit_limits.get(symbol)
                         if limits and ltp >= limits.get('upper', float('inf')):
-                            logger.warning(f"ALGO ({self.account.user.username}): BUY for {symbol} blocked. Stock at upper circuit.")
+                            logger.warning(
+                                f"ALGO ({self.account.user.username}): BUY blocked. "
+                                f"{symbol} at upper circuit."
+                            )
                             continue
 
+                        # ------------ Index Confirmation ------------
                         index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
-                        ignore_index_criteria = now_time > dt_time(15, 20)
-                        meets_index_conditions = True
-                        
-                        # 3. Conditional Index Direction Check (Long)
-                        if self.account.use_index_exit and index_symbol and not ignore_index_criteria:
-                            index_data = live_ohlc_data.get(index_symbol)
-                            if index_data:
-                                index_daily_change = index_data.get('change', 0)
-                                index_open = index_data.get('open', 0)
-                                index_ltp = index_data.get('ltp', 0)
-                                index_intraday_pct = ((index_ltp - index_open) / index_open * 100) if index_open > 0 else 0
-                                if index_daily_change <= 0 or index_intraday_pct <= 0.15:
-                                    meets_index_conditions = False
-                                    logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index conditions not met (daily_change={index_daily_change}, intraday_pct={index_intraday_pct}).")
-                            else:
-                                logger.debug(f"ALGO ({self.account.user.username}): No index data for {index_symbol}. Proceeding without index check.")
-                        
-                        if not meets_index_conditions:
+                        ignore_index = now_time > dt_time(15, 20)
+                        meets_index = True
+
+                        if self.account.use_index_exit and index_symbol and not ignore_index:
+                            idx = live_ohlc_data.get(index_symbol)
+                            if idx:
+                                idx_daily = idx.get('change', 0)
+                                idx_open = idx.get('open', 0)
+                                idx_ltp = idx.get('ltp', 0)
+                                idx_pct = (
+                                    (idx_ltp - idx_open) / idx_open * 100
+                                    if idx_open > 0 else 0
+                                )
+                                if idx_daily <= 0 or idx_pct <= 0.15:
+                                    meets_index = False
+                                    logger.debug(
+                                        f"ALGO ({self.account.user.username}): Skipping "
+                                        f"{symbol}, index conditions fail."
+                                    )
+
+                        if not meets_index:
                             continue
 
-                        # Enforce per-index trade limit
+                        # ------------ Index-based trade limit ------------
                         if index_symbol:
-                            allowed_index = self.check_and_increment_index_trade_count(index_symbol)
-                            if not allowed_index:
-                                logger.warning(f"ALGO ({self.account.user.username}): Index trade limit reached for {index_symbol}. Blocking BUY for {symbol}.")
-                                redis_client.sadd(self.limit_reached_key, f"INDEX:{index_symbol}")
+                            allowed = self.check_and_increment_index_trade_count(index_symbol)
+                            if not allowed:
+                                logger.warning(
+                                    f"ALGO ({self.account.user.username}): Index limit reached "
+                                    f"for {index_symbol}. Blocking BUY {symbol}."
+                                )
+                                redis_client.sadd(
+                                    self.limit_reached_key,
+                                    f"INDEX:{index_symbol}"
+                                )
                                 continue
 
+                        # ------------ Execute Trade ------------
                         if redis_client.sadd(self.monitored_symbols_key, symbol):
                             if self.check_and_increment_trade_count('BUY'):
                                 try:
                                     self.place_algo_trade(symbol, ltp, 'BUY')
                                 except Exception:
-                                    logger.exception(f"ALGO ({self.account.user.username}): Exception after passing checks for BUY {symbol}")
+                                    logger.exception(
+                                        f"ALGO ({self.account.user.username}): Exception "
+                                        f"after BUY checks for {symbol}"
+                                    )
                             else:
-                                logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit reached.")
+                                logger.warning(
+                                    f"ALGO ({self.account.user.username}): BUY limit reached."
+                                )
                                 redis_client.sadd(self.limit_reached_key, 'BUY')
                                 self._check_total_limit()
                                 redis_client.srem(self.monitored_symbols_key, symbol)
                                 if index_symbol:
                                     self._decrement_index_trade_count(index_symbol)
-                        else:
-                            logger.info(f"ALGO ({self.account.user.username}): {symbol} is already being monitored. Skipping.")
-                    else:
-                        volatility_msg = f"volatility={stock_volatility} <= threshold={volatility_threshold}" if not meets_volatility_condition and now_time <= dt_time(9, 17) else ""
-                        price_msg = f"LTP {ltp:.2f} not in range [{self.account.stock_price_start_range}, {self.account.stock_price_end_range}]" if not meets_price_condition else ""
-                        volume_msg = f"Volume {volume} < {self.account.algotrading_volume}" if not meets_volume_condition else ""
-                        logger.debug(f"ALGO ({self.account.user.username}): {symbol} did not meet BUY breakout conditions {volatility_msg} {price_msg} {volume_msg}")
 
-            # --- SHORTS ---
+                    else:
+                        if not is_breakout_price:
+                            logger.debug(
+                                f"ALGO ({self.account.user.username}): {symbol} failed BUY "
+                                f"price condition: CDH={is_cdh_break}, PDH={is_pdh_break}"
+                            )
+
+            # ====================================================================
+            # ============================== SHORTS ===============================
+            # ====================================================================
+
             if now_time >= self.account.short_entry_start_time and 'SELL' not in limit_flags:
-                logger.info(f"ALGO ({self.account.user.username}): Checking for SHORT breakouts. Entry time: {now_time}, entry_end_time={entry_end_time}")
-                sell_candidates = get_candidates(
-                    'top_losers', self.account.loser_change_threshold, self.account.top_n_candidates, 'bottom_sectors', False
+                logger.info(
+                    f"ALGO ({self.account.user.username}): Checking for SHORT breakouts. "
+                    f"Entry time: {now_time}"
                 )
-                
-                # NEW: Max Breakout/Fall selection
+
+                sell_candidates = get_candidates(
+                    'top_losers',
+                    self.account.loser_change_threshold,
+                    self.account.top_n_candidates,
+                    'bottom_sectors',
+                    False
+                )
+
                 if self.account.max_breakout_enabled and self.account.intra_sector_filter_enabled:
                     sell_candidates = sell_candidates[:1]
-                    logger.info(f"ALGO ({self.account.user.username}): Max Fall enabled, limiting SELL candidates to 1.")
-
-                logger.info(f"ALGO ({self.account.user.username}): Evaluating {len(sell_candidates)} SELL candidates")
-
-                for stock_data in sell_candidates:
-                    symbol = stock_data.get('symbol')
-                    if symbol in today_traded_symbols or symbol in currently_monitored:
-                        logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (already traded or monitored)")
-                        continue
-                    stock_data_live = live_ohlc_data.get(symbol)
-                    if not stock_data_live:
-                        logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (no live OHLC data)")
-                        continue
-
-                    ltp = stock_data_live.get('ltp', 0)
-                    open_price = stock_data_live.get('open', 0)
-                    high_price = stock_data_live.get('high', 0)
-                    low_price = stock_data_live.get('low', 0)
-                    volume = stock_data_live.get('volume', 0)
-                    
-                    # 1. Volume Check (Customized)
-                    meets_volume_condition = volume >= self.account.algotrading_volume
-                    money_power = volume * ltp
-                    mp_threshold = getattr(self.account, 'money_power_threshold', 0)
-                    meets_money_power_condition = money_power >= mp_threshold
-                    # 2. Conditional O=H Check
-                    is_oh_required = self.account.pct_change_short_tolerance_band_enabled
-                    is_oh_met = (open_price == high_price)
-                    is_open_high_check_passed = is_oh_met if is_oh_required else True
-
-                    # 3. Optional Open->Low difference check:
-                    if short_open_low_check_enabled and high_price and low_price:
-                        try:
-                            percent_open_to_low = ((high_price - low_price) / high_price) * 100.0
-                        except Exception:
-                            percent_open_to_low = 0.0
-                        if percent_open_to_low >= open_high_low_threshold:
-                            logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} for SHORT because open->low percent {percent_open_to_low:.3f}% >= threshold {open_high_low_threshold}")
-                            continue
-                        else:
-                            logger.debug(f"ALGO ({self.account.user.username}): open->low percent {percent_open_to_low:.3f}% < threshold {open_high_low_threshold} (allowed)")
-
-                    # Final breakdown definition (conditional day-low enforcement)
-                    if short_requires_day_low:
-                        is_breakdown = is_open_high_check_passed and (ltp <= low_price)
-                    else:
-                        is_breakdown = is_open_high_check_passed
-
-                    pct_move_from_open = (ltp - open_price) / open_price if open_price > 0 else None
-                    meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open <= SHORT_PCT_THRESHOLD)
-                    
                     logger.info(
-                        f"ALGO ({self.account.user.username}): Checking SELL breakdown for {symbol}: "
-                        f"open={open_price:.2f}, high={high_price:.2f}, low={low_price:.2f}, ltp={ltp:.2f}, volume={volume}, "
-                        f"O=H Required={is_oh_required}, O=H Met={is_oh_met}, is_breakdown={is_breakdown}, meets_pct={meets_pct_condition}, meets_vol={meets_volume_condition}"
+                        f"ALGO ({self.account.user.username}): Max Fall enabled; "
+                        f"limiting SELL candidates to 1."
                     )
 
-                    simulation_fno_stocks = getattr(settings, 'SIMULATION_FNO_PROB_STOCKS', set())
-                    meets_fno_condition = True
-                    if now_time <= dt_time(9, 17):
-                        meets_fno_condition = symbol in simulation_fno_stocks
-                        logger.debug(f"ALGO ({self.account.user.username}): FNO check for {symbol}: {'In FNO list' if meets_fno_condition else 'Not in FNO list'}")
+                logger.info(
+                    f"ALGO ({self.account.user.username}): Evaluating "
+                    f"{len(sell_candidates)} SELL candidates"
+                )
 
-                    volatility_mapping = getattr(settings, 'VOLATILITY_STOCK_MAPPING', {})
-                    stock_volatility = volatility_mapping.get(symbol, 0)
-                    volatility_threshold = getattr(self.account, 'volatility_threshold', 0)
-                    meets_volatility_condition = True
-                    if now_time <= dt_time(15, 20):
-                        meets_volatility_condition = stock_volatility > volatility_threshold
-                        logger.debug(f"ALGO ({self.account.user.username}): Volatility check for {symbol}: {stock_volatility} > {volatility_threshold} = {meets_volatility_condition}")
+                # -------------------- EVALUATE SHORT CANDIDATES ------------------
+                for stock_data in sell_candidates:
 
-                    meets_price_condition = self.account.stock_price_start_range <= ltp <= self.account.stock_price_end_range
-                    if not meets_price_condition:
-                        logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (LTP {ltp:.2f} not in range [{self.account.stock_price_start_range}, {self.account.stock_price_end_range}])")
+                    symbol = stock_data.get('symbol')
+                    if symbol in today_traded_symbols or symbol in currently_monitored:
+                        logger.debug(
+                            f"ALGO ({self.account.user.username}): Skipping {symbol} "
+                            f"(already traded/monitored)"
+                        )
                         continue
 
-                    if is_breakdown and meets_money_power_condition and meets_volume_condition and meets_pct_condition and meets_volatility_condition and meets_price_condition and meets_fno_condition:
-                        logger.info(f"ALGO ({self.account.user.username}): SELL for {symbol} triggered.")
+                    stock_live = live_ohlc_data.get(symbol)
+                    if not stock_live:
+                        logger.debug(
+                            f"ALGO ({self.account.user.username}): Skipping {symbol} "
+                            f"(no live OHLC)"
+                        )
+                        continue
+
+                    ltp = stock_live.get('ltp', 0)
+                    open_price = stock_live.get('open', 0)
+                    high_price = stock_live.get('high', 0)
+                    volume = stock_live.get('volume', 0)
+
+                    meets_volume = volume >= self.account.algotrading_volume
+
+                    # O = H (only if required)
+                    is_oh_required = self.account.pct_change_short_tolerance_band_enabled
+                    is_oh = (open_price == high_price)
+                    open_high_ok = is_oh if is_oh_required else True
+
+                    # CDL / PDL
+                    is_cdl_break = ltp <= stock_live.get('low', -float('inf'))
+                    pdl = stock_live.get('p_day_low', float('inf'))
+                    is_pdl_break = ltp < pdl
+
+                    # OR logic
+                    if self.account.pdl_break_entry_enabled:
+                        is_breakdown_price = is_cdl_break or is_pdl_break
+                        breakdown_type = "CDL/PDL OR Break"
+                    else:
+                        is_breakdown_price = is_cdl_break
+                        breakdown_type = "Standard CDL Break"
+
+                    is_breakdown = open_high_ok and is_breakdown_price
+
+                    pct_move = (
+                        (ltp - open_price) / open_price
+                        if open_price > 0 else None
+                    )
+                    meets_pct = pct_move is not None and pct_move <= SHORT_PCT_THRESHOLD
+
+                    logger.info(
+                        f"ALGO ({self.account.user.username}): Checking SELL {symbol} "
+                        f"({breakdown_type}): LTP={ltp:.2f}, CDL={stock_live.get('low', 0.0):.2f}, "
+                        f"PDL={pdl:.2f}, O=H Met={is_oh}, OR={self.account.pdl_break_entry_enabled}, "
+                        f"Final Break={is_breakdown}"
+                    )
+
+                    # FNO list filter
+                    sim_fno = getattr(settings, 'SIMULATION_FNO_PROB_STOCKS', set())
+                    meets_fno = True
+
+                    if now_time <= dt_time(9, 17):
+                        meets_fno = symbol in sim_fno
+                        logger.debug(
+                            f"ALGO ({self.account.user.username}): FNO check {symbol}: "
+                            f"{'OK' if meets_fno else 'FAIL'}"
+                        )
+
+                    # Volatility
+                    vol_map = getattr(settings, 'VOLATILITY_STOCK_MAPPING', {})
+                    stock_vol = vol_map.get(symbol, 0)
+                    vol_thresh = getattr(self.account, 'volatility_threshold', 0)
+                    meets_vol = True
+
+                    if now_time <= dt_time(15, 20):
+                        meets_vol = stock_vol > vol_thresh
+                        logger.debug(
+                            f"ALGO ({self.account.user.username}): VolCheck {symbol}: "
+                            f"{stock_vol} > {vol_thresh} => {meets_vol}"
+                        )
+
+                    # Price range
+                    meets_price = (
+                        self.account.stock_price_start_range
+                        <= ltp
+                        <= self.account.stock_price_end_range
+                    )
+                    if not meets_price:
+                        logger.debug(
+                            f"ALGO ({self.account.user.username}): Skipping {symbol} "
+                            f"(price out of range)"
+                        )
+                        continue
+
+                    # FINAL SELL TRIGGER
+                    if (
+                        is_breakdown
+                        and meets_volume
+                        and meets_pct
+                        and meets_vol
+                        and meets_price
+                        and meets_fno
+                    ):
+                        logger.info(
+                            f"ALGO ({self.account.user.username}): SELL triggered -> {symbol}"
+                        )
+
+                        # Circuit limit
                         limits = circuit_limits.get(symbol)
                         if limits and ltp <= limits.get('lower', -float('inf')):
-                            logger.warning(f"ALGO ({self.account.user.username}): SELL for {symbol} blocked. Stock at lower circuit.")
+                            logger.warning(
+                                f"ALGO ({self.account.user.username}): SELL blocked. "
+                                f"{symbol} at lower circuit."
+                            )
                             continue
 
+                        # Index direction
                         index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
-                        ignore_index_criteria = now_time > dt_time(15, 20)
-                        meets_index_conditions = True
-                        
-                        # 3. Conditional Index Direction Check (Short)
-                        if self.account.use_index_exit and index_symbol and not ignore_index_criteria:
-                            index_data = live_ohlc_data.get(index_symbol)
-                            if index_data:
-                                index_daily_change = index_data.get('change', 0)
-                                index_open = index_data.get('open', 0)
-                                index_ltp = index_data.get('ltp', 0)
-                                index_intraday_pct = ((index_ltp - index_open) / index_open * 100) if index_open > 0 else 0
-                                if index_daily_change >= 0 or index_intraday_pct >= -0.15:
-                                    meets_index_conditions = False
-                                    logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index conditions not met (daily_change={index_daily_change}, intraday_pct={index_intraday_pct}).")
-                            else:
-                                logger.debug(f"ALGO ({self.account.user.username}): No index data for {index_symbol}. Proceeding without index check.")
-                        
-                        if not meets_index_conditions:
+                        ignore_index = now_time > dt_time(15, 20)
+                        meets_index = True
+
+                        if self.account.use_index_exit and index_symbol and not ignore_index:
+                            idx = live_ohlc_data.get(index_symbol)
+                            if idx:
+                                idx_daily = idx.get('change', 0)
+                                idx_open = idx.get('open', 0)
+                                idx_ltp = idx.get('ltp', 0)
+                                idx_pct = (
+                                    (idx_ltp - idx_open) / idx_open * 100
+                                    if idx_open > 0 else 0
+                                )
+                                if idx_daily >= 0 or idx_pct >= -0.15:
+                                    meets_index = False
+                                    logger.debug(
+                                        f"ALGO ({self.account.user.username}): Skipping "
+                                        f"{symbol}, index fail."
+                                    )
+
+                        if not meets_index:
                             continue
 
-                        # Enforce per-index trade limit
+                        # Index trade limit
                         if index_symbol:
-                            allowed_index = self.check_and_increment_index_trade_count(index_symbol)
-                            if not allowed_index:
-                                logger.warning(f"ALGO ({self.account.user.username}): Index trade limit reached for {index_symbol}. Blocking SELL for {symbol}.")
-                                redis_client.sadd(self.limit_reached_key, f"INDEX:{index_symbol}")
+                            allowed = self.check_and_increment_index_trade_count(index_symbol)
+                            if not allowed:
+                                logger.warning(
+                                    f"ALGO ({self.account.user.username}): Index limit reached "
+                                    f"for {index_symbol}. Blocking SELL {symbol}."
+                                )
+                                redis_client.sadd(
+                                    self.limit_reached_key,
+                                    f"INDEX:{index_symbol}"
+                                )
                                 continue
 
+                        # Execute trade
                         if redis_client.sadd(self.monitored_symbols_key, symbol):
                             if self.check_and_increment_trade_count('SELL'):
                                 try:
                                     self.place_algo_trade(symbol, ltp, 'SELL')
                                 except Exception:
-                                    logger.exception(f"ALGO ({self.account.user.username}): Exception after passing checks for SELL {symbol}")
+                                    logger.exception(
+                                        f"ALGO ({self.account.user.username}): Exception "
+                                        f"after SELL checks for {symbol}"
+                                    )
                             else:
-                                logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit reached.")
+                                logger.warning(
+                                    f"ALGO ({self.account.user.username}): SELL limit reached."
+                                )
                                 redis_client.sadd(self.limit_reached_key, 'SELL')
                                 self._check_total_limit()
                                 redis_client.srem(self.monitored_symbols_key, symbol)
                                 if index_symbol:
                                     self._decrement_index_trade_count(index_symbol)
-                        else:
-                            logger.info(f"ALGO ({self.account.user.username}): {symbol} is already being monitored. Skipping.")
+
                     else:
-                        fno_msg = f"Not in SIMULATION_FNO_STOCKS" if not meets_fno_condition and now_time <= dt_time(9, 17) else ""
-                        volatility_msg = f"volatility={stock_volatility} <= threshold={volatility_threshold}" if not meets_volatility_condition and now_time <= dt_time(9, 17) else ""
-                        price_msg = f"LTP {ltp:.2f} not in range [{self.account.stock_price_start_range}, {self.account.stock_price_end_range}]" if not meets_price_condition else ""
-                        volume_msg = f"Volume {volume} < {self.account.algotrading_volume}" if not meets_volume_condition else ""
-                        logger.debug(f"ALGO ({self.account.user.username}): {symbol} did not meet SELL breakdown conditions {fno_msg} {volatility_msg} {price_msg} {volume_msg}")
+                        if not is_breakdown_price:
+                            logger.debug(
+                                f"ALGO ({self.account.user.username}): {symbol} failed SELL "
+                                f"price condition: CDL={is_cdl_break}, PDL={is_pdl_break}"
+                            )
 
         except Exception as e:
-            logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
+            logger.error(
+                f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}",
+                exc_info=True
+            )
+
+        
+    # def check_for_breakouts(self, today_traded_symbols, limit_flags, circuit_limits):
+    #     """
+    #     Checks for breakout conditions by directly reading from global Redis movers list
+    #     and applying all filters. Includes conditional O=L/O=H checks and index direction checks.
+    #     New: respects entry_end_time, day-high/day-low enforcement flags, and open->high/open->low threshold checks.
+    #     """
+    #     try:
+    #         if 'TOTAL' in limit_flags:
+    #             return
+    #         live_ohlc_data = self._get_redis_json('live_ohlc_data', {})
+    #         if not live_ohlc_data:
+    #             return
+    #         now_time = datetime.now(IST).time()
+
+    #         # Determine effective entry end time (per-account). If trade_entry_end_time not set, fallback to trading_end_time.
+    #         entry_end_time = getattr(self.account, 'trade_entry_end_time', None) or getattr(self.account, 'trading_end_time', None)
+    #         if entry_end_time:
+    #             # If current time is past entry_end_time, do not attempt new entries
+    #             if now_time > entry_end_time:
+    #                 logger.debug(f"ALGO ({self.account.user.username}): Current time {now_time} is after entry_end_time {entry_end_time}. Skipping new entries.")
+    #                 return
+
+    #         currently_monitored = self._get_redis_set(self.monitored_symbols_key)
+    #         LONG_PCT_THRESHOLD = 0.002  # 0.2%
+    #         SHORT_PCT_THRESHOLD = -0.002  # -0.2%
+
+    #         # Open-high/low threshold (percentage). Use absolute percentage value.
+    #         open_high_low_threshold = float(getattr(self.account, 'open_high_low_threshold_percentage', 0.0) or 0.0)
+
+    #         # Flags controlling behavior
+    #         long_requires_day_high = bool(getattr(self.account, 'long_entry_requires_day_high_break', False))
+    #         short_requires_day_low = bool(getattr(self.account, 'short_entry_requires_day_low_break', False))
+    #         long_open_high_check_enabled = bool(getattr(self.account, 'long_open_high_difference_check_enabled', False))
+    #         short_open_low_check_enabled = bool(getattr(self.account, 'short_open_low_difference_check_enabled', False))
+
+    #         def get_candidates(movers_key, threshold, top_n, sector_key, is_long):
+    #             raw_movers = self._get_redis_json(movers_key, [])
+    #             logger.info(f"ALGO ({self.account.user.username}): Fetched {len(raw_movers)} raw movers from {movers_key}. Threshold: {threshold}, Top N: {top_n}")
+    #             if raw_movers:
+    #                 top_raw = sorted(raw_movers, key=lambda x: x.get('change', 0), reverse=is_long)[:5]
+    #                 for mover in top_raw:
+    #                     logger.debug(f"ALGO ({self.account.user.username}): Top raw {movers_key}: {mover.get('symbol')} change={mover.get('change', 0):.4f}")
+                
+    #             # Apply change threshold filter
+    #             if is_long:
+    #                 candidates = [g for g in raw_movers if g.get('change', 0) <= threshold][:top_n]
+    #             else:
+    #                 candidates = [l for l in raw_movers if l.get('change', 0) >= threshold][:top_n]
+    #             logger.info(f"ALGO ({self.account.user.username}): After change threshold filter, {len(candidates)} candidates from {movers_key}")
+    #             for cand in candidates:
+    #                 logger.debug(f"ALGO ({self.account.user.username}): Filtered candidate from {movers_key}: {cand.get('symbol')} change={cand.get('change', 0):.4f} sector={cand.get('sector', 'N/A')}")
+
+    #             # Sharia Filter
+    #             if self.account.use_sharia_compliant_stocks:
+    #                 original_count = len(candidates)
+    #                 candidates = [c for c in candidates if c['symbol'] in self.sharia_stocks]
+    #                 logger.info(f"ALGO ({self.account.user.username}): After Sharia filter, {len(candidates)}/{original_count} candidates remain")
+
+    #             # Sector Filter (time-aware)
+    #             apply_sector_filter = self.account.use_sector_filter or self.account.intra_sector_filter_enabled
+    #             if apply_sector_filter:
+    #                 sectors = self._get_redis_json(sector_key, [])
+    #                 effective_top_n = self.get_dynamic_top_n_sectors(now_time)
+    #                 configured_top_n = max(1, int(getattr(self.account, 'top_n_sectors', effective_top_n)))
+    #                 effective_top_n = min(effective_top_n, configured_top_n)
+    #                 allowed_sector_names = {s['symbol'] for s in sectors[:effective_top_n]}
+    #                 original_count = len(candidates)
+    #                 candidates = [c for c in candidates if c.get('sector') in allowed_sector_names]
+    #                 logger.info(f"ALGO ({self.account.user.username}): After sector filter (effective_top_n={effective_top_n}), {len(candidates)}/{original_count} candidates remain (allowed: {allowed_sector_names})")
+    #             else:
+    #                 logger.debug(f"ALGO ({self.account.user.username}): Skipping sector filter because it is disabled.")
+
+    #             return candidates
+
+    #         # --- LONGS ---
+    #         if now_time >= self.account.long_entry_start_time and 'BUY' not in limit_flags:
+    #             logger.info(f"ALGO ({self.account.user.username}): Checking for LONG breakouts. Entry time: {now_time}, entry_end_time={entry_end_time}")
+    #             buy_candidates = get_candidates(
+    #                 'top_gainers', self.account.gainer_change_threshold, self.account.top_n_candidates, 'top_sectors', True
+    #             )
+                
+    #             # NEW: Max Breakout/Fall selection (Only the single best candidate if enabled)
+    #             if self.account.max_breakout_enabled and self.account.intra_sector_filter_enabled:
+    #                 buy_candidates = buy_candidates[:1]
+    #                 logger.info(f"ALGO ({self.account.user.username}): Max Breakout enabled, limiting BUY candidates to 1.")
+
+    #             logger.info(f"ALGO ({self.account.user.username}): Evaluating {len(buy_candidates)} BUY candidates")
+
+    #             for stock_data in buy_candidates:
+    #                 symbol = stock_data.get('symbol')
+    #                 if symbol in today_traded_symbols or symbol in currently_monitored:
+    #                     logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (already traded or monitored)")
+    #                     continue
+    #                 stock_data_live = live_ohlc_data.get(symbol)
+    #                 if not stock_data_live:
+    #                     logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (no live OHLC data)")
+    #                     continue
+
+    #                 ltp = stock_data_live.get('ltp', 0)
+    #                 open_price = stock_data_live.get('open', 0)
+    #                 low_price = stock_data_live.get('low', 0)
+    #                 high_price = stock_data_live.get('high', 0)
+    #                 volume = stock_data_live.get('volume', 0)
+                    
+    #                 # 1. Volume Check (Customized)
+    #                 meets_volume_condition = volume >= self.account.algotrading_volume
+    #                 money_power = volume * ltp
+    #                 mp_threshold = getattr(self.account, 'money_power_threshold', 0)
+    #                 meets_money_power_condition = money_power >= mp_threshold
+    #                 # 2. Conditional O=L Check
+    #                 is_ol_required = self.account.pct_change_long_tolerance_band_enabled
+    #                 is_ol_met = (open_price == low_price)
+    #                 is_open_low_check_passed = is_ol_met if is_ol_required else True
+
+    #                 # 3. Optional Open->High difference check:
+    #                 if long_open_high_check_enabled and low_price and high_price:
+    #                     # percent from open to high
+    #                     try:
+    #                         percent_open_to_high = ((high_price - low_price) / low_price) * 100.0
+    #                     except Exception:
+    #                         percent_open_to_high = 0.0
+    #                     if percent_open_to_high >= open_high_low_threshold:
+    #                         logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} for LONG because open->high percent {percent_open_to_high:.3f}% >= threshold {open_high_low_threshold}")
+    #                         continue
+    #                     else:
+    #                         logger.debug(f"ALGO ({self.account.user.username}): open->high percent {percent_open_to_high:.3f}% < threshold {open_high_low_threshold} (allowed)")
+
+    #                 # Final breakout definition (conditional day-high enforcement)
+    #                 if long_requires_day_high:
+    #                     is_breakout = is_open_low_check_passed and (ltp >= high_price)
+    #                 else:
+    #                     is_breakout = is_open_low_check_passed
+
+    #                 pct_move_from_open = (ltp - open_price) / open_price if open_price > 0 else None
+    #                 meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open >= LONG_PCT_THRESHOLD)
+                    
+    #                 logger.info(
+    #                     f"ALGO ({self.account.user.username}): Checking BUY breakout for {symbol}: "
+    #                     f"open={open_price:.2f}, low={low_price:.2f}, high={high_price:.2f}, ltp={ltp:.2f}, volume={volume}, "
+    #                     f"O=L Required={is_ol_required}, O=L Met={is_ol_met}, is_breakout={is_breakout}, meets_pct={meets_pct_condition}, meets_vol={meets_volume_condition}"
+    #                 )
+                    
+    #                 volatility_mapping = getattr(settings, 'VOLATILITY_STOCK_MAPPING', {})
+    #                 stock_volatility = volatility_mapping.get(symbol, 0)
+    #                 volatility_threshold = getattr(self.account, 'volatility_threshold', 0)
+    #                 meets_volatility_condition = True
+    #                 if now_time <= dt_time(15, 20):
+    #                     meets_volatility_condition = stock_volatility > volatility_threshold
+    #                     logger.debug(f"ALGO ({self.account.user.username}): Volatility check for {symbol}: {stock_volatility} > {volatility_threshold} = {meets_volatility_condition}")
+
+    #                 meets_price_condition = self.account.stock_price_start_range <= ltp <= self.account.stock_price_end_range
+    #                 if not meets_price_condition:
+    #                     logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (LTP {ltp:.2f} not in range [{self.account.stock_price_start_range}, {self.account.stock_price_end_range}])")
+    #                     continue
+
+    #                 if is_breakout and meets_money_power_condition and meets_volume_condition and meets_pct_condition and meets_volatility_condition and meets_price_condition:
+    #                     logger.info(f"ALGO ({self.account.user.username}): BUY for {symbol} triggered.")
+    #                     limits = circuit_limits.get(symbol)
+    #                     if limits and ltp >= limits.get('upper', float('inf')):
+    #                         logger.warning(f"ALGO ({self.account.user.username}): BUY for {symbol} blocked. Stock at upper circuit.")
+    #                         continue
+
+    #                     index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
+    #                     ignore_index_criteria = now_time > dt_time(15, 20)
+    #                     meets_index_conditions = True
+                        
+    #                     # 3. Conditional Index Direction Check (Long)
+    #                     if self.account.use_index_exit and index_symbol and not ignore_index_criteria:
+    #                         index_data = live_ohlc_data.get(index_symbol)
+    #                         if index_data:
+    #                             index_daily_change = index_data.get('change', 0)
+    #                             index_open = index_data.get('open', 0)
+    #                             index_ltp = index_data.get('ltp', 0)
+    #                             index_intraday_pct = ((index_ltp - index_open) / index_open * 100) if index_open > 0 else 0
+    #                             if index_daily_change <= 0 or index_intraday_pct <= 0.15:
+    #                                 meets_index_conditions = False
+    #                                 logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index conditions not met (daily_change={index_daily_change}, intraday_pct={index_intraday_pct}).")
+    #                         else:
+    #                             logger.debug(f"ALGO ({self.account.user.username}): No index data for {index_symbol}. Proceeding without index check.")
+                        
+    #                     if not meets_index_conditions:
+    #                         continue
+
+    #                     # Enforce per-index trade limit
+    #                     if index_symbol:
+    #                         allowed_index = self.check_and_increment_index_trade_count(index_symbol)
+    #                         if not allowed_index:
+    #                             logger.warning(f"ALGO ({self.account.user.username}): Index trade limit reached for {index_symbol}. Blocking BUY for {symbol}.")
+    #                             redis_client.sadd(self.limit_reached_key, f"INDEX:{index_symbol}")
+    #                             continue
+
+    #                     if redis_client.sadd(self.monitored_symbols_key, symbol):
+    #                         if self.check_and_increment_trade_count('BUY'):
+    #                             try:
+    #                                 self.place_algo_trade(symbol, ltp, 'BUY')
+    #                             except Exception:
+    #                                 logger.exception(f"ALGO ({self.account.user.username}): Exception after passing checks for BUY {symbol}")
+    #                         else:
+    #                             logger.warning(f"ALGO ({self.account.user.username}): BUY trade limit reached.")
+    #                             redis_client.sadd(self.limit_reached_key, 'BUY')
+    #                             self._check_total_limit()
+    #                             redis_client.srem(self.monitored_symbols_key, symbol)
+    #                             if index_symbol:
+    #                                 self._decrement_index_trade_count(index_symbol)
+    #                     else:
+    #                         logger.info(f"ALGO ({self.account.user.username}): {symbol} is already being monitored. Skipping.")
+    #                 else:
+    #                     volatility_msg = f"volatility={stock_volatility} <= threshold={volatility_threshold}" if not meets_volatility_condition and now_time <= dt_time(9, 17) else ""
+    #                     price_msg = f"LTP {ltp:.2f} not in range [{self.account.stock_price_start_range}, {self.account.stock_price_end_range}]" if not meets_price_condition else ""
+    #                     volume_msg = f"Volume {volume} < {self.account.algotrading_volume}" if not meets_volume_condition else ""
+    #                     logger.debug(f"ALGO ({self.account.user.username}): {symbol} did not meet BUY breakout conditions {volatility_msg} {price_msg} {volume_msg}")
+
+    #         # --- SHORTS ---
+    #         if now_time >= self.account.short_entry_start_time and 'SELL' not in limit_flags:
+    #             logger.info(f"ALGO ({self.account.user.username}): Checking for SHORT breakouts. Entry time: {now_time}, entry_end_time={entry_end_time}")
+    #             sell_candidates = get_candidates(
+    #                 'top_losers', self.account.loser_change_threshold, self.account.top_n_candidates, 'bottom_sectors', False
+    #             )
+                
+    #             # NEW: Max Breakout/Fall selection
+    #             if self.account.max_breakout_enabled and self.account.intra_sector_filter_enabled:
+    #                 sell_candidates = sell_candidates[:1]
+    #                 logger.info(f"ALGO ({self.account.user.username}): Max Fall enabled, limiting SELL candidates to 1.")
+
+    #             logger.info(f"ALGO ({self.account.user.username}): Evaluating {len(sell_candidates)} SELL candidates")
+
+    #             for stock_data in sell_candidates:
+    #                 symbol = stock_data.get('symbol')
+    #                 if symbol in today_traded_symbols or symbol in currently_monitored:
+    #                     logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (already traded or monitored)")
+    #                     continue
+    #                 stock_data_live = live_ohlc_data.get(symbol)
+    #                 if not stock_data_live:
+    #                     logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (no live OHLC data)")
+    #                     continue
+
+    #                 ltp = stock_data_live.get('ltp', 0)
+    #                 open_price = stock_data_live.get('open', 0)
+    #                 high_price = stock_data_live.get('high', 0)
+    #                 low_price = stock_data_live.get('low', 0)
+    #                 volume = stock_data_live.get('volume', 0)
+                    
+    #                 # 1. Volume Check (Customized)
+    #                 meets_volume_condition = volume >= self.account.algotrading_volume
+    #                 money_power = volume * ltp
+    #                 mp_threshold = getattr(self.account, 'money_power_threshold', 0)
+    #                 meets_money_power_condition = money_power >= mp_threshold
+    #                 # 2. Conditional O=H Check
+    #                 is_oh_required = self.account.pct_change_short_tolerance_band_enabled
+    #                 is_oh_met = (open_price == high_price)
+    #                 is_open_high_check_passed = is_oh_met if is_oh_required else True
+
+    #                 # 3. Optional Open->Low difference check:
+    #                 if short_open_low_check_enabled and high_price and low_price:
+    #                     try:
+    #                         percent_open_to_low = ((high_price - low_price) / high_price) * 100.0
+    #                     except Exception:
+    #                         percent_open_to_low = 0.0
+    #                     if percent_open_to_low >= open_high_low_threshold:
+    #                         logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} for SHORT because open->low percent {percent_open_to_low:.3f}% >= threshold {open_high_low_threshold}")
+    #                         continue
+    #                     else:
+    #                         logger.debug(f"ALGO ({self.account.user.username}): open->low percent {percent_open_to_low:.3f}% < threshold {open_high_low_threshold} (allowed)")
+
+    #                 # Final breakdown definition (conditional day-low enforcement)
+    #                 if short_requires_day_low:
+    #                     is_breakdown = is_open_high_check_passed and (ltp <= low_price)
+    #                 else:
+    #                     is_breakdown = is_open_high_check_passed
+
+    #                 pct_move_from_open = (ltp - open_price) / open_price if open_price > 0 else None
+    #                 meets_pct_condition = (pct_move_from_open is not None and pct_move_from_open <= SHORT_PCT_THRESHOLD)
+                    
+    #                 logger.info(
+    #                     f"ALGO ({self.account.user.username}): Checking SELL breakdown for {symbol}: "
+    #                     f"open={open_price:.2f}, high={high_price:.2f}, low={low_price:.2f}, ltp={ltp:.2f}, volume={volume}, "
+    #                     f"O=H Required={is_oh_required}, O=H Met={is_oh_met}, is_breakdown={is_breakdown}, meets_pct={meets_pct_condition}, meets_vol={meets_volume_condition}"
+    #                 )
+
+    #                 simulation_fno_stocks = getattr(settings, 'SIMULATION_FNO_PROB_STOCKS', set())
+    #                 meets_fno_condition = True
+    #                 if now_time <= dt_time(9, 17):
+    #                     meets_fno_condition = symbol in simulation_fno_stocks
+    #                     logger.debug(f"ALGO ({self.account.user.username}): FNO check for {symbol}: {'In FNO list' if meets_fno_condition else 'Not in FNO list'}")
+
+    #                 volatility_mapping = getattr(settings, 'VOLATILITY_STOCK_MAPPING', {})
+    #                 stock_volatility = volatility_mapping.get(symbol, 0)
+    #                 volatility_threshold = getattr(self.account, 'volatility_threshold', 0)
+    #                 meets_volatility_condition = True
+    #                 if now_time <= dt_time(15, 20):
+    #                     meets_volatility_condition = stock_volatility > volatility_threshold
+    #                     logger.debug(f"ALGO ({self.account.user.username}): Volatility check for {symbol}: {stock_volatility} > {volatility_threshold} = {meets_volatility_condition}")
+
+    #                 meets_price_condition = self.account.stock_price_start_range <= ltp <= self.account.stock_price_end_range
+    #                 if not meets_price_condition:
+    #                     logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} (LTP {ltp:.2f} not in range [{self.account.stock_price_start_range}, {self.account.stock_price_end_range}])")
+    #                     continue
+
+    #                 if is_breakdown and meets_money_power_condition and meets_volume_condition and meets_pct_condition and meets_volatility_condition and meets_price_condition and meets_fno_condition:
+    #                     logger.info(f"ALGO ({self.account.user.username}): SELL for {symbol} triggered.")
+    #                     limits = circuit_limits.get(symbol)
+    #                     if limits and ltp <= limits.get('lower', -float('inf')):
+    #                         logger.warning(f"ALGO ({self.account.user.username}): SELL for {symbol} blocked. Stock at lower circuit.")
+    #                         continue
+
+    #                     index_symbol = settings.STOCK_INDEX_MAPPING.get(symbol)
+    #                     ignore_index_criteria = now_time > dt_time(15, 20)
+    #                     meets_index_conditions = True
+                        
+    #                     # 3. Conditional Index Direction Check (Short)
+    #                     if self.account.use_index_exit and index_symbol and not ignore_index_criteria:
+    #                         index_data = live_ohlc_data.get(index_symbol)
+    #                         if index_data:
+    #                             index_daily_change = index_data.get('change', 0)
+    #                             index_open = index_data.get('open', 0)
+    #                             index_ltp = index_data.get('ltp', 0)
+    #                             index_intraday_pct = ((index_ltp - index_open) / index_open * 100) if index_open > 0 else 0
+    #                             if index_daily_change >= 0 or index_intraday_pct >= -0.15:
+    #                                 meets_index_conditions = False
+    #                                 logger.debug(f"ALGO ({self.account.user.username}): Skipping {symbol} due to index conditions not met (daily_change={index_daily_change}, intraday_pct={index_intraday_pct}).")
+    #                         else:
+    #                             logger.debug(f"ALGO ({self.account.user.username}): No index data for {index_symbol}. Proceeding without index check.")
+                        
+    #                     if not meets_index_conditions:
+    #                         continue
+
+    #                     # Enforce per-index trade limit
+    #                     if index_symbol:
+    #                         allowed_index = self.check_and_increment_index_trade_count(index_symbol)
+    #                         if not allowed_index:
+    #                             logger.warning(f"ALGO ({self.account.user.username}): Index trade limit reached for {index_symbol}. Blocking SELL for {symbol}.")
+    #                             redis_client.sadd(self.limit_reached_key, f"INDEX:{index_symbol}")
+    #                             continue
+
+    #                     if redis_client.sadd(self.monitored_symbols_key, symbol):
+    #                         if self.check_and_increment_trade_count('SELL'):
+    #                             try:
+    #                                 self.place_algo_trade(symbol, ltp, 'SELL')
+    #                             except Exception:
+    #                                 logger.exception(f"ALGO ({self.account.user.username}): Exception after passing checks for SELL {symbol}")
+    #                         else:
+    #                             logger.warning(f"ALGO ({self.account.user.username}): SELL trade limit reached.")
+    #                             redis_client.sadd(self.limit_reached_key, 'SELL')
+    #                             self._check_total_limit()
+    #                             redis_client.srem(self.monitored_symbols_key, symbol)
+    #                             if index_symbol:
+    #                                 self._decrement_index_trade_count(index_symbol)
+    #                     else:
+    #                         logger.info(f"ALGO ({self.account.user.username}): {symbol} is already being monitored. Skipping.")
+    #                 else:
+    #                     fno_msg = f"Not in SIMULATION_FNO_STOCKS" if not meets_fno_condition and now_time <= dt_time(9, 17) else ""
+    #                     volatility_msg = f"volatility={stock_volatility} <= threshold={volatility_threshold}" if not meets_volatility_condition and now_time <= dt_time(9, 17) else ""
+    #                     price_msg = f"LTP {ltp:.2f} not in range [{self.account.stock_price_start_range}, {self.account.stock_price_end_range}]" if not meets_price_condition else ""
+    #                     volume_msg = f"Volume {volume} < {self.account.algotrading_volume}" if not meets_volume_condition else ""
+    #                     logger.debug(f"ALGO ({self.account.user.username}): {symbol} did not meet SELL breakdown conditions {fno_msg} {volatility_msg} {price_msg} {volume_msg}")
+
+    #     except Exception as e:
+    #         logger.error(f"ALGO ({self.account.user.username}): Error in check_for_breakouts: {e}", exc_info=True)
 
     def _check_total_limit(self):
         today_str = datetime.now(IST).date().isoformat()
