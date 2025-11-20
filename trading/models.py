@@ -332,17 +332,16 @@ class Account(models.Model):
 
     # Require that short entries only trigger when LTP <= day_low
     short_entry_requires_day_low_break = models.BooleanField(
-            default=True,
-            verbose_name="Require day-low break for short entry",
-            help_text="If enabled, short entries require LTP <= day low; otherwise skip day-low check."
-        )
-    # **ENTRY PREFERENCE FLAG (Point 1/2: PDH/PDL OR Break)**
-    pdh_break_entry_enabled = models.BooleanField(
+        default=True,
+        verbose_name="Require day-low break for short entry",
+        help_text="If enabled, short entries require LTP <= day low; otherwise skip day-low check."
+    )
+    pdh_break_entry_enabled = models.BooleanField(
         default=False,
         verbose_name="Enable PDH Break Entry OR Logic (Long)",
         help_text="If enabled, a long entry is triggered if LTP breaks Current Day High OR Previous Day High."
     )
-    pdl_break_entry_enabled = models.BooleanField(
+    pdl_break_entry_enabled = models.BooleanField(
         default=False,
         verbose_name="Enable PDL Break Entry OR Logic (Short)",
         help_text="If enabled, a short entry is triggered if LTP breaks Current Day Low OR Previous Day Low."

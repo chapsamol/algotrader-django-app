@@ -226,8 +226,8 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'cost_sl_enabled',
             'cost_sl_trigger_percentage',
             # OR Logic Entry Preference (PDH/PDL)
-            'pdh_break_entry_enabled',
-            'pdl_break_entry_enabled',
+            'pdh_break_entry_enabled',
+            'pdl_break_entry_enabled',
             # --- ADDED MONEY POWER FIELDS ---
             'money_power_filter_enabled',
             'money_power_threshold',
