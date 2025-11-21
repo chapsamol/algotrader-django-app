@@ -346,12 +346,11 @@ class Account(models.Model):
         verbose_name="Enable PDL Break Entry OR Logic (Short)",
         help_text="If enabled, a short entry is triggered if LTP breaks Current Day Low OR Previous Day Low."
     )
-    volume_price_accumulation_enabled = models.BooleanField(
+    volume_price_accumulation_enabled = models.BooleanField(
         default=False,
         verbose_name="Enable Dynamic Volume Accumulation Filter",
         help_text="If enabled, Money Power (Volume * LTP) must meet a time-scaled threshold."
         )
-
     volume_price_accumulation_multiplier = models.PositiveIntegerField(
         default=10000000,
         verbose_name="Money Power Multiplier (₹/min)",
