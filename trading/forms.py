@@ -196,7 +196,9 @@ class AlgoTradingSettingsForm(forms.ModelForm):
     # NEW Entry Preference Flags (from models.py update)
     pdh_break_entry_enabled = forms.BooleanField(required=False, label="Enable PDH Break OR Logic (Long Entry)")
     pdl_break_entry_enabled = forms.BooleanField(required=False, label="Enable PDL Break OR Logic (Short Entry)")
-
+    volume_price_accumulation_enabled = forms.BooleanField(required=False, label="Enable Dynamic Volume Accumulation Filter")
+    # --- ADDED COST SL FIELDS ---
+    cost_sl_enabled = forms.BooleanField(required=False, label="Enable Cost-based Stop Loss")
     class Meta:
         model = Account
         fields = [
@@ -225,6 +227,9 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             # --- ADDED COST SL FIELDS ---
             'cost_sl_enabled',
             'cost_sl_trigger_percentage',
+           # Dynamic Volume Accumulation
+            'volume_price_accumulation_enabled',
+            'volume_price_accumulation_multiplier',
             # OR Logic Entry Preference (PDH/PDL)
             'pdh_break_entry_enabled',
             'pdl_break_entry_enabled',
@@ -263,6 +268,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'open_high_difference_threshold_enabled': forms.CheckboxInput(),
             'open_low_difference_threshold_enabled': forms.CheckboxInput(),
             'money_power_threshold': forms.NumberInput(attrs={'min': '100000', 'step': '100000'}),
+            'volume_price_accumulation_multiplier': forms.NumberInput(attrs={'min': '1000000', 'step': '100000'}),
 
         }
         labels = {
@@ -287,6 +293,8 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'brokerage_points_per_trade': 'Brokerage per Trade (₹)',
             'money_power_threshold': 'Money Power Threshold (Volume * Price)',
             'cost_sl_trigger_percentage': 'Cost SL Trigger (%)',
+            'volume_price_accumulation_multiplier': 'Money Power Multiplier (₹/min)',
+            'volume_price_accumulation_enabled': 'Enable Dynamic Volume Accumulation Filter',
         
         }
 

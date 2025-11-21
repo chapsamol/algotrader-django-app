@@ -231,6 +231,17 @@
 
                                 <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
                                 <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
+                                <!-- NEW: Dynamic Volume Price Accumulation Filter -->
+                                <hr style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);">
+                                <div style="font-weight:600; margin-bottom:0.5rem; color: var(--accent-orange);">Dynamic Volume Accumulation</div>
+                                <div class="form-group checkbox-group">
+                                    {{ form.volume_price_accumulation_enabled }} {{ form.volume_price_accumulation_enabled.label_tag }}
+                                </div>
+                                <div class="form-group">
+                                    {{ form.volume_price_accumulation_multiplier.label_tag }} {{ form.volume_price_accumulation_multiplier }}
+                                    <small class="form-text text-muted">Multiplier (₹) per minute elapsed since 9:15 AM.</small>
+                                </div>
+                                <!-- End Dynamic Volume Price Accumulation Filter -->
                                 <!-- NEW: Money Power Filter -->
                                 <hr style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);">
                                 <div style="font-weight:600; margin-bottom:0.5rem; color: var(--accent-blue);">Money Power (Vol × Price)</div>
