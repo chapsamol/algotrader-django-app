@@ -45,6 +45,7 @@ running_retest_client_threads = {}    # retest clients
 master_retest_lock = threading.Lock()
 running_breakout_cash_threads = {}
 master_breakout_cash_lock = threading.Lock()
+MARKET_OPEN_TIME = dt_time(9, 15)
 
 # --- Reconciliation Settings ---
 API_CALL_LIMIT_PER_SECOND = 10
