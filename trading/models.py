@@ -852,44 +852,183 @@ class Account(models.Model):
     pnl_exit_enabled = models.BooleanField(default=False, verbose_name="Enable P&L Based Exit")
     pnl_profit_target_percentage = models.FloatField(default=2.0, verbose_name="Profit Target (%)")
     pnl_stoploss_percentage = models.FloatField(default=1.5, verbose_name="Stop Loss (%)")
+     # Algotrading Settings (now per-account)
     algotrading_capital = models.PositiveIntegerField(default=10000, help_text="Capital per trade for this account's bot.")
     algotrading_target_percentage = models.FloatField(default=2.0)
     algotrading_stoploss_percentage = models.FloatField(default=1.0)
+    # algotrading_trailing_stoploss_percentage = models.FloatField(default=0.5)
     algotrading_trailing_stoploss_long_percentage = models.FloatField(default=0.5, verbose_name="Trailing SL Long (%)")
     algotrading_trailing_stoploss_short_percentage = models.FloatField(default=0.5, verbose_name="Trailing SL Short (%)")
     enforce_full_order = models.BooleanField(default=True, verbose_name="Enforce Full Order Execution", help_text="If enabled, partially filled orders will be squared off immediately.")
-    algotrading_volume = models.PositiveIntegerField(default=2500, verbose_name="Minimum Volume for Entry")
-    volatility_threshold = models.FloatField(default=0.0, verbose_name="Volatility Threshold (%)", help_text="Minimum stock volatility required for entry (from stock_volatility_mapping).")
-    stock_price_start_range = models.DecimalField(max_digits=10, decimal_places=2, default=50.00, verbose_name="Min Stock Price (₹)")
-    stock_price_end_range = models.DecimalField(max_digits=10, decimal_places=2, default=5000.00, verbose_name="Max Stock Price (₹)")
+    # NEW: Minimum Volume (from previous step)
+    algotrading_volume = models.PositiveIntegerField(
+        default=2500, 
+        verbose_name="Minimum Volume for Entry", 
+        help_text="Minimum trade volume required for a stock to be considered for entry."
+    )
+    # NEW: Volatility Threshold
+    volatility_threshold = models.FloatField(
+        default=0.0, 
+        verbose_name="Volatility Threshold (%)", 
+        help_text="Minimum stock volatility required for entry (from stock_volatility_mapping)."
+    )
+    stock_price_start_range = models.DecimalField(
+        max_digits=10, decimal_places=2, default=50.00, 
+        verbose_name="Min Stock Price (₹)"
+    )
+    stock_price_end_range = models.DecimalField(
+        max_digits=10, decimal_places=2, default=5000.00, 
+        verbose_name="Max Stock Price (₹)"
+    )
+    # Trade Limits
     max_total_trades_per_day = models.PositiveIntegerField(default=4)
     max_buy_trades_per_day = models.PositiveIntegerField(default=2)
     max_sell_trades_per_day = models.PositiveIntegerField(default=2)
+
+    # Entry Filters
     top_n_candidates = models.PositiveIntegerField(default=10, help_text="Number of top gainers/losers to consider.")
     gainer_change_threshold = models.FloatField(default=5.0, help_text="Max % change for a stock to be considered a buy candidate.")
     loser_change_threshold = models.FloatField(default=-5.0, help_text="Min % change for a stock to be considered a sell candidate.")
-    max_breakout_enabled = models.BooleanField(default=False, verbose_name="Enable Max Breakout/Fall Selection")
-    pct_change_long_tolerance_band_enabled = models.BooleanField(default=False, verbose_name="Enable Long Tolerance (Open/Low)")
-    pct_change_short_tolerance_band_enabled = models.BooleanField(default=False, verbose_name="Enable Short Tolerance (Open/High)")
-    intra_sector_filter_enabled = models.BooleanField(default=False, verbose_name="Enable Intra-Sector Stock Selection")
-    use_sharia_compliant_stocks = models.BooleanField(default=False, verbose_name="Use Sharia-Compliant Stock Filter")
+
+    # NEW: Max Breakout Feature Flag (User Request)
+    max_breakout_enabled = models.BooleanField(
+        default=False, 
+        verbose_name="Enable Max Breakout/Fall Selection",
+        help_text="If enabled with Intra-Sector Filter, only the single top gainer/loser from the selected sectors is traded, bypassing the Open=High/Low check if the change is below 4% (Long) or above -4% (Short)."
+    )
+
+    # NEW: Percentage Change Tolerance Band Settings (Your Request)
+    pct_change_long_tolerance_band_enabled = models.BooleanField(
+        default=False, 
+        verbose_name="Enable Long Tolerance (Open/Low)",
+        help_text="If enabled, bypass Open==Low and check if |Open - Low| <= 0.08% * Open for long trades."
+    )
+    pct_change_short_tolerance_band_enabled = models.BooleanField(
+        default=False, 
+        verbose_name="Enable Short Tolerance (Open/High)",
+        help_text="If enabled, bypass Open==High and check if |Open - High| <= 0.08% * Open for short trades."
+    )
+
+    # NEW: Intra-Sector Filter (from previous step)
+    intra_sector_filter_enabled = models.BooleanField(
+        default=False, 
+        verbose_name="Enable Intra-Sector Stock Selection",
+        help_text="If enabled, scan all stocks in top N sectors instead of filtering overall movers."
+    )
+    
+    # Existing Sharia Filter
+    use_sharia_compliant_stocks = models.BooleanField(
+        default=False,
+        verbose_name="Use Sharia-Compliant Stock Filter",
+        help_text="Only trade stocks from the pre-defined Sharia-compliant list."
+    )
+    # Sector Filters
     use_sector_filter = models.BooleanField(default=False, help_text="Only trade stocks from top-moving sectors.")
     top_n_sectors = models.PositiveIntegerField(default=2, help_text="Number of top gaining/falling sectors to consider.")
-    long_entry_requires_day_high_break = models.BooleanField(default=True, verbose_name="Require day-high break for long entry")
-    short_entry_requires_day_low_break = models.BooleanField(default=True, verbose_name="Require day-low break for short entry")
-    trade_entry_end_time = models.TimeField(null=True, blank=True, verbose_name="Trade Entry End Time", help_text="If set, no new entries (long/short) will be placed after this time. Falls back to trading_end_time when null.")
-    open_high_difference_threshold_enabled = models.BooleanField(default=False, verbose_name="Enable Open-High Difference Filter (Long)")
-    open_low_difference_threshold_enabled = models.BooleanField(default=False, verbose_name="Enable Open-Low Difference Filter (Short)")
-    open_high_low_threshold_percentage = models.FloatField(default=1.0, verbose_name="Open–High/Low Threshold (%)", help_text="Used when open_high/low difference filters are enabled.")
+    # --- New flags/settings introduced for entry customization --- #
+    # Require that long entries only trigger when LTP >= day_high
+    long_entry_requires_day_high_break = models.BooleanField(
+            default=True,
+            verbose_name="Require day-high break for long entry",
+            help_text="If enabled, long entries require LTP >= day high; otherwise skip day-high check."
+        )
+
+    # Require that short entries only trigger when LTP <= day_low
+    short_entry_requires_day_low_break = models.BooleanField(
+        default=True,
+        verbose_name="Require day-low break for short entry",
+        help_text="If enabled, short entries require LTP <= day low; otherwise skip day-low check."
+    )
+    pdh_break_entry_enabled = models.BooleanField(
+        default=False,
+        verbose_name="Enable PDH Break Entry OR Logic (Long)",
+        help_text="If enabled, a long entry is triggered if LTP breaks Current Day High OR Previous Day High."
+    )
+    pdl_break_entry_enabled = models.BooleanField(
+        default=False,
+        verbose_name="Enable PDL Break Entry OR Logic (Short)",
+        help_text="If enabled, a short entry is triggered if LTP breaks Current Day Low OR Previous Day Low."
+    )
+    volume_price_accumulation_enabled = models.BooleanField(
+        default=False,
+        verbose_name="Enable Dynamic Volume Accumulation Filter",
+        help_text="If enabled, Money Power (Volume * LTP) must meet a time-scaled threshold."
+        )
+    volume_price_accumulation_multiplier = models.PositiveIntegerField(
+        default=10000000,
+        verbose_name="Money Power Multiplier (₹/min)",
+        help_text="Base accumulation requirement per minute elapsed since 9:15 AM."
+        )
+    # Global end time for new trade entries (per-account). If not provided, engine falls back to trading_end_time.
+    trade_entry_end_time = models.TimeField(
+            null=True,
+            blank=True,
+            verbose_name="Trade Entry End Time",
+            help_text="If set, no new entries (long/short) will be placed after this time. Falls back to trading_end_time when null."
+        )
+
+    # Open-high / open-low difference filters:
+    # enable separate filters for long and short entries
+    open_high_difference_threshold_enabled = models.BooleanField(
+            default=False,
+            verbose_name="Enable Open-High Difference Filter (Long)",
+            help_text="If enabled: only consider long entries when (high - open)/open * 100 <= open_high_low_threshold_percentage."
+        )
+
+    open_low_difference_threshold_enabled = models.BooleanField(
+            default=False,
+            verbose_name="Enable Open-Low Difference Filter (Short)",
+            help_text="If enabled: only consider short entries when (low - open)/open * 100 >= -open_high_low_threshold_percentage "
+                    "(i.e. stock has NOT already fallen more than threshold below open)."
+        )
+
+    # shared threshold percentage (e.g., 1.5 means 1.5%)
+    open_high_low_threshold_percentage = models.FloatField(
+            default=1.0,
+            verbose_name="Open–High/Low Threshold (%)",
+            help_text="Used when open_high/low difference filters are enabled. Example: 1.0 for 1%."
+        )
+    # --- NEW FEATURE 1: COST SL SETTINGS ---
+    cost_sl_enabled = models.BooleanField(
+        default=False, 
+        verbose_name="Enable Cost SL (Breakeven)",
+        help_text="If enabled, SL moves to entry price once the stock moves in favor by X%."
+    )
+    cost_sl_trigger_percentage = models.FloatField(
+        default=0.5, 
+        verbose_name="Cost SL Trigger (%)",
+        help_text="Percentage movement required to ARM the Cost SL."
+    )
+
+    # --- NEW FEATURE 2: MONEY POWER FILTER ---
+    money_power_filter_enabled = models.BooleanField(
+        default=False, 
+        verbose_name="Enable Money Power Filter",
+        help_text="If enabled, entry is only taken if (Volume * LTP) > Threshold."
+    )
+    money_power_threshold = models.PositiveBigIntegerField(
+        default=10000000, 
+        verbose_name="Money Power Threshold (₹)",
+        help_text="Minimum value of (Volume * Price) required for entry."
+    )
+
+    # ------------------------------------------------------------------ #
+
+    # Timing
     trading_start_time = models.TimeField(default=time(9, 15, 0))
     trading_end_time = models.TimeField(default=time(15, 15, 0))
     long_entry_start_time = models.TimeField(default=time(9, 15, 10))
     short_entry_start_time = models.TimeField(default=time(9, 15, 0))
+    
+    # Exit Strategy
     use_index_exit = models.BooleanField(default=False, help_text="Exit trades based on index performance instead of stock performance.")
     index_target_percentage = models.FloatField(default=1.0)
     index_stoploss_percentage = models.FloatField(default=0.5)
+    # index_trailing_stoploss_percentage = models.FloatField(default=0.3)
     index_trailing_stoploss_long_percentage = models.FloatField(default=0.5, verbose_name="Trailing SL Long (%)")
     index_trailing_stoploss_short_percentage = models.FloatField(default=0.5, verbose_name="Trailing SL Long (%)")
+
+
     dashboard_expiry = models.DateTimeField(null=True, blank=True)
     algotrading_expiry = models.DateTimeField(null=True, blank=True)
     chartink_algo_expiry = models.DateTimeField(null=True, blank=True)

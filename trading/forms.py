@@ -764,35 +764,56 @@ class AlgoTradingSettingsForm(forms.ModelForm):
     short_entry_requires_day_low_break = forms.BooleanField(required=False, label="Require Day-Low Break for Short Entry")
     open_high_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-High Difference Filter")
     open_low_difference_threshold_enabled = forms.BooleanField(required=False, label="Enable Open-Low Difference Filter")
-
-
+    # NEW Entry Preference Flags (from models.py update)
+    pdh_break_entry_enabled = forms.BooleanField(required=False, label="Enable PDH Break OR Logic (Long Entry)")
+    pdl_break_entry_enabled = forms.BooleanField(required=False, label="Enable PDL Break OR Logic (Short Entry)")
+    volume_price_accumulation_enabled = forms.BooleanField(required=False, label="Enable Dynamic Volume Accumulation Filter")
+    # --- ADDED COST SL FIELDS ---
+    cost_sl_enabled = forms.BooleanField(required=False, label="Enable Cost-based Stop Loss")
     class Meta:
         model = Account
         fields = [
             'is_algotrading_active', 
             'algotrading_capital',
             'volatility_threshold',
-            'stock_price_start_range', 
-            'stock_price_end_range', 
-            'algotrading_volume', 
+            'stock_price_start_range',  # NEW: Min Stock Price
+            'stock_price_end_range',    # NEW: Max Stock Price
+            'algotrading_volume', # NEW: Volume
             'enforce_full_order',
             'max_total_trades_per_day', 'max_buy_trades_per_day', 'max_sell_trades_per_day',
             'top_n_candidates', 'gainer_change_threshold', 'loser_change_threshold',
             
+            # New Entry Filters
             'intra_sector_filter_enabled',
-            'max_breakout_enabled', 
+            'max_breakout_enabled', # ADDED MAX BREAKOUT FIELD
 
             'pct_change_long_tolerance_band_enabled', 
             'pct_change_short_tolerance_band_enabled',
+             # NEW flags: open-high/low difference & day-high/low requirements
             'long_entry_requires_day_high_break',
             'short_entry_requires_day_low_break',
             'open_high_difference_threshold_enabled',
             'open_low_difference_threshold_enabled',
             'open_high_low_threshold_percentage',
+            # --- ADDED COST SL FIELDS ---
+            'cost_sl_enabled',
+            'cost_sl_trigger_percentage',
+           # Dynamic Volume Accumulation
+            'volume_price_accumulation_enabled',
+            'volume_price_accumulation_multiplier',
+            # OR Logic Entry Preference (PDH/PDL)
+            'pdh_break_entry_enabled',
+            'pdl_break_entry_enabled',
+            # --- ADDED MONEY POWER FIELDS ---
+            'money_power_filter_enabled',
+            'money_power_threshold',
+
+            # Existing Filters
             'use_sharia_compliant_stocks',
             'use_sector_filter', 'top_n_sectors',
             'trading_start_time', 'trading_end_time', 'long_entry_start_time', 'short_entry_start_time','trade_entry_end_time',
             
+            # Exit Settings
             'algotrading_target_percentage',
             'algotrading_stoploss_percentage',
             'algotrading_trailing_stoploss_long_percentage',
@@ -805,6 +826,9 @@ class AlgoTradingSettingsForm(forms.ModelForm):
         widgets = {
             'is_algotrading_active': forms.CheckboxInput(attrs={'class': 'engine-toggle'}), 
             'enforce_full_order': forms.CheckboxInput(attrs={'class': 'engine-toggle'}),
+            'cost_sl_enabled': forms.CheckboxInput(attrs={'class': 'engine-toggle'}),
+            'money_power_filter_enabled': forms.CheckboxInput(attrs={'class': 'engine-toggle'}),
+
             'trading_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'trading_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
             'long_entry_start_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
@@ -812,6 +836,11 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'stock_price_start_range': forms.NumberInput(attrs={'min': '10', 'step': '1'}),
             'stock_price_end_range': forms.NumberInput(attrs={'min': '50', 'step': '1'}),
             'trade_entry_end_time': forms.TimeInput(attrs={'type': 'time', 'step': '1'}),
+            'open_high_difference_threshold_enabled': forms.CheckboxInput(),
+            'open_low_difference_threshold_enabled': forms.CheckboxInput(),
+            'money_power_threshold': forms.NumberInput(attrs={'min': '100000', 'step': '100000'}),
+            'volume_price_accumulation_multiplier': forms.NumberInput(attrs={'min': '1000000', 'step': '100000'}),
+
         }
         labels = {
             'algotrading_capital': 'Capital per Trade (₹)',
@@ -833,6 +862,11 @@ class AlgoTradingSettingsForm(forms.ModelForm):
             'pnl_profit_target_percentage': 'Daily Profit Target (%)',
             'pnl_stoploss_percentage': 'Daily Stop Loss (%)',
             'brokerage_points_per_trade': 'Brokerage per Trade (₹)',
+            'money_power_threshold': 'Money Power Threshold (Volume * Price)',
+            'cost_sl_trigger_percentage': 'Cost SL Trigger (%)',
+            'volume_price_accumulation_multiplier': 'Money Power Multiplier (₹/min)',
+            'volume_price_accumulation_enabled': 'Enable Dynamic Volume Accumulation Filter',
+        
         }
 
     def clean(self):
