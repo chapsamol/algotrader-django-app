@@ -39,10 +39,11 @@ from django.views.decorators.http import require_POST, require_http_methods
 from .forms import BTSTSettingsForm
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import render, get_object_or_404, redirect
+IST = pytz.timezone('Asia/Kolkata')           # <--- add if IST used in this module
 
 from .models import (
     Account, User, Trade, SimulationTrade, LicenseKey, AlgoTrade, ClassRecording,
-    LiveTrackedTrade, UserBatch, BTSTTrade, CandleStick, UserProfile, ChartinkStrategy,BTSTLog,BTSTWatchlist,Course,CashBreakoutTrade
+    LiveTrackedTrade, UserBatch, BTSTTrade, CandleStick, UserProfile, ChartinkStrategy,BTSTLog,BTSTWatchlist,Course, CashBreakoutTrade
 )
 from .utils import (
     is_market_open, get_kite, get_strike_step, send_telegram_message,
@@ -54,7 +55,7 @@ from .forms import (
     CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form,
     ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm,
     CustomSetPasswordForm, OptionsTradingSettingsForm, RetestBreakoutSettingsForm,
-    BTSTSettingsForm, ChartinkStrategyForm, CustomAlgoInquiryForm,CashBreakoutSettingsForm
+    BTSTSettingsForm, ChartinkStrategyForm, CustomAlgoInquiryForm ,BreakoutCashSettingsForm
 )
 from . import simulation
 import base64
@@ -472,8 +473,7 @@ def dashboard(request):
     account_options_forms = {account.id: OptionsTradingSettingsForm(instance=account, prefix=f"options-{account.id}") for account in accounts}
     account_retest_forms = {account.id: RetestBreakoutSettingsForm(instance=account, prefix=f"retest-{account.id}") for account in accounts}
     account_btst_forms = {account.id: BTSTSettingsForm(instance=account, prefix=f"btst-{account.id}") for account in accounts}
-    account_cash_breakout_forms = {account.id: CashBreakoutSettingsForm(instance=account, prefix=f"cb-{account.id}") for account in accounts}
-
+    account_breakout_cash_forms = {account.id: BreakoutCashSettingsForm(instance=account, prefix=f"breakout-{account.id}") for account in accounts}
     is_on_trial = False
     has_active_subscription = False
     if primary_account and not request.user.is_superuser:
@@ -505,8 +505,7 @@ def dashboard(request):
         'account_options_forms': account_options_forms,
         'account_retest_forms': account_retest_forms,
         'account_btst_forms': account_btst_forms,
-        'account_cash_breakout_forms': account_cash_breakout_forms,
-
+        'account_breakout_cash_forms': account_breakout_cash_forms,
         'show_morning_prompt': show_morning_prompt,
         'primary_account': primary_account,
         'market_open': is_market_open(),
@@ -727,19 +726,6 @@ def update_options_trading_settings(request, account_id):
         form.save()
         messages.success(request, "Settings updated.")
     return redirect('dashboard')
-@login_required
-@require_POST
-def update_cash_breakout_settings(request, account_id):
-    account = get_object_or_404(Account, id=account_id, user=request.user)
-    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-        return _handle_ajax_form(request, CashBreakoutSettingsForm, account, prefix=f"cb-{account.id}")
-    form = CashBreakoutSettingsForm(request.POST, instance=account, prefix=f"cb-{account.id}")
-    if form.is_valid():
-        form.save()
-        messages.success(request, "Cash Breakout settings updated.")
-    else:
-        messages.error(request, "Invalid data for Cash Breakout settings.")
-    return redirect('dashboard')
 
 @login_required
 @require_POST
@@ -765,6 +751,43 @@ def update_retest_settings(request, account_id):
     if form.is_valid():
         form.save()
         messages.success(request, "Retest Breakout settings updated.")
+    return redirect('dashboard')
+# @login_required
+# @require_POST
+# def update_breakout_cash_settings(request, account_id):
+#     account = get_object_or_404(Account, id=account_id, user=request.user)
+#     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+#         return _handle_ajax_form(request, BreakoutCashSettingsForm, account, f"retest-{account.id}")
+#     form = BreakoutCashSettingsForm(request.POST, instance=account, prefix=f"retest-{account.id}")
+#     if form.is_valid():
+#         form.save()
+#         messages.success(request, "Retest Breakout settings updated.")
+#     return redirect('dashboard')
+
+# --- NEW VIEW: Update Breakout Cash Engine Settings ---
+@login_required
+@require_POST
+def update_breakout_cash_settings(request, account_id):
+    account = get_object_or_404(Account, id=account_id, user=request.user)
+    
+    # Simple subscription check
+    if not request.user.is_superuser and not account.is_subscription_active:
+        messages.error(request, "Subscription required to manage this engine.")
+        # Return AJAX error message manually if not authenticated
+        storage = get_messages(request)
+        response_messages = [{'message': m.message, 'tags': m.tags} for m in storage]
+        response = JsonResponse({'status': 'error'})
+        response['X-Messages'] = json.dumps(response_messages)
+        return response
+
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return _handle_ajax_form(request, BreakoutCashSettingsForm, account, f"breakout_cash-{account.id}")
+
+    # Fallback (non-AJAX)
+    form = BreakoutCashSettingsForm(request.POST, instance=account, prefix=f"breakout_cash-{account.id}")
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Breakout Cash settings updated.")
     return redirect('dashboard')
 
 
@@ -2848,6 +2871,190 @@ def reconcile_btst_trades_command():
     logger.info("BTST trade reconciliation complete.")
 
 @login_required
+def get_cb_trades_data(request):
+    """
+    Returns live data for open/pending CashBreakoutTrade positions, including P&L.
+    Also returns overall realized and unrealized P&L in Rupees for the Cash Breakout engine.
+    """
+    data = {'open_trades': [], 'total_net_pnl': 0.0, 'total_realized_pnl': 0.0}
+    live_ohlc_data = {}
+    total_unrealized_pnl = 0.0
+
+    # 1. Fetch live LTP data from Redis
+    try:
+        if redis_client:
+            live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
+            # Fetch realized P&L from Redis
+            today_str = datetime.now(IST).date().isoformat()
+            daily_pnl_key = f"cb_daily_realized_pnl:{request.user.accounts.first().id}:{today_str}"
+            data['total_realized_pnl'] = float(redis_client.get(daily_pnl_key) or 0.0)
+
+    except Exception as e:
+        logger.error(f"CB API: Failed to load live OHLC or realized P&L data: {e}")
+
+    # 2. Fetch active trades for the user
+    trades_qs = CashBreakoutTrade.objects.filter(
+        user=request.user, 
+        status__in=['PENDING_ENTRY', 'OPEN', 'PENDING_EXIT']
+    ).order_by('-entry_time')
+
+    # 3. Process each trade for current status and P&L
+    for trade in trades_qs:
+        symbol = trade.symbol
+        ltp = live_ohlc_data.get(symbol, {}).get('ltp', trade.entry_price or 0.0)
+        pnl = 0.0
+        current_rr = 0.0
+        
+        # P&L Calculation (Only for trades with executed entry price)
+        if trade.status == 'OPEN' and trade.entry_price and trade.quantity:
+            pnl = (ltp - trade.entry_price) * trade.quantity
+            total_unrealized_pnl += pnl
+
+            # R:R Calculation (Risk is fixed from executed entry to stop_level)
+            risk_per_share = abs(trade.entry_price - trade.stop_level)
+            if risk_per_share > 0:
+                current_profit_per_share = ltp - trade.entry_price
+                current_rr = current_profit_per_share / risk_per_share
+        
+        # Determine current R:R threshold state for notification (1:1.25R, 1:1.5R)
+        rr_status = ""
+        if current_rr >= 1.5:
+            rr_status = "1.50R"
+        elif current_rr >= 1.25:
+            rr_status = "1.25R"
+
+        data['open_trades'].append({
+            'id': trade.id,
+            'symbol': symbol,
+            'status': trade.get_status_display(),
+            'quantity': trade.quantity,
+            'entry_price': trade.entry_price,
+            'stop_level': trade.stop_level,
+            'target_level': trade.target_level,
+            'ltp': ltp,
+            'pnl': round(pnl, 2),
+            'entry_time': trade.entry_time.astimezone(IST).strftime('%H:%M:%S') if trade.entry_time else 'N/A',
+            'current_rr': round(current_rr, 2),
+            'rr_status': rr_status, # NEW: R:R milestone status for JS notification
+            
+            # CSL Settings
+            'is_cost_sl_enabled': trade.is_cost_sl_enabled,
+            'cost_sl_setting': trade.cost_sl_setting,
+            'csl_choices': CashBreakoutTrade.CSL_CHOICES,
+        })
+
+    data['total_net_pnl'] = round(data['total_realized_pnl'] + total_unrealized_pnl, 2)
+    return JsonResponse(data)
+
+# @login_required
+# def get_cb_trades_data(request):
+#     """
+#     Returns live data for open/pending CashBreakoutTrade positions, including P&L.
+#     """
+#     data = {'open_trades': []}
+#     live_ohlc_data = {}
+    
+#     # 1. Fetch live LTP data from Redis (used for P&L calculation)
+#     try:
+#         if redis_client:
+#             live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
+#     except Exception as e:
+#         logger.error(f"CB API: Failed to load live OHLC data from Redis: {e}")
+
+#     # 2. Fetch active trades for the user
+#     trades_qs = CashBreakoutTrade.objects.filter(
+#         user=request.user, 
+#         status__in=['PENDING_ENTRY', 'OPEN', 'PENDING_EXIT']
+#     ).order_by('-entry_time')
+
+#     # 3. Process each trade for current status and P&L
+#     for trade in trades_qs:
+#         symbol = trade.symbol
+#         ltp = live_ohlc_data.get(symbol, {}).get('ltp', trade.entry_price or 0.0)
+#         pnl = 0.0
+        
+#         # P&L Calculation (Always BUY entry for this strategy)
+#         if trade.status == 'OPEN' and trade.entry_price and trade.quantity:
+#             pnl = (ltp - trade.entry_price) * trade.quantity
+        
+#         # Determine R:R for display
+#         risk_per_share = abs(trade.entry_price - trade.stop_level) if trade.entry_price and trade.stop_level else 0
+#         current_rr = 0
+#         if trade.entry_price and risk_per_share > 0:
+#             current_profit_per_share = ltp - trade.entry_price
+#             current_rr = current_profit_per_share / risk_per_share
+
+#         data['open_trades'].append({
+#             'id': trade.id,
+#             'symbol': symbol,
+#             'status': trade.get_status_display(),
+#             'quantity': trade.quantity,
+#             'entry_price': trade.entry_price,
+#             'stop_level': trade.stop_level,
+#             'target_level': trade.target_level,
+#             'ltp': ltp,
+#             'pnl': round(pnl, 2),
+#             'entry_time': trade.entry_time.astimezone(IST).strftime('%H:%M:%S') if trade.entry_time else 'N/A',
+#             'current_rr': round(current_rr, 2),
+#             # CSL Settings
+#             'is_cost_sl_enabled': trade.is_cost_sl_enabled,
+#             'cost_sl_setting': trade.cost_sl_setting,
+#             'csl_choices': CashBreakoutTrade.CSL_CHOICES, # Send choices for the select box
+#         })
+
+#     return JsonResponse(data)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def square_off_cb_trade(request, trade_id):
+    """Initiates a market exit for a specific CashBreakoutTrade."""
+    try:
+        trade = get_object_or_404(CashBreakoutTrade, id=trade_id, user=request.user, status='OPEN')
+        
+        # Check if the trade is already exiting via the monitor loop
+        if redis_client.sismember(CashBreakoutTrade.exiting_trades_set, trade.id):
+             return JsonResponse({'status': 'warning', 'message': 'Exit already in progress.'})
+
+        primary_account = trade.account
+        kite = get_kite(primary_account)
+
+        if not kite:
+            raise Exception("Account not connected.")
+
+        # This will call CashBreakoutClient.exit_trade indirectly (or need to replicate logic)
+        # Assuming the engine is running and managing state, we place the order directly.
+        
+        exit_transaction_type = kite.TRANSACTION_TYPE_SELL 
+        
+        order_id = kite.place_order(
+            variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
+            tradingsymbol=trade.symbol, transaction_type=exit_transaction_type,
+            quantity=trade.quantity, product=kite.PRODUCT_MIS,
+            order_type=kite.ORDER_TYPE_MARKET
+        )
+
+        trade.status = 'PENDING_EXIT'
+        trade.exit_order_id = order_id
+        trade.exit_reason = 'Manual Dashboard Exit'
+        trade.save()
+        
+        # Update Redis set to ensure monitor/reconcile loops know this trade is pending exit
+        redis_client.sadd(CashBreakoutTrade.exiting_trades_set, trade.id)
+
+        logger.info(f"CB API: Manual EXIT placed for {trade.symbol}, ID: {trade.id}, Order: {order_id}")
+        
+        return JsonResponse({'status': 'ok', 'message': f"Exit order placed for {trade.symbol}."})
+
+    except ObjectDoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Trade not found or not open.'}, status=404)
+    except Exception as e:
+        logger.error(f"CB API: Manual square off failed for trade {trade_id}: {e}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+
+
+@login_required
 @user_passes_test(is_superuser_only)
 @require_http_methods(["GET", "POST"])
 def btst_log_api(request):
@@ -2876,6 +3083,39 @@ def btst_log_api(request):
         except Exception as e:
             logger.error(f"BTST: Failed to fetch logs: {e}", exc_info=True)
             return JsonResponse({'status': 'error', 'message': 'Failed to fetch logs.'}, status=500)
+@login_required
+@require_POST
+def update_csl_settings(request, trade_id):
+    """Updates the Cost SL settings for a specific CashBreakoutTrade."""
+    try:
+        trade = get_object_or_404(CashBreakoutTrade, id=trade_id, user=request.user)
+        
+        # Use the specific per-trade CSL form
+        form = CashBreakoutTradeCSLForm(request.POST, instance=trade)
+        
+        if form.is_valid():
+            form.save()
+            # Since CSL affects monitoring, we don't need a full engine reload, 
+            # as the monitor loop reads the DB status constantly.
+            
+            logger.info(f"CB API: CSL settings updated for Trade {trade_id}. Enabled: {trade.is_cost_sl_enabled}, Setting: {trade.cost_sl_setting}")
+            
+            return JsonResponse({
+                'status': 'ok', 
+                'message': 'CSL settings updated.',
+                'is_enabled': trade.is_cost_sl_enabled,
+                'setting': trade.cost_sl_setting
+            })
+        else:
+            errors = dict(form.errors)
+            return JsonResponse({'status': 'error', 'message': 'Validation failed.', 'errors': errors}, status=400)
+
+    except ObjectDoesNotExist:
+        return JsonResponse({'status': 'error', 'message': 'Trade not found.'}, status=404)
+    except Exception as e:
+        logger.error(f"CB API: Failed to update CSL settings for trade {trade_id}: {e}")
+        return JsonResponse({'status': 'error', 'message': 'Internal server error.'}, status=500)
+
 
 @login_required
 @user_passes_test(is_superuser_only)

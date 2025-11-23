@@ -58,17 +58,21 @@ urlpatterns = [
     path('update_user_algotrading_settings/<int:account_id>/', views.update_user_algotrading_settings, name='update_user_algotrading_settings'),
     # --- NEW: URL for updating options settings ---
     path('update_options_trading_settings/<int:account_id>/', views.update_options_trading_settings, name='update_options_trading_settings'),
-    path('update_cash_breakout_settings/<int:account_id>/', views.update_cash_breakout_settings, name='update_cash_breakout_settings'),
-
     # --- NEW: URL for updating retest breakout settings ---
     path('update_retest_settings/<int:account_id>/', views.update_retest_settings, name='update_retest_settings'),
     path('update_btst_settings/<int:account_id>/', views.update_btst_settings, name='update_btst_settings'),
+    path('update_breakout_cash_settings/<int:account_id>/', views.update_breakout_cash_settings, name='update_breakout_cash_settings'),
+
     path('place_order/single_option/', views.place_single_option_sell, name='place_single_option_sell'),
     path('place_basket_order/', views.place_basket_order, name='place_basket_order'),
     path('square_off/<str:trade_group_id>/', views.square_off_trade, name='square_off_trade'),
     path('reconcile/entry/', views.reconcile_entry_orders, name='reconcile_entry'),
     path('reconcile/exit/', views.reconcile_exit_orders, name='reconcile_exit'),
-
+# --- Cash Breakout Trade Management APIs (NEW) ---
+    path('api/cb_open_trades/', views.get_cb_trades_data, name='get_cb_trades_data'),
+    path('api/cb_square_off/<int:trade_id>/', views.square_off_cb_trade, name='square_off_cb_trade'),
+    path('api/cb_update_csl/<int:trade_id>/', views.update_csl_settings, name='update_csl_settings'),
+    
     # --- API Endpoints ---
     path('api/dashboard_data/', views.get_dashboard_data, name='get_dashboard_data'),
     path('api/check_ws_status/', views.check_ws_status, name='check_ws_status'),
