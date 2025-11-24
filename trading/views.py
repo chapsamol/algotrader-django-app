@@ -765,15 +765,42 @@ def update_retest_settings(request, account_id):
 #     return redirect('dashboard')
 
 # --- NEW VIEW: Update Breakout Cash Engine Settings ---
+# @login_required
+# @require_POST
+# def update_breakout_cash_settings(request, account_id):
+#     account = get_object_or_404(Account, id=account_id, user=request.user)
+    
+#     # Simple subscription check
+#     if not request.user.is_superuser and not account.is_subscription_active:
+#         messages.error(request, "Subscription required to manage this engine.")
+#         # Return AJAX error message manually if not authenticated
+#         storage = get_messages(request)
+#         response_messages = [{'message': m.message, 'tags': m.tags} for m in storage]
+#         response = JsonResponse({'status': 'error'})
+#         response['X-Messages'] = json.dumps(response_messages)
+#         return response
+
+#     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+#         return _handle_ajax_form(request, BreakoutCashSettingsForm, account, f"breakout_cash-{account.id}")
+
+#     # Fallback (non-AJAX)
+#     form = BreakoutCashSettingsForm(request.POST, instance=account, prefix=f"breakout_cash-{account.id}")
+#     if form.is_valid():
+#         form.save()
+#         messages.success(request, "Breakout Cash settings updated.")
+#     return redirect('dashboard')
 @login_required
 @require_POST
 def update_breakout_cash_settings(request, account_id):
+    """
+    Handles AJAX submission for the Long Buy Cash Breakout settings.
+    Uses prefix matching f"breakout-{account.id}" to bind form data.
+    """
     account = get_object_or_404(Account, id=account_id, user=request.user)
     
-    # Simple subscription check
+    # Simple subscription check (assuming subscription_active property exists)
     if not request.user.is_superuser and not account.is_subscription_active:
         messages.error(request, "Subscription required to manage this engine.")
-        # Return AJAX error message manually if not authenticated
         storage = get_messages(request)
         response_messages = [{'message': m.message, 'tags': m.tags} for m in storage]
         response = JsonResponse({'status': 'error'})
@@ -781,10 +808,11 @@ def update_breakout_cash_settings(request, account_id):
         return response
 
     if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-        return _handle_ajax_form(request, BreakoutCashSettingsForm, account, f"breakout_cash-{account.id}")
+        # CRITICAL FIX: Match the prefix used in dashboard() context: f"breakout-{account.id}"
+        return _handle_ajax_form(request, BreakoutCashSettingsForm, account, f"breakout-{account.id}")
 
     # Fallback (non-AJAX)
-    form = BreakoutCashSettingsForm(request.POST, instance=account, prefix=f"breakout_cash-{account.id}")
+    form = BreakoutCashSettingsForm(request.POST, instance=account, prefix=f"breakout-{account.id}")
     if form.is_valid():
         form.save()
         messages.success(request, "Breakout Cash settings updated.")
@@ -1353,20 +1381,41 @@ def square_off_trade(request, trade_group_id):
         message = f"Completed with errors. Initiated for {success_count} trade(s)."
         return JsonResponse({'status': 'error', 'message': message, 'errors': error_messages}, status=207)
 
+# def _handle_ajax_form(request, form_class, account, prefix):
+#     form = form_class(request.POST, instance=account, prefix=prefix)
+#     if form.is_valid():
+#         form.save()
+#         messages.success(request, f"Settings for '{account.account_name}' updated successfully.")
+#     else:
+#         error_str = "; ".join([f"{field}: {', '.join(errors)}" for field, errors in form.errors.items()])
+#         messages.error(request, f"Update failed: {error_str}")
+#     storage = get_messages(request)
+#     response_messages = [{'message': m.message, 'tags': m.tags} for m in storage]
+#     response = JsonResponse({'status': 'ok' if form.is_valid() else 'error'})
+#     response['X-Messages'] = json.dumps(response_messages)
+#     return response
 def _handle_ajax_form(request, form_class, account, prefix):
+    """
+    Generic helper to handle AJAX form submissions (using request.POST).
+    It saves the form and returns status/messages packaged in HTTP headers.
+    """
     form = form_class(request.POST, instance=account, prefix=prefix)
     if form.is_valid():
         form.save()
+        # CRITICAL: Force the object to reload its state from DB immediately after saving
+        account.refresh_from_db() 
         messages.success(request, f"Settings for '{account.account_name}' updated successfully.")
     else:
+        # Package detailed error message
         error_str = "; ".join([f"{field}: {', '.join(errors)}" for field, errors in form.errors.items()])
         messages.error(request, f"Update failed: {error_str}")
+    
+    # Package messages into response headers for frontend display
     storage = get_messages(request)
     response_messages = [{'message': m.message, 'tags': m.tags} for m in storage]
     response = JsonResponse({'status': 'ok' if form.is_valid() else 'error'})
     response['X-Messages'] = json.dumps(response_messages)
     return response
-
 @login_required
 @require_POST
 def square_off_all_trades(request):
