@@ -1115,6 +1115,8 @@ class SimulationTrade(models.Model):
 class CashBreakoutTrade(models.Model):
     CSL_CHOICES = [('NONE', 'No Cost SL'),('COST', 'Exit at Entry Price (Cost)'),('1.25R', 'Exit at 1:1.25 R:R'),('1.50R', 'Exit at 1:1.50 R:R'),('1.75R', 'Exit at 1:1.75 R:R'),]
     STATUS_CHOICES = [('PENDING', 'Pending Trigger'),('PENDING_ENTRY', 'Pending Broker Entry'),('OPEN', 'Open Position'),('PENDING_EXIT', 'Pending Broker Exit'),('CLOSED', 'Closed'),('EXPIRED', 'Expired/Timeout'),('FAILED_ENTRY', 'Entry Failed'),('FAILED_EXIT', 'Exit Failed'),]
+    exiting_trades_set = "cb_exiting_trades" # <-- ADD THIS STATIC CONSTANT
+
     user = models.ForeignKey(User, on_delete=models.CASCADE, db_index=True)
     account = models.ForeignKey('Account', on_delete=models.CASCADE, related_name='cash_breakout_trades',null=True)
     symbol = models.CharField(max_length=50, db_index=True)
