@@ -3169,40 +3169,98 @@ def btst_log_api(request):
         except Exception as e:
             logger.error(f"BTST: Failed to fetch logs: {e}", exc_info=True)
             return JsonResponse({'status': 'error', 'message': 'Failed to fetch logs.'}, status=500)
+# @login_required
+# @require_POST
+# def update_csl_settings(request, trade_id):
+#     """Updates the Cost SL settings for a specific CashBreakoutTrade."""
+#     try:
+#         trade = get_object_or_404(CashBreakoutTrade, id=trade_id, user=request.user)
+        
+#         # Use the specific per-trade CSL form
+#         form = CashBreakoutTradeCSLForm(request.POST, instance=trade)
+        
+#         if form.is_valid():
+#             form.save()
+#             # Since CSL affects monitoring, we don't need a full engine reload, 
+#             # as the monitor loop reads the DB status constantly.
+            
+#             logger.info(f"CB API: CSL settings updated for Trade {trade_id}. Enabled: {trade.is_cost_sl_enabled}, Setting: {trade.cost_sl_setting}")
+            
+#             return JsonResponse({
+#                 'status': 'ok', 
+#                 'message': 'CSL settings updated.',
+#                 'is_enabled': trade.is_cost_sl_enabled,
+#                 'setting': trade.cost_sl_setting
+#             })
+#         else:
+#             errors = dict(form.errors)
+#             return JsonResponse({'status': 'error', 'message': 'Validation failed.', 'errors': errors}, status=400)
+
+#     except ObjectDoesNotExist:
+#         return JsonResponse({'status': 'error', 'message': 'Trade not found.'}, status=404)
+#     except Exception as e:
+#         logger.error(f"CB API: Failed to update CSL settings for trade {trade_id}: {e}")
+#         return JsonResponse({'status': 'error', 'message': 'Internal server error.'}, status=500)
+
 @login_required
 @require_POST
 def update_csl_settings(request, trade_id):
-    """Updates the Cost SL settings for a specific CashBreakoutTrade."""
+    """
+    Updates the Cost SL settings for a specific CashBreakoutTrade.
+    Includes logging and detailed error messages for client-side diagnosis.
+    """
     try:
-        trade = get_object_or_404(CashBreakoutTrade, id=trade_id, user=request.user)
+        # 1. Parse JSON data from the request body
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            logger.error("CB API: Invalid JSON received in CSL update request.")
+            return JsonResponse({'status': 'error', 'message': 'Invalid data format (Expected JSON).'}, status=400)
+
+        # 2. Retrieve the trade object using model .get to allow proper DoesNotExist handling
+        try:
+            trade = CashBreakoutTrade.objects.get(id=trade_id, user=request.user)
+        except CashBreakoutTrade.DoesNotExist:
+            error_msg = f'Trade {trade_id} not found for user {request.user.username}.'
+            logger.warning(f"CB API: {error_msg}")
+            return JsonResponse({'status': 'error', 'message': error_msg}, status=404)
+
+        # 3. Block if trade is not OPEN
+        if trade.status != 'OPEN':
+            message = f"CSL can only be managed for OPEN trades (Current Status: {trade.status})."
+            logger.warning("CB API: CSL attempted on non-OPEN trade %s. Status: %s", trade_id, trade.status)
+            return JsonResponse({'status': 'error', 'message': message}, status=400)
         
-        # Use the specific per-trade CSL form
-        form = CashBreakoutTradeCSLForm(request.POST, instance=trade)
-        
+        # 4. Initialize form with JSON data and instance
+        form = CashBreakoutTradeCSLForm(data, instance=trade)
+
         if form.is_valid():
             form.save()
-            # Since CSL affects monitoring, we don't need a full engine reload, 
-            # as the monitor loop reads the DB status constantly.
             
-            logger.info(f"CB API: CSL settings updated for Trade {trade_id}. Enabled: {trade.is_cost_sl_enabled}, Setting: {trade.cost_sl_setting}")
+            # Log success to server
+            logger.info(
+                "CB API SUCCESS: CSL updated for Trade %s. Enabled: %s, Setting: %s",
+                trade_id, trade.is_cost_sl_enabled, trade.cost_sl_setting
+            )
             
             return JsonResponse({
-                'status': 'ok', 
-                'message': 'CSL settings updated.',
+                'status': 'ok',
+                'message': f'CSL updated to {trade.cost_sl_setting} (Enabled: {trade.is_cost_sl_enabled}).',
                 'is_enabled': trade.is_cost_sl_enabled,
                 'setting': trade.cost_sl_setting
             })
         else:
-            errors = dict(form.errors)
-            return JsonResponse({'status': 'error', 'message': 'Validation failed.', 'errors': errors}, status=400)
+            # Validation failed: Extract field errors for the client
+            error_messages = [f"{field}: {', '.join(errors)}" for field, errors in form.errors.items()]
+            error_str = "Validation failed: " + "; ".join(error_messages)
 
-    except ObjectDoesNotExist:
-        return JsonResponse({'status': 'error', 'message': 'Trade not found.'}, status=404)
+            logger.error("CB API FAILURE: CSL validation failed for trade %s. Errors: %s", trade_id, error_str)
+            return JsonResponse({'status': 'error', 'message': error_str, 'errors': dict(form.errors)}, status=400)
+
     except Exception as e:
-        logger.error(f"CB API: Failed to update CSL settings for trade {trade_id}: {e}")
-        return JsonResponse({'status': 'error', 'message': 'Internal server error.'}, status=500)
-
-
+        error_msg = f'Internal server error: {type(e).__name__} - {e}'
+        logger.critical(f"CB API: {error_msg}", exc_info=True)
+        return JsonResponse({'status': 'error', 'message': error_msg}, status=500)
 @login_required
 @user_passes_test(is_superuser_only)
 @require_http_methods(["POST"])
