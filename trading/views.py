@@ -2869,54 +2869,63 @@ def reconcile_btst_trades_command():
             logger.error(f"Error during reconciliation of exit trade {trade.id}: {e}", exc_info=True)
 
     logger.info("BTST trade reconciliation complete.")
-
 @login_required
 def get_cb_trades_data(request):
     """
-    Returns live data for open/pending CashBreakoutTrade positions, including P&L.
-    Also returns overall realized and unrealized P&L in Rupees for the Cash Breakout engine.
+    Returns live data for open/pending CashBreakoutTrade positions, including P&L and R:R status.
+    Uses the raw database status code ('OPEN') for accurate frontend control checks.
     """
     data = {'open_trades': [], 'total_net_pnl': 0.0, 'total_realized_pnl': 0.0}
     live_ohlc_data = {}
     total_unrealized_pnl = 0.0
 
-    # 1. Fetch live LTP data from Redis
+    # 1. Safely retrieve the primary account ID for P&L key construction
+    primary_account = request.user.accounts.first()
+    if not primary_account:
+        return JsonResponse(data)
+
+    # 2. Fetch live LTP data from Redis
     try:
         if redis_client:
             live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
-            # Fetch realized P&L from Redis
+            
             today_str = datetime.now(IST).date().isoformat()
-            daily_pnl_key = f"cb_daily_realized_pnl:{request.user.accounts.first().id}:{today_str}"
+            daily_pnl_key = f"cb_daily_realized_pnl:{primary_account.id}:{today_str}"
             data['total_realized_pnl'] = float(redis_client.get(daily_pnl_key) or 0.0)
 
     except Exception as e:
         logger.error(f"CB API: Failed to load live OHLC or realized P&L data: {e}")
+        # Processing continues even if Redis fails
 
-    # 2. Fetch active trades for the user
+    # 3. Fetch active trades for the user
     trades_qs = CashBreakoutTrade.objects.filter(
         user=request.user, 
         status__in=['PENDING_ENTRY', 'OPEN', 'PENDING_EXIT']
     ).order_by('-entry_time')
 
-    # 3. Process each trade for current status and P&L
+    # 4. Process each trade for current status, P&L, and R:R
     for trade in trades_qs:
         symbol = trade.symbol
-        ltp = live_ohlc_data.get(symbol, {}).get('ltp', trade.entry_price or 0.0)
+        # Ensure default values are used if fields are Null (e.g., if trade hasn't entered yet)
+        entry_price_val = trade.entry_price or 0.0
+        stop_level_val = trade.stop_level or 0.0
+
+        ltp = live_ohlc_data.get(symbol, {}).get('ltp', entry_price_val)
         pnl = 0.0
         current_rr = 0.0
         
-        # P&L Calculation (Only for trades with executed entry price)
-        if trade.status == 'OPEN' and trade.entry_price and trade.quantity:
-            pnl = (ltp - trade.entry_price) * trade.quantity
+        # P&L Calculation is only valid if trade is OPEN and has an executed price/stop
+        if trade.status == 'OPEN' and entry_price_val and trade.quantity and stop_level_val:
+            pnl = (ltp - entry_price_val) * trade.quantity
             total_unrealized_pnl += pnl
 
-            # R:R Calculation (Risk is fixed from executed entry to stop_level)
-            risk_per_share = abs(trade.entry_price - trade.stop_level)
+            # R:R Calculation (Risk is Entry Price - Fixed Stop Level)
+            risk_per_share = entry_price_val - stop_level_val
             if risk_per_share > 0:
-                current_profit_per_share = ltp - trade.entry_price
+                current_profit_per_share = ltp - entry_price_val
                 current_rr = current_profit_per_share / risk_per_share
         
-        # Determine current R:R threshold state for notification (1:1.25R, 1:1.5R)
+        # Determine current R:R threshold state for notification
         rr_status = ""
         if current_rr >= 1.5:
             rr_status = "1.50R"
@@ -2926,7 +2935,8 @@ def get_cb_trades_data(request):
         data['open_trades'].append({
             'id': trade.id,
             'symbol': symbol,
-            'status': trade.get_status_display(),
+            'status': trade.status, # CRITICAL FIX: Use RAW status code ('OPEN', 'PENDING')
+            'status_display': trade.get_status_display(), # Use verbose status for display only
             'quantity': trade.quantity,
             'entry_price': trade.entry_price,
             'stop_level': trade.stop_level,
@@ -2935,7 +2945,7 @@ def get_cb_trades_data(request):
             'pnl': round(pnl, 2),
             'entry_time': trade.entry_time.astimezone(IST).strftime('%H:%M:%S') if trade.entry_time else 'N/A',
             'current_rr': round(current_rr, 2),
-            'rr_status': rr_status, # NEW: R:R milestone status for JS notification
+            'rr_status': rr_status, 
             
             # CSL Settings
             'is_cost_sl_enabled': trade.is_cost_sl_enabled,
@@ -2945,6 +2955,82 @@ def get_cb_trades_data(request):
 
     data['total_net_pnl'] = round(data['total_realized_pnl'] + total_unrealized_pnl, 2)
     return JsonResponse(data)
+
+# @login_required
+# def get_cb_trades_data(request):
+#     """
+#     Returns live data for open/pending CashBreakoutTrade positions, including P&L.
+#     Also returns overall realized and unrealized P&L in Rupees for the Cash Breakout engine.
+#     """
+#     data = {'open_trades': [], 'total_net_pnl': 0.0, 'total_realized_pnl': 0.0}
+#     live_ohlc_data = {}
+#     total_unrealized_pnl = 0.0
+
+#     # 1. Fetch live LTP data from Redis
+#     try:
+#         if redis_client:
+#             live_ohlc_data = json.loads(redis_client.get('live_ohlc_data') or '{}')
+#             # Fetch realized P&L from Redis
+#             today_str = datetime.now(IST).date().isoformat()
+#             daily_pnl_key = f"cb_daily_realized_pnl:{request.user.accounts.first().id}:{today_str}"
+#             data['total_realized_pnl'] = float(redis_client.get(daily_pnl_key) or 0.0)
+
+#     except Exception as e:
+#         logger.error(f"CB API: Failed to load live OHLC or realized P&L data: {e}")
+
+#     # 2. Fetch active trades for the user
+#     trades_qs = CashBreakoutTrade.objects.filter(
+#         user=request.user, 
+#         status__in=['PENDING_ENTRY', 'OPEN', 'PENDING_EXIT']
+#     ).order_by('-entry_time')
+
+#     # 3. Process each trade for current status and P&L
+#     for trade in trades_qs:
+#         symbol = trade.symbol
+#         ltp = live_ohlc_data.get(symbol, {}).get('ltp', trade.entry_price or 0.0)
+#         pnl = 0.0
+#         current_rr = 0.0
+        
+#         # P&L Calculation (Only for trades with executed entry price)
+#         if trade.status == 'OPEN' and trade.entry_price and trade.quantity:
+#             pnl = (ltp - trade.entry_price) * trade.quantity
+#             total_unrealized_pnl += pnl
+
+#             # R:R Calculation (Risk is fixed from executed entry to stop_level)
+#             risk_per_share = abs(trade.entry_price - trade.stop_level)
+#             if risk_per_share > 0:
+#                 current_profit_per_share = ltp - trade.entry_price
+#                 current_rr = current_profit_per_share / risk_per_share
+        
+#         # Determine current R:R threshold state for notification (1:1.25R, 1:1.5R)
+#         rr_status = ""
+#         if current_rr >= 1.5:
+#             rr_status = "1.50R"
+#         elif current_rr >= 1.25:
+#             rr_status = "1.25R"
+
+#         data['open_trades'].append({
+#             'id': trade.id,
+#             'symbol': symbol,
+#             'status': trade.get_status_display(),
+#             'quantity': trade.quantity,
+#             'entry_price': trade.entry_price,
+#             'stop_level': trade.stop_level,
+#             'target_level': trade.target_level,
+#             'ltp': ltp,
+#             'pnl': round(pnl, 2),
+#             'entry_time': trade.entry_time.astimezone(IST).strftime('%H:%M:%S') if trade.entry_time else 'N/A',
+#             'current_rr': round(current_rr, 2),
+#             'rr_status': rr_status, # NEW: R:R milestone status for JS notification
+            
+#             # CSL Settings
+#             'is_cost_sl_enabled': trade.is_cost_sl_enabled,
+#             'cost_sl_setting': trade.cost_sl_setting,
+#             'csl_choices': CashBreakoutTrade.CSL_CHOICES,
+#         })
+
+#     data['total_net_pnl'] = round(data['total_realized_pnl'] + total_unrealized_pnl, 2)
+#     return JsonResponse(data)
 
 # @login_required
 # def get_cb_trades_data(request):
