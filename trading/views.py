@@ -55,7 +55,7 @@ from .forms import (
     CustomSignupForm, CustomAuthenticationForm, ForgotPasswordStep1Form,
     ForgotPasswordSecretAnswerForm, ForgotPasswordSetPasswordForm,
     CustomSetPasswordForm, OptionsTradingSettingsForm, RetestBreakoutSettingsForm,
-    BTSTSettingsForm, ChartinkStrategyForm, CustomAlgoInquiryForm ,BreakoutCashSettingsForm
+    BTSTSettingsForm, ChartinkStrategyForm, CustomAlgoInquiryForm ,BreakoutCashSettingsForm,CashBreakoutTradeCSLForm
 )
 from . import simulation
 import base64
