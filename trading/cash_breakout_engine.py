@@ -3345,7 +3345,7 @@ class CashBreakdownClient:
             redis_client.sadd(self.limit_reached_key, "P&L_EXIT")
             self.force_square_off(reason)
 
-   def monitor_trades(self) -> None:
+    def monitor_trades(self) -> None:
         """Monitor all OPEN trades and apply SL/Target/Cost-SL logic."""
         if not self.open_trades:
             return
@@ -3414,7 +3414,7 @@ class CashBreakdownClient:
 
         # After scanning all open trades, check global P&L constraints
         self._check_pnl_exit_conditions(unrealized_pnl)
-        
+
     def exit_trade(self, trade: CashBreakoutTrade, ltp: Optional[float], reason: str) -> None:
         """Place an exit order for an OPEN trade."""
         if trade.status != "OPEN": return
