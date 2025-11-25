@@ -176,9 +176,9 @@
             </div>
         </div>
 
-        <!-- Breakout Cash Positions table (specific to cash-breakout algo) -->
+        <!-- Breakout Cash Positions table (specific to cash-breakout algo - LONG) -->
         <div class="card" id="cb-positions-container">
-            <h3 class="card-header"><i data-feather="activity"></i> Breakout Cash Positions</h3>
+            <h3 class="card-header"><i data-feather="arrow-up-right"></i> Breakout Cash Positions (Long Buy)</h3>
             <div class="table-container">
                 <table id="cb-trades-table">
                     <thead>
@@ -188,12 +188,33 @@
                             <th>Entry/SL/Tgt</th>
                             <th>LTP</th>
                             <th>P&L (R:R)</th>
-                            <th>CSL</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody id="cb-trades-body">
-                        <tr><td colspan="9" class="empty-state">Loading Cash Breakout trades...</td></tr>
+                        <tr><td colspan="6" class="empty-state">Loading Cash Breakout trades...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- NEW: Breakdown Cash Positions table (specific to cash-breakdown algo - SHORT) -->
+        <div class="card" id="cbd-positions-container">
+            <h3 class="card-header"><i data-feather="arrow-down-right"></i> Breakdown Cash Positions (Short Sell)</h3>
+            <div class="table-container">
+                <table id="cbd-trades-table">
+                    <thead>
+                        <tr>
+                            <th>Symbol</th>
+                            <th>Qty</th>
+                            <th>Entry/SL/Tgt</th>
+                            <th>LTP</th>
+                            <th>P&L (R:R)</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="cbd-trades-body">
+                        <tr><td colspan="6" class="empty-state">Loading Cash Breakdown trades...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -323,7 +344,7 @@
                                     {{ form.money_power_threshold.label_tag }} {{ form.money_power_threshold }}
                                 </div>
                                 <hr style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);">
-                                 <!-- NEW: Tolerance Band Settings -->
+                                   <!-- NEW: Tolerance Band Settings -->
                                 <div class="form-group checkbox-group">{{ form.pct_change_long_tolerance_band_enabled }} {{ form.pct_change_long_tolerance_band_enabled.label_tag }}</div>
                                 <div class="form-group checkbox-group">{{ form.pct_change_short_tolerance_band_enabled }} {{ form.pct_change_short_tolerance_band_enabled.label_tag }}</div>
                                 <div class="form-group checkbox-group">{{ form.intra_sector_filter_enabled }} {{ form.intra_sector_filter_enabled.label_tag }}</div>
@@ -334,7 +355,7 @@
                                 </div>
                                 <div class="form-group checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div>
                                 <div class="form-group">{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div>
-                             <!-- NEW: Open->High / Open->Low difference checks -->
+                               <!-- NEW: Open->High / Open->Low difference checks -->
                                 <hr style="margin: 0.75rem 0;">
                                 <div style="font-weight:600; margin-bottom:0.5rem;">Open→High / Open→Low Filters</div>
                                 <div class="form-group checkbox-group">
@@ -384,17 +405,9 @@
                                 <div class="form-group">{{ form.algotrading_stoploss_percentage.label_tag }} {{ form.algotrading_stoploss_percentage }}</div>
                                 <div class="form-group">{{ form.algotrading_trailing_stoploss_long_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_long_percentage }}</div>
                                 <div class="form-group">{{ form.algotrading_trailing_stoploss_short_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_short_percentage }}</div>
-                                <!-- NEW: COST SL (Breakeven) -->
-                                <hr style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);">
-                                <div style="font-weight:600; margin-bottom:0.5rem; color: var(--accent-blue);">Cost SL (Breakeven)</div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.cost_sl_enabled }} {{ form.cost_sl_enabled.label_tag }}
-                                </div>
-                                <div class="form-group">
-                                    {{ form.cost_sl_trigger_percentage.label_tag }} {{ form.cost_sl_trigger_percentage }}
-                                    <small class="form-text text-muted">Percentage move in favor required to arm the Cost SL.</small>
-                                </div>
-                                <hr style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);">
+                                
+                                <!-- REMOVED CSL FIELDS AS REQUESTED -->
+
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Index Exit Strategy</legend>
                                 <div class="form-group checkbox-group">{{ form.use_index_exit }} {{ form.use_index_exit.label_tag }}</div>
@@ -411,7 +424,6 @@
                                 <div class="form-group">{{ form.pnl_stoploss_percentage.label_tag }} {{ form.pnl_stoploss_percentage }}</div>
                                 <div class="form-group">{{ form.brokerage_points_per_trade.label_tag }} {{ form.brokerage_points_per_trade }}</div>
                             </fieldset>
-                            <!-- *** SIMPLE: Replace entire "Stock Price Range Filter" fieldset *** -->
                             <fieldset class="algo-settings-fieldset"><legend>Stock Price Range</legend>
                                 <div class="form-row">
                                     <div class="form-group" style="flex: 1; margin-right: 0.5rem;">
@@ -473,7 +485,7 @@
                                 {{ form.option_volatility_threshold.label_tag }} 
                                 {{ form.option_volatility_threshold }}
                                 <small class="form-text text-muted">
-                                    Minimum volatility % for option trades (e.g., 2.5). Higher = more volatile stocks only.
+                                        Minimum volatility % for option trades (e.g., 2.5). Higher = more volatile stocks only.
                                 </small>
                                 </div>
                             </fieldset>
@@ -519,9 +531,9 @@
                     </form>
                 </details>
 
-                <!-- Breakout Cash Trading Settings: configuration for the cash breakout algo -->
+                <!-- Breakout Cash Trading Settings: configuration for the cash breakout algo (LONG) -->
                 <details style="margin-top: 1rem;">
-                    <summary style="font-family: var(--font-primary); font-weight: 600;">Breakout Cash Trading Settings</summary>
+                    <summary style="font-family: var(--font-primary); font-weight: 600;">Breakout Cash Trading Settings (Long Buy)</summary>
                     <form class="ajax-form" action="{% url 'update_breakout_cash_settings' account.id %}" method="POST" data-feedback-id="feedback-cb-config-{{ account.id }}" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_breakout_cash_forms|get_item:account.id %}
@@ -538,7 +550,7 @@
                                 </div>
                                 <div class="form-group">{{ form.breakout_per_trade_sl_amount.label_tag }} {{ form.breakout_per_trade_sl_amount }}</div>
                                 <small class="form-text text-muted" style="grid-column: 1 / -1; margin-top:-1rem; margin-bottom:1rem;">
-                                    This amount defines the max loss used to calculate trade quantity (R:R is fixed at 1:2.1).
+                                    This amount defines the max loss used to calculate trade quantity (R:R is fixed at 1:2.5).
                                 </small>
                             </fieldset>
 
@@ -573,18 +585,88 @@
                             
                             <!-- Logic summary: human readable explanation of the core breakout rules -->
                             <fieldset class="algo-settings-fieldset"><legend>supersonic algo strategy</legend>
-                                 <p class="form-text text-muted">
-                                   supersonic integration live algo
-                                 </p>
-                                 <p class="form-text text-muted">
-                                    always love the profit in life 
-                                 </p>
+                                    <p class="form-text text-muted">
+                                        supersonic integration live algo
+                                    </p>
+                                    <p class="form-text text-muted">
+                                        always love the profit in life 
+                                    </p>
                             </fieldset>
                         </div>
                         <div style="margin-top: 1.5rem; text-align: right;">
                             <button type="submit" class="btn btn-primary">Save Breakout Settings</button>
                         </div>
                         <div id="feedback-cb-config-{{ account.id }}" class="feedback-message"></div>
+                        {% endwith %}
+                    </form>
+                </details>
+
+                <!-- NEW: Breakdown Cash Trading Settings: configuration for the cash breakdown algo (SHORT) -->
+                <details style="margin-top: 1rem;">
+                    <summary style="font-family: var(--font-primary); font-weight: 600;">Breakdown Cash Trading Settings (Short Sell)</summary>
+                    <form class="ajax-form" action="{% url 'update_breakdown_cash_settings' account.id %}" method="POST" data-feedback-id="feedback-cbd-config-{{ account.id }}" style="margin-top: 1rem;">
+                        {% csrf_token %}
+                        {% with form=account_breakdown_cash_forms|get_item:account.id %}
+                        <div class="algo-settings-form">
+
+                            <!-- Activation & Risk -->
+                            <fieldset class="algo-settings-fieldset"><legend>Activation & Risk</legend>
+                                <div class="form-group checkbox-group">
+                                    {{ form.is_breakdown_cash_active.label_tag }}
+                                    <label class="switch">
+                                        {{ form.is_breakdown_cash_active }}
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <div class="form-group">{{ form.breakdown_per_trade_sl_amount.label_tag }} {{ form.breakdown_per_trade_sl_amount }}</div>
+                                <small class="form-text text-muted" style="grid-column: 1 / -1; margin-top:-1rem; margin-bottom:1rem;">
+                                    This amount defines the max loss used to calculate trade quantity (R:R is fixed at 1:2.5).
+                                </small>
+                            </fieldset>
+
+                            <!-- Trade Limits & Filters -->
+                            <fieldset class="algo-settings-fieldset"><legend>Trade Limits & Filters</legend>
+                                <div class="form-group">{{ form.breakdown_max_total_trades.label_tag }} {{ form.breakdown_max_total_trades }}</div>
+                                <div class="form-group">{{ form.breakdown_volume_price_threshold.label_tag }} {{ form.breakdown_volume_price_threshold }}</div>
+                                <div class="form-group checkbox-group">{{ form.breakdown_use_sector_filter }} {{ form.breakdown_use_sector_filter.label_tag }}</div>
+                                <div class="form-group">{{ form.breakdown_top_n_sectors.label_tag }} {{ form.breakdown_top_n_sectors }}</div>
+                            </fieldset>
+                            
+                            <!-- Daily P&L Exit -->
+                            <fieldset class="algo-settings-fieldset"><legend>Daily P&L Exit (₹)</legend>
+                                <div class="form-group checkbox-group">
+                                    {{ form.breakdown_pnl_exit_enabled.label_tag }}
+                                    <label class="switch">
+                                        {{ form.breakdown_pnl_exit_enabled }}
+                                        <span class="slider"></span>
+                                    </label>
+                                </div>
+                                <div class="form-group">{{ form.breakdown_pnl_profit_target_amount.label_tag }} {{ form.breakdown_pnl_profit_target_amount }}</div>
+                                <div class="form-group">{{ form.breakdown_pnl_stop_loss_amount.label_tag }} {{ form.breakdown_pnl_stop_loss_amount }}</div>
+                            </fieldset>
+
+                            <!-- Timing Control -->
+                            <fieldset class="algo-settings-fieldset"><legend>Timing Control</legend>
+                                <div class="form-group">{{ form.breakdown_start_time.label_tag }} {{ form.breakdown_start_time }}</div>
+                                <div class="form-group">{{ form.breakdown_entry_end_time.label_tag }} {{ form.breakdown_entry_end_time }}</div>
+                                <div class="form-group">{{ form.breakdown_end_time.label_tag }} {{ form.breakdown_end_time }}</div>
+                            </fieldset>
+                            
+                            <!-- Logic summary: Short Sell Logic -->
+                            <fieldset class="algo-settings-fieldset"><legend>Short Sell Strategy Rules</legend>
+                                    <p class="form-text text-muted">
+                                        This engine executes short sell entries on breakdown below the previous day's low (PDL).
+                                    </p>
+                                    <p class="form-text text-muted">
+                                        The trade logic uses a hardcoded 1:2.5 Risk:Reward ratio and an R:R 1:1.25 TSL (move to breakeven).
+                                    </p>
+                                    [Image of Short Selling Trade Mechanism]
+                            </fieldset>
+                        </div>
+                        <div style="margin-top: 1.5rem; text-align: right;">
+                            <button type="submit" class="btn btn-primary">Save Breakdown Settings</button>
+                        </div>
+                        <div id="feedback-cbd-config-{{ account.id }}" class="feedback-message"></div>
                         {% endwith %}
                     </form>
                 </details>
@@ -806,23 +888,28 @@
     <!-- ===== CLIENT-SIDE SCRIPTS ===== -->
     <script>
         // Endpoints used by dashboard.js and inline scripts
-        const dashboardDataUrl = "{% url 'get_dashboard_data' %}";              // Fetches all dashboard payloads (P&L, positions, scanners)
-        const placeManualTradeUrl = "{% url 'place_manual_trade' %}";          // Endpoint to place a manual trade via the UI
+        const dashboardDataUrl = "{% url 'get_dashboard_data' %}"; 			// Fetches all dashboard payloads (P&L, positions, scanners)
+        const placeManualTradeUrl = "{% url 'place_manual_trade' %}"; 			// Endpoint to place a manual trade via the UI
         const getTrackedLtpUrl = "{% if user.is_superuser %}{% url 'get_tracked_ltp' %}{% else %}null{% endif %}"; // WS/Ajax LTP feed for superusers
-        const squareOffAllUrl = "{% url 'square_off_all_trades' %}";           // Global square-off endpoint
-        const squareOffTradeUrl = "{% url 'square_off_trade' '0' %}";         // Placeholder: replace '0' with trade id when calling
-        const csrfToken = "{{ csrf_token }}";                                 // CSRF token for ajax POSTs
+        const squareOffAllUrl = "{% url 'square_off_all_trades' %}"; 			// Global square-off endpoint
+        const squareOffTradeUrl = "{% url 'square_off_trade' '0' %}"; 		// Placeholder: replace '0' with trade id when calling
+        const csrfToken = "{{ csrf_token }}"; 							// CSRF token for ajax POSTs
 
-        // New CB (Cash Breakout) endpoints - used by the Cash Breakout UI table
-        const getCbTradesDataUrl = "{% url 'get_cb_trades_data' %}";           // Get current breakout trades
-        const squareOffCbTradeUrl = "{% url 'square_off_cb_trade' '0' %}";    // Exit a specific CB trade (placeholder)
-        const updateCslSettingsUrl = "{% url 'update_csl_settings' '0' %}";   // Update Cost-SL settings (placeholder)
+        // Cash Breakout (Long Buy) Endpoints
+        const getCbTradesDataUrl = "{% url 'get_cb_trades_data' %}"; 			// Get current breakout trades
+        const squareOffCbTradeUrl = "{% url 'square_off_cb_trade' '0' %}"; 	// Exit a specific CB trade (placeholder)
+        // const updateCslSettingsUrl = "{% url 'update_csl_settings' '0' %}"; // REMOVED CSL URL
+        
+        // NEW: Cash Breakdown (Short Sell) Endpoints
+        const getCbdTradesDataUrl = "{% url 'get_cbd_trades_data' %}";          // Get current breakdown trades
+        const squareOffCbdTradeUrl = "{% url 'square_off_cbd_trade' '0' %}";   // Exit a specific CBD trade (placeholder)
 
         const squareOffTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_tracker_trade' '0' %}{% else %}null{% endif %}";
         const squareOffAllTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_all_tracker_trades' %}{% else %}null{% endif %}";
     </script>
 
     <!-- Main dashboard JS: contains all ajax, websocket and UI interaction logic -->
+    <!-- NOTE: The dashboard.js file must now be updated separately to handle the new CBD endpoints -->
     <script src="{% static 'js/dashboard.js' %}"></script>
 
     <!-- Inline JS: small helpers applied on DOMContentLoaded -->

@@ -1,66 +1,66 @@
 /* ==========================================================================
-   AlgoTrader — Theme & UI CSS (rewritten / cleaned)
-   - Google Material Design inspired variables
-   - Organized sections: variables, layout, components, utilities, media
-   ========================================================================== */
+   AlgoTrader — Theme & UI CSS (clean, commented)
+   - Material-inspired variables grouped by purpose
+   - Sections: variables, accessibility, base resets, components, utilities,
+     tables/modals, responsive rules
+   - Comments explain intent so other devs can safely change values
+   ========================================================================= */
 
-/* ---------------------------
-   Theme variables
-   --------------------------- */
+/* ---------------------------------------
+   Theme / design tokens (single source of truth)
+   --------------------------------------- */
 :root {
-  /* Core colors */
-  --md-sys-color-primary: #3A7CFD;
-  --md-sys-color-primary-hover: #5F95FE;
-  --md-sys-color-background: #1C1C23;
-  --md-sys-color-surface: #262630;
-  --md-sys-color-surface-variant: #3A3A4A;
-  --md-sys-color-on-primary: #FFFFFF;
-  --md-sys-color-on-surface: #F0F0F0;
-  --md-sys-color-on-surface-variant: #A0A0B0;
+  /* Core palette (change these to re-theme quickly) */
+  --md-sys-color-primary: #3A7CFD;            /* primary brand color */
+  --md-sys-color-primary-hover: #5F95FE;      /* hover/active primary */
+  --md-sys-color-background: #1C1C23;         /* app background (dark) */
+  --md-sys-color-surface: #262630;            /* cards / surfaces */
+  --md-sys-color-surface-variant: #3A3A4A;    /* borders / subtle surfaces */
+  --md-sys-color-on-primary: #FFFFFF;         /* text/icon on primary */
+  --md-sys-color-on-surface: #F0F0F0;         /* main ui text */
+  --md-sys-color-on-surface-variant: #A0A0B0; /* secondary text / meta */
 
-  /* Semantic */
-  --md-sys-color-positive: #26A69A;
-  --md-sys-color-negative: #EF5350;
-  --md-sys-color-warning: #FFCA28;
+  /* Semantic colors used across the UI */
+  --md-sys-color-positive: #26A69A;  /* e.g., buy / positive pnl */
+  --md-sys-color-negative: #EF5350;  /* e.g., sell / loss / error */
+  --md-sys-color-warning: #FFCA28;   /* e.g., pending / caution */
 
-  /* Trade statuses */
+  /* Trade status shortcuts for convenience */
   --trade-status-open: var(--md-sys-color-positive);
   --trade-status-pending: var(--md-sys-color-warning);
   --trade-status-failed: var(--md-sys-color-negative);
   --trade-status-expired: var(--md-sys-color-on-surface-variant);
 
   /* Typography & motion */
-  --font-primary: "Poppins", sans-serif;
-  --font-secondary: "Roboto", sans-serif;
+  --font-primary: "Poppins", sans-serif;   /* headings / brand */
+  --font-secondary: "Roboto", sans-serif;  /* content / UI */
   --transition-speed: 0.25s;
-  --reduced-motion-preference: 0; /* 1 if prefers-reduced-motion; overridden below if needed */
+  --reduced-motion-preference: 0;          /* set to 1 when reduced-motion active */
 
-  /* Elevation */
-  --shadow-elevation-1: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.24);
-  --shadow-elevation-2: 0 3px 6px rgba(0, 0, 0, 0.16), 0 3px 6px rgba(0, 0, 0, 0.23);
+  /* Elevation shadows (use on focus/hover to communicate depth) */
+  --shadow-elevation-1: 0 1px 3px rgba(0,0,0,0.12), 0 1px 2px rgba(0,0,0,0.24);
+  --shadow-elevation-2: 0 3px 6px rgba(0,0,0,0.16), 0 3px 6px rgba(0,0,0,0.23);
 
-  /* Misc */
+  /* Small helpers */
   --border-color: var(--md-sys-color-surface-variant);
   --text-secondary: var(--md-sys-color-on-surface-variant);
   --accent-blue: var(--md-sys-color-primary);
 }
 
-/* Respect reduced motion */
+/* Respect OS-level reduced-motion preference; overrides the token above */
 @media (prefers-reduced-motion: reduce) {
   :root { --reduced-motion-preference: 1; }
 }
 
-/* ---------------------------
-   Utilities / Base reset
-   --------------------------- */
+/* ---------------------------------------
+   Base reset & accessibility helpers
+   --------------------------------------- */
 *,
 *::before,
-*::after {
-  box-sizing: border-box;
-}
+*::after { box-sizing: border-box; }
 
 html {
-  scroll-behavior: smooth;
+  scroll-behavior: smooth; /* smooth jump when using anchors */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -75,15 +75,16 @@ body {
   line-height: 1.6;
 }
 
-/* small visuals fallback for keyboard users */
+/* High-visibility focus ring for keyboard users; do not remove */
 :focus {
   outline: 3px solid rgba(58, 124, 253, 0.18);
   outline-offset: 2px;
 }
 
-/* ---------------------------
-   Contact flasher (floating)
-   --------------------------- */
+/* ---------------------------------------
+   Floating contact flasher (call-to-action)
+   - subtle pulse effect (disabled when reduced-motion)
+   --------------------------------------- */
 .contact-flasher {
   position: fixed;
   right: 20px;
@@ -94,40 +95,40 @@ body {
   gap: 10px;
   padding: 10px;
   border-radius: 10px;
-  text-decoration: none;
   font-family: var(--font-primary);
   color: #f3faf9;
-  background: linear-gradient(45deg, hsla(194, 84%, 44%, 0.973), #59c971);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+  background: linear-gradient(45deg, hsla(194,84%,44%,0.973), #59c971);
+  box-shadow: 0 4px 15px rgba(0,0,0,0.2);
   transform-origin: center;
   transition: transform 0.3s ease, box-shadow var(--transition-speed);
   animation: pulse 2000ms infinite;
+  text-decoration: none;
 }
 
 .contact-flasher:hover,
 .contact-flasher:focus {
   transform: scale(1.02);
-  animation-play-state: paused;
+  animation-play-state: paused; /* pause pulse while interacted with */
 }
 
 .contact-flasher-icon { margin-right: 10px; }
 .contact-flasher-icon svg { width: 24px; height: 24px; display: block; }
 
-.contact-flasher-text { display: flex; flex-direction: column; line-height: 1.2; }
-.contact-flasher-text strong { font-weight: 600; font-size: 0.9rem; }
-.contact-flasher-text span { font-weight: 500; font-size: 1rem; }
+.contact-flasher-text { display:flex; flex-direction:column; line-height:1.2; }
+.contact-flasher-text strong { font-weight:600; font-size:0.9rem; }
+.contact-flasher-text span   { font-size:1rem; }
 
-/* A more subtle pulse and disabled on reduce-motion preference */
+/* Pulse draws subtle attention; removed under reduced-motion preference */
 @keyframes pulse {
-  0%   { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0.7); }
-  70%  { box-shadow: 0 0 0 15px rgba(37, 211, 102, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(37, 211, 102, 0); }
+  0%   { box-shadow: 0 0 0 0 rgba(37,211,102,0.7); }
+  70%  { box-shadow: 0 0 0 15px rgba(37,211,102,0); }
+  100% { box-shadow: 0 0 0 0 rgba(37,211,102,0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .contact-flasher { animation: none; }
 }
 
-/* Responsive adjustments for flasher */
+/* Compact adjustments for very small viewports */
 @media (max-width: 480px) {
   .contact-flasher { padding: 8px 12px; right: 12px; bottom: 12px; }
   .contact-flasher-icon svg { width: 20px; height: 20px; }
@@ -135,16 +136,17 @@ body {
   .contact-flasher-text span { font-size: 0.9rem; }
 }
 
-/* ---------------------------
-   Header & layout
-   --------------------------- */
+/* ---------------------------------------
+   Header & main layout
+   - sticky header for quick access to actions / account
+   --------------------------------------- */
 .header {
   background: var(--md-sys-color-surface);
   border-bottom: 1px solid var(--border-color);
   padding: 1rem 2rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
   position: sticky;
   top: 0;
   z-index: 1000;
@@ -158,16 +160,16 @@ body {
   color: var(--md-sys-color-on-surface);
 }
 
-.header .user-info { display: flex; align-items: center; gap: 0.75rem; }
+.header .user-info { display:flex; align-items:center; gap:0.75rem; }
 
-/* Main container */
+/* Main container is centered; constrains extremely wide monitors */
 .main-content {
   max-width: 1920px;
   margin: 0 auto;
   padding: 2rem;
 }
 
-/* Responsive grid for top cards */
+/* Responsive auto-fit grid for top cards */
 .four-column-grid {
   display: grid;
   gap: 1.5rem;
@@ -175,9 +177,10 @@ body {
   margin-bottom: 2rem;
 }
 
-/* ---------------------------
-   Cards
-   --------------------------- */
+/* ---------------------------------------
+   Cards (surface units used throughout the UI)
+   - subtle elevation and hover states
+   --------------------------------------- */
 .card {
   background: var(--md-sys-color-surface);
   border: 1px solid var(--border-color);
@@ -187,13 +190,13 @@ body {
   transition: transform var(--transition-speed), box-shadow var(--transition-speed), border-color var(--transition-speed);
   box-shadow: none;
 }
-
 .card:hover {
   transform: translateY(-4px);
   box-shadow: var(--shadow-elevation-2);
   border-color: var(--md-sys-color-primary);
 }
 
+/* Smaller compact card used for lists like stocks */
 .stock-card {
   background: var(--md-sys-color-background);
   border-radius: 12px;
@@ -203,7 +206,6 @@ body {
 }
 .stock-card:hover { border-color: var(--md-sys-color-primary); }
 
-/* Card headers */
 .card-header {
   margin: 0 0 1.5rem 0;
   padding-bottom: 1rem;
@@ -211,15 +213,16 @@ body {
   font-family: var(--font-primary);
   font-size: 1.25rem;
   font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
+  display:flex;
+  align-items:center;
+  gap:0.75rem;
   color: var(--md-sys-color-on-surface);
 }
 
-/* ---------------------------
-   Buttons
-   --------------------------- */
+/* ---------------------------------------
+   Buttons (reusable variants)
+   - use .btn as the base and add a modifier like .btn-primary
+   --------------------------------------- */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -235,11 +238,10 @@ body {
   text-transform: uppercase;
   transition: transform var(--transition-speed), box-shadow var(--transition-speed), background-color var(--transition-speed);
 }
-
 .btn:active { transform: translateY(-1px) scale(0.98); box-shadow: none; }
 .btn .icon { width: 14px; height: 14px; display: inline-block; }
 
-/* Variants */
+/* Primary & secondary variants */
 .btn-primary {
   background: var(--md-sys-color-primary);
   color: var(--md-sys-color-on-primary);
@@ -252,11 +254,13 @@ body {
 }
 .btn-secondary:hover { background: #4A4A5A; }
 
+/* Action specific colors (buy/sell/square-off) */
 .btn-buy { background: var(--md-sys-color-positive); color: var(--md-sys-color-on-primary); }
 .btn-sell { background: var(--md-sys-color-negative); color: var(--md-sys-color-on-primary); }
 .btn-telegram { background: #24A1DE; color: #fff; }
 .btn-square-off { background: var(--md-sys-color-warning); color: var(--md-sys-color-background); }
-.btn-purple { background: #8a2be2; color: #fff; }
+
+/* Attention-grabbing / destructive buttons */
 .btn-danger {
   background: var(--md-sys-color-negative);
   color: var(--md-sys-color-on-primary);
@@ -265,7 +269,7 @@ body {
 }
 .btn-danger:hover { background: #D32F2F; }
 
-/* small action buttons used in tables */
+/* Small icon-only action used in compact table rows */
 .btn-chart-mini {
   padding: 0.5rem;
   width: 32px;
@@ -275,14 +279,11 @@ body {
 }
 .btn-chart-mini .icon { width: 14px; height: 14px; }
 
-/* ---------------------------
+/* ---------------------------------------
    Forms & controls
-   --------------------------- */
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
+   - consistent sizing, focus states, and responsive fieldsets
+   --------------------------------------- */
+.form-group { display:flex; flex-direction:column; gap:0.5rem; }
 
 .form-group label {
   font-size: 0.875rem;
@@ -302,28 +303,28 @@ body {
   font-family: var(--font-secondary);
   transition: box-shadow var(--transition-speed), border-color var(--transition-speed);
 }
-
 .form-group input:focus,
 .form-group select:focus,
 .form-group textarea:focus {
   outline: none;
   border-color: var(--md-sys-color-primary);
-  box-shadow: 0 0 0 3px rgba(58, 124, 253, 0.25);
+  box-shadow: 0 0 0 3px rgba(58,124,253,0.25);
 }
 
+/* Grid-based account & algo setting forms for easy layout */
 .account-settings-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 1.5rem;
   align-items: end;
 }
-
 .algo-settings-form {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 1.5rem;
 }
 
+/* Fieldset styling for grouped algo settings */
 .algo-settings-fieldset {
   border: 1px solid var(--border-color);
   border-radius: 12px;
@@ -338,7 +339,7 @@ body {
   font-family: var(--font-primary);
 }
 
-/* Switch */
+/* Toggle switch pattern (accessible) */
 .switch {
   position: relative;
   display: inline-block;
@@ -367,33 +368,15 @@ body {
 .switch input:checked + .slider { background: var(--md-sys-color-primary); }
 .switch input:checked + .slider::before { transform: translateX(22px); }
 
-/* small switch */
+/* Smaller variant for dense UIs */
 .switch-small { width: 40px; height: 22px; }
 .switch-small .slider::before { height: 16px; width: 16px; left: 3px; bottom: 3px; }
 .switch-small input:checked + .slider::before { transform: translateX(18px); }
 
-/* CSL controls */
-.csl-control-group { display:flex; flex-direction:column; gap:0.5rem; align-items:flex-start; }
-.csl-setting-select {
-  font-size: 0.85rem;
-  padding: 0.4rem 0.6rem;
-  height: 32px;
-  background: var(--md-sys-color-surface-variant);
-  border-radius: 6px;
-}
-.csl-setting-select:disabled { opacity: 0.5; cursor: not-allowed; }
-
-/* ---------------------------
-   Stock lists, badges & small UI
-   --------------------------- */
-.stock-title {
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  font-size:1rem;
-  font-weight:500;
-  margin-bottom:0.5rem;
-}
+/* ---------------------------------------
+   Stock list items, badges, and micro-UI
+   --------------------------------------- */
+.stock-title { display:flex; justify-content:space-between; align-items:center; font-size:1rem; font-weight:500; margin-bottom:0.5rem; }
 
 .stock-title .symbol { font-family:var(--font-primary); font-weight:600; font-size:1rem; display:flex; align-items:center; gap:0.5rem; }
 .stock-title .symbol-hover { cursor:pointer; color:var(--md-sys-color-on-surface); transition: color var(--transition-speed); }
@@ -413,15 +396,16 @@ body {
 }
 .fno-badge { color: var(--text-secondary); background: var(--md-sys-color-surface-variant); }
 .signal-badge.gainer { background: var(--md-sys-color-positive); color: var(--md-sys-color-on-primary); border: none; }
-.signal-badge.loser { background: var(--md-sys-color-negative); color: var(--md-sys-color-on-primary); border: none; }
+.signal-badge.loser  { background: var(--md-sys-color-negative); color: var(--md-sys-color-on-primary); border: none; }
 .ai-cnn-badge { background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); border: none; }
 
 .stock-info { color: var(--text-secondary); font-size:0.8rem; margin-bottom:0.75rem; }
 .actions { display:flex; gap:0.5rem; flex-wrap:wrap; }
 
-/* ---------------------------
-   Table styles (generic + CB specifics)
-   --------------------------- */
+/* ---------------------------------------
+   Tables (generic + strategy specific row coloring)
+   - Thin borders, compact paddings
+   --------------------------------------- */
 .table-container { overflow-x:auto; }
 
 table {
@@ -429,14 +413,12 @@ table {
   border-collapse: collapse;
   border-spacing: 0;
 }
-
 th, td {
   padding: 1rem;
   text-align: left;
   border-bottom: 1px solid var(--border-color);
   font-size: 0.95rem;
 }
-
 th {
   background: var(--md-sys-color-surface);
   font-family: var(--font-primary);
@@ -447,27 +429,37 @@ th {
   letter-spacing: 0.5px;
 }
 
-/* row hover */
+/* hover improves row discoverability */
 tbody tr { transition: background-color var(--transition-speed); }
 tbody tr:hover { background: var(--md-sys-color-background); }
 
-/* CB status rows */
-#cb-trades-table tr.open { background: rgba(38, 166, 154, 0.05); }
-#cb-trades-table tr.pending { background: rgba(255, 202, 40, 0.05); }
-#cb-trades-table tr.pending-entry,
-#cb-trades-table tr.pending-exit { background: rgba(58, 124, 253, 0.05); }
-#cb-trades-table tr.expired,
-#cb-trades-table tr.failed-entry { opacity: 0.6; }
+/* Shared styling for CB / CBD tables using status classes for rows */
+#cb-trades-table tr.open,
+#cbd-trades-table tr.open { background: rgba(38,166,154,0.05); }
 
-/* ---------------------------
-   Modals
-   --------------------------- */
+#cb-trades-table tr.pending,
+#cbd-trades-table tr.pending { background: rgba(255,202,40,0.05); }
+
+#cb-trades-table tr.pending-entry,
+#cbd-trades-table tr.pending-entry,
+#cb-trades-table tr.pending-exit,
+#cbd-trades-table tr.pending-exit { background: rgba(58,124,253,0.05); }
+
+#cb-trades-table tr.expired,
+#cbd-trades-table tr.expired,
+#cb-trades-table tr.failed-entry,
+#cbd-trades-table tr.failed-entry { opacity: 0.6; }
+
+/* ---------------------------------------
+   Modal dialog pattern
+   - overlay + centered content, scale-in when active
+   --------------------------------------- */
 .modal-overlay {
   position: fixed;
   inset: 0;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  display:flex;
+  justify-content:center;
+  align-items:center;
   background: rgba(0,0,0,0.85);
   z-index: 2000;
   opacity: 0;
@@ -512,23 +504,23 @@ tbody tr:hover { background: var(--md-sys-color-background); }
   font-size: 1.5rem;
   font-weight: 600;
   display:flex;
-  gap: .75rem;
-  align-items: center;
+  gap:.75rem;
+  align-items:center;
   color: var(--md-sys-color-on-surface);
 }
-.modal-body p { color: var(--text-secondary); line-height: 1.7; margin-bottom: 1rem; }
+.modal-body p { color: var(--text-secondary); line-height:1.7; margin-bottom:1rem; }
 
-/* ---------------------------
-   Misc utilities
-   --------------------------- */
+/* ---------------------------------------
+   Micro utilities and helpers
+   --------------------------------------- */
 .positive-pnl { color: var(--md-sys-color-positive); }
 .negative-pnl { color: var(--md-sys-color-negative); }
 .empty-state { text-align:center; padding:2.5rem; color: var(--text-secondary); }
 
-.dropdown { position: relative; display: inline-block; }
+.dropdown { position: relative; display:inline-block; }
 .dropdown-content {
-  display: none;
-  position: absolute;
+  display:none;
+  position:absolute;
   right: 0;
   min-width: 200px;
   background: var(--md-sys-color-surface);
@@ -548,12 +540,12 @@ tbody tr:hover { background: var(--md-sys-color-background); }
 }
 .dropdown-content a:hover { background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); }
 .dropdown:hover .dropdown-content,
-.dropdown:focus-within .dropdown-content { display: block; }
+.dropdown:focus-within .dropdown-content { display:block; }
 
-/* details/summary nicer UX */
+/* details/summary improvement so it visually reads like a button and is keyboard friendly */
 details > summary {
-  cursor: pointer;
-  font-weight: 500;
+  cursor:pointer;
+  font-weight:500;
   padding: 0.75rem;
   border-radius: 8px;
   transition: background-color var(--transition-speed);
@@ -574,17 +566,17 @@ details > summary::before {
 details[open] > summary::before { transform: rotate(45deg); }
 details > summary:hover { background: var(--md-sys-color-surface-variant); }
 
-/* notification bell vibrate animation */
+/* vibration animation for important alerts (notification bell etc.) */
 @keyframes vibrate {
   0%,100% { transform: translateX(0); }
-  25% { transform: translateX(-2px) rotate(-1deg); }
-  50% { transform: translateX(2px) rotate(1deg); }
-  75% { transform: translateX(-2px) rotate(-1deg); }
+  25%     { transform: translateX(-2px) rotate(-1deg); }
+  50%     { transform: translateX(2px) rotate(1deg); }
+  75%     { transform: translateX(-2px) rotate(-1deg); }
 }
 #notification-bell.vibrating,
 .stock-alert-bell.vibrating { animation: vibrate 500ms linear infinite; color: var(--md-sys-color-warning); }
 
-/* overall pnl card */
+/* Overall P&L summary card */
 .overall-summary-card {
   display:flex;
   gap:1.5rem;
@@ -612,11 +604,11 @@ details > summary:hover { background: var(--md-sys-color-surface-variant); }
 }
 .pnl-value.loading { color: var(--text-secondary); }
 
-/* spinner icon */
+/* small spinner util (re-usable icon animation) */
 @keyframes spin { to { transform: rotate(360deg); } }
 .icon.spin { animation: spin 1s linear infinite; }
 
-/* feedback messages for AJAX forms */
+/* AJAX feedback message pattern (success / error) */
 .feedback-message {
   margin-top: 1rem;
   padding: 0.75rem 1.25rem;
@@ -630,31 +622,32 @@ details > summary:hover { background: var(--md-sys-color-surface-variant); }
 .feedback-message.success {
   opacity: 1;
   transform: translateY(0);
-  background: rgba(38, 166, 154, 0.12);
+  background: rgba(38,166,154,0.12);
   color: var(--md-sys-color-positive);
 }
 .feedback-message.error {
   opacity: 1;
   transform: translateY(0);
-  background: rgba(239, 83, 80, 0.12);
+  background: rgba(239,83,80,0.12);
   color: var(--md-sys-color-negative);
 }
 
-/* ---------------------------
-   Responsive
-   --------------------------- */
+/* ---------------------------------------
+   Responsive adjustments
+   - mobile-first tweaks to keep UI usable on small screens
+   --------------------------------------- */
 @media (max-width: 768px) {
   body { font-size: 15px; }
   .header { padding: 1rem; flex-direction: column; gap: 1rem; align-items: flex-start; }
   .header h1 { font-size: 1.5rem; }
   .main-content { padding: 1rem; }
   .card-header { font-size: 1.15rem; }
-  .four-column-grid, .account-settings-form, .algo-settings-form { grid-template-columns: 1fr; }
+  .four-column-grid,
+  .account-settings-form,
+  .algo-settings-form { grid-template-columns: 1fr; }
   .overall-summary-card { flex-direction: column; align-items: stretch; }
   .pnl-box { align-items: center; margin-bottom: 1rem; }
   .btn-danger { width: 100%; }
 }
 
-/* ---------------------------
-   End
-   --------------------------- */
+/* end of stylesheet */

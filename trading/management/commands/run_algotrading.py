@@ -24,6 +24,7 @@ from kiteconnect.exceptions import TokenException, GeneralException, OrderExcept
 from trading.option_trading_engine import OptionsTradingClient
 from trading.retest_breakout_engine import RetestBreakoutClient
 from trading.cash_breakout_engine import CashBreakoutClient 
+from trading.cash_breakdown_engine import CashBreakdownClient # NEW: Import Short Sell Engine
 
 from trading.websockets import cache_instruments_for_day
 from trading.nifty_straddle_client import NiftyStraddleClient  # or where you placed the class
@@ -45,6 +46,8 @@ running_retest_client_threads = {}    # retest clients
 master_retest_lock = threading.Lock()
 running_breakout_cash_threads = {}
 master_breakout_cash_lock = threading.Lock()
+running_breakdown_cash_threads = {}    # NEW: Breakdown cash clients
+master_breakdown_cash_lock = threading.Lock() # NEW: Breakdown lock
 MARKET_OPEN_TIME = dt_time(9, 15)
 
 # --- Reconciliation Settings ---
@@ -1561,11 +1564,8 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("NFO instrument cache not found in Redis. Attempting to build it now..."))
             try:
                 # Assuming cache_instruments_for_day or similar is accessible globally
-                # If cache_nfo_instruments_for_day is defined in websockets.py, you need to import it
-                # For now, relying on the logic in run_algotrading to avoid circular dependency issues.
-                # Assuming it is available, otherwise, this line will crash.
                 from trading.websockets import cache_instruments_for_day
-                cache_instruments_for_day() 
+                cache_instruments_for_day()  
                 self.stdout.write(self.style.SUCCESS("Successfully built the NFO instrument cache."))
             except Exception as e:
                 self.stdout.write(self.style.ERROR(f"CRITICAL: Failed to build NFO instrument cache on startup: {e}"))
@@ -1586,7 +1586,7 @@ class Command(BaseCommand):
                 self.stdout.write("Checking for active algo clients...")
                 try:
                     #
-                    # -------------------- CASH clients --------------------
+                    # -------------------- CASH clients (Standard Algo) --------------------
                     #
                     with master_lock:
                         potential_accounts = Account.objects.filter(is_algotrading_active=True, access_token__isnull=False)
@@ -1620,7 +1620,7 @@ class Command(BaseCommand):
                             running_client_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
                             
                     #
-                    # -------------------- BREAKOUT CASH clients --------------------
+                    # -------------------- BREAKOUT CASH clients (Long Buy) --------------------
                     #
                     with master_breakout_cash_lock:
                         potential_cb_accounts = Account.objects.filter(is_breakout_cash_active=True, access_token__isnull=False)
@@ -1638,7 +1638,7 @@ class Command(BaseCommand):
                         for account in active_cb_accounts:
                             if account.id not in running_breakout_cash_threads:
                                 try:
-                                    self.stdout.write(f"Initializing BREAKOUT CASH client for {account.user.username}...")
+                                    self.stdout.write(f"Initializing BREAKOUT CASH client (Long) for {account.user.username}...")
                                     client_instance = CashBreakoutClient(account)
                                     if client_instance.running:
                                         cb_clients_to_launch.append(client_instance)
@@ -1653,6 +1653,41 @@ class Command(BaseCommand):
                             future = executor.submit(client_instance.run)
                             running_breakout_cash_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
 
+                    #
+                    # -------------------- BREAKDOWN CASH clients (Short Sell) --------------------
+                    #
+                    with master_breakdown_cash_lock:
+                        # Filter accounts using the new Short Sell engine flag
+                        potential_cbd_accounts = Account.objects.filter(is_breakdown_cash_active=True, access_token__isnull=False)
+                        active_cbd_accounts = [acc for acc in potential_cbd_accounts if acc.access_token and acc.access_token.strip()]
+                        active_cbd_ids = {acc.id for acc in active_cbd_accounts}
+                        
+                        # Stop removed/disabled clients
+                        for account_id, client_data in list(running_breakdown_cash_threads.items()):
+                            if account_id not in active_cbd_ids or not client_data['instance'].running:
+                                self.stdout.write(f"Stopping BREAKDOWN CASH thread for deactivated account {account_id}...")
+                                client_data['instance'].running = False
+                                del running_breakdown_cash_threads[account_id]
+                                
+                        cbd_clients_to_launch = []
+                        for account in active_cbd_accounts:
+                            if account.id not in running_breakdown_cash_threads:
+                                try:
+                                    self.stdout.write(f"Initializing BREAKDOWN CASH client (Short) for {account.user.username}...")
+                                    client_instance = CashBreakdownClient(account)
+                                    if client_instance.running:
+                                        cbd_clients_to_launch.append(client_instance)
+                                    else:
+                                        self.stdout.write(self.style.WARNING(
+                                            f"Skipping BREAKDOWN CASH thread for {account.user.username} due to initialization issue."))
+                                except Exception as e:
+                                    logger.error(f"Failed to initialize BREAKDOWN CASH client for account {account.id}: {e}", exc_info=True)
+
+                        for client_instance in cbd_clients_to_launch:
+                            self.stdout.write(f"Submitting BREAKDOWN CASH thread for account {client_instance.account.id}...")
+                            future = executor.submit(client_instance.run)
+                            running_breakdown_cash_threads[client_instance.account.id] = {'future': future, 'instance': client_instance}
+                    
                     #
                     # -------------------- RETEST clients --------------------
                     #
@@ -1725,6 +1760,7 @@ class Command(BaseCommand):
                     self.stdout.write(
                         f"Currently managing {len(running_client_threads)} cash, "
                         f"{len(running_breakout_cash_threads)} breakout cash, "
+                        f"{len(running_breakdown_cash_threads)} breakdown cash, " # UPDATED
                         f"{len(running_retest_client_threads)} retest, "
                         f"{len(running_option_client_threads)} option clients."
                     )
@@ -1738,9 +1774,12 @@ class Command(BaseCommand):
             # Shutdown flow
             self.stdout.write(self.style.SUCCESS("Main loop exited. Shutting down all client threads..."))
 
+            # Stop all thread types gracefully
             for client_data in running_client_threads.values():
                 client_data['instance'].is_running = False
             for client_data in running_breakout_cash_threads.values():
+                client_data['instance'].running = False
+            for client_data in running_breakdown_cash_threads.values(): # ADDED shutdown for breakdown
                 client_data['instance'].running = False
             for client_data in running_retest_client_threads.values():
                 client_data['instance'].is_running = False
