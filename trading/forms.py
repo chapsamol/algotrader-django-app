@@ -923,7 +923,7 @@ class AlgoTradingSettingsForm(forms.ModelForm):
         if start_price and end_price and start_price >= end_price:
             raise forms.ValidationError("Start price must be less than end price")
         
-        return cleaned_data  
+        return cleaned_data
 
 class OptionsTradingSettingsForm(forms.ModelForm):
     """A form for users to configure their live options trading settings."""
