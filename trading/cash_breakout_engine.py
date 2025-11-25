@@ -2615,14 +2615,84 @@ class CashBreakoutClient:
             redis_client.sadd(self.limit_reached_key, "P&L_EXIT")
             self.force_square_off(reason)
 
+    # def monitor_trades(self) -> None:
+    #     """Monitor all OPEN trades and apply SL/Target/Cost-SL logic."""
+    #     if not self.open_trades:
+    #         return
+
+    #     live_ohlc = self._get_live_ohlc()
+    #     unrealized_pnl = 0.0
+
+    #     now_time = dt.now(IST).time()
+    #     square_off_time = self.account.breakout_end_time
+    #     if now_time >= square_off_time:
+    #         logger.info("CB: Square-off time reached (now=%s). Triggering force square-off.", now_time)
+    #         self.force_square_off("Breakout End Time Reached")
+    #         return
+
+    #     for symbol, trade in list(self.open_trades.items()):
+    #         if trade.status != "OPEN" or redis_client.sismember(self.exiting_trades_set, trade.id):
+    #             continue
+
+    #         ltp_data = live_ohlc.get(symbol)
+    #         if not ltp_data:
+    #             continue
+
+    #         ltp = ltp_data.get("ltp", 0.0)
+    #         if trade.entry_price:
+    #             unrealized_pnl += (ltp - trade.entry_price) * trade.quantity
+
+    #         risk_per_share = trade.entry_price - trade.stop_level if trade.entry_price else 0.0
+
+    #         # Cost SL handling (move SL -> entry once trigger met)
+    #         csl_exit_level = None
+    #         if getattr(trade, "is_cost_sl_enabled", False) and trade.entry_price and risk_per_share > 0:
+    #             csl_multiplier_str = getattr(trade, "cost_sl_setting", "COST").replace("R", "")
+    #             if csl_multiplier_str == "COST":
+    #                 csl_trigger_rr = 1.0
+    #             else:
+    #                 try:
+    #                     csl_trigger_rr = float(csl_multiplier_str)
+    #                 except Exception:
+    #                     csl_trigger_rr = 0.0
+
+    #             current_profit = ltp - trade.entry_price
+    #             current_rr = (current_profit / risk_per_share) if risk_per_share else 0.0
+
+    #             if csl_multiplier_str == "COST":
+    #                 if current_rr >= 1.0:
+    #                     csl_exit_level = trade.entry_price
+    #             elif current_rr >= csl_trigger_rr:
+    #                 csl_exit_level = trade.entry_price
+
+    #             if csl_exit_level is not None and ltp <= csl_exit_level:
+    #                 logger.info("CB: Cost SL hit for %s at ltp=%.4f csl_level=%.4f", symbol, ltp, csl_exit_level)
+    #                 self.exit_trade(trade, ltp, f"Cost SL Lock-in Hit ({trade.cost_sl_setting})")
+    #                 continue
+
+    #         # Hard stop loss
+    #         if ltp <= trade.stop_level:
+    #             logger.info("CB: Stop loss hit for %s ltp=%.4f stop=%.4f", symbol, ltp, trade.stop_level)
+    #             self.exit_trade(trade, ltp, "Hard Stop Loss Hit")
+    #             continue
+
+    #         # Target hit
+    #         if ltp >= trade.target_level:
+    #             logger.info("CB: Target hit for %s ltp=%.4f target=%.4f", symbol, ltp, trade.target_level)
+    #             self.exit_trade(trade, ltp, f"Target Hit ({self.RISK_MULTIPLIER}R)")
+    #             continue
+
+    #     # After scanning all open trades, check global P&L constraints
+    #     self._check_pnl_exit_conditions(unrealized_pnl)
     def monitor_trades(self) -> None:
-        """Monitor all OPEN trades and apply SL/Target/Cost-SL logic."""
-        if not self.open_trades:
+        """Monitors open trades for SL/Target/Square-off."""
+        if not self.open_trades: 
             return
 
         live_ohlc = self._get_live_ohlc()
         unrealized_pnl = 0.0
 
+        # 1. Auto Square-off Check (remains unchanged)
         now_time = dt.now(IST).time()
         square_off_time = self.account.breakout_end_time
         if now_time >= square_off_time:
@@ -2631,12 +2701,25 @@ class CashBreakoutClient:
             return
 
         for symbol, trade in list(self.open_trades.items()):
-            if trade.status != "OPEN" or redis_client.sismember(self.exiting_trades_set, trade.id):
+            if trade.status != "OPEN" or redis_client.sismember(self.exiting_trades_set, trade.id): 
                 continue
 
             ltp_data = live_ohlc.get(symbol)
-            if not ltp_data:
+            if not ltp_data: 
                 continue
+                
+            # --- PERMANENT FIX: RELOAD TRADE SETTINGS FROM DB ---
+            # Any dashboard updates (like CSL) must be reloaded here.
+            try:
+                trade.refresh_from_db()
+            except Account.DoesNotExist: # Defensive check
+                logger.error("CB: Account disappeared during monitoring.")
+                self.running = False
+                return
+            except Exception as e:
+                logger.warning("CB: Failed to refresh trade %s from DB: %s", trade.id, e)
+                continue
+            # --- END FIX ---
 
             ltp = ltp_data.get("ltp", 0.0)
             if trade.entry_price:
@@ -2648,35 +2731,39 @@ class CashBreakoutClient:
             csl_exit_level = None
             if getattr(trade, "is_cost_sl_enabled", False) and trade.entry_price and risk_per_share > 0:
                 csl_multiplier_str = getattr(trade, "cost_sl_setting", "COST").replace("R", "")
+                
+                # --- CSL Exit Logic: Check if price crosses profit threshold, then check if it falls back ---
+                
                 if csl_multiplier_str == "COST":
-                    csl_trigger_rr = 1.0
+                    # Check if profit threshold (1R) has been met, then set exit to entry price
+                    if (ltp - trade.entry_price) >= risk_per_share:
+                        csl_exit_level = trade.entry_price # SL moves to entry price
                 else:
                     try:
                         csl_trigger_rr = float(csl_multiplier_str)
-                    except Exception:
-                        csl_trigger_rr = 0.0
-
-                current_profit = ltp - trade.entry_price
-                current_rr = (current_profit / risk_per_share) if risk_per_share else 0.0
-
-                if csl_multiplier_str == "COST":
-                    if current_rr >= 1.0:
-                        csl_exit_level = trade.entry_price
-                elif current_rr >= csl_trigger_rr:
-                    csl_exit_level = trade.entry_price
+                        current_profit = ltp - trade.entry_price
+                        
+                        # If current R:R hits the set trigger (e.g., 1.5R)
+                        if current_profit >= (csl_trigger_rr * risk_per_share):
+                            # If we hit the trigger, lock SL at entry price
+                            csl_exit_level = trade.entry_price
+                        
+                    except ValueError:
+                        csl_exit_level = None # Invalid CSL setting
+                        logger.warning("CB: Invalid CSL setting detected for trade %s: %s", trade.id, trade.cost_sl_setting)
 
                 if csl_exit_level is not None and ltp <= csl_exit_level:
                     logger.info("CB: Cost SL hit for %s at ltp=%.4f csl_level=%.4f", symbol, ltp, csl_exit_level)
                     self.exit_trade(trade, ltp, f"Cost SL Lock-in Hit ({trade.cost_sl_setting})")
                     continue
 
-            # Hard stop loss
+            # Exit Condition 1: Hard Stop Loss Hit (Normal SL)
             if ltp <= trade.stop_level:
                 logger.info("CB: Stop loss hit for %s ltp=%.4f stop=%.4f", symbol, ltp, trade.stop_level)
                 self.exit_trade(trade, ltp, "Hard Stop Loss Hit")
                 continue
 
-            # Target hit
+            # Exit Condition 2: Target Hit (2.1R)
             if ltp >= trade.target_level:
                 logger.info("CB: Target hit for %s ltp=%.4f target=%.4f", symbol, ltp, trade.target_level)
                 self.exit_trade(trade, ltp, f"Target Hit ({self.RISK_MULTIPLIER}R)")
@@ -2684,7 +2771,6 @@ class CashBreakoutClient:
 
         # After scanning all open trades, check global P&L constraints
         self._check_pnl_exit_conditions(unrealized_pnl)
-
     def exit_trade(self, trade: CashBreakoutTrade, ltp: Optional[float], reason: str) -> None:
         """Place an exit order for an OPEN trade.
 
