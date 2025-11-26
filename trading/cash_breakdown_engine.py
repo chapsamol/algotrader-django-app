@@ -385,39 +385,10 @@ class CashBreakdownClient:
         size_pct = (high - low) / ref_price if ref_price else 0.0
         if size_pct > BREAKDOWN_MAX_CANDLE_PCT:
             return
-
-        # ------------------ Volume / money power filters ------------------
-        money_power_threshold = getattr(self.account, "money_power_threshold", 0)
-        money_power_enabled = getattr(self.account, "money_power_filter_enabled", False)
-        dyn_vol_enabled = getattr(self.account, "volume_price_accumulation_enabled", False)
-        dyn_vol_multiplier = getattr(self.account, "volume_price_accumulation_multiplier", 10000000)
-
-        effective_threshold = getattr(self.account, "breakdown_volume_price_threshold", 0)
-
-        # Optionally grow threshold with elapsed minutes since trading start (dynamic accumulation)
-        if dyn_vol_enabled:
-            now_time = dt.now(IST).time()
-            start_time = self.account.trading_start_time
-            time_diff_minutes = 0
-            try:
-                start_dt_today = dt.combine(dt.now(IST).date(), start_time)
-                now_dt_today = dt.combine(dt.now(IST).date(), now_time)
-                time_diff_minutes = max(1, int((now_dt_today - start_dt_today).total_seconds() / 60))
-            except Exception:
-                # If account trading start time is malformed, ignore dynamic growth
-                pass
-
-            if time_diff_minutes > 0:
-                dynamic_threshold = dyn_vol_multiplier * time_diff_minutes
-                effective_threshold = max(effective_threshold, dynamic_threshold)
-
-        if money_power_enabled:
-            effective_threshold = max(effective_threshold, money_power_threshold)
+        
 
         volume_price = vol * ref_price
-        if volume_price <= effective_threshold:
-            logger.debug("CBD(%s): Money Power below effective threshold (vp=%.2f, thresh=%.2f).", symbol, volume_price, effective_threshold)
-            return
+        if volume_price <= self.account.breakdown_volume_price_threshold: return
 
         # ------------------ Build PENDING trade parameters ------------------
         entry_level = low * (1.0 - ENTRY_OFFSET_PCT)  # enter slightly below candle low

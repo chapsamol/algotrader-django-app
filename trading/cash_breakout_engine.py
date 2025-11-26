@@ -380,108 +380,46 @@ class CashBreakoutClient:
         """
         return self._place_order_with_retry(trade.symbol, trade.quantity, "SELL")
 
-    # ------------------- Candle ingestion and PENDING creation -------------------
-    def _process_candle(self, candle_payload: Dict[str, Any]) -> None:
-        """Process a single completed 1-minute candle payload and register a
-        PENDING breakout trade if it passes validation filters.
-
-        Expected payload keys: symbol, open, high, low, close, volume, ts
-
-        The function performs multiple defensive checks to avoid noisy or
-        invalid entries (missing PDH, oversized candle, insufficient volume,
-        a close that is not higher than open, etc.). When a PENDING trade is
-        created it is inserted into the DB and the `active_entries_set` in Redis
-        so duplicate monitoring for the same symbol is avoided.
+    def _process_candle(self, candle_payload):
+        """
+        Fired when a completed 1-minute candle is received.
+        Creates PENDING trade if conditions are met.
         """
         symbol = candle_payload.get("symbol")
-        if not symbol:
-            logger.debug("CB: candle missing symbol, skipping")
-            return
-
-        # If some other process/thread is already monitoring this symbol, skip
+        
+        # 1. Check if symbol is already in *any* monitored state
         if redis_client.sismember(self.active_entries_set, symbol):
-            logger.debug("CB: %s is already monitored, skipping", symbol)
+            logger.debug(f"CB: {symbol} skipped. Already in active transition or monitoring state.")
             return
 
-        # Enforce per-symbol daily closed trade limit
+        # 2. Per-stock trade limit check (Based on closed DB count)
         closed_count = self._get_closed_trades_per_symbol().get(symbol, 0)
         if closed_count >= self.MAX_TRADES_PER_STOCK:
-            logger.debug("CB: %s skipped - reached max closed trades today (%d)", symbol, closed_count)
+            logger.debug(f"CB: {symbol} skipped. Max closed trades ({self.MAX_TRADES_PER_STOCK}) already reached.")
             return
 
+        # 3. Read filters and candle data
         prev_high = _get_prev_day_high(redis_client, symbol)
-        if prev_high is None:
-            logger.debug("CB: prev day high missing for %s - skipping", symbol)
-            return
+        if prev_high is None: return
 
-        # Extract candle fields safely
-        try:
-            low = float(candle_payload.get("low") or 0.0)
-            high = float(candle_payload.get("high") or 0.0)
-            vol = int(candle_payload.get("volume") or 0)
-            candle_open = float(candle_payload.get("open") or 0.0)
-            candle_close = float(candle_payload.get("close") or 0.0)
-            candle_ts = _parse_candle_ts(candle_payload.get("ts"))
-        except Exception:
-            logger.exception("CB: invalid candle payload for %s: %s", symbol, candle_payload)
-            return
+        low = float(candle_payload.get("low") or 0.0)
+        high = float(candle_payload.get("high") or 0.0)
+        vol = int(candle_payload.get("volume") or 0)
+        candle_open = float(candle_payload.get("open") or 0.0)
+        candle_close = float(candle_payload.get("close") or 0.0)
 
-        # Reference price used for size% and volume*price calculations
+        # --- Entry Filters ---
+        if not (candle_close > candle_open): return
+        if not (low < prev_high < candle_close): return
+        if not (candle_open< prev_high ): return
+        
+        BREAKOUT_MAX_CANDLE_PCT = 0.007
         ref_price = candle_close if candle_close > 0 else (high if high > 0 else 1.0)
-
-        # ----------------- Entry validation filters -----------------
-        # 1) Bullish candle (close > open)
-        if not (candle_close > candle_open):
-            return
-
-        # 2) Prev day high must lie between candle low and candle close and
-        #    candle_open must be below prev_high (ensures breakout move)
-        if not (low < prev_high < candle_close):
-            return
-        if not (candle_open < prev_high):
-            return
-
-        # 3) Candle size must be within allowed bounds to avoid abnormal candles
         size_pct = (high - low) / ref_price if ref_price else 0.0
-        if size_pct > BREAKOUT_MAX_CANDLE_PCT:
-            return
-
-        # ----------------- Volume / money-power filters -----------------
-        money_power_threshold = getattr(self.account, "money_power_threshold", 0)
-        money_power_enabled = getattr(self.account, "money_power_filter_enabled", False)
-        dyn_vol_enabled = getattr(self.account, "volume_price_accumulation_enabled", False)
-        dyn_vol_multiplier = getattr(self.account, "volume_price_accumulation_multiplier", 10000000)
-
-        effective_threshold = getattr(self.account, "breakout_volume_price_threshold", 0)
-        if money_power_enabled:
-            effective_threshold = max(effective_threshold, money_power_threshold)
-
-        # If dynamic accumulation based on time-of-day is enabled, increase
-        # the effective threshold proportionally to the number of minutes
-        # elapsed since the configured trading start time.
-        if dyn_vol_enabled:
-            try:
-                now_time = dt.now(IST).time()
-                start_time = self.account.trading_start_time
-                start_dt_today = dt.combine(dt.now(IST).date(), start_time)
-                now_dt_today = dt.combine(dt.now(IST).date(), now_time)
-                time_diff_minutes = max(1, int((now_dt_today - start_dt_today).total_seconds() / 60))
-                dynamic_threshold = dyn_vol_multiplier * time_diff_minutes
-                effective_threshold = max(effective_threshold, dynamic_threshold)
-            except Exception:
-                # If anything goes wrong with time arithmetic, skip dynamic boost
-                logger.debug("CB: dynamic volume threshold calculation failed for %s", symbol)
+        if size_pct > BREAKOUT_MAX_CANDLE_PCT: return
 
         volume_price = vol * ref_price
-        if volume_price <= effective_threshold:
-            logger.debug(
-                "CB(%s): Money Power below threshold (vp=%.2f thresh=%.2f)",
-                symbol,
-                volume_price,
-                effective_threshold,
-            )
-            return
-
+        if volume_price <= self.account.breakout_volume_price_threshold: return
         # ----------------- Compute levels and create PENDING trade --------------
         entry_level = high * (1.0 + ENTRY_OFFSET_PCT)
         stop_level = low - (low * STOP_OFFSET_PCT)
