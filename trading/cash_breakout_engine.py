@@ -30,19 +30,19 @@ IST = pytz.timezone("Asia/Kolkata")
 redis_client = get_redis_connection()
 
 # ---------------------------------------------------------------------------
-# Configuration constants 
+# Configuration constants
 # ---------------------------------------------------------------------------
 CANDLE_CHANNEL = getattr(settings, "BREAKOUT_CANDLE_CHANNEL", "candle_1m")
 LIVE_OHLC_KEY = getattr(settings, "BREAKOUT_LIVE_OHLC_KEY", "live_ohlc_data")
 PREV_DAY_HASH = getattr(settings, "BREAKOUT_PREV_DAY_HASH", "prev_day_ohlc")
-ENTRY_OFFSET_PCT = getattr(settings, "BREAKOUT_ENTRY_OFFSET_PCT", 0.0001)  # Buffer above high for entry trigger
-STOP_OFFSET_PCT = getattr(settings, "BREAKOUT_STOP_OFFSET_PCT", 0.0002)    # Buffer below low for initial stop loss
-BREAKOUT_MAX_CANDLE_PCT = getattr(settings, "BREAKOUT_MAX_CANDLE_PCT", 0.007)  # 0.7% max candle size
+ENTRY_OFFSET_PCT = getattr(settings, "BREAKOUT_ENTRY_OFFSET_PCT", 0.0001)  # Buffer above high for entry trigger
+STOP_OFFSET_PCT = getattr(settings, "BREAKOUT_STOP_OFFSET_PCT", 0.0002)    # Buffer below low for initial stop loss
+BREAKOUT_MAX_CANDLE_PCT = getattr(settings, "BREAKOUT_MAX_CANDLE_PCT", 0.007)  # 0.7% max candle size
 
 # --- HARDCODED RISK MANAGEMENT PARAMETERS ---
-RISK_MULTIPLIER = 2.5                      # Target R:R is 1:2.5
-BREAKEVEN_TRIGGER_R = 1.25                 # TSL moves to entry at 1.25R
-MAX_MONITORING_MINUTES = 6                 # Max time to wait for entry
+RISK_MULTIPLIER = 2.5                      # Target R:R is 1:2.5
+BREAKEVEN_TRIGGER_R = 1.25                 # TSL moves to entry at 1.25R
+MAX_MONITORING_MINUTES = 6                 # Max time to wait for entry
 # --------------------------------------------
 
 RECONCILIATION_INTERVAL_SECONDS = 1
