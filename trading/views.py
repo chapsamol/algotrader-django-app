@@ -6211,10 +6211,15 @@ def get_cbd_trades_data(request):
 @require_POST
 @transaction.atomic
 def square_off_cb_trade(request, trade_id):
-    """Initiates a market exit for a specific CashBreakoutTrade (Long Buy, exit SELL)."""
+    """
+    FIXED: Initiates a market exit for a specific CashBreakoutTrade (Long Buy, exit SELL).
+    Ensures the PENDING_EXIT status and Redis set update are atomic, guaranteeing
+    the engine's reconciliation picks up the order quickly.
+    """
     try:
         trade = get_object_or_404(CashBreakoutTrade, id=trade_id, user=request.user, status='OPEN')
         
+        # 1. Check if the trade is already exiting
         if redis_client.sismember(CashBreakoutTrade.exiting_trades_set, trade.id):
              return JsonResponse({'status': 'warning', 'message': 'Exit already in progress.'})
 
@@ -6224,9 +6229,9 @@ def square_off_cb_trade(request, trade_id):
         if not kite:
             raise Exception("Account not connected.")
 
-        # Place SELL order to close the BUY position
         exit_transaction_type = kite.TRANSACTION_TYPE_SELL 
         
+        # 2. Place the order
         order_id = kite.place_order(
             variety=kite.VARIETY_REGULAR, exchange=kite.EXCHANGE_NSE,
             tradingsymbol=trade.symbol, transaction_type=exit_transaction_type,
@@ -6234,16 +6239,21 @@ def square_off_cb_trade(request, trade_id):
             order_type=kite.ORDER_TYPE_MARKET
         )
 
-        trade.status = 'PENDING_EXIT'
-        trade.exit_order_id = order_id
-        trade.exit_reason = 'Manual Dashboard Exit'
-        trade.save()
-        
-        redis_client.sadd(CashBreakoutTrade.exiting_trades_set, trade.id)
+        # 3. Update DB and Redis atomically 
+        with transaction.atomic():
+            trade_to_update = CashBreakoutTrade.objects.select_for_update().get(id=trade_id)
+            trade_to_update.status = 'PENDING_EXIT'
+            trade_to_update.exit_order_id = order_id
+            trade_to_update.exit_reason = 'Manual Dashboard Exit'
+            trade_to_update.save()
+            
+            # Critical step: Add to the exiting set for the engine to monitor
+            redis_client.sadd(CashBreakoutTrade.exiting_trades_set, trade_to_update.id)
 
-        logger.info(f"CB API: Manual EXIT placed for {trade.symbol}, ID: {trade.id}, Order: {order_id}")
+        logger.info(f"CB API: Manual EXIT placed for {trade.symbol}, ID: {trade_id}, Order: {order_id}. Status set to PENDING_EXIT.")
         
-        return JsonResponse({'status': 'ok', 'message': f"Exit order placed for {trade.symbol} (Long)."})
+        # The engine will now handle the final transition from PENDING_EXIT to CLOSED.
+        return JsonResponse({'status': 'ok', 'message': f"Exit order placed for {trade.symbol}. Status: PENDING_EXIT."})
 
     except ObjectDoesNotExist:
         return JsonResponse({'status': 'error', 'message': 'Trade not found or not open.'}, status=404)
