@@ -553,7 +553,7 @@ class FnoTickerManager:
         self.kws.on_connect = self.on_connect
         self.kws.on_close = self.on_close
         self.kws.on_error = self.on_error
-        self.kws.on_order каждом_update = self.on_order_update
+        self.kws.on_order_update = self.on_order_update
 
     def on_order_update(self, ws, order):
         try:
