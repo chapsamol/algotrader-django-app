@@ -1016,7 +1016,7 @@ MAIN_LOOP_SLEEP = 0.05
 # ---------------------------------------------------------------------------
 
 @retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05),
-       retry=retry_if_not_exception_type(TokenException, GeneralException, OrderException))
+       retry=retry_if_not_exception_type((TokenException, GeneralException, OrderException)))
 def _get_batch_order_statuses(kite, all_pending_order_ids: List[str]) -> Dict[str, Dict[str, Any]]:
     """Fetches order statuses in a batch using kite.orders()."""
     if not all_pending_order_ids:
@@ -1206,7 +1206,7 @@ class CashBreakdownClient:
 
     # ------------------- Limit Management -------------------
 
-    @retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05), retry=retry_if_not_exception_type(TokenException))
+    @retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05), retry=retry_if_not_exception_type((TokenException,)))
     def _check_and_increment_trade_count(self, symbol: str) -> bool:
         max_trades_total = getattr(self.account, "breakdown_max_total_trades", 9999)
         current_count = int(redis_client.get(self.trade_count_key) or 0)
