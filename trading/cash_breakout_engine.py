@@ -3064,10 +3064,10 @@ class CashBreakoutClient:
 
     # ------------------- Broker order placement wrappers -------------------
     @retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05), retry=retry_if_not_exception_type((TokenException, GeneralException, OrderException)))
-    def _kite_place_order(self, symbol: str, quantity: int, transaction_type: str, **kwargs) -> Any:
-        """Place an order via kite with sensible defaults for this strategy.
-
-        Uses MARKET orders by default (explicitly passed where needed).
+    def _kite_place_order(self, symbol: str, quantity: int, transaction_type: str, **kwargs) -> Dict[str, str]:
+        """
+        Places an order via kite with sensible defaults for this strategy.
+        FIX: Updated to correctly handle cases where the Kite API returns the order ID as a raw string.
         """
         core = {
             "tradingsymbol": symbol,
@@ -3080,11 +3080,19 @@ class CashBreakoutClient:
         }
         core.update(kwargs)
         logger.info("CB: placing order %s %s qty=%s", transaction_type, symbol, quantity)
+        
         resp = self.kite.place_order(**core)
+        
+        # FIX 1: If response is a string, assume it's the order_id and wrap it in a dict.
+        if isinstance(resp, str) and resp:
+            return {'order_id': resp}
+            
+        # FIX 2: If response is a dict and contains order_id, return it.
         if isinstance(resp, dict) and resp.get("order_id"):
             return resp
-        # If broker returned a primitive or unexpected structure, raise a GeneralException so callers can handle
-        raise GeneralException("CB: place_order did not return order_id")
+
+        # If broker returned an unhandled format, raise GeneralException
+        raise GeneralException("CB: place_order did not return expected order_id format (dict or string).")
 
     def _place_market_entry_order(self, symbol: str, quantity: int) -> Any:
         """Place MARKET BUY order to open a long position."""

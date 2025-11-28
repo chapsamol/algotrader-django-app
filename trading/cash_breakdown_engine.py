@@ -2054,8 +2054,30 @@ class CashBreakdownClient:
 
     # ------------------- Order Placement -------------------
 
+    # @retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05), retry=retry_if_not_exception_type((TokenException, GeneralException, OrderException)))
+    # def _kite_place_order(self, symbol: str, quantity: int, transaction_type: str, **kwargs) -> Any:
+    #     core_kwargs = {
+    #         "tradingsymbol": symbol, "quantity": quantity, "transaction_type": transaction_type,
+    #         "product": self.kite.PRODUCT_MIS, "order_type": self.kite.ORDER_TYPE_MARKET,
+    #         "exchange": self.kite.EXCHANGE_NSE, "variety": self.kite.VARIETY_REGULAR,
+    #     }
+    #     core_kwargs.update(kwargs)
+
+    #     logger.info("CBD: Placing %s order for %s, qty=%d, type=%s, product=%s", 
+    #         transaction_type, symbol, quantity, core_kwargs.get('order_type'), core_kwargs.get('product'))
+
+    #     response = self.kite.place_order(**core_kwargs)
+    #     if isinstance(response, dict) and response.get('order_id'):
+    #         return response
+    #     raise GeneralException("Order placement succeeded but failed to return order_id.")
+
+    # RENAME/REPLACE: Old Stop Market Entry replaced with direct Market Entry
     @retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05), retry=retry_if_not_exception_type((TokenException, GeneralException, OrderException)))
-    def _kite_place_order(self, symbol: str, quantity: int, transaction_type: str, **kwargs) -> Any:
+    def _kite_place_order(self, symbol: str, quantity: int, transaction_type: str, **kwargs) -> Dict[str, str]:
+        """
+        FIX: Updated to correctly handle cases where the Kite API returns the order ID 
+        as a raw string instead of a dictionary.
+        """
         core_kwargs = {
             "tradingsymbol": symbol, "quantity": quantity, "transaction_type": transaction_type,
             "product": self.kite.PRODUCT_MIS, "order_type": self.kite.ORDER_TYPE_MARKET,
@@ -2067,11 +2089,18 @@ class CashBreakdownClient:
             transaction_type, symbol, quantity, core_kwargs.get('order_type'), core_kwargs.get('product'))
 
         response = self.kite.place_order(**core_kwargs)
+        
+        # FIX 1: If response is a string, assume it's the order_id and wrap it in a dict.
+        if isinstance(response, str) and response:
+            return {'order_id': response}
+            
+        # FIX 2: If response is a dict and contains order_id, return it.
         if isinstance(response, dict) and response.get('order_id'):
             return response
+            
         raise GeneralException("Order placement succeeded but failed to return order_id.")
 
-    # RENAME/REPLACE: Old Stop Market Entry replaced with direct Market Entry
+
     def _place_market_entry_order(self, symbol: str, quantity: int) -> Any:
         """Place a Market SELL order for short entry."""
         return self._kite_place_order(
