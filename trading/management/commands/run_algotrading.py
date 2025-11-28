@@ -1883,7 +1883,7 @@ class TradingClient:
             "transaction_type": "BUY",
             "product": self.kite.PRODUCT_MIS,
             "exchange": self.kite.EXCHANGE_NSE,
-            "order_type": self.kite.ORDER_TYPE_SL_M,
+            "order_type": self.kite.ORDER_TYPE_SLM,
             "trigger_price": round(trigger_price, 2),
             "variety": self.kite.VARIETY_REGULAR,
         }

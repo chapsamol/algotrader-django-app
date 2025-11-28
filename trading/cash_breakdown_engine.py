@@ -1272,7 +1272,7 @@ class CashBreakdownClient:
         """Place a Stop Market SELL order (SL-M) for short entry (price must fall below trigger)."""
         return self._kite_place_order(
             symbol=symbol, quantity=quantity, transaction_type="SELL",
-            order_type=self.kite.ORDER_TYPE_SL_M, trigger_price=round(trigger_price, 2)
+            order_type=self.kite.ORDER_TYPE_SLM, trigger_price=round(trigger_price, 2)
         )
 
     def _place_exit_order(self, trade: CashBreakdownTrade) -> Any:

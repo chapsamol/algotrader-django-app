@@ -2177,7 +2177,7 @@ class CashBreakoutClient:
             symbol=symbol,
             quantity=quantity,
             transaction_type="BUY",
-            order_type=self.kite.ORDER_TYPE_SL_M,
+            order_type=self.kite.ORDER_TYPE_SLM,
             trigger_price=round(trigger_price, 2),
         )
 
