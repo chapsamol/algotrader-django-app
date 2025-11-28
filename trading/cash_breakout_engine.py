@@ -2132,7 +2132,7 @@ class CashBreakoutClient:
 
     # ------------------- Order Placement -------------------
 
-    @retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05), retry=retry_if_not_exception_type(TokenException, GeneralException, OrderException))
+    @retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05), retry=retry_if_not_exception_type((TokenException, GeneralException, OrderException)))
     def _kite_place_order(self, symbol: str, quantity: int, transaction_type: str, **kwargs) -> Any:
         core_kwargs = {
             "tradingsymbol": symbol,
