@@ -3133,6 +3133,9 @@ class TradingClient:
 
             self._check_pnl_exit_conditions(unrealized_pnl)
 
+        except Exception as exc:
+            logger.error("ALGO (%s): Error in monitor_trades: %s", self.account.user.username, exc)
+
     def _check_pnl_exit_conditions(self, unrealized_pnl: float) -> None:
         """Check account level net-P&L (realized + unrealized - broker charges)."""
         if not self.account.pnl_exit_enabled: return
