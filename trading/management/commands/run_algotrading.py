@@ -1713,6 +1713,23 @@ class TradingClient:
 
         except Exception as exc:
             logger.error("ALGO (%s): Failed to sync trade counts from DB: %s", self.account.user.username, exc)
+    def daily_reset(self):
+        today_in_india = datetime.now(IST).date()
+        reset_flag_key = f"daily_reset_flag:{self.account.id}:{today_in_india}"
+
+        if redis_client.set(reset_flag_key, 1, nx=True, ex=86400):
+            logger.info(f"ALGO ({self.account.user.username}): First run of the day. Performing daily reset.")
+            try:
+                keys_to_delete = [
+                    self.exiting_trades_key, self.monitored_symbols_key,
+                    self.token_expired_key,
+                    f"traded_symbols:{self.account.id}:{today_in_india - timedelta(days=1)}",
+                    f"trade_limit_reached:{self.account.id}:{today_in_india - timedelta(days=1)}"
+                ]
+                redis_client.delete(*keys_to_delete)
+                logger.info(f"ALGO ({self.account.user.username}): Daily Redis reset complete.")
+            except redis.exceptions.ConnectionError as e:
+                logger.error(f"ALGO ({self.account.user.username}): Redis connection error during daily reset: {e}")
 
     # -------------------- Trade counting and limits ---------------------
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
