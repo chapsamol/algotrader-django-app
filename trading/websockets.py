@@ -124,7 +124,7 @@ def cache_previous_day_hl(master_account=None):
         today = dt.now(IST).date()
         # Find previous trading day
         prev_day = today - timedelta(days=1)
-        while prev_day.weekday() >= 5:  # if weekend, go back
+        while prev_day.weekday() >= 5:  # if weekend, go back
             prev_day -= timedelta(days=1)
 
         symbols = list(settings.STOCK_INDEX_MAPPING.keys())
@@ -553,7 +553,7 @@ class FnoTickerManager:
         self.kws.on_connect = self.on_connect
         self.kws.on_close = self.on_close
         self.kws.on_error = self.on_error
-        self.kws.on_order_update = self.on_order_update
+        self.kws.on_order каждом_update = self.on_order_update
 
     def on_order_update(self, ws, order):
         try:
@@ -697,14 +697,12 @@ class FnoTickerManager:
 
                 gainers = []
                 if fno_gainers_raw:
-                    # Defensive decode logic already present here
                     if isinstance(fno_gainers_raw, (bytes, bytearray)):
                         fno_gainers_raw = fno_gainers_raw.decode('utf-8')
                     gainers = json.loads(fno_gainers_raw)
                     
                 losers = []
                 if fno_losers_raw:
-                    # Defensive decode logic already present here
                     if isinstance(fno_losers_raw, (bytes, bytearray)):
                         fno_losers_raw = fno_losers_raw.decode('utf-8')
                     losers = json.loads(fno_losers_raw)
@@ -1083,7 +1081,7 @@ class LiveTickerManager:
                         try:
                             # Parse Kite ticker timestamp which is often UTC
                             ts = dt.fromisoformat(ts_raw.replace('Z', '+00:00'))
-                            if ts.tzinfo is None: ts = pytz.utc.localize(ts).astimezone(IST)
+                            if ts.tzinfo is None: ts = pytz.utc.localize(ts).asttime(IST)
                         except Exception:
                             ts = dt.now(IST)
                     else:
