@@ -2129,6 +2129,28 @@ class CashBreakoutClient:
                 logger.info("CB: ROLLEDBACK trade count for account %s. New count: %d", self.account.id, current_count - 1)
         except Exception as e:
             logger.warning("CB: Failed to rollback trade count: %s", e)
+    # ------------------- Quantity calculation -------------------
+    def _calculate_quantity(self, entry_price: float, sl_price: float) -> int:
+        """Compute allowed quantity so that worst-case loss (entry->SL) <= breakout_per_trade_sl_amount.
+
+        Returns an integer quantity (floored). Logs reasoning for the result.
+        """
+        logger.debug("_calculate_quantity: entry=%.6f sl=%.6f", entry_price, sl_price)
+        try:
+            max_loss_amount = float(self.account.breakout_per_trade_sl_amount)
+        except Exception:
+            logger.exception("CB: Invalid breakout_per_trade_sl_amount configured for account %s", self.account)
+            return 0
+
+        risk_per_share = abs(entry_price - sl_price)
+        if risk_per_share <= 0.001:
+            logger.warning("CB: Risk per share too small (%.6f). Aborting qty calc.", risk_per_share)
+            return 0
+
+        qty = floor(max_loss_amount / risk_per_share)
+        qty = max(0, int(qty))
+        logger.debug("CB: Calculated qty=%d (risk_per_share=%.6f, max_loss=%.2f)", qty, risk_per_share, max_loss_amount)
+        return qty
 
     # ------------------- Order Placement -------------------
 

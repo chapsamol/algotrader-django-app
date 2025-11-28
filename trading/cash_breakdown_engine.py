@@ -1233,7 +1233,28 @@ class CashBreakdownClient:
             logger.warning("CBD: Failed to rollback trade count: %s", e)
 
     # ------------------- Order Placement -------------------
+    def _calculate_quantity(self, entry_price: float, sl_price: float) -> int:
+        """Calculate number of shares for a short position such that max loss <= account setting.
 
+        For short positions risk per share is (SL - Entry).
+        max_loss_amount is stored on the Account as breakdown_per_trade_sl_amount.
+        """
+        try:
+            max_loss_amount = float(self.account.breakdown_per_trade_sl_amount)
+        except Exception:
+            logger.exception("CBD: Invalid breakdown_per_trade_sl_amount for account %s", self.account)
+            return 0
+
+        # For short: SL is above entry price, so risk = sl_price - entry_price
+        risk_per_share = abs(sl_price - entry_price)
+        if risk_per_share <= 0.001:
+            logger.warning("CBD: Risk per share too small (%.6f). Aborting qty calc.", risk_per_share)
+            return 0
+
+        qty = floor(max_loss_amount / risk_per_share)
+        qty = max(0, int(qty))
+        logger.debug("CBD: Calculated qty=%d (risk_per_share=%.6f, max_loss=%.2f)", qty, risk_per_share, max_loss_amount)
+        return qty
     @retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05), retry=retry_if_not_exception_type((TokenException, GeneralException, OrderException)))
     def _kite_place_order(self, symbol: str, quantity: int, transaction_type: str, **kwargs) -> Any:
         core_kwargs = {
