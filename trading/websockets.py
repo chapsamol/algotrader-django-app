@@ -2041,8 +2041,17 @@ class FnoTickerManager:
                 fno_gainers_raw = self.redis_client.get('fno_gainers')
                 fno_losers_raw = self.redis_client.get('fno_losers')
 
-                gainers = json.loads(fno_gainers_raw.decode('utf-8')) if fno_gainers_raw else []
-                losers = json.loads(fno_losers_raw.decode('utf-8')) if fno_losers_raw else []
+                gainers = []
+                if fno_gainers_raw:
+                    if isinstance(fno_gainers_raw, (bytes, bytearray)):
+                        fno_gainers_raw = fno_gainers_raw.decode('utf-8')
+                    gainers = json.loads(fno_gainers_raw)
+                    
+                losers = []
+                if fno_losers_raw:
+                    if isinstance(fno_losers_raw, (bytes, bytearray)):
+                        fno_losers_raw = fno_losers_raw.decode('utf-8')
+                    losers = json.loads(fno_losers_raw)
 
                 target_symbols = set()
                 for stock in (gainers[:10] + losers[:10]):
