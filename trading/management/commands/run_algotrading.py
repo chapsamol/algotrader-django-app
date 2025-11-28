@@ -1539,8 +1539,7 @@ def is_trading_window_open(account: Account) -> bool:
         return False
     return account.trading_start_time <= now.time() <= account.trading_end_time and now.weekday() < 5
 
-@retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05),
-       retry=retry_if_not_exception_type(TokenException, GeneralException, OrderException))
+@retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05), retry=retry_if_not_exception_type((TokenException,)))
 def _get_batch_order_statuses(kite, all_pending_order_ids: List[str]) -> Dict[str, Dict[str, Any]]:
     """Fetches order statuses in a batch using kite.orders()."""
     if not all_pending_order_ids: return {}
