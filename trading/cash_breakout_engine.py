@@ -1629,21 +1629,27 @@ class CashBreakoutClient:
                     logger.exception("CB: Failed to square off %s", symbol)
 
     # ------------------- Redis Stream listener -------------------
+    # ------------------- Redis Stream listener -------------------
     def _process_stream_messages(self, stream_data: List[tuple]) -> None:
         """Process a batch of messages read from the Redis Stream, acknowledging them."""
         ack_ids = []
         
         # Structure: [(stream_key, [(message_id, {field: value}), ...]), ...]
         for stream_key, messages in stream_data:
-            if stream_key.decode() != CANDLE_STREAM_KEY:
+            # FIX: Check type before decoding
+            key_str = stream_key.decode() if isinstance(stream_key, bytes) else stream_key
+            if key_str != CANDLE_STREAM_KEY:
                 continue
                 
             for message_id, candle_fields in messages:
                 try:
+                    # FIX: Handle message_id for logging/ack
+                    msg_id_str = message_id.decode() if isinstance(message_id, bytes) else message_id
+
                     # The actual candle data is a JSON string under the 'data' field
-                    raw_data = candle_fields.get(b'data')
+                    raw_data = candle_fields.get(b'data') or candle_fields.get('data') # Handle bytes or string keys
                     if not raw_data:
-                        logger.warning("CB: Stream message %s missing 'data' field.", message_id.decode())
+                        logger.warning("CB: Stream message %s missing 'data' field.", msg_id_str)
                         continue
                     
                     # Defensive decoding/parsing
@@ -1660,7 +1666,7 @@ class CashBreakoutClient:
 
                     ack_ids.append(message_id)
                 except Exception:
-                    logger.exception("CB: Error processing candle stream message %s", message_id.decode())
+                    logger.exception("CB: Error processing candle stream message %s", message_id)
         
         # Acknowledge messages
         if ack_ids:
