@@ -73,7 +73,7 @@ shutdown_event = threading.Event()
 MARKET_OPEN_TIME = dt_time(9, 15)
 
 # --- Strategy constants ---
-MIN_BREAKOUT_MONEY_FLOW = 2_000_000  # minimum price * volume to consider a breakout valid
+MIN_BREAKOUT_MONEY_FLOW = 5000000  # minimum price * volume to consider a breakout valid
 RISK_REWARD_RATIO = 2.5              # target is entry + (R * risk)
 TSL_TRIGGER_RATIO = 1.25             # when to move SL to break-even
 SL_BUFFER_PCT = 0.0005               # tiny buffer to avoid micro-rejections
