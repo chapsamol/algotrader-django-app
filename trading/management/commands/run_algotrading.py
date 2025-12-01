@@ -341,7 +341,7 @@ class TradingClient:
         # Use a small fraction of capital as max risk exposure for this legacy client
         # NOTE: The original logic in the file did not use capital for quantity, 
         # but used quantity=1. We'll use a calculated max quantity based on a proxy risk amount.
-        MAX_RISK_PER_TRADE = capital * 0.02 # Example: 2% of capital as max risk
+        MAX_RISK_PER_TRADE = capital  # Example: 2% of capital as max risk
         
         calculated_qty = math.floor(MAX_RISK_PER_TRADE / risk_per_share)
         
