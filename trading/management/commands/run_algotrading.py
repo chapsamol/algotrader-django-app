@@ -2484,7 +2484,8 @@ class TradingClient:
                         
                         # Recalculate Target based on actual entry and stored SL (low_water_mark)
                         risk = avg_price - trade.low_water_mark
-                        rr = getattr(self.account, 'setup_915_risk_reward', RISK_REWARD_RATIO)
+                        # rr = getattr(self.account, 'setup_915_risk_reward', RISK_REWARD_RATIO)
+                        rr = RISK_REWARD_RATIO  # Hardcoded as per recent edit
                         trade.high_water_mark = avg_price + (rr * risk) # Store Target
                         trade.save()
 
@@ -2584,7 +2585,8 @@ class TradingClient:
             current_sl = getattr(trade, "index_low_water_mark", sl)
 
             risk = entry - sl
-            tsl_trigger_r = getattr(self.account, 'setup_915_breakeven_trigger', TSL_TRIGGER_RATIO)
+            # tsl_trigger_r = getattr(self.account, 'setup_915_breakeven_trigger', TSL_TRIGGER_RATIO)
+            tsl_trigger_r = TSL_TRIGGER_RATIO
             
             # Check TSL Trigger (Move to Breakeven)
             if not is_tsl_armed and ltp >= (entry + (tsl_trigger_r * risk)):
