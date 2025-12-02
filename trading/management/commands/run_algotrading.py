@@ -2891,13 +2891,18 @@
 #             self.stdout.write(self.style.SUCCESS("All threads have been shut down. Exiting."))
 
 """
-OPTIMIZED TRADING ENGINE (Memory-First Architecture)
+RACE-CONDITION PROOF TRADING ENGINE (FINAL INTEGRATED VERSION)
 
-1.  Listens to Candle Stream.
-2.  If Setup Valid -> Adds to MEMORY (VirtualTrade). Zero DB Lag.
-3.  Loops In-Memory -> Checks LTP > Reference Level.
-4.  If Triggered -> Places Order -> WRITES TO DB -> Moves to Active Management.
-5.  On Restart -> Reloads valid setups from Redis keys.
+Strategy: 9:15 Breakout with Candle Confirmation.
+Architecture: Memory-First Monitoring + Redis Limit Authority.
+
+Logic Flow:
+1.  Ingest Candle -> Check if 9:15 Setup Exists in Redis.
+2.  If Yes -> Add to In-Memory Monitor (Status: WAITING_FOR_CANDLE_CLOSE).
+3.  Wait for a 1-min candle to CLOSE > 9:15 High.
+4.  If Confirmed -> Update Trigger to Breakout Candle High (Status: WAITING_FOR_ENTRY).
+5.  Check LTP > Trigger -> Atomic Redis Limit Check.
+6.  If Limit OK -> Create DB Record (INITIALIZING) -> Place Order -> Update DB (PENDING).
 """
 
 import json
@@ -2932,26 +2937,23 @@ logger = logging.getLogger(__name__)
 IST = pytz.timezone("Asia/Kolkata")
 redis_client = get_redis_connection()
 
-# --- Global runtime state ---
+# --- Global Thread Management ---
 running_client_threads: Dict[int, Dict[str, Any]] = {}
 master_lock = threading.Lock()
 
-running_option_client_threads: Dict[int, Dict[str, Any]] = {}
+# Sub-strategy tracking
+running_option_client_threads = {}
 master_option_lock = threading.Lock()
-
-running_retest_client_threads: Dict[int, Dict[str, Any]] = {}
+running_retest_client_threads = {}
 master_retest_lock = threading.Lock()
-
-running_breakout_cash_threads: Dict[int, Dict[str, Any]] = {}
+running_breakout_cash_threads = {}
 master_breakout_cash_lock = threading.Lock()
-
-running_breakdown_cash_threads: Dict[int, Dict[str, Any]] = {}
+running_breakdown_cash_threads = {}
 master_breakdown_cash_lock = threading.Lock()
 
 shutdown_event = threading.Event()
 
-# Constants
-MARKET_OPEN_TIME = dt_time(9, 15)
+# Strategy Constants
 CANDLE_STREAM_KEY = "candle_1m"
 RISK_REWARD_RATIO = 2.5
 TSL_TRIGGER_RATIO = 1.4
@@ -2961,35 +2963,42 @@ RECONCILIATION_INTERVAL_SECONDS = 3
 
 # --- Helper Class for In-Memory Monitoring ---
 class VirtualTrade:
-    """Lightweight object to hold monitoring state in RAM."""
-    def __init__(self, symbol: str, trigger_price: float, sl_price: float):
+    """
+    Lightweight object to hold monitoring state in RAM.
+    Status Flow: WAITING_FOR_CANDLE_CLOSE -> WAITING_FOR_ENTRY -> EXECUTING
+    """
+    def __init__(self, symbol: str, reference_level: float, sl_price: float):
         self.symbol = symbol
-        self.high_water_mark = trigger_price # Trigger Entry
-        self.low_water_mark = sl_price       # Stop Loss
+        self.reference_level = reference_level # The 9:15 High
+        self.status = "WAITING_FOR_CANDLE_CLOSE" 
+        self.high_water_mark = 0.0 # Will be updated to Breakout Candle High
+        self.low_water_mark = sl_price       
         self.created_at = time.time()
 
 # -------------------------- TradingClient ---------------------------------
 class TradingClient:
     """
-    Handles the 9:15 Setup Strategy using In-Memory Monitoring.
+    Handles the 9:15 Setup Strategy using In-Memory Monitoring and Strict Limits.
     """
     def __init__(self, account: Account):
         self.account = account
         self.kite = get_kite(account)
-        self.lock = threading.Lock()
         self.is_running = True
         
+        # --- THREAD SAFETY LOCK ---
+        # Guards access to shared memory (open_trades, monitored_trades)
+        self.trade_lock = threading.Lock()
+
         # --- MEMORY STORES ---
-        self.open_trades: Dict[int, AlgoTrade] = {} # Active DB Trades
-        self.monitored_trades: Dict[str, VirtualTrade] = {} # In-Memory Monitoring (Key: Symbol)
+        self.open_trades: Dict[int, AlgoTrade] = {} 
+        self.monitored_trades: Dict[str, VirtualTrade] = {} 
 
         # Redis Keys
         today = datetime.now(IST).date()
         self.exiting_trades_key = f"exiting_trades:{self.account.id}"
         self.traded_symbols_key = f"traded_symbols:{self.account.id}:{today}" 
-        self.limit_reached_key = f"trade_limit_reached:{self.account.id}:{today}"
-        self.token_expired_key = f"token_expired:{self.account.id}"
         self.daily_pnl_key = f"daily_pnl:{self.account.id}:{today.isoformat()}"
+        self.token_expired_key = f"token_expired:{self.account.id}"
 
         self.last_stream_id = "0"
         self.last_settings_refresh_time = time.time()
@@ -3000,176 +3009,169 @@ class TradingClient:
             self.is_running = False
             return
 
-        # 1. Load Active Trades from DB
+        # 1. Load Data
         self._load_trades_from_db()
-        
-        # 2. Load Setups from Redis (RECOVERY MECHANISM)
         self._restore_monitoring_from_redis()
         
-        # 3. Sync Counters
-        self._sync_trade_counts_from_db()
+        # 2. Sync Counters (The "Max" Logic for Safety)
+        self._sync_trade_counts_robust()
 
     def _load_trades_from_db(self) -> None:
+        """Loads active trades to prevent duplicate entries for the same symbol."""
         try:
+            # Load ALL active statuses including INITIALIZING
             qs_active = AlgoTrade.objects.filter(
                 account=self.account, 
-                status__in=["OPEN", "PENDING_ENTRY", "PENDING_EXIT"]
+                status__in=["INITIALIZING", "OPEN", "PENDING_ENTRY", "PENDING_EXIT"]
             )
             for t in qs_active:
                 self.open_trades[t.id] = t
-                # Mark as engaged so we don't double monitor
                 redis_client.sadd(self.traded_symbols_key, t.symbol)
-            logger.info("ALGO (%s): Loaded %d active trades from DB.", self.account.user.username, qs_active.count())
+            logger.info("ALGO (%s): Loaded %d active trades.", self.account.user.username, qs_active.count())
         except Exception as exc:
             logger.error("ALGO (%s): DB Load Error: %s", self.account.user.username, exc)
 
-    def _restore_monitoring_from_redis(self) -> None:
+    def _sync_trade_counts_robust(self) -> None:
         """
-        Scans Redis for 'algo:setup_valid:*' keys.
-        Populates self.monitored_trades for any symbol not already in open_trades.
-        This handles system restarts gracefully.
+        ROBUST SYNC: Ensures Trade Limit is NEVER reset downwards.
+        Uses MAX(Redis_Value, DB_Value) to handle cases where DB writes failed.
         """
-        logger.info("ALGO (%s): Restoring monitoring state from Redis...", self.account.user.username)
-        try:
-            # Find all setup keys (Pattern: algo:setup_valid:SYMBOL)
-            keys = redis_client.keys("algo:setup_valid:*")
-            restored_count = 0
-            
-            # Get already engaged symbols to avoid duplicates
-            engaged_symbols = self._get_redis_set(self.traded_symbols_key)
-
-            for key in keys:
-                try:
-                    # Key is bytes, decode if needed
-                    key_str = key.decode() if isinstance(key, bytes) else key
-                    symbol = key_str.split(":")[-1] # Extract SYMBOL
-
-                    if symbol in engaged_symbols:
-                        continue # Already traded or active
-
-                    data_json = redis_client.get(key)
-                    if not data_json: continue
-                    
-                    data = json.loads(data_json)
-                    reference_level = float(data.get('reference_level', 0.0))
-                    
-                    if reference_level > 0:
-                        # Re-calculate Trigger/SL logic
-                        trigger_price = round(reference_level * (1.0 + ENTRY_OFFSET_PCT), 2)
-                        
-                        # Fallback SL logic
-                        c1_close = float(data.get('c1_close', reference_level))
-                        sl_price = round(c1_close * 0.99, 2) 
-
-                        # Create In-Memory Object
-                        v_trade = VirtualTrade(symbol, trigger_price, sl_price)
-                        self.monitored_trades[symbol] = v_trade
-                        restored_count += 1
-                        
-                except Exception:
-                    continue
-            
-            logger.info(f"ALGO ({self.account.user.username}): Restored {restored_count} setups from Redis into Memory.")
-            
-        except Exception as e:
-            logger.error(f"ALGO ({self.account.user.username}): Restoration failed: {e}")
-
-    def _sync_trade_counts_from_db(self) -> None:
         try:
             today = datetime.now(IST).date()
             self.account.refresh_from_db()
 
             if getattr(self.account, "last_trade_date", None) != today:
-                # Reset daily counters on account and Redis
+                # New Day: Reset everything
                 self.account.last_trade_date = today
                 self.account.buy_trades_today = 0
                 self.account.sell_trades_today = 0
                 self.account.save(update_fields=["last_trade_date", "buy_trades_today", "sell_trades_today"])
-
-                redis_client.delete(self.limit_reached_key)
-                redis_client.set(self.daily_pnl_key, 0, ex=86400)
+                
                 redis_client.delete(self.traded_symbols_key) 
-                logger.info("ALGO (%s): New trading day. Reset counts and daily P&L.", self.account.user.username)
+                redis_client.set(f"trade_count:{self.account.id}:{today.isoformat()}:BUY", 0)
+                redis_client.set(f"trade_count:{self.account.id}:{today.isoformat()}:SELL", 0)
+                logger.info("ALGO (%s): New day reset performed.", self.account.user.username)
             else:
-                # Sync realised P&L from DB into Redis
                 start_of_day = IST.localize(datetime.combine(today, dt_time.min))
+                
+                # 1. Get DB Count (Confirmed Trades)
+                db_buys = AlgoTrade.objects.filter(account=self.account, transaction_type="BUY", entry_time__gte=start_of_day).count()
+                db_sells = AlgoTrade.objects.filter(account=self.account, transaction_type="SELL", entry_time__gte=start_of_day).count()
+                
+                # 2. Get Redis Count (Attempted Trades)
+                key_buy = f"trade_count:{self.account.id}:{today.isoformat()}:BUY"
+                key_sell = f"trade_count:{self.account.id}:{today.isoformat()}:SELL"
+                
+                redis_buys = int(redis_client.get(key_buy) or 0)
+                redis_sells = int(redis_client.get(key_sell) or 0)
+                
+                # 3. Authority Logic: Take the HIGHER value to prevent accidental reset
+                final_buys = max(redis_buys, db_buys)
+                final_sells = max(redis_sells, db_sells)
+                
+                redis_client.set(key_buy, final_buys)
+                redis_client.set(key_sell, final_sells)
+                
+                # 4. Sync PnL
                 closed_qs = AlgoTrade.objects.filter(account=self.account, status="CLOSED", exit_time__gte=start_of_day)
                 realized_pnl = sum((t.pnl or 0.0) for t in closed_qs)
                 redis_client.set(self.daily_pnl_key, realized_pnl, ex=86400)
                 
-                redis_client.set(f"trade_count:{self.account.id}:{today.isoformat()}:BUY", self.account.buy_trades_today)
-                redis_client.set(f"trade_count:{self.account.id}:{today.isoformat()}:SELL", self.account.sell_trades_today)
+                logger.info(
+                    "ALGO (%s): Limits Synced. DB_Buys=%d, Redis_Buys=%d -> FINAL_LIMIT_USED=%d.", 
+                    self.account.user.username, db_buys, redis_buys, final_buys
+                )
 
         except Exception as exc:
-            logger.error("ALGO (%s): Failed to sync trade counts from DB: %s", self.account.user.username, exc)
-    
-    def daily_reset(self):
-        today_in_india = datetime.now(IST).date()
-        reset_flag_key = f"daily_reset_flag:{self.account.id}:{today_in_india}"
+            logger.error("ALGO (%s): Sync Failed: %s", self.account.user.username, exc)
 
-        if redis_client.set(reset_flag_key, 1, nx=True, ex=86400):
-            logger.info(f"ALGO ({self.account.user.username}): First run of the day. Performing daily reset.")
+    def _restore_monitoring_from_redis(self) -> None:
+        """Restores monitoring state from Redis keys on restart."""
+        with self.trade_lock: # Protect Memory
             try:
-                keys_to_delete = [
-                    self.exiting_trades_key,
-                    self.token_expired_key,
-                    f"traded_symbols:{self.account.id}:{today_in_india - timedelta(days=1)}",
-                    f"trade_limit_reached:{self.account.id}:{today_in_india - timedelta(days=1)}"
-                ]
-                redis_client.delete(*keys_to_delete)
-                logger.info(f"ALGO ({self.account.user.username}): Daily Redis reset complete.")
-            except redis.exceptions.ConnectionError as e:
-                logger.error(f"ALGO ({self.account.user.username}): Redis connection error during daily reset: {e}")
+                keys = redis_client.keys("algo:setup_valid:*")
+                engaged_symbols = self._get_redis_set(self.traded_symbols_key)
+                restored_count = 0
+
+                for key in keys:
+                    try:
+                        key_str = key.decode() if isinstance(key, bytes) else key
+                        symbol = key_str.split(":")[-1]
+                        if symbol in engaged_symbols: continue 
+
+                        data = self._get_redis_json(key)
+                        if not data: continue
+                        
+                        ref_level = float(data.get('reference_level', 0.0))
+                        c1_close = float(data.get('c1_close', ref_level))
+                        sl_price = round(c1_close * 0.99, 2) 
+
+                        if ref_level > 0:
+                            # Restore in initial state. If breakout happened while offline, 
+                            # the next candle close will trigger the state change.
+                            self.monitored_trades[symbol] = VirtualTrade(symbol, ref_level, sl_price)
+                            restored_count += 1
+                    except: continue
+                logger.info("ALGO (%s): Restored %d setups from Redis.", self.account.user.username, restored_count)
+            except Exception as e:
+                logger.error("ALGO (%s): Restore Failed: %s", self.account.user.username, e)
+
+    def daily_reset(self):
+        today = datetime.now(IST).date()
+        # Atomic lock for daily reset
+        if redis_client.set(f"daily_reset:{self.account.id}:{today}", 1, nx=True, ex=86400):
+            redis_client.delete(self.exiting_trades_key)
 
     def _get_redis_set(self, key: str) -> set:
         try:
-            values = redis_client.smembers(key) or set()
-            return {v.decode("utf-8") if isinstance(v, bytes) else v for v in values}
-        except Exception: return set()
+            return {v.decode() if isinstance(v, bytes) else v for v in redis_client.smembers(key)}
+        except: return set()
 
     def _get_redis_json(self, key: str, default=None) -> Any:
         try:
-            raw = redis_client.get(key)
-            return json.loads(raw) if raw else default
-        except Exception: return default
+            r = redis_client.get(key)
+            return json.loads(r) if r else default
+        except: return default
 
-    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.1, min=0.2, max=0.4))
+    @retry(stop=stop_after_attempt(3), wait=wait_fixed(0.1))
     def check_and_increment_trade_count(self, trade_type: str) -> bool:
+        """
+        ATOMIC LIMIT CHECK (REDIS AUTHORITY).
+        This executes in Redis engine. It ignores DB state.
+        This prevents race conditions and ensures limit is strict.
+        """
         today_key = f"trade_count:{self.account.id}:{datetime.now(IST).date().isoformat()}:{trade_type}"
         max_trades = self.account.max_buy_trades_per_day if trade_type == "BUY" else self.account.max_sell_trades_per_day
         
-        # logger.debug(f"COUNT: Checking {trade_type}. Max: {max_trades}")
-
         lua = """
-        local key = KEYS[1]
-        local max_trades = tonumber(ARGV[1])
-        local count = redis.call('GET', key)
-        count = count and tonumber(count) or 0
-        if count < max_trades then
-            redis.call('INCR', key)
-            redis.call('EXPIRE', key, 86400)
+        local current = tonumber(redis.call('GET', KEYS[1]) or 0)
+        local limit = tonumber(ARGV[1])
+        if current < limit then
+            redis.call('INCR', KEYS[1])
+            redis.call('EXPIRE', KEYS[1], 86400)
             return 1
+        else
+            return 0
         end
-        return 0
         """
         try:
-            return bool(redis_client.eval(lua, 1, today_key, max_trades))
-        except Exception: return False
+            result = redis_client.eval(lua, 1, today_key, max_trades)
+            if not bool(result):
+                logger.warning(f"LIMIT BLOCKED: {trade_type} Limit {max_trades} reached in Redis.")
+            return bool(result)
+        except Exception as e: 
+            logger.error(f"LIMIT CHECK ERROR: {e}")
+            return False
 
     @retry(stop=stop_after_attempt(3), wait=wait_fixed(0.05), retry=retry_if_not_exception_type((TokenException, GeneralException, OrderException)))
     def _place_market_order(self, symbol: str, quantity: int, transaction_type: str = "BUY") -> Dict[str, Any]:
         return self.kite.place_order(
-            tradingsymbol=symbol,
-            quantity=quantity,
-            transaction_type=transaction_type,
-            product=self.kite.PRODUCT_MIS,
-            exchange=self.kite.EXCHANGE_NSE,
-            order_type=self.kite.ORDER_TYPE_MARKET,
-            variety=self.kite.VARIETY_REGULAR
+            tradingsymbol=symbol, quantity=quantity, transaction_type=transaction_type,
+            product=self.kite.PRODUCT_MIS, exchange=self.kite.EXCHANGE_NSE,
+            order_type=self.kite.ORDER_TYPE_MARKET, variety=self.kite.VARIETY_REGULAR
         )
 
     def _get_batch_order_statuses(self, all_pending_order_ids: List[str]) -> Dict[str, Dict[str, Any]]:
-        """Fetches order statuses in a batch."""
         if not all_pending_order_ids: return {}
         try:
             all_orders = self.kite.orders()
@@ -3181,259 +3183,253 @@ class TradingClient:
         except Exception: return {}
 
     def _get_quantity_from_capital(self, entry_price: float, initial_sl_price: float) -> int:
-        capital = self.account.algotrading_capital 
-        risk_per_share = entry_price - initial_sl_price
-        
-        # Safety check
-        if risk_per_share <= 0: risk_per_share = entry_price * 0.01
+        """Hardcoded to 1 for testing purposes as requested."""
+        return 1 
 
-        # Use full capital for position sizing (or risk based)
-        # Strategy: Risk 1-2% of capital per trade
-        risk_per_trade = capital 
-        calculated_qty = math.floor(risk_per_trade / risk_per_share)
-        
-        return max(1, calculated_qty)
-
-    # -------------------- LOGIC 1: INGESTION (Stream -> Memory) -----------------
+    # -------------------- LOGIC 1: INGESTION (Thread Safe) -----------------
     def _process_streamed_candle(self, candle_payload: Dict[str, Any]) -> None:
         """
-        Ingests candles. Validates setups against Redis. 
-        Stores valid setups in MEMORY (VirtualTrade) to avoid DB Lag.
+        Ingests candles to update monitoring state.
+        
+        Logic Flow:
+        1. If Symbol Not Monitored: Check Redis for Setup -> Create VirtualTrade (Waiting for Candle Close).
+        2. If Symbol Monitored & Waiting for Close: Check if Candle Close > Reference Level (9:15 High).
+           -> If Yes: Breakout Confirmed! Update Trigger to Candle High. Change Status to Waiting for Entry.
         """
         try:
             symbol = candle_payload.get("symbol")
             if not symbol: return
 
-            # Check duplication in Redis first (Fast)
-            if redis_client.sismember(self.traded_symbols_key, symbol): return
-            
-            # Check if already monitoring in RAM (Fastest)
-            if symbol in self.monitored_trades: return
+            with self.trade_lock:
+                # 1. Check if we are already handling this symbol (Engaged)
+                if symbol in self.open_trades or redis_client.sismember(self.traded_symbols_key, symbol):
+                    if symbol in self.monitored_trades: del self.monitored_trades[symbol]
+                    return
 
-            # 1. Fetch Setup Data from Redis
-            setup_key = f"algo:setup_valid:{symbol}"
-            setup_data = self._get_redis_json(setup_key)
-            
-            if not setup_data: return # Not a setup stock
+                # 2. Update existing monitoring state (Confirm Breakout Candle)
+                if symbol in self.monitored_trades:
+                    v_trade = self.monitored_trades[symbol]
+                    
+                    if v_trade.status == "WAITING_FOR_CANDLE_CLOSE":
+                        close_price = float(candle_payload.get("close", 0.0))
+                        
+                        # LOGIC: If Candle Closes ABOVE 9:15 High
+                        if close_price > v_trade.reference_level:
+                            candle_high = float(candle_payload.get("high", 0.0))
+                            
+                            # Set NEW Trigger: High of the breakout candle + offset
+                            new_trigger = round(candle_high * (1.0 + ENTRY_OFFSET_PCT), 2)
+                            
+                            v_trade.high_water_mark = new_trigger
+                            v_trade.status = "WAITING_FOR_ENTRY"
+                            
+                            logger.info("ALGO (%s): Breakout Confirmed %s. New Trigger (High): %.2f", 
+                                        self.account.user.username, symbol, new_trigger)
+                    return
 
-            reference_level = float(setup_data.get('reference_level', 0.0))
-            if reference_level <= 0: return
+                # 3. If not monitored, check if it's a valid setup to START monitoring
+                setup_key = f"algo:setup_valid:{symbol}"
+                setup_data = self._get_redis_json(setup_key)
+                if not setup_data: return
 
-            # 2. Calculate Parameters
-            trigger_price = round(reference_level * (1.0 + ENTRY_OFFSET_PCT), 2)
-            candle_low = float(candle_payload.get("low", 0.0))
-            sl_price = round(candle_low * (1.0 - SL_BUFFER_PCT), 2)
-            
-            if sl_price >= trigger_price:
-                sl_price = round(trigger_price * 0.99, 2)
+                ref_level = float(setup_data.get('reference_level', 0.0))
+                if ref_level <= 0: return
 
-            # 3. STORE IN MEMORY (Zero Lag)
-            self.monitored_trades[symbol] = VirtualTrade(symbol, trigger_price, sl_price)
-            
-            logger.info("ALGO (%s): Added %s to RAM Monitor. Trigger: %.2f", self.account.user.username, symbol, trigger_price)
+                c1_close = float(setup_data.get('c1_close', ref_level))
+                sl_price = round(c1_close * 0.99, 2)
+
+                # Add to memory
+                self.monitored_trades[symbol] = VirtualTrade(symbol, ref_level, sl_price)
+                logger.info("ALGO (%s): Added %s to Monitor. Ref: %.2f", self.account.user.username, symbol, ref_level)
 
         except Exception as exc:
-            logger.error("ALGO (%s): Candle Process Error: %s", self.account.user.username, exc)
+            logger.error(f"ALGO Process Error: {exc}")
 
-    # -------------------- LOGIC 2: MONITORING (Memory -> Trigger -> DB) -----------------
+    # -------------------- LOGIC 2: MONITORING (Strict Order) -----------------
     def monitor_for_breakout_entry(self) -> None:
         """
-        Iterates over In-Memory trades. Checks LTP.
-        If triggered => Places Order => Writes to DB.
+        Iterates over In-Memory trades.
+        Only checks LTP for trades that are in "WAITING_FOR_ENTRY" status.
+        Uses Atomic Limit Check -> DB Record Creation -> API Order.
         """
         if not self.monitored_trades: return
 
         live_ohlc = self._get_redis_json("live_ohlc_data", {}) or {}
         
-        # Check Global Limits once per loop
+        # Check Global Limits FIRST to save CPU/Processing
         try:
             count_buy = int(redis_client.get(f"trade_count:{self.account.id}:{datetime.now(IST).date().isoformat()}:BUY") or 0)
             if count_buy >= self.account.max_buy_trades_per_day:
                 return 
         except Exception: pass
 
-        # Snapshot keys to avoid runtime modification issues during iteration
-        symbols_to_check = list(self.monitored_trades.keys())
+        # Copy keys safely to avoid iteration errors
+        with self.trade_lock:
+            symbols = list(self.monitored_trades.keys())
 
-        for symbol in symbols_to_check:
-            # Check duplication again just before firing (in case other threads acted)
-            if redis_client.sismember(self.traded_symbols_key, symbol):
-                del self.monitored_trades[symbol]
-                continue
-
-            trade = self.monitored_trades.get(symbol)
-            if not trade: continue
-
-            stock_data = live_ohlc.get(symbol)
-            if not stock_data: continue
-
-            ltp = float(stock_data.get("ltp", 0.0))
-            
-            # --- BREAKOUT TRIGGER ---
-            if ltp > trade.high_water_mark:
-                logger.info("ALGO (%s): Trigger Hit %s (LTP %.2f > %.2f). Executing.", 
-                            self.account.user.username, symbol, ltp, trade.high_water_mark)
-
-                # 1. Atomic Limit Check
-                if not self.check_and_increment_trade_count("BUY"):
-                    logger.warning("ALGO: Limit reached, dropping %s", symbol)
+        for symbol in symbols:
+            # 1. Fetch State (Thread Safe)
+            with self.trade_lock:
+                trade = self.monitored_trades.get(symbol)
+                if not trade: continue
+                # Double check engagement (Race Guard)
+                if redis_client.sismember(self.traded_symbols_key, symbol):
                     del self.monitored_trades[symbol]
                     continue
+            
+            # 2. Logic Check: Only execute if Breakout Candle is confirmed
+            if trade.status != "WAITING_FOR_ENTRY": continue
+            
+            stock_data = live_ohlc.get(symbol)
+            if not stock_data: continue
+            
+            ltp = float(stock_data.get("ltp", 0.0))
 
-                # 2. Calculate Qty
+            # --- ENTRY TRIGGER ---
+            if ltp > trade.high_water_mark:
+                logger.info("ALGO (%s): Trigger Hit %s @ %.2f", self.account.user.username, symbol, ltp)
+                
+                # --- ATOMIC LIMIT CHECK (REDIS AUTHORITY) ---
+                # This executes in Redis. If DB failed before, this will still be accurate.
+                if not self.check_and_increment_trade_count("BUY"):
+                    logger.warning("ALGO (%s): Limit Reached (Redis Authority). Ignoring %s", self.account.user.username, symbol)
+                    with self.trade_lock:
+                        del self.monitored_trades[symbol]
+                    continue 
+                
+                # Mark engaged immediately so other threads don't pick it up
+                redis_client.sadd(self.traded_symbols_key, symbol)
+                with self.trade_lock:
+                    if symbol in self.monitored_trades:
+                        del self.monitored_trades[symbol]
+
                 qty = self._get_quantity_from_capital(trade.high_water_mark, trade.low_water_mark)
 
-                # 3. Execution (API First, DB Second)
+                # --- TRANSACTION SAFE EXECUTION ---
+                db_trade = None
                 try:
-                    # A. Place Order
-                    order_resp = self._place_market_order(symbol, qty, "BUY")
-                    entry_id = order_resp.get("order_id")
-
-                    # B. Write to Database (Lazy Write)
+                    # 1. Create DB Record FIRST (Status: INITIALIZING)
+                    # If this crashes, we have used a limit slot, but no order placed. Safer.
                     with transaction.atomic():
                         db_trade = AlgoTrade.objects.create(
                             account=self.account,
                             symbol=symbol,
                             transaction_type="BUY",
                             quantity=qty,
-                            entry_price=ltp, # Provisional
-                            status="PENDING_ENTRY",
-                            entry_order_id=entry_id,
-                            high_water_mark=trade.high_water_mark, # Target base
-                            low_water_mark=trade.low_water_mark,   # SL
-                            strategy="9:15_SETUP_BREAKOUT"
+                            entry_price=ltp,
+                            status="INITIALIZING",
+                            high_water_mark=trade.high_water_mark,
+                            low_water_mark=trade.low_water_mark,
+                            strategy="9:15_SETUP_BREAKOUT_CONFIRMED"
                         )
-                        # Add to active list
-                        self.open_trades[db_trade.id] = db_trade
                     
-                    # C. Cleanup Memory & Redis
-                    del self.monitored_trades[symbol]
-                    redis_client.sadd(self.traded_symbols_key, symbol)
-                    logger.info("ALGO (%s): Order Placed & DB Created for %s", self.account.user.username, symbol)
-
-                except Exception as e:
-                    logger.error("ALGO (%s): Execution Failed for %s: %s", self.account.user.username, symbol, e)
-                    # Rollback Redis Counter
+                    # 2. Place API Order
                     try:
-                        key = f"trade_count:{self.account.id}:{datetime.now(IST).date().isoformat()}:BUY"
-                        redis_client.decr(key)
-                    except: pass
+                        order = self._place_market_order(symbol, qty, "BUY")
+                        
+                        # 3. Update DB to PENDING
+                        db_trade.status = "PENDING_ENTRY"
+                        db_trade.entry_order_id = order.get("order_id")
+                        db_trade.save()
+                        
+                        with self.trade_lock:
+                            self.open_trades[db_trade.id] = db_trade
+                            
+                        logger.info("ALGO: Order Placed for %s", symbol)
+
+                    except Exception as api_err:
+                        logger.error("ALGO: API Failed %s: %s", symbol, api_err)
+                        db_trade.status = "FAILED_ENTRY"
+                        db_trade.save()
+                        # We do NOT decrement Redis limit. Failed attempt counts as usage to prevent loops.
+
+                except Exception as db_err:
+                    # DB Write Failed completely. Limit consumed in Redis.
+                    logger.critical("ALGO: DB WRITE FAILED %s. Trade aborted. Limit consumed.", symbol)
 
     # -------------------- Standard Management Functions --------------------
-    @transaction.atomic
     def reconcile_trades(self) -> None:
-        pending_trades = AlgoTrade.objects.select_for_update().filter(
-            account=self.account, status__in=["PENDING_ENTRY", "PENDING_EXIT"]
-        )
-        if not pending_trades.exists(): return
+        with self.trade_lock:
+            pending_ids = [t.id for t in self.open_trades.values() if t.status in ["PENDING_ENTRY", "PENDING_EXIT"]]
         
-        order_ids = [t.entry_order_id if t.status == "PENDING_ENTRY" else t.exit_order_id for t in pending_trades if (t.entry_order_id or t.exit_order_id)]
+        if not pending_ids: return
+        
+        trades = AlgoTrade.objects.filter(id__in=pending_ids)
+        order_ids = [t.entry_order_id if t.status == "PENDING_ENTRY" else t.exit_order_id for t in trades if t.entry_order_id or t.exit_order_id]
+        
         if not order_ids: return
-
+        
         try:
-            order_status_map = self._get_batch_order_statuses(order_ids)
-        except Exception: return
+            status_map = self._get_batch_order_statuses(order_ids)
+        except: return
 
-        for trade in pending_trades:
-            order_id = trade.entry_order_id if trade.status == "PENDING_ENTRY" else trade.exit_order_id
-            if not order_id: continue
-            last_order = order_status_map.get(order_id)
-            if not last_order: continue
-            status = last_order.get("status")
-
+        for trade in trades:
+            oid = trade.entry_order_id if trade.status == "PENDING_ENTRY" else trade.exit_order_id
+            if not oid or oid not in status_map: continue
+            
+            order_data = status_map[oid]
+            status = order_data.get('status')
+            
             if trade.status == "PENDING_ENTRY":
                 if status == "COMPLETE":
-                    filled = last_order.get("filled_quantity", 0)
-                    if filled > 0:
-                        avg_price = last_order.get("average_price")
-                        trade.status = "OPEN"
-                        trade.entry_price = avg_price
-                        trade.quantity = filled
-                        # Set Target
-                        risk = avg_price - trade.low_water_mark
-                        trade.high_water_mark = avg_price + (RISK_REWARD_RATIO * risk)
-                        trade.save()
-                        self.open_trades[trade.id] = trade
-                elif status in ["REJECTED", "CANCELLED"]:
-                    trade.status = "FAILED_ENTRY"
+                    trade.status = "OPEN"
+                    trade.entry_price = order_data.get('average_price', trade.entry_price)
+                    risk = trade.entry_price - trade.low_water_mark
+                    trade.high_water_mark = trade.entry_price + (RISK_REWARD_RATIO * risk)
                     trade.save()
-                    self.open_trades.pop(trade.id, None)
-
+                    with self.trade_lock:
+                        self.open_trades[trade.id] = trade
             elif trade.status == "PENDING_EXIT":
                 if status == "COMPLETE":
                     trade.status = "CLOSED"
-                    trade.exit_price = last_order.get("average_price")
-                    trade.exit_time = timezone.now()
+                    trade.exit_price = order_data.get('average_price')
                     trade.pnl = (trade.exit_price - trade.entry_price) * trade.quantity
                     trade.save()
-                    redis_client.incrbyfloat(self.daily_pnl_key, trade.pnl)
-                    self.open_trades.pop(trade.id, None)
+                    with self.trade_lock:
+                        self.open_trades.pop(trade.id, None)
                     redis_client.srem(self.exiting_trades_key, trade.id)
-                    redis_client.delete(f"exit_lock_{trade.id}")
 
     def monitor_trades(self) -> None:
-        try:
-            open_trades = list(self.open_trades.values())
-            if not open_trades: return
-            live_ohlc = self._get_redis_json("live_ohlc_data", {}) or {}
-            unrealized_pnl = 0.0
+        live_ohlc = self._get_redis_json("live_ohlc_data", {}) or {}
+        with self.trade_lock:
+            active_trades = list(self.open_trades.values())
+
+        for trade in active_trades:
+            if trade.status != "OPEN": continue
+            ltp = float(live_ohlc.get(trade.symbol, {}).get("ltp", 0.0))
+            if ltp <= 0: continue
+
+            # TSL / Target Logic
+            risk = trade.entry_price - trade.low_water_mark
+            tsl_trigger = trade.entry_price + (TSL_TRIGGER_RATIO * risk)
             
-            for trade in open_trades:
-                ltp = live_ohlc.get(trade.symbol, {}).get("ltp")
-                if not ltp: continue
-                ltp = float(ltp)
-                pnl = (ltp - trade.entry_price) * trade.quantity
-                unrealized_pnl += pnl
-                
-                # Check TSL/Target/SL
-                self.monitor_risk_based_exit(trade, ltp)
-            
-            self._check_pnl_exit_conditions(unrealized_pnl)
-        except Exception: pass
+            is_armed = getattr(trade, 'index_high_water_mark', 0) == 1
+            current_sl = getattr(trade, 'index_low_water_mark', trade.low_water_mark)
 
-    def monitor_risk_based_exit(self, trade: AlgoTrade, ltp: float) -> None:
-        try:
-            entry = trade.entry_price
-            sl = trade.low_water_mark
-            target = trade.high_water_mark
-            current_sl = getattr(trade, "index_low_water_mark", sl)
-            is_tsl_armed = bool(getattr(trade, "index_high_water_mark", False))
+            if not is_armed and ltp >= tsl_trigger:
+                trade.index_high_water_mark = 1.0
+                trade.index_low_water_mark = trade.entry_price
+                trade.save()
+                with self.trade_lock: self.open_trades[trade.id] = trade
+                logger.info("TSL Triggered %s", trade.symbol)
+                current_sl = trade.entry_price
 
-            risk = entry - sl
-            tsl_trigger = entry + (TSL_TRIGGER_RATIO * risk)
-
-            # TSL Logic
-            if not is_tsl_armed and ltp >= tsl_trigger:
-                with transaction.atomic():
-                    tr = AlgoTrade.objects.select_for_update().get(id=trade.id)
-                    tr.index_high_water_mark = 1.0 
-                    tr.index_low_water_mark = entry # Breakeven
-                    tr.save()
-                    self.open_trades[trade.id] = tr
-                logger.info("ALGO: TSL Triggered for %s", trade.symbol)
-                current_sl = entry
-
-            if ltp >= target:
-                self.exit_trade(trade, "Target Hit")
+            if ltp >= trade.high_water_mark:
+                self._exit_trade(trade, "Target")
             elif ltp <= current_sl:
-                self.exit_trade(trade, "Stop Loss Hit")
-        except Exception: pass
+                self._exit_trade(trade, "SL")
 
-    def exit_trade(self, trade: AlgoTrade, reason: str = "") -> None:
-        lock = f"exit_lock_{trade.id}"
-        if not redis_client.set(lock, "1", nx=True, ex=60): return
+    def _exit_trade(self, trade, reason):
+        lock = f"exit_{trade.id}"
+        if not redis_client.set(lock, 1, nx=True, ex=60): return
         try:
-            redis_client.sadd(self.exiting_trades_key, trade.id)
-            resp = self._place_market_order(trade.symbol, trade.quantity, "SELL")
-            with transaction.atomic():
-                t = AlgoTrade.objects.select_for_update().get(id=trade.id)
-                t.status = "PENDING_EXIT"
-                t.exit_order_id = resp.get("order_id")
-                t.save()
-            logger.info("ALGO: Exiting %s: %s", trade.symbol, reason)
-        except Exception:
+            self.kite.place_order(tradingsymbol=trade.symbol, quantity=trade.quantity, transaction_type="SELL", 
+                                  order_type="MARKET", product="MIS", exchange="NSE", variety="regular")
+            trade.status = "PENDING_EXIT"
+            trade.save()
+            logger.info("Exit %s: %s", trade.symbol, reason)
+        except:
             redis_client.delete(lock)
-            redis_client.srem(self.exiting_trades_key, trade.id)
 
     def _check_pnl_exit_conditions(self, unrealized_pnl: float) -> None:
         """Check account level net-P&L (realized + unrealized - broker charges)."""
@@ -3450,7 +3446,6 @@ class TradingClient:
         if net_pnl >= profit_target or net_pnl <= stop_loss:
             reason = (f"Daily Profit Target Reached ({profit_target:.2f})" if net_pnl >= profit_target else f"Daily Stop Loss Reached ({stop_loss:.2f})")
             logger.warning("ALGO (%s): P&L EXIT TRIGGERED! Reason: %s. Net P&L: %.2f", self.account.user.username, reason, net_pnl)
-
             redis_client.sadd(self.limit_reached_key, "TOTAL")
             # Force-exit all open trades
             for t in list(self.open_trades.values()):
@@ -3459,47 +3454,34 @@ class TradingClient:
 
 
     def _subscribe_candles_stream(self) -> None:
-        if not self.is_running: return
         while self.is_running:
             try:
-                messages = redis_client.xread({CANDLE_STREAM_KEY: self.last_stream_id}, count=100, block=1000)
-                if not messages: continue
-                for _, entries in messages:
-                    for msg_id, data in entries:
-                        self.last_stream_id = msg_id.decode() if isinstance(msg_id, bytes) else str(msg_id)
-                        raw = data.get(b"data") or data.get("data")
-                        if raw: self._process_streamed_candle(json.loads(raw.decode() if isinstance(raw, bytes) else raw))
-            except Exception: time.sleep(1)
+                data = redis_client.xread({CANDLE_STREAM_KEY: self.last_stream_id}, count=50, block=1000)
+                if not data: continue
+                for _, msgs in data:
+                    for mid, payload in msgs:
+                        self.last_stream_id = mid.decode()
+                        self._process_streamed_candle(json.loads(payload[b'data']))
+            except: time.sleep(0.1)
 
     def run(self) -> None:
-        if not self.is_running: return
-        logger.info("ALGO: Engine Started (In-Memory Mode)")
+        logger.info("ALGO: Started for %s", self.account.user.username)
         threading.Thread(target=self._subscribe_candles_stream, daemon=True).start()
         
-        try:
-            while self.is_running:
-                now_ts = time.time()
-                self.daily_reset()
-                
-                # 1. High Frequency: Check Breakouts In-Memory
-                self.monitor_for_breakout_entry()
-                
-                # 2. Medium Frequency: Check Active Trade Risk
-                self.monitor_trades()
+        while self.is_running:
+            self.daily_reset()
+            self.monitor_for_breakout_entry()
+            self.monitor_trades()
+            
+            if time.time() - self.last_reconcile_time > 3:
+                self.reconcile_trades()
+                self.last_reconcile_time = time.time()
+            
+            if time.time() - self.last_settings_refresh_time > 60:
+                self._sync_trade_counts_robust()
+                self.last_settings_refresh_time = time.time()
 
-                # 3. Low Frequency: Reconcile & Settings
-                if now_ts - self.last_reconcile_time >= RECONCILIATION_INTERVAL_SECONDS:
-                    self.reconcile_trades()
-                    self.last_reconcile_time = now_ts
-                
-                if now_ts - self.last_settings_refresh_time > 60:
-                    self.account.refresh_from_db()
-                    self.last_settings_refresh_time = now_ts
-
-                time.sleep(0.01) # Ultra fast loop
-        except Exception as e:
-            logger.critical("ALGO: Main Loop Crash: %s", e, exc_info=True)
-            self.is_running = False
+            time.sleep(0.05)
 
 # --------------------------- Management Command ---------------------------
 class Command(BaseCommand):
