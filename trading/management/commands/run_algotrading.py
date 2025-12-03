@@ -2959,7 +2959,7 @@ RISK_REWARD_RATIO = 2.5
 TSL_TRIGGER_RATIO = 1.4
 SL_BUFFER_PCT = 0.0005
 ENTRY_OFFSET_PCT = 0.0001
-RECONCILIATION_INTERVAL_SECONDS = 3
+RECONCILIATION_INTERVAL_SECONDS = 1
 
 # --- Helper Class for In-Memory Monitoring ---
 class VirtualTrade:
@@ -3190,11 +3190,7 @@ class TradingClient:
     def _process_streamed_candle(self, candle_payload: Dict[str, Any]) -> None:
         """
         Ingests candles to update monitoring state.
-        
-        Logic Flow:
-        1. If Symbol Not Monitored: Check Redis for Setup -> Create VirtualTrade (Waiting for Candle Close).
-        2. If Symbol Monitored & Waiting for Close: Check if Candle Close > Reference Level (9:15 High).
-           -> If Yes: Breakout Confirmed! Update Trigger to Candle High. Change Status to Waiting for Entry.
+        Includes Money Power check on Breakout Candle.
         """
         try:
             symbol = candle_payload.get("symbol")
@@ -3215,6 +3211,25 @@ class TradingClient:
                         
                         # LOGIC: If Candle Closes ABOVE 9:15 High
                         if close_price > v_trade.reference_level:
+                            # --- CRITERIA 1: Open must be BELOW reference level (No Gaps) ---
+                            open_price = float(candle_payload.get("open", 0.0))
+                            if open_price >= v_trade.reference_level:
+                                logger.debug(f"ALGO (%s): Breakout on %s ignored. Gap Up Open (%.2f >= %.2f).", 
+                                             self.account.user.username, symbol, open_price, v_trade.reference_level)
+                                return
+                            # --- MONEY POWER CHECK ---
+                            # Only confirm breakout if volume * price > 2 Crore
+                            candle_volume = int(candle_payload.get("volume", 0))
+                            money_power = close_price * candle_volume
+                            
+                            if money_power <= 20000000:  # 2 Crore
+                                # Log but don't delete. Maybe next candle breaks out with volume.
+                                # Or simply ignore this specific candle as valid breakout signal.
+                                logger.debug(f"ALGO (%s): Breakout on %s ignored. Money Power %.2f < 2Cr.", 
+                                             self.account.user.username, symbol, money_power)
+                                return 
+
+                            # --- CONFIRMED ---
                             candle_high = float(candle_payload.get("high", 0.0))
                             
                             # Set NEW Trigger: High of the breakout candle + offset
@@ -3223,8 +3238,8 @@ class TradingClient:
                             v_trade.high_water_mark = new_trigger
                             v_trade.status = "WAITING_FOR_ENTRY"
                             
-                            logger.info("ALGO (%s): Breakout Confirmed %s. New Trigger (High): %.2f", 
-                                        self.account.user.username, symbol, new_trigger)
+                            logger.info("ALGO (%s): Breakout Confirmed %s. MP: %.2f. New Trigger: %.2f", 
+                                        self.account.user.username, symbol, money_power, new_trigger)
                     return
 
                 # 3. If not monitored, check if it's a valid setup to START monitoring

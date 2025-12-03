@@ -919,7 +919,7 @@ BREAKEVEN_TRIGGER_R = 1.25                                 # TSL moves to entry 
 MAX_MONITORING_MINUTES = 6                                 # Max time to wait for entry
 # --------------------------------------------
 
-RECONCILIATION_INTERVAL_SECONDS = 3
+RECONCILIATION_INTERVAL_SECONDS =1
 API_CALL_LIMIT_PER_SECOND = 10
 RECONCILE_SLEEP_PER_CALL = 2.0 / API_CALL_LIMIT_PER_SECOND
 

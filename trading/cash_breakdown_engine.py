@@ -1793,7 +1793,7 @@ class CashBreakdownClient:
                     logger.warning("CBD: Strategy disabled in dashboard for %s - stopping", self.account.user.username)
                     self.running = False
 
-                time.sleep(0.1)
+                time.sleep(0.05)
 
             except Account.DoesNotExist:
                 logger.error("CBD: Account no longer exists - stopping thread")
