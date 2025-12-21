@@ -1377,7 +1377,7 @@ from datetime import datetime, time as datetime_time
 import pytz
 from kiteconnect import KiteTicker
 from django.conf import settings
-from trading.utils import get_redis_connection
+from trading.utils import get_redis_connection, get_kite
 
 # Logger setup
 logger = logging.getLogger(__name__)
@@ -1391,9 +1391,10 @@ class LiveTickerManager:
     - Fail-fast filtering to handle 1700 stocks in-memory.
     - Fully integrated with Redis Streams and Broker OHLC.
     """
-    def __init__(self, api_key, access_token):
+    def __init__(self, api_key, access_token, kite_instance):
         logger.info("WEBSOCKET: Initializing Ultra-Fast Manager with 2-Level Breakout...")
         self.kws = KiteTicker(api_key, access_token)
+        self.kite = kite_instance  # Use the passed kite instance for API calls
         self.redis_client = get_redis_connection()
         
         # Fast Lookup Maps (In-Memory)
@@ -1579,24 +1580,24 @@ class LiveTickerManager:
         sma_data = self.redis_client.hgetall("algo:fixed_vol_sma")
         self.vol_sma_map = {k.decode(): float(v) for k, v in sma_data.items()}
         
-        # Map target symbols to tokens directly from Zerodha Master list
-        from trading.utils import get_kite
-        master_kite = get_kite(None)
-        instruments = master_kite.instruments("NSE")
-        
-        target_symbols = set(settings.STOCK_INDEX_MAPPING.keys())
-        tokens = []
-        for inst in instruments:
-            sym = inst['tradingsymbol']
-            if sym in target_symbols:
-                token = inst['instrument_token']
-                tokens.append(token)
-                self.token_to_symbol[token] = sym
-        
-        if tokens:
-            ws.subscribe(tokens)
-            ws.set_mode(ws.MODE_FULL, tokens) # Required for OHLC High/Low data
-            logger.info(f"WEBSOCKET: Scanning {len(tokens)} symbols in FULL Mode.")
+        # Get instrument tokens directly using the passed kite instance
+        try:
+            instruments = self.kite.instruments("NSE")
+            target_symbols = set(settings.STOCK_INDEX_MAPPING.keys())
+            tokens = []
+            for inst in instruments:
+                sym = inst['tradingsymbol']
+                if sym in target_symbols:
+                    token = inst['instrument_token']
+                    tokens.append(token)
+                    self.token_to_symbol[token] = sym
+            
+            if tokens:
+                ws.subscribe(tokens)
+                ws.set_mode(ws.MODE_FULL, tokens) # Required for OHLC High/Low data
+                logger.info(f"WEBSOCKET: Scanning {len(tokens)} symbols in FULL Mode.")
+        except Exception as e:
+            logger.error(f"WEBSOCKET: Critical error in on_connect: {e}")
 
     def on_error(self, ws, code, reason): 
         logger.error(f"WEBSOCKET Error: {code} - {reason}")
@@ -1610,5 +1611,6 @@ class LiveTickerManager:
 
 def start_websocket_thread(master_account):
     """Entry point for the Service Manager."""
-    ticker_manager = LiveTickerManager(master_account.api_key, master_account.access_token)
+    kite = get_kite(master_account)
+    ticker_manager = LiveTickerManager(master_account.api_key, master_account.access_token, kite)
     ticker_manager.run()
