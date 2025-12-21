@@ -2,65 +2,36 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <!--
-        AlgoTrader Dashboard Template
-        ----------------------------
-        This template renders the main dashboard for AlgoTrader (Ionealgosolution).
-        It uses Django template tags to insert dynamic data (accounts, user, forms, URLs).
-
-        Detailed comments are added throughout the file to explain structure,
-        conditional rendering, forms, and client-side behaviour.
-    -->
-
     <title>AlgoTrader Dashboard</title>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <!-- Web fonts: Poppins + Roboto (loaded from Google Fonts) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
-
-    <!-- Main stylesheet served from Django static files -->
     <link rel="stylesheet" type="text/css" href="{% static 'css/dashboard.css' %}">
-
-    <!-- Feather icons (SVG icons) loaded via CDN -->
     <script src="https://unpkg.com/feather-icons"></script>
-
-    <!-- Tone.js: lightweight audio library used for alert sounds (optional) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
-
-    <!-- TradingView widget script (only used if you embed TV charts) -->
     <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+    
 </head>
-
 <body>
     {% load trading_extras %}
-
-    <!-- ===== HEADER / NAVIGATION ===== -->
     <header class="header">
-        <!-- Site/title on the left -->
-        <h1>www.ionequant.live</h1>
-
-        <!-- User-facing navigation & actions on the right -->
+        <h1>Intraday Momentum Scanner</h1>
         <nav class="user-info">
-            <!-- Primary links (academy, scanners, backtester, F&O dashboard) -->
             <a href="{% url 'academy' %}" class="btn btn-secondary"><i data-feather="book-open" class="icon"></i> Academy</a>
             <a href="{% url 'volatility_scanner' %}" class="btn btn-secondary"><i data-feather="search" class="icon"></i> Scanners</a>
             <a href="{% url 'backtester' %}" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i> Backtester</a>
             <a href="{% url 'fo_dashboard' %}" class="btn btn-secondary"><i data-feather="trending-up" class="icon"></i> F&O Dashboard</a>
-
-            <!-- Conditionally show BTST dashboard only to superusers -->
             {% if user.is_superuser %}
             <a href="{% url 'btst_dashboard' %}" class="btn btn-secondary"><i data-feather="credit-card" class="icon"></i>BTST dashboard</a>
             {% endif %}
 
-            <!-- Additional product/service links -->
+
             <a href="{% url 'custom_solutions' %}" class="btn btn-secondary"><i data-feather="bar-chart-2" class="icon"></i> Custom AlgoTrading Service</a>
             <a href="{% url 'chartink_scanner' %}" class="btn btn-secondary"><i data-feather="trending-up" class="icon"></i> Chartink Algo</a>
             <a href="{% url 'subscription' %}" class="btn btn-secondary"><i data-feather="credit-card" class="icon"></i> Subscription</a>
 
-            <!-- Help dropdown: contains quick links to guides, recordings and contact -->
             <div class="dropdown">
                 <button class="btn btn-secondary"><i data-feather="help-circle" class="icon"></i> Help</button>
                 <div class="dropdown-content">
@@ -72,12 +43,11 @@
                 </div>
             </div>
 
-            <!-- Notification bell: toggles alert sounds (client-side behaviour handled in dashboard.js) -->
+            <!-- --- NEW: Notification Bell Icon --- -->
             <button id="notification-bell" class="btn btn-secondary active" title="Toggle Alert Sounds">
                 <i data-feather="bell" class="icon"></i>
             </button>
 
-            <!-- Display logged-in username and logout form -->
             <span class="username">{{ user.username }}</span>
             <form action="{% url 'logout' %}" method="post">
                 {% csrf_token %}
@@ -86,9 +56,8 @@
         </nav>
     </header>
 
-    <!-- ===== MAIN CONTENT AREA ===== -->
     <main class="main-content">
-        <!-- Contact banner (prominent WhatsApp/phone CTA) -->
+        <!-- NEW: Contact Banner (Moved to top) -->
         <a href="https://wa.me/917749995311" target="_blank" class="contact-flasher" style="position: relative; bottom: auto; right: auto; z-index: 1; margin: 0 0 1rem 0; justify-content: center; animation: none;">
             <div class="contact-flasher-icon">
                 <i data-feather="phone-call"></i>
@@ -98,8 +67,6 @@
                 <span>7749995311</span>
             </div>
         </a>
-
-        <!-- Trial / Subscription banner - two exclusive variants (trial OR active subscription for non-admins) -->
         {% if is_on_trial %}
         <div class="card" style="background: linear-gradient(45deg, #8a2be2, #4a00e0); text-align: center;">
             <h3 style="margin: 0 0 0.5rem 0; font-size: 1.25rem; font-family: var(--font-primary);">Your Free Trial is Active!</h3>
@@ -117,8 +84,7 @@
             <a href="{% url 'subscription' %}" class="btn btn-secondary">View Premium Plans</a>
         </div>
         {% endif %}
-
-        <!-- Superuser-only live-tracker toggle card: gives admin the ability to view live tracking UI -->
+        <!-- --- Live Trade Tracker Toggle (Superuser Only) --- -->
         {% if user.is_superuser %}
         <div class="card" id="superuser-mode-selector">
             <div class="mode-toggle-container">
@@ -129,14 +95,11 @@
                 </label>
                 <span class="toggle-label">Live Tracker Mode</span>
             </div>
-            <!-- Initially hidden; shown when the toggle is enabled by JS -->
             <a href="{% url 'live_tracker' %}" id="view-tracker-link" class="btn btn-primary" style="display: none;">
                 <i data-feather="eye" class="icon"></i> View Live Tracker
             </a>
         </div>
         {% endif %}
-
-        <!-- Four-column summary grid (Top Gainers / Top Losers / Top Sectors / Falling Sectors) -->
         <div class="four-column-grid">
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-positive);"><i data-feather="trending-up"></i>Top Gainers</h3>
@@ -152,15 +115,13 @@
             </div>
             <div class="card">
                 <h3 class="card-header" style="color: var(--md-sys-color-negative);"><i data-feather="pie-chart"></i>Falling Sectors</h3>
-                <div id="top-losing-sectors"></div>
+                <div id="top-falling-sectors"></div>
             </div>
         </div>
 
-        <!-- Overall live P&L card + global "Square Off All" action -->
         <div class="card overall-summary-card">
             <div id="overall-pnl-container" class="pnl-box">
                 <h3 class="pnl-title">Overall Live P&L</h3>
-                <!-- Value filled by dashboard.js (ajax) -->
                 <span id="overall-pnl-value" class="pnl-value loading">--.--</span>
             </div>
             <button id="square-off-all-btn" class="btn btn-danger">
@@ -168,7 +129,7 @@
             </button>
         </div>
 
-        <!-- Demat positions table (primary positions) -->
+        <!-- FIX: This container now explicitly holds the Demat positions table -->
         <div class="card" id="demat-positions-container">
             <h3 class="card-header"><i data-feather="briefcase"></i> Open Positions (Demat)</h3>
             <div class="table-container" id="open-positions-container">
@@ -176,51 +137,7 @@
             </div>
         </div>
 
-        <!-- Breakout Cash Positions table (specific to cash-breakout algo - LONG) -->
-        <div class="card" id="cb-positions-container">
-            <h3 class="card-header"><i data-feather="arrow-up-right"></i> Breakout Cash Positions (Long Buy)</h3>
-            <div class="table-container">
-                <table id="cb-trades-table">
-                    <thead>
-                        <tr>
-                            <th>Symbol</th>
-                            <th>Qty</th>
-                            <th>Entry/SL/Tgt</th>
-                            <th>LTP</th>
-                            <th>P&L (R:R)</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="cb-trades-body">
-                        <tr><td colspan="6" class="empty-state">Loading Cash Breakout trades...</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- NEW: Breakdown Cash Positions table (specific to cash-breakdown algo - SHORT) -->
-        <div class="card" id="cbd-positions-container">
-            <h3 class="card-header"><i data-feather="arrow-down-right"></i> Breakdown Cash Positions (Short Sell)</h3>
-            <div class="table-container">
-                <table id="cbd-trades-table">
-                    <thead>
-                        <tr>
-                            <th>Symbol</th>
-                            <th>Qty</th>
-                            <th>Entry/SL/Tgt</th>
-                            <th>LTP</th>
-                            <th>P&L (R:R)</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="cbd-trades-body">
-                        <tr><td colspan="6" class="empty-state">Loading Cash Breakdown trades...</td></tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <!-- Superuser-only live tracking table (hidden by default) -->
+        <!-- --- FIX: NEW Live Tracking Table for Superuser (initially hidden) --- -->
         {% if user.is_superuser %}
         <div id="live-tracking-table-container" class="card" style="display: none;">
             <h3 class="card-header"><i data-feather="crosshair"></i> Open Positions (Tracking Mode)</h3>
@@ -238,7 +155,7 @@
                         </tr>
                     </thead>
                     <tbody id="live-tracker-trades">
-                        <!-- Dynamically populated by dashboard.js via ajax/ws -->
+                        <!-- Rows will be dynamically added by dashboard.js -->
                     </tbody>
                 </table>
             </div>
@@ -249,30 +166,24 @@
         </div>
         {% endif %}
 
-        <!-- Accounts & settings panel (per account iteration) -->
         <div class="card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
                 <h3 class="card-header" style="border: none; margin: 0; padding: 0;"><i data-feather="sliders"></i> Live Dashboard Trading Accounts setting</h3>
             </div>
-
-            <!-- Notice: this app targets Zerodha (informational only) -->
             <div style="background-color: var(--md-sys-color-surface-variant); color: var(--md-sys-color-warning); padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem; text-align: center; font-weight: 500;">
                 <i data-feather="alert-triangle" style="vertical-align: middle; margin-right: 8px;"></i>
                 This platform currently supports ZERODHA users only.
             </div>
-
-            <!-- Loop over all linked accounts for the logged-in user -->
             {% for account in accounts %}
             <div class="stock-card" style="margin-bottom: 1.5rem; padding: 1.5rem;">
                 <div class="stock-title" style="margin-bottom: 1rem;">
-                    <!-- Account display name and connected status icon -->
                     <span style="font-size: 1.2rem; font-family: var(--font-primary);">{{ account.account_name }}</span>
                     <span class="{% if account.access_token %}positive-pnl{% else %}negative-pnl{% endif %}" style="font-weight: 600;">
                         {% if account.access_token %} <i data-feather="check-circle"></i> Connected {% else %} <i data-feather="x-circle"></i> Not Connected {% endif %}
                     </span>
                 </div>
-
-                <!-- Settings form: updates basic client connection and telegram settings -->
+                
+                <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
                 <form class="ajax-form" action="{% url 'update_trading_settings' account.id %}" method="POST" data-feedback-id="feedback-manual-{{ account.id }}">
                     {% csrf_token %}
                     <div class="form-group"><label>Manual Cash Capital</label><input type="number" name="trade_capital" value="{{ account.trade_capital }}" min="1"></div>
@@ -284,8 +195,6 @@
                     <div class="form-group"><label>Telegram Cash SL %</label><input type="number" name="cash_sl_percentage" value="{{ account.cash_sl_percentage }}" min="0.1" step="0.1"></div>
                     <div class="form-group"><label>Telegram Opt Tgt %</label><input type="number" name="telegram_option_target_percentage" value="{{ account.telegram_option_target_percentage }}" min="0.1" step="0.1"></div>
                     <div class="form-group"><label>Telegram Opt SL %</label><input type="number" name="telegram_option_sl_percentage" value="{{ account.telegram_option_sl_percentage }}" min="0.1" step="0.1"></div>
-
-                    <!-- Save / Login / Edit / Delete actions for each account -->
                     <div class="actions" style="grid-column: 1 / -1; margin-top: 1rem;">
                         <button type="submit" class="btn btn-secondary"><i data-feather="save" class="icon"></i> Save</button>
                         <a href="{% url 'kite_login' account.id %}" class="btn btn-primary"><i data-feather="log-in" class="icon"></i> {% if account.access_token %}Refresh{% else %}Login{% endif %}</a>
@@ -294,8 +203,7 @@
                     </div>
                     <div id="feedback-manual-{{ account.id }}" class="feedback-message"></div>
                 </form>
-
-                <!-- DETAILS: Algo settings form per account (many fields) -->
+                
                 <details style="margin-top: 1.5rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Cash Algotrading Settings</summary>
                     <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
@@ -318,84 +226,17 @@
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
                                 <div class="form-group">{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div>
-                                <div class="form-group">{{ form.algotrading_volume.label_tag }} {{ form.algotrading_volume }}</div> <!-- NEW: Volume Setting -->
-                                <div class="form-group">{{ form.volatility_threshold.label_tag }} {{ form.volatility_threshold }}</div> <!-- NEW: Volatility Threshold Setting -->
-
                                 <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
                                 <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
-                                <!-- NEW: Dynamic Volume Price Accumulation Filter -->
-                                <hr style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);">
-                                <div style="font-weight:600; margin-bottom:0.5rem; color: var(--accent-orange);">Dynamic Volume Accumulation</div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.volume_price_accumulation_enabled }} {{ form.volume_price_accumulation_enabled.label_tag }}
-                                </div>
-                                <div class="form-group">
-                                    {{ form.volume_price_accumulation_multiplier.label_tag }} {{ form.volume_price_accumulation_multiplier }}
-                                    <small class="form-text text-muted">Multiplier (₹) per minute elapsed since 9:15 AM.</small>
-                                </div>
-                                <!-- End Dynamic Volume Price Accumulation Filter -->
-                                <!-- NEW: Money Power Filter -->
-                                <hr style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);">
-                                <div style="font-weight:600; margin-bottom:0.5rem; color: var(--accent-blue);">Money Power (Vol × Price)</div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.money_power_filter_enabled }} {{ form.money_power_filter_enabled.label_tag }}
-                                </div>
-                                <div class="form-group">
-                                    {{ form.money_power_threshold.label_tag }} {{ form.money_power_threshold }}
-                                </div>
-                                <hr style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);">
-                                   <!-- NEW: Tolerance Band Settings -->
-                                <div class="form-group checkbox-group">{{ form.pct_change_long_tolerance_band_enabled }} {{ form.pct_change_long_tolerance_band_enabled.label_tag }}</div>
-                                <div class="form-group checkbox-group">{{ form.pct_change_short_tolerance_band_enabled }} {{ form.pct_change_short_tolerance_band_enabled.label_tag }}</div>
-                                <div class="form-group checkbox-group">{{ form.intra_sector_filter_enabled }} {{ form.intra_sector_filter_enabled.label_tag }}</div>
-                                <div class="form-group checkbox-group">{{ form.max_breakout_enabled }} {{ form.max_breakout_enabled.label_tag }}</div>
-
                                 <div class="form-group checkbox-group">
                                     {{ form.use_sharia_compliant_stocks }}{{ form.use_sharia_compliant_stocks.label_tag }}
                                 </div>
                                 <div class="form-group checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div>
                                 <div class="form-group">{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div>
-                               <!-- NEW: Open->High / Open->Low difference checks -->
-                                <hr style="margin: 0.75rem 0;">
-                                <div style="font-weight:600; margin-bottom:0.5rem;">Open→High / Open→Low Filters</div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.open_high_difference_threshold_enabled }} {{ form.open_high_difference_threshold_enabled.label_tag }}
-                                </div>
-                                <div class="form-group checkbox-group">
-                                {{ form.open_low_difference_threshold_enabled }} {{ form.open_low_difference_threshold_enabled.label_tag }}
-                                </div>
-                                <div class="form-group">
-                                    {{ form.open_high_low_threshold_percentage.label_tag }} {{ form.open_high_low_threshold_percentage }}
-                                    <small class="form-text text-muted">Percentage threshold (e.g., 1.0 = 1%). If enabled, stocks already moved beyond this % from open will be skipped.</small>
-                                </div>
-                                <!-- NEW: Day high / day low enforcement toggles -->
-                                <hr style="margin: 0.75rem 0;">
-                                <div style="font-weight:600; margin-bottom:0.5rem;">Price Break Enforcement & Preference</div>
-                                    
-                                <!-- **NEW ENTRY PREFERENCE FLAGS** -->
-                                <div class="form-group checkbox-group">
-                                    {{ form.pdh_break_entry_enabled }} {{ form.pdh_break_entry_enabled.label_tag }}
-                                </div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.pdl_break_entry_enabled }} {{ form.pdl_break_entry_enabled.label_tag }}
-                                </div>
-                                <!-- NEW: Day high / day low enforcement toggles -->
-                                <hr style="margin: 0.75rem 0;">
-                                <div style="font-weight:600; margin-bottom:0.5rem;">Day High / Day Low Enforcement</div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.long_entry_requires_day_high_break }} {{ form.long_entry_requires_day_high_break.label_tag }}
-                                </div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.short_entry_requires_day_low_break }} {{ form.short_entry_requires_day_low_break.label_tag }}
-                                </div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Timing</legend>
                                 <div class="form-group">{{ form.trading_start_time.label_tag }} {{ form.trading_start_time }}</div>
                                 <div class="form-group">{{ form.trading_end_time.label_tag }} {{ form.trading_end_time }}</div>
-
-                                <!-- NEW: trade entry end time: if set, new entries stop after this time -->
-                                <div class="form-group">{{ form.trade_entry_end_time.label_tag }} {{ form.trade_entry_end_time }}</div>
-
                                 <div class="form-group">{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div>
                                 <div class="form-group">{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div>
                             </fieldset>
@@ -403,36 +244,19 @@
                                 <!-- FIX: Ensure all fields are explicitly rendered to avoid display issues -->
                                 <div class="form-group">{{ form.algotrading_target_percentage.label_tag }} {{ form.algotrading_target_percentage }}</div>
                                 <div class="form-group">{{ form.algotrading_stoploss_percentage.label_tag }} {{ form.algotrading_stoploss_percentage }}</div>
-                                <div class="form-group">{{ form.algotrading_trailing_stoploss_long_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_long_percentage }}</div>
-                                <div class="form-group">{{ form.algotrading_trailing_stoploss_short_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_short_percentage }}</div>
-                                
-                                <!-- REMOVED CSL FIELDS AS REQUESTED -->
-
+                                <div class="form-group">{{ form.algotrading_trailing_stoploss_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_percentage }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Index Exit Strategy</legend>
                                 <div class="form-group checkbox-group">{{ form.use_index_exit }} {{ form.use_index_exit.label_tag }}</div>
                                 <div class="form-group">{{ form.index_target_percentage.label_tag }} {{ form.index_target_percentage }}</div>
                                 <div class="form-group">{{ form.index_stoploss_percentage.label_tag }} {{ form.index_stoploss_percentage }}</div>
-
-                                <div class="form-group">{{ form.index_trailing_stoploss_long_percentage.label_tag }} {{ form.index_trailing_stoploss_long_percentage }}</div>
-                                <div class="form-group">{{ form.index_trailing_stoploss_short_percentage.label_tag }} {{ form.index_trailing_stoploss_short_percentage }}</div>
-
+                                <div class="form-group">{{ form.index_trailing_stoploss_percentage.label_tag }} {{ form.index_trailing_stoploss_percentage }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
                                 <div class="form-group checkbox-group">{{ form.pnl_exit_enabled }} {{ form.pnl_exit_enabled.label_tag }}</div>
                                 <div class="form-group">{{ form.pnl_profit_target_percentage.label_tag }} {{ form.pnl_profit_target_percentage }}</div>
                                 <div class="form-group">{{ form.pnl_stoploss_percentage.label_tag }} {{ form.pnl_stoploss_percentage }}</div>
                                 <div class="form-group">{{ form.brokerage_points_per_trade.label_tag }} {{ form.brokerage_points_per_trade }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset"><legend>Stock Price Range</legend>
-                                <div class="form-row">
-                                    <div class="form-group" style="flex: 1; margin-right: 0.5rem;">
-                                        {{ form.stock_price_start_range.label_tag }} {{ form.stock_price_start_range }}
-                                    </div>
-                                    <div class="form-group" style="flex: 1; margin-left: 0.5rem;">
-                                        {{ form.stock_price_end_range.label_tag }} {{ form.stock_price_end_range }}
-                                    </div>
-                                </div>
                             </fieldset>
                         </div>
                         <div style="margin-top: 1.5rem; text-align: right;">
@@ -443,9 +267,9 @@
                     </form>
                 </details>
 
-                <!-- Options trading settings (similar structure to algotrading settings above) -->
                 <details style="margin-top: 1rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">Options Trading Settings</summary>
+                    <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
                     <form class="ajax-form" action="{% url 'update_options_trading_settings' account.id %}" method="POST" data-feedback-id="feedback-options-{{ account.id }}" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_options_forms|get_item:account.id %}
@@ -460,68 +284,39 @@
                                 </div>
                                 <div class="form-group">{{ form.option_wallet.label_tag }} {{ form.option_wallet }}</div>
                             </fieldset>
-
                             <fieldset class="algo-settings-fieldset"><legend>Trade Parameters</legend>
-                                <!-- Per-trade capital overrides legacy "lots" behaviour when provided -->
-                                <div class="form-group">
-                                    {{ form.option_per_trade_capital.label_tag }}
-                                    {{ form.option_per_trade_capital }}
-                                    <small class="form-text text-muted">
-                                        Optional — set Per-trade Capital (INR). If set, this overrides Lots-per-Trade. Example: 30000
-                                    </small>
-                                </div>
-
-                                <div class="form-group" id="group-option-lots">
-                                    {{ form.option_lots.label_tag }}
-                                    {{ form.option_lots }}
-                                    <small id="lots-fallback-help" class="form-text text-muted">
-                                        Legacy: lots per trade (used when Per-trade Capital is empty).
-                                    </small>
-                                </div>
+                                <div class="form-group">{{ form.option_lots.label_tag }} {{ form.option_lots }}</div>
                                 <div class="form-group">{{ form.option_max_lot_size_limit.label_tag }} {{ form.option_max_lot_size_limit }}</div>
 
                                 <div class="form-group">{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div>
-                                <div class="form-group">
-                                {{ form.option_volatility_threshold.label_tag }} 
-                                {{ form.option_volatility_threshold }}
-                                <small class="form-text text-muted">
-                                        Minimum volatility % for option trades (e.g., 2.5). Higher = more volatile stocks only.
-                                </small>
-                                </div>
                             </fieldset>
-
                             <fieldset class="algo-settings-fieldset"><legend>Daily Trade Limits</legend>
                                 <div class="form-group">{{ form.option_max_total_trades.label_tag }} {{ form.option_max_total_trades }}</div>
                                 <div class="form-group">{{ form.option_max_call_trades.label_tag }} {{ form.option_max_call_trades }}</div>
                                 <div class="form-group">{{ form.option_max_put_trades.label_tag }} {{ form.option_max_put_trades }}</div>
                             </fieldset>
-
                             <fieldset class="algo-settings-fieldset"><legend>Exit Strategy (Premium %)</legend>
                                 <div class="form-group">{{ form.option_target_percentage.label_tag }} {{ form.option_target_percentage }}</div>
                                 <div class="form-group">{{ form.option_sl_percentage.label_tag }} {{ form.option_sl_percentage }}</div>
                                 <div class="form-group">{{ form.option_trailing_sl_percentage.label_tag }} {{ form.option_trailing_sl_percentage }}</div>
                             </fieldset>
-
                             <fieldset class="algo-settings-fieldset"><legend>Advanced Entry Filters</legend>
                                 <div class="form-group checkbox-group">{{ form.option_use_sector_filter }} {{ form.option_use_sector_filter.label_tag }}</div>
                                 <div class="form-group">{{ form.option_top_n_sectors.label_tag }} {{ form.option_top_n_sectors }}</div>
                                 <div class="form-group">{{ form.option_gainer_change_threshold.label_tag }} {{ form.option_gainer_change_threshold }}</div>
                                 <div class="form-group">{{ form.option_loser_change_threshold.label_tag }} {{ form.option_loser_change_threshold }}</div>
                             </fieldset>
-
                             <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
                                 <div class="form-group checkbox-group">{{ form.option_pnl_exit_enabled }} {{ form.option_pnl_exit_enabled.label_tag }}</div>
                                 <div class="form-group">{{ form.option_pnl_profit_target.label_tag }} {{ form.option_pnl_profit_target }}</div>
                                 <div class="form-group">{{ form.option_pnl_stop_loss.label_tag }} {{ form.option_pnl_stop_loss }}</div>
                             </fieldset>
-
                             <fieldset class="algo-settings-fieldset"><legend>Timing</legend>
                                 <div class="form-group">{{ form.option_trading_start_time.label_tag }} {{ form.option_trading_start_time }}</div>
                                 <div class="form-group">{{ form.option_call_start_time.label_tag }} {{ form.option_call_start_time }}</div>
                                 <div class="form-group">{{ form.option_put_start_time.label_tag }} {{ form.option_put_start_time }}</div>
                                 <div class="form-group">{{ form.option_trading_end_time.label_tag }} {{ form.option_trading_end_time }}</div>
                             </fieldset>
-
                         </div>
                         <div style="margin-top: 1.5rem; text-align: right;">
                             <button type="submit" class="btn btn-primary">Save Options Settings</button>
@@ -530,150 +325,10 @@
                         {% endwith %}
                     </form>
                 </details>
-
-                <!-- Breakout Cash Trading Settings: configuration for the cash breakout algo (LONG) -->
-                <details style="margin-top: 1rem;">
-                    <summary style="font-family: var(--font-primary); font-weight: 600;">Breakout Cash Trading Settings (Long Buy)</summary>
-                    <form class="ajax-form" action="{% url 'update_breakout_cash_settings' account.id %}" method="POST" data-feedback-id="feedback-cb-config-{{ account.id }}" style="margin-top: 1rem;">
-                        {% csrf_token %}
-                        {% with form=account_breakout_cash_forms|get_item:account.id %}
-                        <div class="algo-settings-form">
-
-                            <!-- Activation & Risk: enable/disable and define per-trade SL amount (used for qty calc) -->
-                            <fieldset class="algo-settings-fieldset"><legend>Activation & Risk</legend>
-                                <div class="form-group checkbox-group">
-                                    {{ form.is_breakout_cash_active.label_tag }}
-                                    <label class="switch">
-                                        {{ form.is_breakout_cash_active }}
-                                        <span class="slider"></span>
-                                    </label>
-                                </div>
-                                <div class="form-group">{{ form.breakout_per_trade_sl_amount.label_tag }} {{ form.breakout_per_trade_sl_amount }}</div>
-                                <small class="form-text text-muted" style="grid-column: 1 / -1; margin-top:-1rem; margin-bottom:1rem;">
-                                    This amount defines the max loss used to calculate trade quantity (R:R is fixed at 1:2.5).
-                                </small>
-                            </fieldset>
-
-                            <!-- Trade Limits & Filters: volume threshold, top-n sectors and global limit of trades -->
-                            <fieldset class="algo-settings-fieldset"><legend>Trade Limits & Filters</legend>
-                                <div class="form-group">{{ form.breakout_max_total_trades.label_tag }} {{ form.breakout_max_total_trades }}</div>
-                                <div class="form-group">{{ form.breakout_volume_price_threshold.label_tag }} {{ form.breakout_volume_price_threshold }}</div>
-                                <div class="form-group checkbox-group">{{ form.breakout_use_sector_filter }} {{ form.breakout_use_sector_filter.label_tag }}</div>
-                                <div class="form-group">{{ form.breakout_top_n_sectors.label_tag }} {{ form.breakout_top_n_sectors }}</div>
-                            </fieldset>
-                            
-                            <!-- Daily P&L Exit: allow global per-day profit target and stop loss in rupees -->
-                            <fieldset class="algo-settings-fieldset"><legend>Daily P&L Exit (₹)</legend>
-                                <div class="form-group checkbox-group">
-                                    {{ form.breakout_pnl_exit_enabled.label_tag }}
-                                    <label class="switch">
-                                        {{ form.breakout_pnl_exit_enabled }}
-                                        <span class="slider"></span>
-                                    </label>
-                                </div>
-                                <div class="form-group">{{ form.breakout_pnl_profit_target_amount.label_tag }} {{ form.breakout_pnl_profit_target_amount }}</div>
-                                <div class="form-group">{{ form.breakout_pnl_stop_loss_amount.label_tag }} {{ form.breakout_pnl_stop_loss_amount }}</div>
-                            </fieldset>
-
-
-                            <!-- Timing Control: when algo starts, when entries are disabled and when to square-off -->
-                            <fieldset class="algo-settings-fieldset"><legend>Timing Control</legend>
-                                <div class="form-group">{{ form.breakout_start_time.label_tag }} {{ form.breakout_start_time }}</div>
-                                <div class="form-group">{{ form.breakout_entry_end_time.label_tag }} {{ form.breakout_entry_end_time }}</div>
-                                <div class="form-group">{{ form.breakout_end_time.label_tag }} {{ form.breakout_end_time }}</div>
-                            </fieldset>
-                            
-                            <!-- Logic summary: human readable explanation of the core breakout rules -->
-                            <fieldset class="algo-settings-fieldset"><legend>supersonic algo strategy</legend>
-                                    <p class="form-text text-muted">
-                                        supersonic integration live algo
-                                    </p>
-                                    <p class="form-text text-muted">
-                                        always love the profit in life 
-                                    </p>
-                            </fieldset>
-                        </div>
-                        <div style="margin-top: 1.5rem; text-align: right;">
-                            <button type="submit" class="btn btn-primary">Save Breakout Settings</button>
-                        </div>
-                        <div id="feedback-cb-config-{{ account.id }}" class="feedback-message"></div>
-                        {% endwith %}
-                    </form>
-                </details>
-
-                <!-- NEW: Breakdown Cash Trading Settings: configuration for the cash breakdown algo (SHORT) -->
-                <details style="margin-top: 1rem;">
-                    <summary style="font-family: var(--font-primary); font-weight: 600;">Breakdown Cash Trading Settings (Short Sell)</summary>
-                    <form class="ajax-form" action="{% url 'update_breakdown_cash_settings' account.id %}" method="POST" data-feedback-id="feedback-cbd-config-{{ account.id }}" style="margin-top: 1rem;">
-                        {% csrf_token %}
-                        {% with form=account_breakdown_cash_forms|get_item:account.id %}
-                        <div class="algo-settings-form">
-
-                            <!-- Activation & Risk -->
-                            <fieldset class="algo-settings-fieldset"><legend>Activation & Risk</legend>
-                                <div class="form-group checkbox-group">
-                                    {{ form.is_breakdown_cash_active.label_tag }}
-                                    <label class="switch">
-                                        {{ form.is_breakdown_cash_active }}
-                                        <span class="slider"></span>
-                                    </label>
-                                </div>
-                                <div class="form-group">{{ form.breakdown_per_trade_sl_amount.label_tag }} {{ form.breakdown_per_trade_sl_amount }}</div>
-                                <small class="form-text text-muted" style="grid-column: 1 / -1; margin-top:-1rem; margin-bottom:1rem;">
-                                    This amount defines the max loss used to calculate trade quantity (R:R is fixed at 1:2.5).
-                                </small>
-                            </fieldset>
-
-                            <!-- Trade Limits & Filters -->
-                            <fieldset class="algo-settings-fieldset"><legend>Trade Limits & Filters</legend>
-                                <div class="form-group">{{ form.breakdown_max_total_trades.label_tag }} {{ form.breakdown_max_total_trades }}</div>
-                                <div class="form-group">{{ form.breakdown_volume_price_threshold.label_tag }} {{ form.breakdown_volume_price_threshold }}</div>
-                                <div class="form-group checkbox-group">{{ form.breakdown_use_sector_filter }} {{ form.breakdown_use_sector_filter.label_tag }}</div>
-                                <div class="form-group">{{ form.breakdown_top_n_sectors.label_tag }} {{ form.breakdown_top_n_sectors }}</div>
-                            </fieldset>
-                            
-                            <!-- Daily P&L Exit -->
-                            <fieldset class="algo-settings-fieldset"><legend>Daily P&L Exit (₹)</legend>
-                                <div class="form-group checkbox-group">
-                                    {{ form.breakdown_pnl_exit_enabled.label_tag }}
-                                    <label class="switch">
-                                        {{ form.breakdown_pnl_exit_enabled }}
-                                        <span class="slider"></span>
-                                    </label>
-                                </div>
-                                <div class="form-group">{{ form.breakdown_pnl_profit_target_amount.label_tag }} {{ form.breakdown_pnl_profit_target_amount }}</div>
-                                <div class="form-group">{{ form.breakdown_pnl_stop_loss_amount.label_tag }} {{ form.breakdown_pnl_stop_loss_amount }}</div>
-                            </fieldset>
-
-                            <!-- Timing Control -->
-                            <fieldset class="algo-settings-fieldset"><legend>Timing Control</legend>
-                                <div class="form-group">{{ form.breakdown_start_time.label_tag }} {{ form.breakdown_start_time }}</div>
-                                <div class="form-group">{{ form.breakdown_entry_end_time.label_tag }} {{ form.breakdown_entry_end_time }}</div>
-                                <div class="form-group">{{ form.breakdown_end_time.label_tag }} {{ form.breakdown_end_time }}</div>
-                            </fieldset>
-                            
-                            <!-- Logic summary: Short Sell Logic -->
-                            <fieldset class="algo-settings-fieldset"><legend>Short Sell Strategy Rules</legend>
-                                    <p class="form-text text-muted">
-                                        This engine executes short sell entries on breakdown below the previous day's low (PDL).
-                                    </p>
-                                    <p class="form-text text-muted">
-                                        The trade logic uses a hardcoded 1:2.5 Risk:Reward ratio and an R:R 1:1.25 TSL (move to breakeven).
-                                    </p>
-                                    [Image of Short Selling Trade Mechanism]
-                            </fieldset>
-                        </div>
-                        <div style="margin-top: 1.5rem; text-align: right;">
-                            <button type="submit" class="btn btn-primary">Save Breakdown Settings</button>
-                        </div>
-                        <div id="feedback-cbd-config-{{ account.id }}" class="feedback-message"></div>
-                        {% endwith %}
-                    </form>
-                </details>
-
-                <!-- BTST settings (Buy Today, Sell Tomorrow) - keep advanced controls for power users -->
+                <!-- --- NEW: BTST Trading Settings --- -->
                 <details style="margin-top: 1rem;">
                     <summary style="font-family: var(--font-primary); font-weight: 600;">BTST Trading Settings</summary>
+                    <!-- FIX: Added ajax-form class and data-feedback-id attribute -->
                     <form class="ajax-form" action="{% url 'update_btst_settings' account.id %}" method="POST" data-feedback-id="feedback-btst-{{ account.id }}" style="margin-top: 1rem;">
                         {% csrf_token %}
                         {% with form=account_btst_forms|get_item:account.id %}
@@ -688,7 +343,6 @@
                                 </div>
                                 <div class="form-group">{{ form.btst_capital.label_tag }} {{ form.btst_capital }}</div>
                             </fieldset>
-
                             <fieldset class="algo-settings-fieldset"><legend>Strategy Settings</legend>
                                 <div class="form-group">{{ form.btst_timeframe.label_tag }} {{ form.btst_timeframe }}</div>
                                 <div class="form-group">{{ form.btst_rsi_min.label_tag }} {{ form.btst_rsi_min }}</div>
@@ -716,65 +370,59 @@
                         {% endwith %}
                     </form>
                 </details>
-
-                <!-- Retest breakout settings - used for alternative strategy variant -->
-                <details style="margin-top: 1rem;">
-                    <summary style="font-family: var(--font-primary); font-weight: 600;">Retest Breakout Trading Settings</summary>
-                    <form class="ajax-form" action="{% url 'update_retest_settings' account.id %}" method="POST" data-feedback-id="feedback-retest-{{ account.id }}" style="margin-top: 1rem;">
-                        {% csrf_token %}
-                        {% with form=account_retest_forms|get_item:account.id %}
-                        <div class="algo-settings-form">
-                            <fieldset class="algo-settings-fieldset"><legend>Activation & Limits</legend>
-                                <div class="form-group checkbox-group">
-                                    {{ form.is_retest_active.label_tag }}
-                                    <label class="switch">
-                                        {{ form.is_retest_active }}
-                                        <span class="slider"></span>
-                                    </label>
-                                </div>
-                                <div class="form-group">{{ form.retest_capital.label_tag }} {{ form.retest_capital }}</div>
-                                <div class="form-group">{{ form.retest_max_total_trades.label_tag }} {{ form.retest_max_total_trades }}</div>
-                                <div class="form-group">{{ form.retest_max_buy_trades.label_tag }} {{ form.retest_max_buy_trades }}</div>
-                                <div class="form-group">{{ form.retest_max_sell_trades.label_tag }} {{ form.retest_max_sell_trades }}</div>
-                                <div class="form-group">{{ form.retest_per_index_trades.label_tag }} {{ form.retest_per_index_trades }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
-                                <div class="form-group">{{ form.retest_gainer_change_threshold.label_tag }} {{ form.retest_gainer_change_threshold }}</div>
-                                <div class="form-group">{{ form.retest_loser_change_threshold.label_tag }} {{ form.retest_loser_change_threshold }}</div>
-                                <div class="form-group checkbox-group">{{ form.retest_use_sharia_compliant_stocks }} {{ form.retest_use_sharia_compliant_stocks.label_tag }}</div>
-                                <div class="form-group checkbox-group">{{ form.retest_use_sector_filter }} {{ form.retest_use_sector_filter.label_tag }}</div>
-                                <div class="form-group">{{ form.retest_top_n_sectors.label_tag }} {{ form.retest_top_n_sectors }}</div>
-                                <div class="form-group">{{ form.retest_min_volume.label_tag }} {{ form.retest_min_volume }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset"><legend>Timing & Strategy</legend>
-                                <div class="form-group">{{ form.retest_timeframe.label_tag }} {{ form.retest_timeframe }}</div>
-                                <div class="form-group">{{ form.retest_start_time.label_tag }} {{ form.retest_start_time }}</div>
-                                <div class="form-group">{{ form.retest_end_time.label_tag }} {{ form.retest_end_time }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset"><legend>Exit Strategy</legend>
-                                <div class="form-group">{{ form.retest_target_percentage.label_tag }} {{ form.retest_target_percentage }}</div>
-                                <div class="form-group">{{ form.retest_sl_percentage.label_tag }} {{ form.retest_sl_percentage }}</div>
-                                <div class="form-group">{{ form.retest_tsl_percentage.label_tag }} {{ form.retest_tsl_percentage }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
-                                <div class="form-group checkbox-group">{{ form.retest_pnl_exit_enabled }} {{ form.retest_pnl_exit_enabled.label_tag }}</div>
-                                <div class="form-group">{{ form.retest_pnl_profit_target.label_tag }} {{ form.retest_pnl_profit_target }}</div>
-                                <div class="form-group">{{ form.retest_pnl_stop_loss.label_tag }} {{ form.retest_pnl_stop_loss }}</div>
-                            </fieldset>
-                        </div>
-                        <div style="margin-top: 1.5rem; text-align: right;">
-                            <button type="submit" class="btn btn-primary">Save Retest Settings</button>
-                        </div>
-                        <div id="feedback-retest-{{ account.id }}" class="feedback-message"></div>
-                        {% endwith %}
-                    </form>
-                </details>
-
+<!-- --- NEW: Retest Breakout Trading Settings --- -->
+<details style="margin-top: 1rem;">
+    <summary style="font-family: var(--font-primary); font-weight: 600;">Retest Breakout Trading Settings</summary>
+    <form class="ajax-form" action="{% url 'update_retest_settings' account.id %}" method="POST" data-feedback-id="feedback-retest-{{ account.id }}" style="margin-top: 1rem;">
+        {% csrf_token %}
+        {% with form=account_retest_forms|get_item:account.id %}
+        <div class="algo-settings-form">
+            <fieldset class="algo-settings-fieldset"><legend>Activation & Limits</legend>
+                <div class="form-group checkbox-group">
+                    {{ form.is_retest_active.label_tag }}
+                    <label class="switch">
+                        {{ form.is_retest_active }}
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="form-group">{{ form.retest_capital.label_tag }} {{ form.retest_capital }}</div>
+                <div class="form-group">{{ form.retest_max_total_trades.label_tag }} {{ form.retest_max_total_trades }}</div>
+                <div class="form-group">{{ form.retest_max_buy_trades.label_tag }} {{ form.retest_max_buy_trades }}</div>
+            </fieldset>
+            <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
+                <div class="form-group">{{ form.retest_gainer_change_threshold.label_tag }} {{ form.retest_gainer_change_threshold }}</div>
+                <div class="form-group">{{ form.retest_loser_change_threshold.label_tag }} {{ form.retest_loser_change_threshold }}</div>
+                <div class="form-group checkbox-group">{{ form.retest_use_sharia_compliant_stocks }} {{ form.retest_use_sharia_compliant_stocks.label_tag }}</div>
+                <div class="form-group checkbox-group">{{ form.retest_use_sector_filter }} {{ form.retest_use_sector_filter.label_tag }}</div>
+                <div class="form-group">{{ form.retest_top_n_sectors.label_tag }} {{ form.retest_top_n_sectors }}</div>
+            </fieldset>
+            <fieldset class="algo-settings-fieldset"><legend>Timing & Strategy</legend>
+                <div class="form-group">{{ form.retest_timeframe.label_tag }} {{ form.retest_timeframe }}</div>
+                <div class="form-group">{{ form.retest_start_time.label_tag }} {{ form.retest_start_time }}</div>
+                <div class="form-group">{{ form.retest_end_time.label_tag }} {{ form.retest_end_time }}</div>
+            </fieldset>
+            <fieldset class="algo-settings-fieldset"><legend>Exit Strategy</legend>
+                <div class="form-group">{{ form.retest_target_percentage.label_tag }} {{ form.retest_target_percentage }}</div>
+                <div class="form-group">{{ form.retest_sl_percentage.label_tag }} {{ form.retest_sl_percentage }}</div>
+                <div class="form-group">{{ form.retest_tsl_percentage.label_tag }} {{ form.retest_tsl_percentage }}</div>
+            </fieldset>
+            <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
+                <div class="form-group checkbox-group">{{ form.retest_pnl_exit_enabled }} {{ form.retest_pnl_exit_enabled.label_tag }}</div>
+                <div class="form-group">{{ form.retest_pnl_profit_target.label_tag }} {{ form.retest_pnl_profit_target }}</div>
+                <div class="form-group">{{ form.retest_pnl_stop_loss.label_tag }} {{ form.retest_pnl_stop_loss }}</div>
+            </fieldset>
+        </div>
+        <div style="margin-top: 1.5rem; text-align: right;">
+            <button type="submit" class="btn btn-primary">Save Retest Settings</button>
+        </div>
+        <div id="feedback-retest-{{ account.id }}" class="feedback-message"></div>
+        {% endwith %}
+    </form>
+</details>
             </div>
             {% endfor %}
         </div>
-
-        <!-- Admin-only panels: algorithmic trades, simulation summary and reconciliation actions -->
+        
         {% if user.is_superuser %}
         <div class="card">
             <h3 class="card-header"><i data-feather="cpu"></i> Algorithmic Trades</h3>
@@ -795,14 +443,11 @@
         <div class="card">
             <h3 class="card-header"><i data-feather="refresh-cw"></i> Reconciliation</h3>
             <div class="actions">
-                <!-- Reconcile endpoints trigger server-side reconciliation for pending orders -->
                 <a href="{% url 'reconcile_entry' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="icon"></i> Reconcile Entry Orders</a>
                 <a href="{% url 'reconcile_exit' %}" class="btn btn-secondary"><i data-feather="refresh-cw" class="icon"></i> Reconcile Exit Orders</a>
             </div>
         </div>
         {% endif %}
-
-        <!-- DISCLAIMER modal shown on page load when needed (session flag controls visibility) -->
         <div id="disclaimer-modal" class="modal-overlay">
             <div class="modal-content">
                 <button id="close-disclaimer-btn" class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
@@ -814,8 +459,6 @@
                 </div>
             </div>
         </div>
-
-        <!-- Account deletion confirmation modal (dangerous action) -->
         <div id="delete-account-modal" class="modal-overlay">
         <div class="modal-content">
             <button class="modal-close-btn cancel-btn"><i data-feather="x" class="icon"></i></button>
@@ -830,8 +473,6 @@
             </div>
         </div>
     </div>
-
-        <!-- 2FA prompt modal: hints at session flag request.session.show_2fa_popup -->
         {% if request.session.show_2fa_popup %}
         <div id="2fa-prompt-modal" class="modal-overlay" data-show="true">
             <div class="modal-content">
@@ -846,8 +487,6 @@
             </div>
         </div>
         {% endif %}
-
-        <!-- 2FA success modal shown after setup completion (session flag controls visibility) -->
         {% if request.session.show_2fa_success_popup %}
         <div id="2fa-success-modal" class="modal-overlay" data-show="true">
             <div class="modal-content">
@@ -859,8 +498,6 @@
             </div>
         </div>
         {% endif %}
-
-        <!-- Morning token prompt: friendly reminder to generate Kite access token at market open -->
         <div id="morning-token-prompt" class="modal-overlay" data-show="{{ show_morning_prompt|yesno:'true,false' }}">
             <div class="modal-content">
                 <button id="close-token-prompt-btn" class="modal-close-btn"><i data-feather="x" class="icon" style="width: 24px; height: 24px;"></i></button>
@@ -875,8 +512,6 @@
         </div>
         <div id="tv-tooltip"></div>
     </main>
-
-    <!-- ===== FOOTER ===== -->
     <footer style="text-align: center; padding: 2rem; margin-top: 2rem; border-top: 1px solid var(--border-color); color: var(--text-secondary); font-size: 0.9rem;">
         <div style="margin-bottom: 0.5rem;">
             <a href="{% url 'terms_and_conditions' %}" style="margin: 0 1rem; text-decoration: none; color: var(--accent-blue);">Terms & Conditions</a>
@@ -884,72 +519,18 @@
         </div>
         <p>&copy; 2025 AlgoTrader By Ionealgosolution. All Rights Reserved.</p>
     </footer>
-
-    <!-- ===== CLIENT-SIDE SCRIPTS ===== -->
     <script>
-        // Endpoints used by dashboard.js and inline scripts
-        const dashboardDataUrl = "{% url 'get_dashboard_data' %}"; 			// Fetches all dashboard payloads (P&L, positions, scanners)
-        const placeManualTradeUrl = "{% url 'place_manual_trade' %}"; 			// Endpoint to place a manual trade via the UI
-        const getTrackedLtpUrl = "{% if user.is_superuser %}{% url 'get_tracked_ltp' %}{% else %}null{% endif %}"; // WS/Ajax LTP feed for superusers
-        const squareOffAllUrl = "{% url 'square_off_all_trades' %}"; 			// Global square-off endpoint
-        const squareOffTradeUrl = "{% url 'square_off_trade' '0' %}"; 		// Placeholder: replace '0' with trade id when calling
-        const csrfToken = "{{ csrf_token }}"; 							// CSRF token for ajax POSTs
-
-        // Cash Breakout (Long Buy) Endpoints
-        const getCbTradesDataUrl = "{% url 'get_cb_trades_data' %}"; 			// Get current breakout trades
-        const squareOffCbTradeUrl = "{% url 'square_off_cb_trade' '0' %}"; 	// Exit a specific CB trade (placeholder)
-        
-        // NEW: Cash Breakdown (Short Sell) Endpoints
-        const getCbdTradesDataUrl = "{% url 'get_cbd_trades_data' %}";          // Get current breakdown trades
-        const squareOffCbdTradeUrl = "{% url 'square_off_cbd_trade' '0' %}";   // Exit a specific CBD trade (placeholder)
+        // --- FIX: Updated URLs for the new JS ---
+        const dashboardDataUrl = "{% url 'get_dashboard_data' %}";
+        const placeManualTradeUrl = "{% url 'place_manual_trade' %}";
+        const getTrackedLtpUrl = "{% if user.is_superuser %}{% url 'get_tracked_ltp' %}{% else %}null{% endif %}";
+        const squareOffAllUrl = "{% url 'square_off_all_trades' %}";
+        const squareOffTradeUrl = "{% url 'square_off_trade' '0' %}"; // Placeholder for AJAX
+        const csrfToken = "{{ csrf_token }}";
 
         const squareOffTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_tracker_trade' '0' %}{% else %}null{% endif %}";
         const squareOffAllTrackerUrl = "{% if user.is_superuser %}{% url 'square_off_all_tracker_trades' %}{% else %}null{% endif %}";
     </script>
-
-    <!-- Main dashboard JS: contains all ajax, websocket and UI interaction logic -->
-    <!-- NOTE: The dashboard.js file must now be updated separately to handle the new CBD endpoints -->
     <script src="{% static 'js/dashboard.js' %}"></script>
-
-    <!-- Inline JS: small helpers applied on DOMContentLoaded -->
-    <script>
-    document.addEventListener('DOMContentLoaded', function () {
-    // toggleLotsField: disables option "lots" input when per-trade capital is specified
-    // This keeps the UI consistent: Per-trade capital takes precedence over 'lots' setting
-    function toggleLotsField(formEl) {
-        var perTrade = formEl.querySelector('[name="option_per_trade_capital"]');
-        var lots = formEl.querySelector('[name="option_lots"]');
-        var lotsGroup = document.getElementById('group-option-lots');
-
-        if (!perTrade || !lots) return; // nothing to do if inputs are missing
-
-        function update() {
-            var val = perTrade.value && perTrade.value.trim() !== '' ? Number(perTrade.value) : 0;
-            if (val > 0) {
-                // Disable the legacy 'lots' input when Per-trade Capital is present
-                lots.disabled = true;
-                lots.classList.add('disabled');
-                if (lotsGroup) {
-                    lotsGroup.querySelector('#lots-fallback-help').textContent = 'Disabled because Per-trade Capital is set (Per-trade overrides Lots).';
-                }
-            } else {
-                // Re-enable the 'lots' input when Per-trade Capital is empty
-                lots.disabled = false;
-                lots.classList.remove('disabled');
-                if (lotsGroup) {
-                    lotsGroup.querySelector('#lots-fallback-help').textContent = 'Legacy: lots per trade (used when Per-trade Capital is empty).';
-                }
-            }
-        }
-
-        perTrade.addEventListener('input', update);
-        // Initial sync when the form is first shown
-        update();
-    }
-
-    // Apply the helper to all forms that are marked as `ajax-form` (multiple forms supported)
-    document.querySelectorAll('form.ajax-form').forEach(toggleLotsField);
-});
-</script>
 </body>
 </html>

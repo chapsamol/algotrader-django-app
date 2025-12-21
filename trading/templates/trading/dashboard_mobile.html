@@ -20,7 +20,7 @@
 <body>
     <!-- Mobile Header -->
     <header class="mobile-header">
-        <h1 class="header-title">www.ionequant.live</h1>
+        <h1 class="header-title">Intraday Scanner</h1>
         <div class="header-actions">
             <button id="notification-bell" class="btn btn-icon active" title="Toggle Alert Sounds">
                 <i data-feather="bell"></i>
@@ -218,117 +218,39 @@
                                 <div class="form-group">{{ form.max_buy_trades_per_day.label_tag }} {{ form.max_buy_trades_per_day }}</div>
                                 <div class="form-group">{{ form.max_sell_trades_per_day.label_tag }} {{ form.max_sell_trades_per_day }}</div>
                             </fieldset>
-                                                        <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
+                            <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
                                 <div class="form-group">{{ form.top_n_candidates.label_tag }} {{ form.top_n_candidates }}</div>
-                                <div class="form-group">{{ form.algotrading_volume.label_tag }} {{ form.algotrading_volume }}</div>
-                                <div class="form-group">{{ form.volatility_threshold.label_tag }} {{ form.volatility_threshold }}</div>
-
                                 <div class="form-group">{{ form.gainer_change_threshold.label_tag }} {{ form.gainer_change_threshold }}</div>
                                 <div class="form-group">{{ form.loser_change_threshold.label_tag }} {{ form.loser_change_threshold }}</div>
-                                 <!-- Dynamic Volume Accumulation Filter -->
-                                <div class="form-divider" style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);"></div>
-                                <div style="font-weight:600; margin-bottom:0.5rem; color: var(--accent-orange); font-size: 0.9rem;">Dynamic Volume Accumulation</div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.volume_price_accumulation_enabled }} {{ form.volume_price_accumulation_enabled.label_tag }}
-                                </div>
-                                <div class="form-group">
-                                    {{ form.volume_price_accumulation_multiplier.label_tag }} {{ form.volume_price_accumulation_multiplier }}
-                                    <small class="form-text text-muted">Multiplier (₹) per minute elapsed since 9:15 AM.</small>
-                                </div>
-                                <!-- End Dynamic Volume Accumulation Filter -->
-                                <!-- --- NEW: Money Power Filter (Volume * Price) --- -->
-                                <div class="form-divider" style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);"></div>
-                                <div style="font-weight:600; margin-bottom:0.5rem; color: var(--accent-blue); font-size: 0.9rem;">Money Power (Vol × Price)</div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.money_power_filter_enabled }} {{ form.money_power_filter_enabled.label_tag }}
-                                </div>
-                                <div class="form-group">
-                                    {{ form.money_power_threshold.label_tag }} {{ form.money_power_threshold }}
-                                </div>
-                                <div class="form-divider" style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);"></div>
-                                <!-- -------------------------------------------- -->
-                                <div class="form-group checkbox-group">{{ form.pct_change_long_tolerance_band_enabled }} {{ form.pct_change_long_tolerance_band_enabled.label_tag }}</div>
-                                <div class="form-group checkbox-group">{{ form.pct_change_short_tolerance_band_enabled }} {{ form.pct_change_short_tolerance_band_enabled.label_tag }}</div>
-                                <div class="form-group checkbox-group">{{ form.intra_sector_filter_enabled }} {{ form.intra_sector_filter_enabled.label_tag }}</div>
-                                <div class="form-group checkbox-group">{{ form.max_breakout_enabled }} {{ form.max_breakout_enabled.label_tag }}</div>
-
                                 <div class="form-group checkbox-group">
                                     {{ form.use_sharia_compliant_stocks }} 
                                     {{ form.use_sharia_compliant_stocks.label_tag }}
                                 </div>
                                 <div class="form-group checkbox-group">{{ form.use_sector_filter }} {{ form.use_sector_filter.label_tag }}</div>
                                 <div class="form-group">{{ form.top_n_sectors.label_tag }} {{ form.top_n_sectors }}</div>
-
-                                <!-- NEW Mobile: Open->High / Open->Low -->
-                                <div class="form-divider" style="margin:0.5rem 0;"></div>
-                                <div class="form-group checkbox-group">{{ form.long_open_high_difference_check_enabled }} {{ form.long_open_high_difference_check_enabled.label_tag }}</div>
-                                <div class="form-group checkbox-group">{{ form.short_open_low_difference_check_enabled }} {{ form.short_open_low_difference_check_enabled.label_tag }}</div>
-                                <div class="form-group">{{ form.open_high_low_threshold_percentage.label_tag }} {{ form.open_high_low_threshold_percentage }}
-                                    <small class="form-text text-muted">Threshold percent for open→high / open→low checks.</small>
-                                </div>
-                                    <!-- NEW: Day high / day low enforcement toggles -->
-                                <div class="form-divider" style="margin: 0.75rem 0;"></div>
-                                <div style="font-weight:600; margin-bottom:0.5rem; font-size: 0.9rem;">Price Break Enforcement & Preference</div>
-
-                                <!-- **NEW ENTRY PREFERENCE FLAGS (PDH/PDL OR Logic)** -->
-                                <div class="form-group checkbox-group">{{ form.pdh_break_entry_enabled }} {{ form.pdh_break_entry_enabled.label_tag }}</div>
-                                <div class="form-group checkbox-group">{{ form.pdl_break_entry_enabled }} {{ form.pdl_break_entry_enabled.label_tag }}</div>
-                                <div class="form-divider" style="margin:0.5rem 0;"></div>
-                                <div class="form-group checkbox-group">{{ form.long_entry_requires_day_high_break }} {{ form.long_entry_requires_day_high_break.label_tag }}</div>
-                                <div class="form-group checkbox-group">{{ form.short_entry_requires_day_low_break }} {{ form.short_entry_requires_day_low_break.label_tag }}</div>
                             </fieldset>
-
                             <fieldset class="algo-settings-fieldset"><legend>Timing</legend>
                                 <div class="form-group">{{ form.trading_start_time.label_tag }} {{ form.trading_start_time }}</div>
                                 <div class="form-group">{{ form.trading_end_time.label_tag }} {{ form.trading_end_time }}</div>
-
-                                <!-- NEW: Entry end time for mobile -->
-                                <div class="form-group">{{ form.trade_entry_end_time.label_tag }} {{ form.trade_entry_end_time }}</div>
-
                                 <div class="form-group">{{ form.long_entry_start_time.label_tag }} {{ form.long_entry_start_time }}</div>
                                 <div class="form-group">{{ form.short_entry_start_time.label_tag }} {{ form.short_entry_start_time }}</div>
                             </fieldset>
-
                             <fieldset class="algo-settings-fieldset"><legend>Stock Exit Strategy</legend>
                                 <div class="form-group">{{ form.algotrading_target_percentage.label_tag }} {{ form.algotrading_target_percentage }}</div>
                                 <div class="form-group">{{ form.algotrading_stoploss_percentage.label_tag }} {{ form.algotrading_stoploss_percentage }}</div>
-                                <div class="form-group">{{ form.algotrading_trailing_stoploss_long_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_long_percentage }}</div>
-                                <div class="form-group">{{ form.algotrading_trailing_stoploss_short_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_short_percentage }}</div>
-                                <!-- --- NEW: COST SL (Breakeven) --- -->
-                                <div class="form-divider" style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);"></div>
-                                <div style="font-weight:600; margin-bottom:0.5rem; color: var(--accent-blue); font-size: 0.9rem;">Cost SL (Breakeven)</div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.cost_sl_enabled }} {{ form.cost_sl_enabled.label_tag }}
-                                </div>
-                                <div class="form-group">
-                                    {{ form.cost_sl_trigger_percentage.label_tag }} {{ form.cost_sl_trigger_percentage }}
-                                    <small class="form-text text-muted">Percentage move to arm Cost SL.</small>
-                                </div>
-                                <div class="form-divider" style="margin: 0.75rem 0; border-top: 1px dashed var(--border-color);"></div>
-                                <!-- ----------------------------- -->
+                                <div class="form-group">{{ form.algotrading_trailing_stoploss_percentage.label_tag }} {{ form.algotrading_trailing_stoploss_percentage }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Index Exit Strategy</legend>
                                 <div class="form-group checkbox-group">{{ form.use_index_exit }} {{ form.use_index_exit.label_tag }}</div>
                                 <div class="form-group">{{ form.index_target_percentage.label_tag }} {{ form.index_target_percentage }}</div>
                                 <div class="form-group">{{ form.index_stoploss_percentage.label_tag }} {{ form.index_stoploss_percentage }}</div>
-                                <div class="form-group">{{ form.index_trailing_stoploss_long_percentage.label_tag }} {{ form.index_trailing_stoploss_long_percentage }}</div>
-                                <div class="form-group">{{ form.index_trailing_stoploss_short_percentage.label_tag }} {{ form.index_trailing_stoploss_short_percentage }}</div>
-
-
+                                <div class="form-group">{{ form.index_trailing_stoploss_percentage.label_tag }} {{ form.index_trailing_stoploss_percentage }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
                                 <div class="form-group checkbox-group">{{ form.pnl_exit_enabled }} {{ form.pnl_exit_enabled.label_tag }}</div>
                                 <div class="form-group">{{ form.pnl_profit_target_percentage.label_tag }} {{ form.pnl_profit_target_percentage }}</div>
                                 <div class="form-group">{{ form.pnl_stoploss_percentage.label_tag }} {{ form.pnl_stoploss_percentage }}</div>
                                 <div class="form-group">{{ form.brokerage_points_per_trade.label_tag }} {{ form.brokerage_points_per_trade }}</div>
-                            </fieldset>
-                            <fieldset class="algo-settings-fieldset"><legend>Stock Price Range</legend>
-                                <div class="form-group">
-                                    {{ form.stock_price_start_range.label_tag }} {{ form.stock_price_start_range }}
-                                </div>
-                                <div class="form-group">
-                                    {{ form.stock_price_end_range.label_tag }} {{ form.stock_price_end_range }}
-                                </div>
                             </fieldset>
                         </div>
                         <button type="submit" class="btn btn-primary">Save Algo Settings</button>
@@ -354,30 +276,10 @@
                                 <div class="form-group">{{ form.option_wallet.label_tag }} {{ form.option_wallet }}</div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Trade Parameters</legend>
-                                <!-- FIXED: Added option_per_trade_capital field -->
-                                <div class="form-group">
-                                    {{ form.option_per_trade_capital.label_tag }}
-                                    {{ form.option_per_trade_capital }}
-                                    <small class="form-text text-muted">Optional — Per-trade Capital (INR). Overrides Lots. Ex: 30000</small>
-                                </div>
-                                
-                                <!-- FIXED: Added unique ID for lots toggle -->
-                                <div class="form-group" id="group-option-lots-{{ account.id }}">
-                                    {{ form.option_lots.label_tag }}
-                                    {{ form.option_lots }}
-                                    <small id="lots-fallback-help-{{ account.id }}" class="form-text text-muted">
-                                        Legacy: lots per trade (used when Per-trade Capital is empty).
-                                    </small>
-                                </div>
+                                <div class="form-group">{{ form.option_lots.label_tag }} {{ form.option_lots }}</div>
                                 <div class="form-group">{{ form.option_max_lot_size_limit.label_tag }} {{ form.option_max_lot_size_limit }}</div>
 
                                 <div class="form-group">{{ form.option_strike_percentage.label_tag }} {{ form.option_strike_percentage }}</div>
-                                <!-- *** NEW: Option Volatility Threshold *** -->
-                                <div class="form-group">
-                                    {{ form.option_volatility_threshold.label_tag }}
-                                    {{ form.option_volatility_threshold }}
-                                    <small class="form-text text-muted">Min volatility % for option trades (e.g., 2.5). Higher = more volatile stocks.</small>
-                                </div>
                             </fieldset>
                             <fieldset class="algo-settings-fieldset"><legend>Daily Trade Limits</legend>
                                 <div class="form-group">{{ form.option_max_total_trades.label_tag }} {{ form.option_max_total_trades }}</div>
@@ -410,65 +312,6 @@
                         <button type="submit" class="btn btn-primary">Save Options Settings</button>
                         {% endwith %}
                          <div id="feedback-options-{{ account.id }}" class="feedback-message"></div>
-                    </form>
-                </details>
-                <details class="settings-details">
-                    <summary>Retest Breakout Trading Settings</summary>
-                    <form class="ajax-form" action="{% url 'update_retest_settings' account.id %}" method="POST" data-feedback-id="feedback-retest-{{ account.id }}">
-                        {% csrf_token %}
-                        {% with form=account_retest_forms|get_item:account.id %}
-                        <div class="algo-settings-form">
-                            <fieldset class="algo-settings-fieldset"><legend>Activation & Limits</legend>
-                                <div class="form-group checkbox-group">
-                                    {{ form.is_retest_active.label_tag }}
-                                    <label class="switch">
-                                        {{ form.is_retest_active }}
-                                        <span class="slider"></span>
-                                    </label>
-                                </div>
-                                <div class="form-group">{{ form.retest_capital.label_tag }} {{ form.retest_capital }}</div>
-                                <div class="form-group">{{ form.retest_max_total_trades.label_tag }} {{ form.retest_max_total_trades }}</div>
-                                <div class="form-group">{{ form.retest_max_buy_trades.label_tag }} {{ form.retest_max_buy_trades }}</div>
-                                <div class="form-group">{{ form.retest_max_sell_trades.label_tag }} {{ form.retest_max_sell_trades }}</div>
-                                <div class="form-group">{{ form.retest_per_index_trades.label_tag }} {{ form.retest_per_index_trades }}</div>
-                            </fieldset>
-
-                            <fieldset class="algo-settings-fieldset"><legend>Entry Filters</legend>
-                                <div class="form-group">{{ form.retest_gainer_change_threshold.label_tag }} {{ form.retest_gainer_change_threshold }}</div>
-                                <div class="form-group">{{ form.retest_loser_change_threshold.label_tag }} {{ form.retest_loser_change_threshold }}</div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.retest_use_sharia_compliant_stocks }} {{ form.retest_use_sharia_compliant_stocks.label_tag }}
-                                </div>
-                                <div class="form-group checkbox-group">
-                                    {{ form.retest_use_sector_filter }} {{ form.retest_use_sector_filter.label_tag }}
-                                </div>
-                                <div class="form-group">{{ form.retest_top_n_sectors.label_tag }} {{ form.retest_top_n_sectors }}</div>
-                                <div class="form-group">{{ form.retest_min_volume.label_tag }} {{ form.retest_min_volume }}</div>
-                            </fieldset>
-
-                            <fieldset class="algo-settings-fieldset"><legend>Timing & Strategy</legend>
-                                <div class="form-group">{{ form.retest_timeframe.label_tag }} {{ form.retest_timeframe }}</div>
-                                <div class="form-group">{{ form.retest_start_time.label_tag }} {{ form.retest_start_time }}</div>
-                                <div class="form-group">{{ form.retest_end_time.label_tag }} {{ form.retest_end_time }}</div>
-                            </fieldset>
-
-                            <fieldset class="algo-settings-fieldset"><legend>Exit Strategy</legend>
-                                <div class="form-group">{{ form.retest_target_percentage.label_tag }} {{ form.retest_target_percentage }}</div>
-                                <div class="form-group">{{ form.retest_sl_percentage.label_tag }} {{ form.retest_sl_percentage }}</div>
-                                <div class="form-group">{{ form.retest_tsl_percentage.label_tag }} {{ form.retest_tsl_percentage }}</div>
-                            </fieldset>
-
-                            <fieldset class="algo-settings-fieldset"><legend>P&L Exit Strategy</legend>
-                                <div class="form-group checkbox-group">
-                                    {{ form.retest_pnl_exit_enabled }} {{ form.retest_pnl_exit_enabled.label_tag }}
-                                </div>
-                                <div class="form-group">{{ form.retest_pnl_profit_target.label_tag }} {{ form.retest_pnl_profit_target }}</div>
-                                <div class="form-group">{{ form.retest_pnl_stop_loss.label_tag }} {{ form.retest_pnl_stop_loss }}</div>
-                            </fieldset>
-                        </div>
-                        <button type="submit" class="btn btn-primary">Save Retest Settings</button>
-                        {% endwith %}
-                        <div id="feedback-retest-{{ account.id }}" class="feedback-message"></div>
                     </form>
                 </details>
             </div>
@@ -591,40 +434,5 @@
         const getOverallPnlUrl = "{% url 'get_overall_pnl' %}"; 
     </script>
     <script src="{% static 'js/dashboard_mobile.js' %}"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            function toggleLotsField(formEl) {
-                var perTrade = formEl.querySelector('[name="option_per_trade_capital"]');
-                var lots = formEl.querySelector('[name="option_lots"]');
-                var lotsGroup = document.getElementById('group-option-lots');
-
-                if (!perTrade || !lots) return;
-
-                function update() {
-                    var val = perTrade.value && perTrade.value.trim() !== '' ? Number(perTrade.value) : 0;
-                    if (val > 0) {
-                        lots.disabled = true;
-                        lots.classList.add('disabled');
-                        if (lotsGroup) {
-                            lotsGroup.querySelector('#lots-fallback-help').textContent = 'Disabled because Per-trade Capital is set (Per-trade overrides Lots).';
-                        }
-                    } else {
-                        lots.disabled = false;
-                        lots.classList.remove('disabled');
-                        if (lotsGroup) {
-                            lotsGroup.querySelector('#lots-fallback-help').textContent = 'Legacy: lots per trade (used when Per-trade Capital is empty).';
-                        }
-                    }
-                }
-
-                perTrade.addEventListener('input', update);
-                // initial call
-                update();
-            }
-
-            // Apply to all ajax-forms on the page (if multiple)
-            document.querySelectorAll('form.ajax-form').forEach(toggleLotsField);
-        });
-    </script>
 </body>
 </html>
