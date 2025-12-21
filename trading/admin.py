@@ -1406,4 +1406,4 @@ class BTSTTradeAdmin(admin.ModelAdmin):
 admin.site.register(Course)
 admin.site.register(ClassRecording)
 admin.site.register(CustomAlgoInquiry)
-admin.site.registe
+admin.site.register(ChartinkStrategy)
