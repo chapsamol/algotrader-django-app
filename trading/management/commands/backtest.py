@@ -17,12 +17,14 @@ class Command(BaseCommand):
     help = 'Backtests 1-min breakout strategy for HINDCOPPER: 9:15 Red Candle High Breakout with Trailing SL.'
 
     def add_arguments(self, parser):
-        parser.add_argument('--days', type=int, default=5, help='Number of days to backtest')
+        # Updated default to 59 days as requested
+        parser.add_argument('--days', type=int, default=59, help='Number of days to backtest')
 
     def _get_trading_days(self, kite, token, days_count):
         """Fetches the last N available daily candles to get valid trading dates."""
         to_date = dt.now(IST)
-        from_date = to_date - timedelta(days=days_count * 3)  # Buffer for weekends/holidays
+        # Increased buffer to days_count * 2 to safely cover 59 trading days including weekends/holidays
+        from_date = to_date - timedelta(days=days_count * 2)
         
         try:
             candles = kite.historical_data(token, from_date, to_date, "day")
