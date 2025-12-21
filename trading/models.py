@@ -1572,7 +1572,8 @@ class AlgoTrade(models.Model):
     index_at_entry = models.FloatField(null=True, blank=True)
     index_high_water_mark = models.FloatField(null=True, blank=True)
     index_low_water_mark = models.FloatField(null=True, blank=True)
-    
+    stop_loss = models.FloatField(null=True, blank=True) # Required for Risk Logic
+    target = models.FloatField(null=True, blank=True)    # Required for Risk Logic
     def __str__(self):
         return f"{self.transaction_type} {self.quantity} {self.symbol} @ {self.entry_price}"
 
