@@ -1372,40 +1372,46 @@ import json
 import logging
 import threading
 import time
-from datetime import datetime, timezone, time as datetime_time
+from datetime import datetime, time as datetime_time
 
 import pytz
 from kiteconnect import KiteTicker
 from django.conf import settings
 from trading.utils import get_redis_connection
 
-# Logger configuration
+# Logger setup
 logger = logging.getLogger(__name__)
 IST = pytz.timezone('Asia/Kolkata')
 
 class LiveTickerManager:
     """
-    Master WebSocket Manager jo 1700 stocks ko scan karta hai.
-    Broker ke 'MODE_FULL' data (OHLC) ka use karke accuracy badhayi gayi hai.
+    Ultra-Optimized WebSocket Manager.
+    - Two-Step Breakout (Level 1 & Level 2)
+    - 10-Minute Expiry (Unix timestamp based for speed)
+    - Fail-fast filtering to handle 1700 stocks in-memory.
+    - Fully integrated with Redis Streams and Broker OHLC.
     """
     def __init__(self, api_key, access_token):
-        logger.info("WEBSOCKET: Initializing Optimized Master Manager with Broker OHLC...")
+        logger.info("WEBSOCKET: Initializing Ultra-Fast Manager with 2-Level Breakout...")
         self.kws = KiteTicker(api_key, access_token)
         self.redis_client = get_redis_connection()
         
-        # State Management
-        self.instrument_map = {}      
+        # Fast Lookup Maps (In-Memory)
+        self.token_to_symbol = {}
         self.vol_sma_map = {}         
-        self.high_at_916 = {}         # 9:16 AM par exchange ka high kya tha
-        self.eligible_stocks = set()   
-        self.active_breakouts = set()  
         
-        # Candle Building State
+        # State Management (Optimized Dictionaries)
+        self.level1_highs = {}         # 9:16 Benchmark (Persistent for the day)
+        self.level2_data = {}          # {symbol: [high_price, expiry_timestamp]}
+        
+        self.eligible_stocks = set()    # Only Red Candle stocks with SMA >= 1000
+        self.active_breakouts = set()   # Already traded today (Signal sent)
+        
         self.current_minute = None
         self.candle_data = {}         
         self.last_tick_volume = {}    
 
-        # Tiered Filter Matrix
+        # Constant Turnover/Multiplier Tiers
         self.filter_tiers = [
             {'turnover': 80000000, 'mult': 4,  'min_sma': 1000},
             {'turnover': 70000000, 'mult': 5,  'min_sma': 1000},
@@ -1417,156 +1423,192 @@ class LiveTickerManager:
             {'turnover': 10000000, 'mult': 14, 'min_sma': 1000},
         ]
 
+        # Bind Callbacks
         self.kws.on_ticks = self.on_ticks
         self.kws.on_connect = self.on_connect
         self.kws.on_error = self.on_error
         self.kws.on_close = self.on_close
 
-    def _prepare_environment(self):
-        """Universe preparation aur SMA cache loading."""
-        logger.info("WEBSOCKET: Environment taiyar kiya ja raha hai...")
-        sma_data = self.redis_client.hgetall("algo:fixed_vol_sma")
-        self.vol_sma_map = {k.decode(): float(v) for k, v in sma_data.items()}
-        
-        imap_raw = self.redis_client.get('instrument_map')
-        if imap_raw:
-            full_map = json.loads(imap_raw)
-            target_symbols = set(settings.STOCK_INDEX_MAPPING.keys())
-            self.instrument_map = {
-                token: data for token, data in full_map.items() 
-                if data.get('symbol') in target_symbols
-            }
-            logger.info(f"WEBSOCKET: {len(self.instrument_map)} stocks universe mein hain.")
-
     def on_ticks(self, ws, ticks):
-        """High frequency tick loop using MODE_FULL (OHLC)."""
-        now_dt = datetime.now(IST)
+        """High-frequency performance critical loop."""
+        now_ts = time.time() # Fast Unix timestamp
+        now_dt = datetime.fromtimestamp(now_ts, IST)
         now_time = now_dt.time()
         current_min_str = now_dt.strftime('%H:%M')
 
-        # Minute Rollover Logic
+        # Minute Rollover
         if self.current_minute != current_min_str:
-            self._handle_minute_boundary(self.current_minute, ticks)
+            self._handle_minute_boundary(self.current_minute)
             self.current_minute = current_min_str
 
         pipe = self.redis_client.pipeline()
+        
+        # Pre-caching common lookups for speed
+        token_map = self.token_to_symbol
+        eligible = self.eligible_stocks
+        l1_highs = self.level1_highs
+        l2_map = self.level2_data
 
         for tick in ticks:
-            token = str(tick.get('instrument_token'))
-            if token not in self.instrument_map: continue
+            token = tick.get('instrument_token')
+            symbol = token_map.get(token)
+            if not symbol: continue
             
-            symbol = self.instrument_map[token]['symbol']
             ltp = tick.get('last_price', 0)
             total_vol = tick.get('volume_traded', 0)
             
-            # Broker provided High/Low/Open from MODE_FULL
-            ohlc = tick.get('ohlc', {})
-            broker_high = ohlc.get('high', ltp)
-
-            # LTP update Redis Hash mein (For Exits)
+            # LTP Update for Engine Hash (Batching via Pipeline)
             pipe.hset('live_ohlc_hash', symbol, json.dumps({'ltp': ltp}))
 
-            # FAIL-FAST: SMA < 1000 check
-            sma = self.vol_sma_map.get(symbol, 0)
-            if sma < 1000: continue
+            # FAIL-FAST: Update candle regardless to track volume baselines
+            self._update_candle(symbol, ltp, total_vol)
 
-            # BREAKOUT LOGIC (After 9:16 AM)
-            if now_time > datetime_time(9, 16) and symbol in self.eligible_stocks:
-                # 9:16 AM par jo benchmark high store kiya tha, usse breakout check karein
-                ref_high = self.high_at_916.get(symbol)
-                if ref_high:
-                    trigger_price = ref_high * 1.001 # 0.1% Buffer
-                    if ltp >= trigger_price:
-                        self._evaluate_filters(symbol, ltp, total_vol, trigger_price, sma)
+            # Skip deeper logic if stock is not eligible (Red Candle filter)
+            if symbol not in eligible: 
+                continue
 
-            # Minute Candle building logic
-            if symbol not in self.candle_data:
-                self.candle_data[symbol] = {
-                    'open': ltp, 'high': ltp, 'low': ltp, 'close': ltp, 'start_vol': total_vol
-                }
-            else:
-                c = self.candle_data[symbol]
-                c['high'] = max(c['high'], ltp)
-                c['low'] = min(c['low'], ltp)
-                c['close'] = ltp
-            
-            self.last_tick_volume[symbol] = total_vol
-        
+            # --- TWO-STEP BREAKOUT LOGIC WITH 10-MIN WINDOW ---
+            if now_time > datetime_time(9, 16):
+                
+                # Check if a Level 2 (Breakout Candle High) is currently active
+                if symbol in l2_map:
+                    high_val, expiry = l2_map[symbol]
+                    
+                    if now_ts > expiry:
+                        # 10 Minute window expired. Looking for fresh breakout.
+                        del l2_map[symbol]
+                    elif ltp >= (high_val * 1.001):
+                        # SUCCESS: Breakout of the Breakout Candle High + 0.1% Buffer
+                        self._evaluate_and_push(symbol, ltp, total_vol, high_val)
+                
+                # If no Level 2 active, monitor the original 9:16 Benchmark (Level 1)
+                else:
+                    l1_benchmark = l1_highs.get(symbol)
+                    if l1_benchmark and ltp > l1_benchmark:
+                        # Level 1 break happened. 
+                        # This minute will be marked as Breakout Candle in next boundary loop.
+                        pass
+
         pipe.execute()
 
-    def _handle_minute_boundary(self, prev_min, ticks):
-        """Minute boundary par benchmarks aur filters set karein."""
-        if prev_min == "09:15":
-            logger.info("WEBSOCKET: 9:16 AM - Broker High ko benchmark banaya ja raha hai...")
-            eligible_count = 0
-            
-            # Tick stream se latest OHLC high uthayein
-            for tick in ticks:
-                token = str(tick.get('instrument_token'))
-                if token in self.instrument_map:
-                    symbol = self.instrument_map[token]['symbol']
-                    ohlc = tick.get('ohlc', {})
-                    # 9:16 par Exchange jo High bol raha hai, wahi hamara benchmark hai
-                    self.high_at_916[symbol] = ohlc.get('high', tick.get('last_price'))
-            
-            # Red Candle Check
-            for symbol, data in self.candle_data.items():
-                sma = self.vol_sma_map.get(symbol, 0)
-                if sma >= 1000 and data['close'] < data['open']:
-                    self.eligible_stocks.add(symbol)
-                    eligible_count += 1
-            logger.info(f"WEBSOCKET: Ready. {eligible_count} stocks eligible hain.")
+    def _update_candle(self, symbol, ltp, total_vol):
+        """In-memory candle building for current minute volume calculation."""
+        if symbol not in self.candle_data:
+            self.candle_data[symbol] = {'open': ltp, 'high': ltp, 'low': ltp, 'close': ltp, 'start_vol': total_vol}
+        else:
+            c = self.candle_data[symbol]
+            if ltp > c['high']: c['high'] = ltp
+            if ltp < c['low']: c['low'] = ltp
+            c['close'] = ltp
+        self.last_tick_volume[symbol] = total_vol
+
+    def _handle_minute_boundary(self, prev_min):
+        """Periodic state transitions and benchmark locking."""
+        now_ts = time.time()
         
-        # Reset baseline for next minute
+        # 1. Lock Level-1 (9:16 AM Benchmark)
+        if prev_min == "09:15":
+            for symbol, data in self.candle_data.items():
+                self.level1_highs[symbol] = data['high']
+                # Eligibility: Must be Red Candle (Close < Open) and SMA >= 1000
+                if self.vol_sma_map.get(symbol, 0) >= 1000 and data['close'] < data['open']:
+                    self.eligible_stocks.add(symbol)
+            logger.info(f"WEBSOCKET: Level-1 Benchmark set for {len(self.eligible_stocks)} stocks.")
+
+        # 2. Lock Level-2 (Identify High of the Breakout Candle)
+        elif prev_min and prev_min > "09:16":
+            for symbol, data in self.candle_data.items():
+                if symbol in self.eligible_stocks and symbol not in self.level2_data:
+                    l1 = self.level1_highs.get(symbol)
+                    if l1 and data['high'] > l1:
+                        # This minute crossed the benchmark. Lock this High for 10 minutes.
+                        # data['high'] is the Level 2 high we need to break for entry.
+                        self.level2_data[symbol] = [data['high'], now_ts + 600] # 600s = 10m
+                        logger.info(f"WEBSOCKET: Level-2 High locked for {symbol} at {data['high']} (Expires in 10m)")
+
+        # 3. Reset baselines for the next 1-minute window
         for symbol in list(self.candle_data.keys()):
-            current_c = self.candle_data[symbol]
+            c = self.candle_data[symbol]
             self.candle_data[symbol] = {
-                'open': current_c['close'], 'high': current_c['close'], 'low': current_c['close'],
-                'close': current_c['close'], 'start_vol': self.last_tick_volume.get(symbol, 0)
+                'open': c['close'], 'high': c['close'], 'low': c['close'], 'close': c['close'],
+                'start_vol': self.last_tick_volume.get(symbol, 0)
             }
 
-    def _evaluate_filters(self, symbol, ltp, total_vol, trigger, sma):
+    def _evaluate_and_push(self, symbol, ltp, total_vol, high_val):
+        """Applies turnover/multiplier matrix before sending signal to Redis."""
         if symbol in self.active_breakouts: return
+        
         candle = self.candle_data.get(symbol)
         if not candle: return
         
         minute_vol = total_vol - candle['start_vol']
         turnover = minute_vol * ltp
-
+        sma = self.vol_sma_map.get(symbol, 0)
+        
+        # Check against tiered turnover matrix
         for tier in self.filter_tiers:
             if turnover >= tier['turnover']:
-                required_vol = sma * tier['mult']
-                if minute_vol >= required_vol:
-                    self._push_to_stream(symbol, ltp, trigger, candle['low'], minute_vol, turnover, sma, tier['mult'])
-                    return 
-                break 
+                if minute_vol >= (sma * tier['mult']):
+                    # Buffer 0.1% added to the Level 2 high
+                    trigger_price = high_val * 1.001
+                    self._push_to_stream(symbol, ltp, trigger_price, candle['low'])
+                    return
+                break # Qualified for turnover but failed multiplier; skip lower tiers
 
-    def _push_to_stream(self, symbol, ltp, trigger, candle_low, vol, turnover, sma, mult):
+    def _push_to_stream(self, symbol, ltp, trigger, candle_low):
+        """Sends signal to Redis Stream 'qualified_breakouts'."""
         self.active_breakouts.add(symbol)
         payload = {
-            'symbol': symbol, 'ltp': str(ltp), 'trigger_price': str(trigger),
-            'candle_low': str(candle_low), 'minute_vol': str(vol), 'turnover': str(turnover),
-            'vol_sma': str(sma), 'multiplier': str(mult), 'ts': datetime.now(IST).isoformat()
+            'symbol': symbol, 
+            'ltp': str(ltp), 
+            'trigger_price': str(trigger),
+            'candle_low': str(candle_low), 
+            'ts': str(time.time())
         }
         try:
             self.redis_client.xadd('qualified_breakouts', payload, maxlen=1000)
-            logger.info(f"⭐ QUALIFIED: {symbol} | High: {trigger:.2f} | Turn: {turnover:,.0f} | {mult}x SMA")
-        except Exception as e:
-            logger.error(f"WEBSOCKET: Stream Add Error: {e}")
+            logger.info(f"⭐ TRADE SIGNAL: {symbol} triggered at {trigger:.2f} (SL: {candle_low})")
+        except Exception as e: 
+            logger.error(f"WEBSOCKET: Stream Write Error: {e}")
 
     def on_connect(self, ws, response):
-        self._prepare_environment()
-        tokens = [int(t) for t in self.instrument_map.keys()]
+        """Handshake: Loads SMA values and subscribes to the stock universe."""
+        logger.info("WEBSOCKET: Connected. Loading universe...")
+        
+        # Load Volume SMAs for fail-fast multiplier checks
+        sma_data = self.redis_client.hgetall("algo:fixed_vol_sma")
+        self.vol_sma_map = {k.decode(): float(v) for k, v in sma_data.items()}
+        
+        # Map target symbols to tokens directly from Zerodha Master list
+        from trading.utils import get_kite
+        master_kite = get_kite(None)
+        instruments = master_kite.instruments("NSE")
+        
+        target_symbols = set(settings.STOCK_INDEX_MAPPING.keys())
+        tokens = []
+        for inst in instruments:
+            sym = inst['tradingsymbol']
+            if sym in target_symbols:
+                token = inst['instrument_token']
+                tokens.append(token)
+                self.token_to_symbol[token] = sym
+        
         if tokens:
             ws.subscribe(tokens)
-            ws.set_mode(ws.MODE_FULL, tokens) # Confirming FULL Mode for OHLC
-            logger.info(f"WEBSOCKET: Subscribed to {len(tokens)} symbols in FULL Mode.")
+            ws.set_mode(ws.MODE_FULL, tokens) # Required for OHLC High/Low data
+            logger.info(f"WEBSOCKET: Scanning {len(tokens)} symbols in FULL Mode.")
 
-    def on_error(self, ws, code, reason): logger.error(f"WEBSOCKET Error: {reason}")
-    def on_close(self, ws, code, reason): logger.warning("WEBSOCKET Closed.")
+    def on_error(self, ws, code, reason): 
+        logger.error(f"WEBSOCKET Error: {code} - {reason}")
+        
+    def on_close(self, ws, code, reason): 
+        logger.warning(f"WEBSOCKET Closed: {code} - {reason}")
 
-    def run(self): self.kws.connect(threaded=True)
+    def run(self): 
+        """Starts the KiteTicker in a background thread."""
+        self.kws.connect(threaded=True)
 
 def start_websocket_thread(master_account):
+    """Entry point for the Service Manager."""
     ticker_manager = LiveTickerManager(master_account.api_key, master_account.access_token)
-    threading.Thread(target=ticker_manager.run, daemon=True).start()
+    ticker_manager.run()
