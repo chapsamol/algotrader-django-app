@@ -1,64 +1,53 @@
+import time
 import logging
 import threading
 from django.core.management.base import BaseCommand
 from django.contrib.auth.models import User
 from trading.models import Account
-from trading.utils import get_kite
-
-# Import the main functions from your other worker files
-from trading.management.commands.run_iv_scanner import iv_scanner_main
-
-from trading.management.commands.run_backtester_worker import backtester_main
-from trading import websockets, simulation
+from trading.websockets import start_websocket_thread
 
 logger = logging.getLogger(__name__)
 
 class Command(BaseCommand):
-    help = 'Starts all background services in separate threads.'
+    help = 'Manages the Master WebSocket service based on Superuser connection'
+
     def handle(self, *args, **options):
-        self.stdout.write(self.style.SUCCESS("Starting Consolidated Background Worker..."))
-
-        # --- MODIFIED: Fetch the superuser's single account directly ---
-        try:
-            superuser = User.objects.get(is_superuser=True)
-            master_account = Account.objects.get(user=superuser, is_master=True)
-            if not master_account.access_token:
-                self.stdout.write(self.style.ERROR("Superuser's account is not connected. Cannot start services."))
-                return
-        except (User.DoesNotExist, Account.DoesNotExist):
-            self.stdout.write(self.style.ERROR("Superuser account not found. Cannot start services."))
-            return
-            
-        # We assume the superuser's account is Zerodha for data fetching
-            
-        kite = get_kite(master_account)
-        if not kite:
-            self.stdout.write(self.style.ERROR("Failed to initialize Kite connection."))
-            return
-
-        # Define the target function for each service
-        services = {
-            # Starts the original LiveTickerManager (Cash/Index, handles F&O underlying ranking)
-            "WebSockets (Cash/Index)": lambda: websockets.start_websocket_thread(master_account),
-            
-            # --- NEW: Starts the dedicated FnoTickerManager (NFO/Options, handles depth data) ---
-            "WebSockets (F&O)": lambda: websockets.start_fno_websocket_thread(master_account),
-            
-            "IV_Scanner": lambda: iv_scanner_main(kite),
-            "Backtester": lambda: backtester_main(kite),
-            "Simulation": lambda: simulation.start_simulation(master_account.user),
-        }
-
-        # Create and start a thread for each service
-        threads = []
-        for name, target_func in services.items():
-            thread = threading.Thread(target=target_func, daemon=True)
-            threads.append(thread)
-            thread.start()
-            self.stdout.write(self.style.SUCCESS(f"Started {name} service thread."))
-
-        self.stdout.write(self.style.SUCCESS("All background services are running."))
+        logger.info("Starting Master WebSocket Service Manager...")
         
-        # Keep the main worker process alive by waiting for threads to complete
-        for thread in threads:
-            thread.join()
+        websocket_started = False
+
+        # Persistent monitor loop for the Master WebSocket
+        # This worker now ONLY handles the WebSocket connection for the Superuser
+        while True:
+            try:
+                # Identify Master Account (Superuser)
+                master_user = User.objects.filter(is_superuser=True).first()
+                if not master_user:
+                    logger.error("No Superuser found in DB. Waiting 60s...")
+                    time.sleep(60)
+                    continue
+
+                master_account = Account.objects.filter(
+                    user=master_user, 
+                    access_token__isnull=False
+                ).first()
+
+                # Start WebSocket only if Master is connected and not already running
+                if master_account and not websocket_started:
+                    logger.info(f"Master account {master_user.username} is connected. Starting WebSocket...")
+                    start_websocket_thread(master_account)
+                    websocket_started = True
+                elif not master_account:
+                    if websocket_started:
+                        logger.warning("Master account token expired or missing. WebSocket might be stale.")
+                        # Resetting allows the manager to restart the WS once a new token is found
+                        websocket_started = False 
+                    else:
+                        logger.warning("Waiting for Superuser login to authorize Master WebSocket...")
+
+                # Maintain the process loop to keep the Heroku worker alive
+                time.sleep(30)
+                
+            except Exception as e:
+                logger.error(f"Service Manager Loop Error: {e}")
+                time.sleep(10)
