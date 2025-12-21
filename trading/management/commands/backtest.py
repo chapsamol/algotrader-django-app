@@ -33,6 +33,18 @@ class Command(BaseCommand):
         'STYLAMIND', 'ANUP', 'TIIL', 'MASTEK', 'E2E', 'STYRENIX', 'MPSLTD'
     ]
 
+    # Volume & Turnover criteria defined by user
+    VOL_CRITERIA = [
+        {'turnover': 80000000, 'mult': 4},
+        {'turnover': 70000000, 'mult': 5},
+        {'turnover': 60000000, 'mult': 7},
+        {'turnover': 50000000, 'mult': 8},
+        {'turnover': 40000000, 'mult': 9},
+        {'turnover': 30000000, 'mult': 10},
+        {'turnover': 20000000, 'mult': 12},
+        {'turnover': 10000000, 'mult': 14},
+    ]
+
     def add_arguments(self, parser):
         parser.add_argument('--days', type=int, default=59, help='Number of days to backtest')
 
@@ -51,6 +63,10 @@ class Command(BaseCommand):
         """
         Backtests the strategy for a single symbol on a specific date.
         """
+        # Rule: Minimum volume SMA must be 1000
+        if fixed_sma < 1000:
+            return []
+
         from_dt = IST.localize(dt.combine(date, dt.min.time()))
         to_dt = IST.localize(dt.combine(date, dt.max.time()))
 
@@ -92,18 +108,30 @@ class Command(BaseCommand):
             # --- PHASE 1: Look for Breakout (Close above 9:15 high) ---
             if not breakout_found and not trade_active:
                 if candle['close'] > first_high:
+                    
+                    # Calculate Volume Stats for the breakout candle
+                    current_turnover = candle['volume'] * candle['close']
+                    current_multiplier = candle['volume'] / fixed_sma if fixed_sma > 0 else 0
+                    
+                    # Check if any one of the volume criteria is satisfied
+                    criteria_met = False
+                    for rule in self.VOL_CRITERIA:
+                        if current_turnover >= rule['turnover'] and current_multiplier >= rule['mult']:
+                            criteria_met = True
+                            break
+                    
+                    if not criteria_met:
+                        continue # Look for next breakout candle if criteria not met
+
                     breakout_found = True
                     breakout_high = candle['high']
-                    
-                    # Calculate Volume Multiplier (Breakout Volume / Fixed SMA)
-                    vol_multiplier = round(candle['volume'] / fixed_sma, 2) if fixed_sma > 0 else 0
                     
                     breakout_stats = {
                         'time': candle['date'].strftime('%H:%M'),
                         'vol': candle['volume'],
                         'sma': fixed_sma,
-                        'multiplier': vol_multiplier,
-                        'turnover': round(candle['volume'] * candle['close'], 2)
+                        'multiplier': round(current_multiplier, 2),
+                        'turnover': round(current_turnover, 2)
                     }
                     continue
 
@@ -188,7 +216,7 @@ class Command(BaseCommand):
                     symbol_pnl += res['pnl']
                     trades_in_symbol += 1
                     
-                    # Detailed output for each trade as requested
+                    # Detailed output for each trade
                     s = res['stats']
                     self.stdout.write(
                         f"TRADE: {symbol} | Date: {res['date']} | Entry: {res['entry']} | PnL: {round(res['pnl'], 2)}\n"
