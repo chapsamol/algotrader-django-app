@@ -1477,7 +1477,7 @@ class LiveTickerManager:
                     if now_ts > expiry:
                         # 10 Minute window expired. Looking for fresh breakout.
                         del l2_map[symbol]
-                    elif ltp >= (high_val * 1.001):
+                    elif ltp >= (high_val * 1.0001):
                         # SUCCESS: Breakout of the Breakout Candle High + 0.1% Buffer
                         self._evaluate_and_push(symbol, ltp, total_vol, high_val)
                 
@@ -1550,7 +1550,7 @@ class LiveTickerManager:
             if turnover >= tier['turnover']:
                 if minute_vol >= (sma * tier['mult']):
                     # Buffer 0.1% added to the Level 2 high
-                    trigger_price = high_val * 1.001
+                    trigger_price = high_val * 1.0001
                     self._push_to_stream(symbol, ltp, trigger_price, candle['low'])
                     return
                 break # Qualified for turnover but failed multiplier; skip lower tiers
