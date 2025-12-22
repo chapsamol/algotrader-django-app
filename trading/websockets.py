@@ -1956,6 +1956,18 @@ class LiveTickerManager:
         self.kws.on_error = self.on_error
         self.kws.on_close = self.on_close
 
+    def _parse_redis_key(self, key):
+        """Helper to handle both bytes and strings from Redis."""
+        return key.decode() if isinstance(key, bytes) else key
+        
+        # 4. Restore L2 Momentum Data
+        l2_raw = self.redis_client.get(f"ws_state:l2_data:{today}")
+        if l2_raw:
+            self.level2_data = json.loads(l2_raw)
+            
+        self._reload_sma_settings()
+        logger.info(f"WEBSOCKET: State Synced. L1: {len(self.level1_highs)} stocks.")
+
     def _sync_state_from_redis(self):
         """Startup Recovery: Restart ke baad sara state Redis se restore karein."""
         today = datetime.now(IST).strftime('%Y-%m-%d')
@@ -1981,11 +1993,12 @@ class LiveTickerManager:
         logger.info(f"WEBSOCKET: State Synced. L1: {len(self.level1_highs)} stocks.")
 
     def _reload_sma_settings(self):
-        """Dashboard Fix: Slider ki nayi values Redis se reload karein."""
+        """Dashboard Sync: Reload SMA values without crashing on type mismatch."""
         try:
             sma_data = self.redis_client.hgetall("algo:fixed_vol_sma")
             if sma_data:
-                self.vol_sma_map = {k.decode(): float(v) for k, v in sma_data.items()}
+                # FIX: Check if k is bytes or str before decoding
+                self.vol_sma_map = {self._parse_redis_key(k): float(v) for k, v in sma_data.items()}
         except Exception as e:
             logger.error(f"WEBSOCKET: SMA reload fail: {e}")
 
