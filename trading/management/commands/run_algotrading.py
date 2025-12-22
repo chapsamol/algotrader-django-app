@@ -2129,7 +2129,7 @@ class TradingClient:
         self.is_running = True
         
         # HARDCODED RISK SETTINGS
-        self.RISK_PER_TRADE = 500.0  # ₹500 risk per trade
+        self.RISK_PER_TRADE = 20.0  # ₹500 risk per trade
         self.REWARD_RATIO = 5.0      # 1:5 Target
         self.STEP_RATIO = 1.5        # 1:1.5 Trailing Step
         

@@ -2372,7 +2372,7 @@ class LiveTickerManager:
                     # 6-MINUTE Window Check
                     if now_ts > expiry:
                         del l2_map[symbol] # Momentum expire ho gaya
-                    elif ltp >= (high_val * 1.001):
+                    elif ltp >= (high_val * 1.0001):
                         # SUCCESS: Breakout High + 0.1% Buffer broken within 6 mins
                         self._evaluate_and_push(symbol, ltp, total_vol, high_val)
                 
