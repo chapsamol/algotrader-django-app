@@ -2487,7 +2487,7 @@ class TradingClient:
     def fetch_signals_from_stream(self):
         """Reads signals from Redis Stream pushed by WebSocket."""
         try:
-            streams = redis_client.xread({'qualified_breakouts': self.last_stream_id}, count=5, block=100)
+            streams = redis_client.xread({'qualified_breakouts': self.last_stream_id}, count=50, block=100)
             if not streams: return
             for _, messages in streams:
                 for mid, data in messages:
